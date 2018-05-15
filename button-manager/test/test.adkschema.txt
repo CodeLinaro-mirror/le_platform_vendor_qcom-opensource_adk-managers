@@ -1,0 +1,113 @@
+pragma foreign_keys = ON;
+
+DROP TABLE IF EXISTS `config_table`;
+CREATE TABLE IF NOT EXISTS `config_table` (
+    `key`	TEXT UNIQUE,
+    `value`	TEXT,
+    `value_default`	TEXT,
+    `meta_id`	INTEGER,
+    `read_only`	INTEGER,
+    `internal_only`	INTEGER,
+    FOREIGN KEY(`meta_id`) REFERENCES `meta_table`(`id`)
+);
+
+DROP TABLE IF EXISTS `meta_table`;
+CREATE TABLE IF NOT EXISTS `meta_table` (
+    `id`	INTEGER,
+    `description`	TEXT,
+    `value_type`	TEXT,
+    `value_constraints`	TEXT,
+    PRIMARY KEY(`id`)
+);
+
+DROP TABLE IF EXISTS `database_meta_table`;
+CREATE TABLE IF NOT EXISTS `database_meta_table` (
+    `key`	TEXT,
+    `value`	TEXT
+);
+
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("UKNOWN",NULL,"Default constraints for UKNOWN types");
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("enum",'{"enum":{"SHORT_PRESS":0,"LONG_PRESS":1,"VERY_LONG_PRESS":2}}',"Button event type");
+
+INSERT INTO database_meta_table(key,value) VALUES ("database_version","1.0");
+
+
+-- General --
+--   For misc global settings.
+
+INSERT INTO config_table VALUES ("ui.button.input_device_path","/dev/input/event2","/dev/input/event2",1,0,0);
+INSERT INTO config_table VALUES ("ui.button.long_press_duration",1000,1000,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.very_long_press_duration",3000,3000,1,0,0);
+
+
+-- Combinations --
+--   Map table of key combination to logical button ID.
+--   Note that the .key_count entry is optional - it can be inferred from the number of non-zero .key_<i> entries (max 5)
+
+INSERT INTO config_table VALUES ("ui.button.combinations.count",11,11,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.0.key_count",1,1,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.0.key_0",29,29,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.0.logical_button",0,0,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.1.key_0",56,56,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.1.logical_button",1,1,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.2.key_0",42,42,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.2.key_1",0,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.2.key_2",0,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.2.key_3",0,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.2.key_4",0,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.2.logical_button",2,2,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.3.key_count",2,2,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.3.key_0",29,29,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.3.key_1",56,56,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.3.logical_button",3,3,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.4.key_0",115,115,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.4.logical_button",4,4,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.5.key_0",528,528,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.5.logical_button",5,5,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.combinations.6.key_0",115,115,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.6.key_1",528,528,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.6.logical_button",6,6,1,0,0);
+
+-- Lets try some broken ones for testing purposes
+INSERT INTO config_table VALUES ("ui.button.combinations.7.logical_button",7,7,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.8.key_0",23,23,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.9.key_count",3,3,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.combinations.9.logical_button",7,7,1,0,0);
+
+
+-- IPC Mappings --
+--   Map table of logical button IDs to their names used on the QSAP IPC bus.
+--   Note that any missing .ipc_name entries will us the button_id converted to a string.
+
+INSERT INTO config_table VALUES ("ui.button.mappings.count",9,9,1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.0.button_id",0,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.0.ipc_name","CTRL","CTRL",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.1.button_id",1,1,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.1.ipc_name","ALT","ALT",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.2.button_id",2,2,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.2.ipc_name","SHIFT","SHIFT",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.3.button_id",3,3,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.3.ipc_name","Combo 3","Combo 3",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.4.button_id",4,4,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.4.ipc_name","VOLUP","VOLUP",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.5.button_id",5,5,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.5.ipc_name","CAMFOCUS","CAMFOCUS",1,0,0);
+
+INSERT INTO config_table VALUES ("ui.button.mappings.6.button_id",6,6,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.mappings.6.ipc_name","Combo 6","Combo 6",1,0,0);
+
+-- Broken ones for testing purposes
+INSERT INTO config_table VALUES ("ui.button.mappings.7.ipc_name","0","0",1,0,0);

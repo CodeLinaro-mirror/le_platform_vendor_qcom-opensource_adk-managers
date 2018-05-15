@@ -1,0 +1,407 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZADAPTERCLIENT_H_
+#define CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZADAPTERCLIENT_H_
+
+#include "bluezadapterinterface.h"
+
+#include <core/dbus/service.h>
+#include <core/dbus/skeleton.h>
+#include <core/dbus/stub.h>
+
+#include <core/dbus/asio/executor.h>
+#include <core/dbus/bus.h>
+#include <core/dbus/object.h>
+#include <core/dbus/signal.h>
+
+#include <memory>
+#include <string>
+#include <unistd.h>
+#include <iostream>
+#include <tuple>
+#include <map>
+#include <vector>
+
+/** @file bluezadapterclient.h */
+
+/**
+  * @class BluezAdapterClient
+  *
+  * @brief BluezAdapterClient is a class for interfacing with the Bluez Adapter interface.
+  *
+  *
+  **/
+namespace adk {
+namespace connectivity {
+namespace bluetooth {
+class BluezAdapterClient final : public dbus::Stub<Interfaces> {
+ public:
+  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezAdapterClient>
+      Ptr;
+
+  explicit BluezAdapterClient(const dbus::Bus::Ptr& bus)
+      : dbus::Stub<Interfaces>(bus),
+        object_manager_(access_service()->object_for_path(
+            dbus::types::ObjectPath("/"))) {
+    std::cout << "BluezAdapterClient::BluezAdapterClient <-->" << std::endl;
+
+    adapter_ = object_manager_->add_object_for_path(dbus::types::ObjectPath("/org/bluez/hci0"));
+
+    signals.interfacesadded = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesAdded>();  // NO LINT
+    signals.interfacesremoved = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesRemoved>();  // NO LINT
+
+    properties.address =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Address>();
+    properties.name =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Name>();
+    properties.alias =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Alias>();
+    properties.powered =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Powered>();
+    properties.discovering =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Discovering>();
+    properties.discoverable =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Discoverable>();
+    properties.pairable =
+        adapter_->get_property<Interfaces::Adapter1::Properties::Pairable>();
+    properties.discoverabletimeout = adapter_->get_property<
+        Interfaces::Adapter1::Properties::DiscoverableTimeout>();
+    properties.pairabletimeout =
+        adapter_
+            ->get_property<Interfaces::Adapter1::Properties::PairableTimeout>();
+  }
+
+  ~BluezAdapterClient() {
+    std::cout << "BluezAdapterClient::~BluezAdapterClient()" << std::endl;
+    access_bus()->stop();
+  }
+
+  /** @fn Init
+   *  @brief Initialise BluezAdapterClient and start D-bus listener thread
+   *  @returns None.
+   */
+  void Init() {
+    std::cout << "BluezAdapterClient::Init -->" << std::endl;
+
+    std::thread dbus_systemlistener{std::bind(&dbus::Bus::run, access_bus())};
+    dbus_systemlistener.detach();
+    std::cout << "BluezAdapterClient::Init <--" << std::endl;
+  }
+
+  /** @fn Address
+   *  @brief Get pointer for BT device address property.
+   *  @returns BT device address pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Address>>
+  Address() {
+    return properties.address;
+  }
+
+  /** @fn Name
+   *  @brief Get pointer for BT device name property.
+   *  @returns BT device name pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
+  Name() {
+    return properties.name;
+  }
+
+  /** @fn Alias
+   *  @brief Get pointer for BT device alias property.
+   *  @returns BT device alias pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
+  Alias() {
+    return properties.alias;
+  }
+
+  /** @fn Powered
+   *  @brief Get pointer for BT device Powered property.
+   *  @returns BT device Powered pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Powered>>
+  Powered() {
+    return properties.powered;
+  }
+
+  /** @fn Discovering
+   *  @brief Get pointer for BT device Discovering property.
+   *  @returns BT device Discovering pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
+      Discovering() {
+    return properties.discovering;
+  }
+
+  /** @fn Discoverable
+   *  @brief Get pointer for BT device Discoverable property.
+   *  @returns BT device Discoverable pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Discoverable>>
+  Discoverable() {
+    return properties.discoverable;
+  }
+
+  /** @fn Pairable
+   *  @brief Get pointer for BT device Pairable property.
+   *  @returns BT device Pairable pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::Pairable>>
+  Pairable() {
+    return properties.pairable;
+  }
+
+  /** @fn DiscoverableTimeout
+   *  @brief Get pointer for BT device DiscoverableTimeout property.
+   *  @returns BT device DiscoverableTimeout pointer.
+   */
+  std::shared_ptr<core::dbus::Property<
+      Interfaces::Adapter1::Properties::DiscoverableTimeout>>
+  DiscoverableTimeout() {
+    return properties.discoverabletimeout;
+  }
+
+  /** @fn PairableTimeout
+   *  @brief Get pointer for BT device PairableTimeout property.
+   *  @returns BT device PairableTimeout pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::PairableTimeout>>
+  PairableTimeout() {
+    return properties.pairabletimeout;
+  }
+
+  /** @fn GetObjectPtr
+   *  @brief Get object manager pointer
+   *  @returns object manager pointer.
+   */
+  core::dbus::Object::Ptr GetObjectPtr() {
+    std::cout << "BluezAdapterClient::GetObjectPtr -->" << std::endl;
+    return object_manager_;
+  }
+
+  /** @fn InterfacesAdded
+   *  @brief Get pointer to invoke BT device interface added methods.
+   *  @returns BT device interface added pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
+      InterfacesAdded() {
+    return signals.interfacesadded;
+  }
+
+  /** @fn InterfacesRemoved
+   *  @brief Get pointer to invoke BT device interface removed methods.
+   *  @returns BT device interface removed pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
+      InterfacesRemoved() {
+    return signals.interfacesremoved;
+  }
+
+  /** @fn GetManagedObjects
+   *  @brief Get D-bus objects managed
+   *  @returns Return D-bus objects managed
+   */
+  inline  core::dbus::Result<adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties> GetManagedObjects() {  // NO LINT
+     std::cout << "BluezAdapterClient::GetManagedObjects -->" << std::endl;
+     return object_manager_->invoke_method_synchronously<Interfaces::ObjectManager::Methods::GetManagedObjects,  // NO LINT
+                     adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties>();  // NO LINT
+  }
+
+  /** @fn SetAlias
+   *  @brief Set BlueZ device alias
+   *  @returns None
+   */
+  inline void SetAlias(std::string name) {
+    std::cout << "BluezAdapterClient::SetAlias -->" << name << std::endl;
+    properties.alias->set(name);
+  }
+
+  /** @fn SetPowered
+   *  @brief Set BlueZ powered flag
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetPowered(bool value) {
+    std::cout << "BluezAdapterClient::SetPowered -->" << value << std::endl;
+    properties.powered->set(value);
+  }
+
+  /** @fn GetPowered
+   *  @brief Get BlueZ powered flag
+   *  @returns current value of the BlueZ powered flag.
+   */
+  inline bool GetPowered() {
+    std::cout << "BluezAdapterClient::GetPowered -->" << std::endl;
+    return properties.powered->get();
+  }
+
+  /** @fn SetDiscoverable
+   *  @brief Set BlueZ discoverable flag
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetDiscoverable(bool value) {
+    std::cout << "BluezAdapterClient::SetDiscoverable -->" << value << std::endl;
+    properties.discoverable->set(value);
+  }
+
+  /** @fn SetPairable
+   *  @brief Set BlueZ pairable flag
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetPairable(bool value) {
+    std::cout << "BluezAdapterClient::SetPairable -->" << value << std::endl;
+    properties.pairable->set(value);
+  }
+
+  /** @fn SetDiscoverableTimeout
+   *  @brief Set BlueZ discoverable timeout
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetDiscoverableTimeout(std::uint32_t value) {
+    std::cout << "BluezAdapterClient::SetDiscoverableTimeout -->"
+              << value << std::endl;
+    properties.discoverabletimeout->set(value);
+  }
+
+  /** @fn SetPairableTimeout
+   *  @brief Set BlueZ pairable timeout
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetPairableTimeout(std::uint32_t value) {
+    std::cout << "BluezAdapterClient::SetPairableTimeout -->"
+              << value << std::endl;
+    properties.pairabletimeout->set(value);
+  }
+
+  /** @fn StartDiscovery
+   *  @brief Start BlueZ device discover
+   *  @returns None
+   */
+  inline void StartDiscovery() {
+    std::cout << "BluezAdapterClient::StartDiscovery -->" << std::endl;
+    adapter_->invoke_method_asynchronously<
+        Interfaces::Adapter1::Methods::StartDiscovery, void>();
+    return;
+  }
+
+  /** @fn GetDiscovering
+   *  @brief Get BlueZ Discovering  flag
+   *  @returns current value of the BlueZ Discovering  flag.
+   */
+  inline bool GetDiscovering () {
+    std::cout << "BluezAdapterClient::GetDiscovering  -->" << std::endl;
+    return properties.discovering->get();
+  }
+
+  /** @fn StopDiscovery
+   *  @brief Stop BlueZ device discover
+   *  @returns None
+   */
+  inline void StopDiscovery() {
+    std::cout << "BluezAdapterClient::StopDiscovery -->" << std::endl;
+    adapter_->invoke_method_asynchronously<
+        Interfaces::Adapter1::Methods::StopDiscovery, void>();
+    return;
+  }
+
+  /** @fn RemoveDevice
+   *  @brief Remove device in BlueZ interface
+   *  @param object object path to be removed
+   *  @returns None
+   */
+  inline void RemoveDevice(core::dbus::types::ObjectPath object) {
+    std::cout << "BluezAdapterClient::RemoveDevice -->" << std::endl;
+    adapter_->invoke_method_asynchronously<
+        Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
+    return;
+  }
+
+ private:
+  struct {
+    std::shared_ptr<
+    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
+    interfacesadded;
+    std::shared_ptr<
+    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
+    interfacesremoved;
+  } signals;
+
+  struct {
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Address>>
+        address;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
+        name;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
+        alias;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Powered>>
+        powered;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
+        discovering;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Discoverable>>
+        discoverable;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::Pairable>>
+        pairable;
+    std::shared_ptr<core::dbus::Property<
+        Interfaces::Adapter1::Properties::DiscoverableTimeout>>
+        discoverabletimeout;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::PairableTimeout>>
+        pairabletimeout;
+  } properties;
+
+  core::dbus::Object::Ptr object_manager_;
+  core::dbus::Object::Ptr adapter_;
+};
+}  // namespace bluetooth
+}  // namespace connectivity
+}  // namespace adk
+
+#endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZADAPTERCLIENT_H_

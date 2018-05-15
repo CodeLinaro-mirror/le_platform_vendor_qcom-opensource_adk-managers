@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.0)
+
+project(button-manager)
+
+add_definitions(-DCONFIG_PATH="${CONFIG_BUTTON_DB}")
+
+link_directories(
+  ${ADK_IPC_LIBRARY_DIRS}
+  ${ADK_CONFIG_LIBRARY_DIRS}
+  ${DBUSCPP_LIBRARY_DIRS}
+)
+
+add_executable (
+  ${PROJECT_NAME}
+  src/main.cc
+  src/button-config.cc
+  src/button-manager.cc
+  src/button-manager-service.cc
+)
+
+target_link_libraries (
+  ${PROJECT_NAME}
+  ${CMAKE_THREAD_LIBS_INIT}
+  ${DBUSCPP_LIBRARIES}
+  ${ADK_IPC_LIBRARIES}
+  ${ADK_CONFIG_LIBRARIES}
+)
+
+target_include_directories (
+  ${PROJECT_NAME} PUBLIC
+  ${DBUSCPP_INCLUDE_DIRS}
+  ${ADK_IPC_INCLUDE_DIRS}
+  ${ADK_CONFIG_INCLUDE_DIRS}
+)
+
+install(
+  TARGETS ${PROJECT_NAME} RUNTIME
+  DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+if (UNIT_TESTS_ENABLED)
+  add_subdirectory(test)
+endif()

@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.0)
+
+project(rules-manager)
+
+set(CONFIG_RULES_DB "./adk.rules.db" CACHE STRING "")
+add_definitions(-DCONFIG_FILENAME="${CONFIG_RULES_DB}")
+
+link_directories(
+  ${ADK_IPC_LIBRARY_DIRS}
+  ${ADK_CONFIG_LIBRARY_DIRS}
+  ${DBUSCPP_LIBRARY_DIRS}
+)
+
+add_executable (
+  ${PROJECT_NAME}
+  src/main.cc
+  src/rules-manager.cc
+  src/rules-manager-service.cc
+  src/rules-manager-config.cc
+)
+
+target_link_libraries (
+  ${PROJECT_NAME}
+  ${CMAKE_THREAD_LIBS_INIT}
+  ${ADK_IPC_LIBRARIES}
+  ${ADK_CONFIG_LIBRARIES}
+  ${DBUSCPP_LIBRARIES}
+)
+
+target_include_directories(
+  ${PROJECT_NAME} PUBLIC
+  ${ADK_IPC_INCLUDE_DIRS}
+  ${ADK_CONFIG_INCLUDE_DIRS}
+  ${DBUSCPP_INCLUDE_DIRS}
+)
+
+install(
+  TARGETS ${PROJECT_NAME} RUNTIME
+  DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

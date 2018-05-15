@@ -1,0 +1,347 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#include "button-manager.h"
+
+#include <linux/input.h>
+#include <cerrno>
+#include <chrono>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <thread>
+#include <tuple>
+
+#include "adk/ipc/serviceemitter.h"
+#include "adk/log.h"
+#include "button-config.h"
+#include "file-system-interface.h"
+
+namespace adk {
+namespace button {
+
+using std::cerr;
+using std::cout;
+using std::endl;
+using std::exit;
+
+using IpcStatusPayload = std::map<std::string, ipc::Service::AdkVariant>;
+
+// Path to database file containing configuration (provided by cmake)
+const char kConfigDatabaseFilePath[] = CONFIG_PATH;
+
+// Namespace to use for emitting ADK IPC status signals
+const char kIpcEmitterNamespace[] = "Button";
+
+// Map of button events to ADK IPC status signal names
+const std::map<ButtonEvent, std::string> kIpcStatusNames = {
+    {kButtonEventShortPress, "pressed"},
+    {kButtonEventLongPress, "long_pressed"},
+    {kButtonEventVeryLongPress, "very_long_pressed"},
+};
+
+// Private implementation methods and variables
+class ButtonManager::Private {
+ public:
+  Private(ipc::Emitter* ipc_service, posix::FileSystemInterface* file_system)
+      : ipc_service_(ipc_service),
+        file_system_(file_system),
+        running_(false),
+        processing_keys_(true) {}
+
+  void EventHandler();
+
+  ButtonConfig button_config_;
+  ipc::Emitter* ipc_service_;
+  posix::FileSystemInterface* file_system_;
+  std::thread event_handler_thread_;
+  bool running_;
+  int self_pipe_[posix::kPipeSize];
+  int input_device_;
+
+ private:
+  void ProcessInput(const struct input_event& event);
+  void HandleKeyPress(uint16_t key_code,
+                      const std::chrono::milliseconds& press_time);
+  void HandleKeyRelease(uint16_t key_code,
+                        const std::chrono::milliseconds& release_time);
+  void SendButtonEvent(ButtonEvent button_event,
+                       const std::string& button_name);
+
+  bool processing_keys_;
+  KeyCombo keys_pressed_;
+  std::map<uint16_t, std::chrono::milliseconds> key_press_times_;
+};
+
+ButtonManager::ButtonManager(ipc::Emitter* ipc_service,
+                             posix::FileSystemInterface* file_system)
+    : self_(new Private(ipc_service, file_system)) {
+  self_->button_config_.LoadConfigFrom(kConfigDatabaseFilePath);
+}
+
+// Destructor - Must be in same compilation unit as self_ is constructed
+ButtonManager::~ButtonManager() {}
+
+bool ButtonManager::Run() {
+  // Check not already running
+  if (self_->running_) {
+    ADK_LOG_WARNING("ButtonManager::Run called when already running");
+    return false;
+  }
+
+  // Check parameters passed in constructor were valid
+  if (self_->ipc_service_ == nullptr || self_->file_system_ == nullptr) {
+    ADK_LOG_ERROR("ButtonManager constructed with invalid parameters");
+    return false;
+  }
+
+  // Open input device
+  self_->input_device_ = self_->file_system_->Open(
+      self_->button_config_.GetInputDevicePath(), O_RDONLY);
+  if (self_->input_device_ < 0) {
+    ADK_LOG_WARNING("Unable to open configured input device \"%s\".",
+                    self_->button_config_.GetInputDevicePath().c_str());
+    return false;
+  }
+
+  // Set up a self-pipe to allow exiting of the event handler poll() loop
+  if (self_->file_system_->Pipe(self_->self_pipe_, O_NONBLOCK) < 0) {
+    ADK_LOG_ERROR("Error opening self-pipe");
+    if (self_->file_system_->Close(self_->input_device_) < 0) {
+      ADK_LOG_ERROR("Error closing input device file descriptor: %d",
+                    self_->input_device_);
+    }
+    return false;
+  }
+
+  // Start event handler in a separate thread
+  self_->running_ = true;
+  self_->event_handler_thread_ =
+      std::thread([this]() { self_->EventHandler(); });
+
+  return true;
+}
+
+// Entry point to the main input event handler loop (does not return until
+// Stop() is called). Provides the core functionality of the button manager.
+void ButtonManager::Private::EventHandler() {
+  // Set up read file descriptors for poll()
+  enum { kPollSelfPipe = 0, kPollInputDevice, kPollNumFds };
+  struct pollfd poll_fds[kPollNumFds] = {
+      {self_pipe_[posix::kPipeReadFd], POLLIN, 0}, {input_device_, POLLIN, 0},
+  };
+
+  // Start event reading poll() loop
+  struct input_event event;
+  while (running_) {
+    // Block until poll() detects activity on a file descriptor
+    if (file_system_->Poll(poll_fds, kPollNumFds, -1) <= 0) {
+      // Error - probably a signal interrupt so break out
+      ADK_LOG_WARNING("poll failed errno = %d", errno);
+      break;
+    }
+
+    // Activity detected, check if it was triggered by the self-pipe
+    if (poll_fds[kPollSelfPipe].revents & POLLIN) {
+      // It was, read all data out of the pipe in a loop then exit cleanly
+      uint8_t byte;
+      while (file_system_->Read(self_pipe_[posix::kPipeReadFd], &byte,
+                                sizeof(byte)) == sizeof(byte)) {
+        continue;
+      }
+      break;
+    } else if (poll_fds[kPollSelfPipe].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on self-pipe: %d",
+                    poll_fds[kPollSelfPipe].revents);
+      break;
+    }
+
+    // Check if it was triggered by an error on the input device
+    if (!(poll_fds[kPollInputDevice].revents & POLLIN)) {
+      ADK_LOG_ERROR("poll error on input device: %d",
+                    poll_fds[kPollInputDevice].revents);
+      break;
+    }
+
+    // Otherwise, poll() must have detected an event from the input device
+    if (file_system_->Read(input_device_, &event, sizeof(event)) !=
+        sizeof(event)) {
+      ADK_LOG_ERROR("Error reading input device file descriptor: %d",
+                    input_device_);
+      break;
+    }
+
+    // Process the input event
+    ProcessInput(event);
+  }
+
+  // Clean up, close input device file descriptor
+  if (file_system_->Close(input_device_) < 0) {
+    ADK_LOG_ERROR("Error closing file descriptor: %d", input_device_);
+    exit(EXIT_FAILURE);
+  }
+
+  // Close both ends of self-pipe
+  for (int i = 0; i < posix::kPipeSize; i++) {
+    if (file_system_->Close(self_pipe_[i]) < 0) {
+      ADK_LOG_ERROR("Error closing self-pipe descriptor: %d", self_pipe_[i]);
+      exit(EXIT_FAILURE);
+    }
+  }
+}
+
+bool ButtonManager::Stop() {
+  // Check already running
+  if (!self_->running_) {
+    ADK_LOG_WARNING("ButtonManager::Stop called when not running");
+    return true;
+  }
+
+  // Stop main event handler loop by writing to self-pipe
+  const uint8_t byte = 0;
+  if (self_->file_system_->Write(self_->self_pipe_[posix::kPipeWriteFd], &byte,
+                                 sizeof(byte)) == -1 &&
+      errno != EAGAIN) {
+    ADK_LOG_ERROR("Error writing to self-pipe");
+    return false;
+  }
+
+  // Wait for thread to terminate cleanly
+  if (self_->event_handler_thread_.joinable()) {
+    self_->event_handler_thread_.join();
+  }
+
+  // Clear running flag
+  self_->running_ = false;
+
+  return true;
+}
+
+// Process input events from the kernel and call the appropriate handler.
+void ButtonManager::Private::ProcessInput(const struct input_event& event) {
+  if (event.type != EV_KEY) {
+    // Ignore non-key events
+    return;
+  }
+
+  // Calculate event time in milliseconds from posix timeval c struct
+  auto event_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::seconds(event.time.tv_sec) +
+      std::chrono::microseconds(event.time.tv_usec));
+
+  if (event.value == 1) {
+    // Key press
+    HandleKeyPress(event.code, event_time_ms);
+  } else if (event.value == 0) {
+    // Key release
+    HandleKeyRelease(event.code, event_time_ms);
+  }
+  // else ignore
+}
+
+// Handle a press of a key with the given time stamp.
+// Check if there is a mapping for the key and if so, record the press and time
+void ButtonManager::Private::HandleKeyPress(
+    uint16_t key_code, const std::chrono::milliseconds& press_time) {
+  ADK_LOG_DEBUG("key code: %04x", key_code);
+
+  if (!button_config_.MapContains(key_code)) {
+    // Key not in any combo - ignore
+    return;
+  }
+
+  // Add key to pressed list and record its press time
+  keys_pressed_.insert(key_code);
+  key_press_times_[key_code] = press_time;
+
+  if (!button_config_.MapContains(keys_pressed_)) {
+    // Not a valid key combination, stop processing until all keys released
+    processing_keys_ = false;
+  }
+}
+
+// Handle a release of a key with the given time stamp.
+// Calculate press duration, look up event and send it on the ADK IPC bus.
+void ButtonManager::Private::HandleKeyRelease(
+    uint16_t key_code, const std::chrono::milliseconds& release_time) {
+  if (keys_pressed_.count(key_code) == 0) {
+    // No previous press for this key, ignore
+    return;
+  }
+
+  if (processing_keys_) {
+    // Calculate initial press time of combination
+    auto press_time = key_press_times_[key_code];
+    for (auto& key : keys_pressed_) {
+      // Look for latest press time
+      if (key_press_times_[key] > press_time) {
+        press_time = key_press_times_[key];
+      }
+    }
+
+    // Get button event and name from config mappings
+    auto press_duration = release_time - press_time;
+    auto button_event = button_config_.GetButtonEvent(press_duration);
+    auto button_name = button_config_.GetButtonName(keys_pressed_);
+
+    // Send event out on ADK IPC bus
+    SendButtonEvent(button_event, button_name);
+
+    // Don't process any more keys until all are released
+    processing_keys_ = false;
+  }
+
+  keys_pressed_.erase(key_code);
+  key_press_times_.erase(key_code);
+
+  if (keys_pressed_.empty()) {
+    // All keys released, start processing key combinations again
+    processing_keys_ = true;
+  }
+}
+
+// Send a status signal for given button event using the parent IPC service
+void ButtonManager::Private::SendButtonEvent(ButtonEvent button_event,
+                                             const std::string& button_name) {
+  auto status_name = kIpcStatusNames.at(button_event);
+
+  IpcStatusPayload payload;
+  payload["button"] =
+      ipc::Service::AdkVariant::encode<std::string>(button_name);
+
+  ipc_service_->EmitMessageSignal(
+      std::make_tuple(kIpcEmitterNamespace, status_name, payload));
+
+  ADK_LOG_DEBUG("Emit status signal: %s.%s, payload: button=\"%s\"",
+                kIpcEmitterNamespace, status_name.c_str(), button_name.c_str());
+}
+
+}  // namespace button
+}  // namespace adk

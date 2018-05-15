@@ -1,0 +1,144 @@
+#!/bin/sh
+#
+# Copyright (c) 2018, The Linux Foundation. All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are
+# met:
+#     * Redistributions of source code must retain the above copyright
+#       notice, this list of conditions and the following disclaimer.
+#     * Redistributions in binary form must reproduce the above
+#       copyright notice, this list of conditions and the following
+#       disclaimer in the documentation and/or other materials provided
+#       with the distribution.
+#     * Neither the name of The Linux Foundation nor the names of its
+#       contributors may be used to endorse or promote products derived
+#       from this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+# WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+# ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+# BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+# BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+# WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+# OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+# IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+
+convPassphraseToPsk() {
+        local ssid="$1"
+        local passphrase="$2"
+
+        wpa_passphrase "$ssid" "$passphrase" | grep '^\s*psk=' | sed 's/^\s*psk=//'
+}
+
+configure_param() {
+        local param="$1"
+        local value="$2"
+        local file="$3"
+
+        #Replace the value of the input param with the input value
+
+        #If the line starts with the param
+       	sed -i "s/^$param=.*/$param=$value/" "$file"
+        #If the the param is commented out
+       	sed -i "s/^#$param=.*/$param=$value/" "$file"
+        #TO-DO: we should combine the above two seds
+}
+
+
+backup_home_ap_wpa_supplicant_conf() {
+	cp /data/misc/wifi/wpa_supplicant.conf /data/misc/wifi/wpa_supplicant_home_ap.conf
+}
+
+restore_home_ap_wpa_supplicant_conf() {
+	cp /data/misc/wifi/wpa_supplicant_home_ap.conf /data/misc/wifi/wpa_supplicant.conf
+}
+
+
+update_wpa_supplicant_conf() {
+
+        local ssid="$1"
+        local key="$2"
+        local file="/data/misc/wifi/wpa_supplicant.conf"
+
+        hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
+        local key_mgmt
+        local psk
+
+        if [ -z "$key" ]; then
+                key_mgmt="NONE"
+        else
+                key_mgmt="WPA-PSK"
+                psk="$(convPassphraseToPsk "$ssid" "$key")"
+        fi
+
+	cat > /data/misc/wifi/wpa_supplicant.conf.tmp <<-EOF
+	ctrl_interface=/var/run/wpa_supplicant
+	network={
+		scan_ssid=1
+		key_mgmt=$key_mgmt
+		ssid=$hexSsid
+		${psk:+psk=$psk}
+	}
+	EOF
+	mv /data/misc/wifi/wpa_supplicant.conf.tmp "$file"
+}
+
+configure_ap_ssid() {
+        local ssid="$1"
+        local file="$2"
+        local param
+        #local hexSSid
+
+        # Name of the entry for hostapd vs wpa_supplicant
+        [ -z "$file" ] && param=ssid2 || param=ssid
+
+        # Use hex format so we don't need to care about escaping the string
+        #hexSsid=$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')
+        #sed -i "s/^$param=.*/$param=$hexSsid/" "$file"
+        sed -i "s/^$param=.*/$param=$ssid/" "$file"
+
+        # Disable password
+        sed -i "s/^wpa=/#wpa=/" "$file"
+}
+
+configure_mlan_ap_ssid_and_password() {
+
+        local ssid="$1"
+        local password="$2"
+        local file="$3"
+        local psk
+
+        configure_ap_ssid "$ssid" "$file"
+        configure_param "wpa_passphrase" "$2" "$file"
+
+        # Enable security
+        sed -i "s/^#wpa=/wpa=/" "$file"
+}
+
+if [ "$1" = "update_wpa_supplicant_conf" ]; then
+	update_wpa_supplicant_conf $2 $3
+elif [ "$1" = "onboard_ap_ssid" ]; then
+	configure_ap_ssid $2 /data/misc/wifi/hostapd.conf
+elif [ "$1" = "onboard_ap_param" ]; then
+	configure_param $2 $3 /data/misc/wifi/hostapd.conf
+elif [ "$1" = "onboard_ap_sta_ssid" ]; then
+	configure_ap_ssid $2 /data/misc/wifi/sta_mode_hostapd.conf
+elif [ "$1" = "onboard_ap_sta_param" ]; then
+	configure_param $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+elif [ "$1" = "mlan_ap_param" ]; then
+	configure_param $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+elif [ "$1" = "mlan_ap_ssid_and_password" ]; then
+	configure_mlan_ap_ssid_and_password $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+elif [ "$1" = "backup_home_ap_wpa_supplicant_conf" ]; then
+	backup_home_ap_wpa_supplicant_conf
+elif [ "$1" = "restore_home_ap_wpa_supplicant_conf" ]; then
+	restore_home_ap_wpa_supplicant_conf
+else
+	echo "wifi_config_update: not yet supported"
+fi
+

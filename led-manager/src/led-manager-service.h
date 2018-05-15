@@ -1,0 +1,102 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef LED_MANAGER_SRC_LED_MANAGER_SERVICE_H_
+#define LED_MANAGER_SRC_LED_MANAGER_SERVICE_H_
+
+#include "ledconfig.h"
+
+#include <map>
+#include <memory>
+#include <string>
+
+#include <adk/config/config.h>
+#include <adk/ipc/servicefactory.h>
+#include <adk/ipc/servicelistener.h>
+
+namespace adk {
+namespace led {
+
+/**
+  * @class LedManager
+  *
+  * @brief LedManager is the main LED manager class
+  */
+
+class LedManager {
+public:
+  LedManager();
+  ~LedManager();
+  // configuration file
+  std::unique_ptr<LedConfig>
+      led_config_; /**< LED configuration used by LED Manager */
+};
+
+/**
+  * @class LedMgrService
+  *
+  * @brief LedMgrService is the main LED manager service
+  *
+  * Provides LED functionality from the ADK bus via the following messages:
+  *
+  * <tt>start_pattern "pattern=\<Pattern>"</tt> where \a pattern has previously
+ * been defined
+  *    using the config database.\n
+  *    Calling <tt>start_pattern</tt> will stop a pattern currently running on
+ * the same
+  *    'group' of LEDs.\n
+  * <tt>stop_pattern "pattern=\<Pattern>"</tt> stops any pattern currently
+ * running on the pattern's LED group.
+  */
+
+class LedMgrService : public ipc::Listener {
+public:
+  typedef std::shared_ptr<LedMgrService>
+      Ptr; //!< Needed by resolve_service_on_bus()
+  LedMgrService();
+  ~LedMgrService();
+  void Stop(); //!< Stop the LED Manager service
+
+private:
+  // ADK LED namespace for IPC message
+  const std::string led_namespace = "led";
+  typedef void (adk::led::LedMgrService::*handler)(
+      const AdkMessageSignalPayload &command);
+  // From Listener
+  virtual bool StartSignalListeners();
+  void HandleStartPattern(const AdkMessageSignalPayload &command);
+  void HandleStopPattern(const AdkMessageSignalPayload &command);
+  std::unique_ptr<LedManager> priv_;
+
+  std::map<std::string, handler> led_messages_;
+};
+} // namespace led
+} // namespace adk
+
+#endif // LED_MANAGER_SRC_LED_MANAGER_SERVICE_H_

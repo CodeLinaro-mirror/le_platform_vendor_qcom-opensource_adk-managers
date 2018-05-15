@@ -1,0 +1,212 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICECLIENT_H_
+#define CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICECLIENT_H_
+
+#include "bluezdeviceinterface.h"
+
+#include <core/dbus/service.h>
+#include <core/dbus/skeleton.h>
+#include <core/dbus/stub.h>
+
+#include <core/dbus/asio/executor.h>
+#include <core/dbus/bus.h>
+#include <core/dbus/interfaces/properties.h>
+#include <core/dbus/object.h>
+#include <core/dbus/property.h>
+
+#include <memory>
+#include <string>
+#include <unistd.h>
+
+/** @file bluezdeviceclient.h */
+
+/**
+  * @class BluezdeviceClient
+  *
+  * @brief BluezDeviceClient is a class for interfacing with the Bluez Device interface.
+  *
+  **/
+namespace adk {
+namespace connectivity {
+namespace bluetooth {
+class BluezDeviceClient {
+ public:
+  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezDeviceClient> Ptr;
+    BluezDeviceClient(const core::dbus::Object::Ptr object_ptr,
+                      const core::dbus::types::ObjectPath path)
+    : object_(object_ptr->add_object_for_path(path)) {  // NO LINT
+
+    std::cout << "BluezDeviceClient::BluezDeviceClient()" << std::endl;
+
+    properties.address =
+        object_->get_property<DeviceInterfaces::Device1::Properties::Address>();
+    properties.name =
+        object_->get_property<DeviceInterfaces::Device1::Properties::Name>();
+    properties.paired =
+        object_->get_property<DeviceInterfaces::Device1::Properties::Paired>();
+    properties.connected =
+        object_->get_property<DeviceInterfaces::Device1::Properties::Connected>();
+    properties.Class =
+        object_->get_property<DeviceInterfaces::Device1::Properties::Class>();
+  }
+
+  ~BluezDeviceClient() {
+    std::cout << "BluezDeviceClient::~BluezDeviceClient()" << std::endl;
+  }
+
+  /** @fn Address
+   *  @brief Get pointer for BT remote device Name property.
+   *  @returns BT device Name pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::Address>>
+      Address() {
+    return properties.address;
+  }
+
+  /** @fn Name
+   *  @brief Get pointer for BT remote device Name property.
+   *  @returns BT device Name pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::Name>>
+  Name() {
+    return properties.name;
+  }
+
+  /** @fn Paired
+   *  @brief Get pointer for BT remote device Paired property.
+   *  @returns BT device Paired pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::Paired>>
+  Paired() {
+    return properties.paired;
+  }
+
+  /** @fn Connected
+   *  @brief Get pointer for BT remote device Connected property.
+   *  @returns BT device Connected pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::Connected>>
+  Connected() {
+    return properties.connected;
+  }
+
+  /** @fn Class
+   *  @brief Get pointer for BT remote device Class property.
+   *  @returns BT device Class pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::Class>>
+  Class() {
+    return properties.Class;
+  }
+
+  /** @fn Pair
+   *  @brief Invoke BlueZ Pair method
+   *  @returns None
+   */
+  inline void Pair() {
+    std::cout << "BluezDeviceClient::Pair -->" << std::endl;
+    object_->invoke_method_asynchronously<
+    DeviceInterfaces::Device1::Methods::Pair, void>();
+    return;
+  }
+
+  /** @fn Connect
+   *  @brief Invoke BlueZ Connect method
+   *  @returns None
+   */
+  inline void Connect() {
+    std::cout << "BluezDeviceClient::Connect -->" << std::endl;
+    object_->invoke_method_asynchronously<
+    DeviceInterfaces::Device1::Methods::Connect, void>();
+    return;
+  }
+
+  /** @fn Disconnect
+   *  @brief Invoke BlueZ Disconnect method
+   *  @returns None
+   */
+  inline void Disconnect() {
+    std::cout << "BluezDeviceClient::Disconnect -->" << std::endl;
+    object_->invoke_method_asynchronously<
+    DeviceInterfaces::Device1::Methods::Disconnect, void>();
+    return;
+  }
+
+  /** @fn CancelPairing
+   *  @brief Invoke BlueZ CancelPairing method
+   *  @returns None
+   */
+  inline void CancelPairing() {
+    std::cout << "BluezDeviceClient::CancelPairing -->" << std::endl;
+    object_->invoke_method_asynchronously<
+    DeviceInterfaces::Device1::Methods::CancelPairing, void>();
+    return;
+  }
+
+  /** @fn GetRemoteName
+   *  @brief Get BlueZ device name
+   *  @returns current value of the BlueZ powered flag.
+   */
+  inline std::string GetRemoteName() {
+    std::cout << "BluezAdapterClient::GetRemoteName -->" << std::endl;
+    return properties.name->get();
+  }
+
+ private:
+  struct {
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::Address>>
+        address;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::Name>>
+        name;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::Paired>>
+        paired;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::Connected>>
+        connected;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::Class>>
+        Class;
+  } properties;
+
+  core::dbus::Object::Ptr object_;
+};
+}  //  namespace bluetooth
+}  //  namespace connectivity
+}  //  namespace adk
+#endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICECLIENT_H_

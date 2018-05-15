@@ -1,0 +1,63 @@
+cmake_minimum_required(VERSION 3.0)
+
+project(adk-modules)
+
+# Configuration options
+option(WITH_CONNECTIVITY_MANAGER "Set to ON to build the connectivity manager binaries" OFF)
+option(WITH_TESTS "Enable building and automatic running of unit tests" ON)
+
+set(GTEST_DIR "" CACHE PATH "Path to googletest source directory (containing GTest/GMock)")
+
+set(CONFIG_BUTTON_DB "adk.button.db" CACHE STRING "Path to the button-manager config database")
+set(CONFIG_LED_DB "adk.led.db" CACHE STRING "Path to the led-manager config database")
+
+# Compilation options
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wl,--no-as-needed -lpthread")
+
+include(GNUInstallDirs)
+
+find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
+
+pkg_check_modules(DBUSCPP dbus-cpp>=5.0 REQUIRED)
+pkg_check_modules(ADK_IPC adk-ipc REQUIRED)
+pkg_check_modules(ADK_CONFIG adk-config REQUIRED)
+
+# Unit testing with Google Test framework
+if(WITH_TESTS)
+  if(GTEST_DIR)
+    if(NOT EXISTS ${GTEST_DIR}/googlemock/CMakeLists.txt)
+        message(FATAL_ERROR "GTEST_DIR doesn't point to a googletest project")
+    endif()
+    message("-- Found googletest source: ${GTEST_DIR}")
+    # Prevent overriding the parent project's compiler/linker settings
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    # Add googletest directly to our build. This adds the following targets:
+    # gtest, gtest_main, gmock and gmock_main.
+    add_subdirectory(${GTEST_DIR} ${CMAKE_BINARY_DIR}/googletest EXCLUDE_FROM_ALL)
+    set(UNIT_TESTS_ENABLED ON)
+  else()
+    message("-- Unit tests disabled - GTest not found (set GTEST_DIR)")
+  endif()
+else()
+  message ("-- Unit tests disabled - WITH_TESTS=OFF")
+endif()
+
+if(UNIT_TESTS_ENABLED)
+  enable_testing()
+  # Build common fake / stub libraries
+  add_subdirectory(test)
+endif()
+
+# Add manager projects
+add_subdirectory(button-manager)
+add_subdirectory(led-manager)
+add_subdirectory(rules-manager)
+add_subdirectory(display-manager)
+add_subdirectory(audio-manager)
+
+if(WITH_CONNECTIVITY_MANAGER)
+  add_subdirectory(connectivity-manager)
+endif()
+
