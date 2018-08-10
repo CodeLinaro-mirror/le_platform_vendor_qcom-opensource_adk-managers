@@ -41,12 +41,115 @@ GlobalController::GlobalController(
     : audio_manager_(audio_manager) {
 }
 
+#ifdef HAVE_SYSTEMD
+int GlobalController::property_get_volume(
+    sd_bus *bus,
+    const char *path,
+    const char *interface,
+    const char *property,
+    sd_bus_message *reply,
+    void *userdata,
+    sd_bus_error *error) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+
+    return sd_bus_message_append(reply, "d", gc->default_sink_.volume_);
+}
+
+int GlobalController::property_set_volume(
+    sd_bus *bus,
+    const char *path,
+    const char *interface,
+    const char *property,
+    sd_bus_message *reply,
+    void *userdata,
+    sd_bus_error *error) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+
+    double volume_level;
+
+    int r = sd_bus_message_read(reply, "d", &volume_level);
+    if (r < 0) {
+        std::cout << "SD_BUS message reading failed" << std::endl;
+    }
+
+    volume_level = (volume_level < 0.0) ? 0.0 : (volume_level > 1.0) ? 1.0 : volume_level;
+
+    gc->AudioVolumeSet(volume_level);
+
+    return 1;
+}
+
+int GlobalController::property_get_mute(
+    sd_bus *bus,
+    const char *path,
+    const char *interface,
+    const char *property,
+    sd_bus_message *reply,
+    void *userdata,
+    sd_bus_error *error) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+
+    return sd_bus_message_append(reply, "b", gc->default_sink_.mute_);
+}
+
+int GlobalController::property_set_mute(
+    sd_bus *bus,
+    const char *path,
+    const char *interface,
+    const char *property,
+    sd_bus_message *reply,
+    void *userdata,
+    sd_bus_error *error) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+
+    bool mute_status;
+
+    int r = sd_bus_message_read(reply, "b", &mute_status);
+    if (r < 0) {
+        std::cout << "SD_BUS message reading failed" << std::endl;
+    }
+
+    gc->AudioMuteSet(mute_status);
+
+    return 1;
+}
+#endif
+
 void GlobalController::Init() {
     if (!PAInit())
         PAQuit();
+
+#ifdef HAVE_SYSTEMD
+    dbus_conn_ = (sd_bus *)audio_manager_.GetDBusConnection();
+
+    // The vtable implements the com.qualcomm.qti.adk.audiomanager.global-controller interface
+    static const sd_bus_vtable gc_dbus_vtable[] = {
+        SD_BUS_VTABLE_START(0),
+        SD_BUS_WRITABLE_PROPERTY(GC_DBUS_PROP_VOLUME, "d", GlobalController::property_get_volume, GlobalController::property_set_volume, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_WRITABLE_PROPERTY(GC_DBUS_PROP_MUTE, "b", GlobalController::property_get_mute, GlobalController::property_set_mute, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_VTABLE_END};
+
+    if (dbus_conn_) {
+        int r = sd_bus_add_object_vtable(dbus_conn_,
+            &slot_,
+            GC_DBUS_OBJ_PATH,  // object path
+            GC_DBUS_IF_NAME,   // interface name
+            gc_dbus_vtable,
+            this);
+
+        if (r < 0) {
+            std::cout << "VTable creation failed\n";
+        }
+    }
+#endif
 }
 
 void GlobalController::Deinit() {
+#ifdef HAVE_SYSTEMD
+    if (slot_)
+        sd_bus_slot_unref(slot_);
+#endif
+
     PAQuit();
 }
 
@@ -242,6 +345,13 @@ void GlobalController::UpdateVolumeChange(double volume) {
     event_map["volume"] = adk::ipc::Service::AdkVariant::encode<double>(volume);
     arg_br = std::make_tuple(AM_IPC_NAMESPACE, STATUS_VOLUME_UPDATED, event_map);
     audio_manager_.SendMessageSignal(arg_br);
+
+#ifdef HAVE_SYSTEMD
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, GC_DBUS_OBJ_PATH,
+            GC_DBUS_IF_NAME, "Volume", NULL);
+    }
+#endif
 }
 
 void GlobalController::UpdateMuteChange(bool mute) {
@@ -255,6 +365,13 @@ void GlobalController::UpdateMuteChange(bool mute) {
     event_map["mute"] = adk::ipc::Service::AdkVariant::encode<bool>(mute);
     arg_br = std::make_tuple(AM_IPC_NAMESPACE, STATUS_MUTE_UPDATED, event_map);
     audio_manager_.SendMessageSignal(arg_br);
+
+#ifdef HAVE_SYSTEMD
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, GC_DBUS_OBJ_PATH,
+            GC_DBUS_IF_NAME, "Mute", NULL);
+    }
+#endif
 }
 
 void GlobalController::simple_callback(pa_context *c, int success,
