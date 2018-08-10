@@ -31,6 +31,9 @@
 #include "global-controller.h"
 
 #ifdef HAVE_SYSTEMD
+#    include <poll.h>
+#    include <sys/eventfd.h>
+#    include <systemd/sd-bus.h>
 #    include "player-controller.h"
 #    include "prompt-controller.h"
 #endif
@@ -52,13 +55,13 @@ namespace audiomanager {
 struct AudioManager::Private {
     explicit Private(adk::audiomanager::AudioManager& impl,
         adk::ipc::Emitter& sender, adk::ipc::Listener& receiver)
-        : global_controller_(impl),
+        : global_controller_(impl)
 #ifdef HAVE_SYSTEMD
-        player_controller_(impl),
-        prompt_controller_(impl),
+        , player_controller_(impl)
+        , prompt_controller_(impl)
 #endif
-        ipc_sender_service_(sender),
-        ipc_receiver_service_(receiver) {
+        , ipc_sender_service_(sender)
+        , ipc_receiver_service_(receiver) {
     }
 
     adk::ipc::Emitter& ipc_sender_service_;
@@ -69,9 +72,14 @@ struct AudioManager::Private {
 
     // Extend the controllers that are managed by audio manager
     GlobalController global_controller_;
+
 #ifdef HAVE_SYSTEMD
     PlayerController player_controller_;
     PromptController prompt_controller_;
+
+    std::thread dbus_thread_;
+    sd_bus* dbus_conn_;
+    int stop_fd_;
 #endif
 };
 
@@ -80,7 +88,15 @@ AudioManager::~AudioManager() = default;
 AudioManager::AudioManager(ipc::Emitter& ipc_sender,
     ipc::Listener& ipc_receiver)
     : priv_(new Private(*this, ipc_sender, ipc_receiver)) {
+#ifdef HAVE_SYSTEMD
+    if (sd_bus_open_user(&priv_->dbus_conn_) < 0) {
+        std::cout << "D-Bus not Initialised" << std::endl;
+    }
 
+    if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
+        std::cout << "D-Bus not Initialised" << std::endl;
+    }
+#endif
 }
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
@@ -89,11 +105,50 @@ void* AudioManager::GetPromptControllerObject() {
 }
 #endif
 
+void AudioManager::ProcessRequest() {
+#ifdef HAVE_SYSTEMD
+    struct pollfd fds_[2];
+
+    priv_->stop_fd_ = eventfd(0, 0);
+
+    fds_[0].fd = priv_->stop_fd_;
+    fds_[0].events = POLLIN;
+
+    fds_[1].fd = sd_bus_get_fd(priv_->dbus_conn_);
+    fds_[1].events = POLLIN;
+
+    for (;;) {
+        /* Process requests */
+        int r = sd_bus_process(priv_->dbus_conn_, NULL);
+        if (r < 0) {
+            std::cout << "Failed to process bus: " << strerror(-r) << std::endl;
+        }
+
+        /* we processed a request, try to process another one, right-away */
+        if (r > 0) {
+            continue;
+        }
+
+        /// Wait for the next request to process
+        poll(fds_, 2, -1);
+        if (fds_[0].revents & POLLIN) {
+            break;
+        }
+    }
+#endif
+}
+
 void AudioManager::Stop() {
     priv_->global_controller_.Deinit();
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Deinit();
     priv_->prompt_controller_.Deinit();
+
+    eventfd_write(priv_->stop_fd_, 1ULL);
+    priv_->stop_fd_ = -1;
+    priv_->dbus_thread_.join();
+
+    sd_bus_flush_close_unref(priv_->dbus_conn_);
 #endif
     // FIXME: get some API for a proper shutdown
     auto hand = priv_->thread_ipc_.native_handle();
@@ -103,13 +158,15 @@ void AudioManager::Stop() {
 }
 
 void AudioManager::Start() {
-    priv_->global_controller_.Init();
 #ifdef HAVE_SYSTEMD
+    priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
 
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
 
 #endif
+
+    priv_->global_controller_.Init();
     priv_->thread_ipc_ = std::move(std::thread{[this]() {
         priv_->ipc_receiver_service_.LaunchConnection();
     }});
@@ -157,6 +214,13 @@ void AudioManager::SendMessageSignal(
     std::cout << "AudioManager send AdkMessageSignal with arguments "
               << std::get<0>(payload) << " " << std::get<1>(payload) << std::endl;
     priv_->ipc_sender_service_.EmitMessageSignal(payload);
+}
+
+void* AudioManager::GetDBusConnection() {
+#ifdef HAVE_SYSTEMD
+    return priv_->dbus_conn_;
+#endif
+    return nullptr;
 }
 
 }  // namespace audiomanager

@@ -61,6 +61,8 @@ class IAudioManager {
 
     virtual void SendMessageSignal(
         const adk::ipc::Service::AdkMessageSignalPayload& payload) = 0;
+
+    virtual void* GetDBusConnection() = 0;
 };
 
 class AudioManager : public IAudioManager {
@@ -73,6 +75,8 @@ class AudioManager : public IAudioManager {
 
     virtual void SendMessageSignal(
         const adk::ipc::Service::AdkMessageSignalPayload& payload) override;
+
+    virtual void* GetDBusConnection() override;
 
     void RunSender();
     bool RunReceiver();
@@ -87,6 +91,8 @@ class AudioManager : public IAudioManager {
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
+
+    void ProcessRequest();
 };
 
 }  // namespace audiomanager

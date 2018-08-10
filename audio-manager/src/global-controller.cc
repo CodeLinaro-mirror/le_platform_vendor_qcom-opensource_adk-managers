@@ -264,7 +264,7 @@ void GlobalController::simple_callback(pa_context *c, int success,
 }
 
 void GlobalController::get_sink_volume_callback(pa_context *c,
-    const pa_sink_info *i, int eol,void *userdata) {
+    const pa_sink_info *i, int eol, void *userdata) {
     SinkVolumeInfo *sink_info = (SinkVolumeInfo *)userdata;
 
     if (eol)
