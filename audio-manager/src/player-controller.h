@@ -109,13 +109,7 @@ class PlayerController : public adk::audiomanager::IController {
 
     // sdbus specific members
     sd_bus *sdbus_ = NULL;
-    sd_bus_slot *nocslot_ = NULL;
-
-    std::thread thread_;
-
-    int stopfd_, dbusfd_;
-    struct pollfd fds_[2];
-    int ProcessBusMessages();
+    sd_bus_slot *noc_slot_ = NULL;
 
     int AddPlayerToList(std::string player_name);
     int RemovePlayerFromList(std::string unique_name);

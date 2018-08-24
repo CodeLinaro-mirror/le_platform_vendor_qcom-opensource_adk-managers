@@ -237,62 +237,74 @@ static int method_handler_cb(sd_bus_message *m, void *userdata, sd_bus_error *re
 
 void PlayerController::TrackNext() {
     int ret = 0;
-  
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "Next", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue track Next call:" << std::endl;
+
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Next", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue track Next call:" << std::endl;
+    }
 }
 
 void PlayerController::TrackPrevious() {
     int ret = 0;
 
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "Previous", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue track previous call:" << std::endl;
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Previous", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue track previous call:" << std::endl;
+    }
 }
 
 void PlayerController::TrackPlay() {
     int ret = 0;
 
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "Play", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue play call:" << std::endl;
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Play", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue play call:" << std::endl;
+    }
 }
 
 void PlayerController::TrackPause() {
     int ret = 0;
 
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "Pause", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue pause call:" << std::endl;
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Pause", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue pause call:" << std::endl;
+    }
 }
 
 void PlayerController::TrackStop() {
     int ret = 0;
 
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "Stop", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue track Stop call:" << std::endl;
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Stop", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue track Stop call:" << std::endl;
+    }
 }
 
 void PlayerController::TrackPlayToggle() {
     int ret = 0;
 
-    ret = sd_bus_call_method_async(
-        sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player", "PlayPause", method_handler_cb, NULL, NULL);
-    if (ret < 0)
-        std::cout << "Failed to issue track playpause toggle call:" << std::endl;
+    if (sdbus_) {
+        ret = sd_bus_call_method_async(
+            sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "PlayPause", method_handler_cb, NULL, NULL);
+        if (ret < 0)
+            std::cout << "Failed to issue track playpause toggle call:" << std::endl;
+    }
 }
 
 void PlayerController::UpdateTrackPlayStatus(const char *status) {
@@ -340,56 +352,58 @@ int PlayerController::AddPlayerToList(std::string player_name) {
     do {
         // create a playerinfo object and add to the list
         // Get the status of the service
-        ret = sd_bus_call_method(
-            sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
-            "org.freedesktop.DBus.Properties", "Get", &error, &m, "ss",
-            "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
-        if (ret < 0) {
-            std::cout << "Failed to issue method call " << error.message << std::endl;
-            break;
-        }
+        if (sdbus_) {
+            ret = sd_bus_call_method(
+                sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
+                "org.freedesktop.DBus.Properties", "Get", &error, &m, "ss",
+                "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
+            if (ret < 0) {
+                std::cout << "Failed to issue method call " << error.message << std::endl;
+                break;
+            }
 
-        // Parse the response message to get the status
-        std::string unique_name(sd_bus_message_get_sender(m));
-        const char *playback_status;
-        ret = sd_bus_message_enter_container(m, 'v', "s");
-        if (ret < 0) {
-            std::cout << "Failed to parse response message" << strerror(-ret)
-                      << std::endl;
-            break;
-        }
-        ret = sd_bus_message_read_basic(m, 's', &playback_status);
-        if (ret < 0) {
-            std::cout << "Failed to parse response message" << strerror(-ret)
-                      << std::endl;
-            break;
-        }
-        std::cout << "player status " << playback_status << std::endl;
-        ret = sd_bus_message_exit_container(m);
-        if (ret < 0) {
-            std::cout << "Failed to parse response message" << strerror(-ret)
-                      << std::endl;
-            break;
-        }
+            // Parse the response message to get the status
+            std::string unique_name(sd_bus_message_get_sender(m));
+            const char *playback_status;
+            ret = sd_bus_message_enter_container(m, 'v', "s");
+            if (ret < 0) {
+                std::cout << "Failed to parse response message" << strerror(-ret)
+                          << std::endl;
+                break;
+            }
+            ret = sd_bus_message_read_basic(m, 's', &playback_status);
+            if (ret < 0) {
+                std::cout << "Failed to parse response message" << strerror(-ret)
+                          << std::endl;
+                break;
+            }
+            std::cout << "player status " << playback_status << std::endl;
+            ret = sd_bus_message_exit_container(m);
+            if (ret < 0) {
+                std::cout << "Failed to parse response message" << strerror(-ret)
+                          << std::endl;
+                break;
+            }
 
-        std::string rule;
-        rule = "type='signal',";
-        rule += "sender='";
-        rule += player_name;
-        rule += "',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
-        // Add match for the property change sinal on the bus name to handle event changes
-        ret = sd_bus_add_match(sdbus_, &slot, rule.c_str(), properties_changed_cb, this);
-        if (ret < 0) {
-            std::cout << "Failed to add match\n";
-            break;
-        }
+            std::string rule;
+            rule = "type='signal',";
+            rule += "sender='";
+            rule += player_name;
+            rule += "',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
+            // Add match for the property change sinal on the bus name to handle event changes
+            ret = sd_bus_add_match(sdbus_, &slot, rule.c_str(), properties_changed_cb, this);
+            if (ret < 0) {
+                std::cout << "Failed to add match\n";
+                break;
+            }
 
-        // If the player status is playing, set the player as the current player
-        if (strcmp(playback_status, "Playing") == 0) {
-            UpdatePlayerChange(unique_name);
-        }
+            // If the player status is playing, set the player as the current player
+            if (strcmp(playback_status, "Playing") == 0) {
+                UpdatePlayerChange(unique_name);
+            }
 
-        player_list_.insert({unique_name, slot});
+            player_list_.insert({unique_name, slot});
+        }
     } while (0);
 
     sd_bus_error_free(&error);
@@ -419,9 +433,9 @@ void PlayerController::Init() {
 
     do {
         // Connect to the session bus
-        ret = sd_bus_open_user(&sdbus_);
-        if (ret < 0) {
-            std::cout << "Failed to connect to system bus:" << strerror(-ret)
+        sdbus_ = (sd_bus *)audio_manager_.GetDBusConnection();
+        if (sdbus_ == NULL) {
+            std::cout << "Failed to get to user bus:" << strerror(-ret)
                       << std::endl;
             break;
         }
@@ -463,7 +477,7 @@ void PlayerController::Init() {
 
         // Create listeners for the nameowner added method to look for new service
         // getting added to the bus
-        ret = sd_bus_add_match(sdbus_, &nocslot_,
+        ret = sd_bus_add_match(sdbus_, &noc_slot_,
             "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/"
             "DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'",
             nameowner_changed_cb, this);
@@ -471,36 +485,10 @@ void PlayerController::Init() {
             std::cout << "Failed to add match\n";
             break;
         }
-
-        thread_ = std::move(std::thread{[this]() { ProcessBusMessages(); }});
     } while (0);
 
     sd_bus_error_free(&error);
     sd_bus_message_unref(m);
-}
-
-int PlayerController::ProcessBusMessages() {
-    stopfd_ = eventfd(0, 0);
-    dbusfd_ = sd_bus_get_fd(sdbus_);
-
-    fds_[0].fd = stopfd_;
-    fds_[0].events = POLLIN;
-
-    fds_[1].fd = dbusfd_;
-    fds_[1].events = POLLIN;
-
-    for (;;) {
-        if (sd_bus_process(sdbus_, NULL) > 0) {
-            continue;
-        }
-
-        // Wait for the next request to process
-        poll(fds_, 2, -1);
-        if (fds_[0].revents & POLLIN) {
-            break;
-        }
-    }
-    return 0;
 }
 
 int PlayerController::nameowner_changed_cb(sd_bus_message *m, void *userdata,
@@ -612,17 +600,15 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 void PlayerController::Deinit() {
     std::cout << "PlayerController::Deinit()\n";
 
-    eventfd_write(stopfd_, 1ULL);
-    stopfd_ = -1;
-    thread_.join();
-
     for (const auto &iter : player_list_) {
         sd_bus_slot_unref(iter.second);
     }
     player_list_.clear();
 
-    sd_bus_slot_unref(nocslot_);
-    sd_bus_unref(sdbus_);
+    if (noc_slot_) {
+        sd_bus_slot_unref(noc_slot_);
+        noc_slot_ = NULL;
+    }
 }
 
 PlayerController::~PlayerController() = default;
