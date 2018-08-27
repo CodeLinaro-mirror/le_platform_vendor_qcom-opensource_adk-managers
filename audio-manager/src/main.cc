@@ -32,21 +32,22 @@
 #include <iostream>
 
 #include <adk/ipc/servicefactory.h>
+#include "adk/log.h"
 #include "audio-manager-service.h"
 
 int main(int argc, char* argv[]) {
     // Instantiate a AudioManagerService
     sigset_t signal_set;
     if (sigemptyset(&signal_set) < 0) {
-        std::cout << "ERROR: Unable to create process signal mask" << std::endl;
+        ADK_LOG_ERROR("ERROR: Unable to create process signal mask\n");
         std::exit(EXIT_FAILURE);
     }
     if (sigaddset(&signal_set, SIGINT) < 0) {
-        std::cout << "ERROR: Unable to add to process signal mask" << std::endl;
+        ADK_LOG_ERROR("ERROR: Unable to add to process signal mask\n");
         std::exit(EXIT_FAILURE);
     }
     if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
-        std::cout << "ERROR: Unable to set process signal mask" << std::endl;
+        ADK_LOG_ERROR("ERROR: Unable to set process signal mask\n");
         std::exit(EXIT_FAILURE);
     }
 
@@ -66,8 +67,7 @@ int main(int argc, char* argv[]) {
 
         // Check there was no error
         if (error) {
-            std::cout << "WARN: Error " << error
-                      << " while waiting for process signals" << std::endl;
+            ADK_LOG_WARNING("WARN: Error %d while waiting for process signals\n", error);
             success = false;
             break;
         }
@@ -80,7 +80,7 @@ int main(int argc, char* argv[]) {
                 break;
 
             default:
-                std::cout << "ERROR: Received unexpected process signal" << std::endl;
+                ADK_LOG_ERROR("ERROR: Received unexpected process signal\n");
                 waiting_for_signals = false;
                 success = false;
                 break;

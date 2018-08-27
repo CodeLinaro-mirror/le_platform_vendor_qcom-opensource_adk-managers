@@ -41,13 +41,11 @@
 #include <unistd.h>  // sleep()
 #include <csignal>
 #include <functional>
-#include <iostream>  // std::cout
 #include <regex>
 #include <tuple>
 
 #include "adk/ipc/servicefactory.h"
-
-#define DEBUG
+#include "adk/log.h"
 
 namespace adk {
 namespace audiomanager {
@@ -90,11 +88,11 @@ AudioManager::AudioManager(ipc::Emitter& ipc_sender,
     : priv_(new Private(*this, ipc_sender, ipc_receiver)) {
 #ifdef HAVE_SYSTEMD
     if (sd_bus_open_user(&priv_->dbus_conn_) < 0) {
-        std::cout << "D-Bus not Initialised" << std::endl;
+        ADK_LOG_ERROR("D-Bus is not Initialised\n");
     }
 
     if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        std::cout << "D-Bus not Initialised" << std::endl;
+        ADK_LOG_ERROR("D-Bus is not Initialised\n");
     }
 #endif
 }
@@ -121,7 +119,7 @@ void AudioManager::ProcessRequest() {
         /* Process requests */
         int r = sd_bus_process(priv_->dbus_conn_, NULL);
         if (r < 0) {
-            std::cout << "Failed to process bus: " << strerror(-r) << std::endl;
+            ADK_LOG_ERROR("Failed to process bus: %s\n", strerror(-r));
         }
 
         /* we processed a request, try to process another one, right-away */
@@ -175,7 +173,7 @@ void AudioManager::Start() {
 }
 
 bool AudioManager::RunReceiver() {
-    std::cout << "AudioManager::RunReceiver()" << std::endl;
+    ADK_LOG_INFO("AudioManager::RunReceiver()\n");
     // Initialise the IPC Listener with each of the Controllers interested message handlers
     priv_->global_controller_.AddListeners();
 #ifdef HAVE_SYSTEMD
@@ -186,7 +184,7 @@ bool AudioManager::RunReceiver() {
 }
 
 void AudioManager::RunSender() {
-    std::cout << "AudioManager::StartSender()" << std::endl;
+    ADK_LOG_INFO("AudioManager::StartSender()\n");
     priv_->global_controller_.AddSender();
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddSender();
@@ -201,9 +199,10 @@ void AudioManager::AddMessageListener(std::string cmd,
 
     priv_->ipc_receiver_service_.ListenMessageSignalWithArgs(
         [handler](adk::ipc::Emitter::AdkMessageSignalPayload command) {
-            std::cout << "AdkMessage (audio) has been received with argument:"
-                      << std::get<0>(command).c_str() << " "
-                      << std::get<1>(command).c_str() << std::endl;
+            ADK_LOG_DEBUG(
+                "AdkMessage (audio) has been received with argument: %s "
+                " %s\n",
+                std::get<0>(command).c_str(), std::get<1>(command).c_str());
             (handler)(command);
         },
         match_arg_cmd_namespace);
@@ -211,8 +210,10 @@ void AudioManager::AddMessageListener(std::string cmd,
 
 void AudioManager::SendMessageSignal(
     const adk::ipc::Service::AdkMessageSignalPayload& payload) {
-    std::cout << "AudioManager send AdkMessageSignal with arguments "
-              << std::get<0>(payload) << " " << std::get<1>(payload) << std::endl;
+    ADK_LOG_DEBUG(
+        "AudioManager send AdkMessageSignal with arguments %s "
+        " %s\n",
+        std::get<0>(payload).c_str(), std::get<1>(payload).c_str());
     priv_->ipc_sender_service_.EmitMessageSignal(payload);
 }
 

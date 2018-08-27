@@ -41,6 +41,7 @@
 #include <gtest/gtest.h>
 #include "audio-manager.h"
 #include "global-controller.h"
+#include "adk/log.h"
 
 #ifdef WITH_SYSTEMD
 #    include <adk/mediaplayer.h>
@@ -136,7 +137,7 @@ class MockAudioManagerService : public GtestMockSender,
     }
 
     void Stop() {
-        std::cout << "inside stop " << std::endl;
+        ADK_LOG_INFO("inside stop\n");
         audio_manager_.Stop();
         running_ = false;
     }
@@ -161,7 +162,7 @@ class MockAudioManagerService : public GtestMockSender,
 
         ListenMessageSignalWithArgs(
             [this](adk::ipc::Emitter::AdkMessageSignalPayload status) {
-                std::cout << "Message (audio) has been received with argument:" << std::get<0>(status).c_str() << " " << std::get<1>(status).c_str() << std::endl;
+                ADK_LOG_DEBUG("Message (audio) has been received with argument: %s " " %s\n", std::get<0>(status).c_str(), std::get<1>(status).c_str());
 
                 auto ipc_signal = std::get<1>(status);
                 auto name_value_map = std::get<2>(status);
@@ -170,7 +171,7 @@ class MockAudioManagerService : public GtestMockSender,
                     case IpcSignalHash(STATUS_MUTE_UPDATED): {
                         if (name_value_map.find("mute") != name_value_map.end()) {
                             bool mute = name_value_map.at("mute").as<bool>();
-                            std::cout << "Mute update with:" << mute << std::endl;
+                            ADK_LOG_DEBUG("Mute update with: %d\n", mute);
                             gResp_.flag_ = AMFlags::MUTE_UPDATE;
                             gResp_.value_ = mute;
                         }
@@ -179,7 +180,7 @@ class MockAudioManagerService : public GtestMockSender,
                     case IpcSignalHash(STATUS_VOLUME_UPDATED): {
                         if (name_value_map.find("volume") != name_value_map.end()) {
                             double volume = name_value_map.at("volume").as<double>();
-                            std::cout << "Volume update with:" << volume << std::endl;
+                            ADK_LOG_DEBUG("Volume update with: %lld\n", volume);
                             gResp_.flag_ = AMFlags::VOLUME_UPDATE;
                             gResp_.value_ = volume;
                         }
@@ -189,7 +190,7 @@ class MockAudioManagerService : public GtestMockSender,
                     case IpcSignalHash(STATUS_PLAYER_UPDATED): {
                         if (name_value_map.find("name") != name_value_map.end()) {
                             std::string player_name = name_value_map.at("name").as<std::string>();
-                            std::cout << "player update with:" << player_name << std::endl;
+                            ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
                             gResp_.flag_ = AMFlags::PLAYER_UPDATED;
                             gResp_.str_value_ = player_name;
                         }
@@ -197,7 +198,7 @@ class MockAudioManagerService : public GtestMockSender,
                     case IpcSignalHash(STATUS_PLAYER_STATUS_UPDATE): {
                         if (name_value_map.find("status") != name_value_map.end()) {
                             std::string status = name_value_map.at("status").as<std::string>();
-                            std::cout << "player status update with:" << status << std::endl;
+                            ADK_LOG_DEBUG("player status update with: %s\n", status.c_str());
                             gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
                             gResp_.str_value_ = status;
                         }

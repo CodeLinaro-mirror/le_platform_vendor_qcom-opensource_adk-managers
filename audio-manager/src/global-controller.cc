@@ -29,6 +29,7 @@
 
 #include "global-controller.h"
 #include "adk/ipc/servicefactory.h"
+#include "adk/log.h"
 
 #include <condition_variable>
 #include <regex>
@@ -69,7 +70,7 @@ int GlobalController::property_set_volume(
 
     int r = sd_bus_message_read(reply, "d", &volume_level);
     if (r < 0) {
-        std::cout << "SD_BUS message reading failed" << std::endl;
+        ADK_LOG_ERROR("SD_BUS message reading failed\n");
     }
 
     volume_level = (volume_level < 0.0) ? 0.0 : (volume_level > 1.0) ? 1.0 : volume_level;
@@ -106,7 +107,7 @@ int GlobalController::property_set_mute(
 
     int r = sd_bus_message_read(reply, "b", &mute_status);
     if (r < 0) {
-        std::cout << "SD_BUS message reading failed" << std::endl;
+        ADK_LOG_ERROR("SD_BUS message reading failed\n");
     }
 
     gc->AudioMuteSet(mute_status);
@@ -138,7 +139,7 @@ void GlobalController::Init() {
             this);
 
         if (r < 0) {
-            std::cout << "VTable creation failed\n";
+            ADK_LOG_ERROR("VTable creation failed\n");
         }
     }
 #endif
@@ -179,14 +180,14 @@ void GlobalController::HandleAudioMuteSet(
 
     if (name_value_map.find("mute") != name_value_map.end()) {
         mute = name_value_map.at("mute").as<bool>();
-        std::cout << "Received Set Mute with:" << mute << std::endl;
+        ADK_LOG_DEBUG("Received Set Mute with: %d\n", mute);
         AudioMuteSet(mute);
     }
 }
 
 void GlobalController::HandleAudioMuteToggle(
     adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    std::cout << "Received Mute Toggle:" << std::endl;
+    ADK_LOG_DEBUG("Received Mute Toggle\n");
     AudioMuteToggle();
 }
 
@@ -197,7 +198,7 @@ void GlobalController::HandleAudioVolumeSet(
 
     if (name_value_map.find("value") != name_value_map.end()) {
         value = name_value_map.at("value").as<double>();
-        std::cout << "Received Set volume with:" << value << std::endl;
+        ADK_LOG_DEBUG("Received Set volume with: %lld\n", value);
         AudioVolumeSet(value);
     }
 }
@@ -209,7 +210,7 @@ void GlobalController::HandleAudioVolumeUp(
 
     if (name_value_map.find("step") != name_value_map.end()) {
         step = name_value_map.at("step").as<double>();
-        std::cout << "Received Volume Up with step:" << step << std::endl;
+        ADK_LOG_DEBUG("Received Volume Up with step: %lld\n", step);
         AudioVolumeUp(step);
     }
 }
@@ -221,13 +222,13 @@ void GlobalController::HandleAudioVolumeDown(
 
     if (name_value_map.find("step") != name_value_map.end()) {
         step = name_value_map.at("step").as<double>();
-        std::cout << "Received Volume Down with step:" << step << std::endl;
+        ADK_LOG_DEBUG("Received Volume Down with step: %lld\n", step);
         AudioVolumeDown(step);
     }
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
-    std::cout << "AudioMuteSet : " << mute << std::endl;
+    ADK_LOG_DEBUG("AudioMuteSet: %d\n", mute);
     pa_operation *o = NULL;
 
     pa_threaded_mainloop_lock(mainloop_);
@@ -239,7 +240,7 @@ void GlobalController::AudioMuteSet(bool mute) {
 }
 
 void GlobalController::AudioMuteToggle() {
-    std::cout << "AudioMuteToggle : " << std::endl;
+    ADK_LOG_DEBUG("AudioMuteToggle\n");
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
 
@@ -260,7 +261,7 @@ void GlobalController::AudioMuteToggle() {
 }
 
 void GlobalController::AudioVolumeSet(double volume) {
-    std::cout << "AudioVolumeSet : " << volume << std::endl;
+    ADK_LOG_DEBUG("AudioVolumeSet: %lld\n", volume);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -283,7 +284,7 @@ void GlobalController::AudioVolumeSet(double volume) {
 }
 
 void GlobalController::AudioVolumeUp(double step) {
-    std::cout << "AudioVolumeUp : " << step << std::endl;
+    ADK_LOG_DEBUG("AudioVolumeUp: %lld\n", step);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -309,7 +310,7 @@ void GlobalController::AudioVolumeUp(double step) {
 }
 
 void GlobalController::AudioVolumeDown(double step) {
-    std::cout << "AudioVolumeDown : " << step << std::endl;
+    ADK_LOG_DEBUG("AudioVolumeDown: %lld\n", step);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -377,7 +378,7 @@ void GlobalController::UpdateMuteChange(bool mute) {
 void GlobalController::simple_callback(pa_context *c, int success,
     void *userdata) {
     if (!success)
-        std::cout << "Failure: %s" << pa_strerror(pa_context_errno(c)) << std::endl;
+        ADK_LOG_ERROR("Failure: %s\n", pa_strerror(pa_context_errno(c)));
 }
 
 void GlobalController::get_sink_volume_callback(pa_context *c,
@@ -422,7 +423,7 @@ void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
     double volume = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
 
     if (gc->default_sink_.sink_name_ == i->name) {
-        std::cout << "percent volume:" << volume << std::endl;
+        ADK_LOG_INFO("percent volume: %lld\n", volume);
         gc->default_sink_.sink_id_ = i->index;
 
         if (volume != gc->default_sink_.volume_) {
@@ -464,7 +465,7 @@ void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
 
-    std::cout << "default sink name = " << i->default_sink_name << std::endl;
+    ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
 
     gc->default_sink_.sink_name_ = i->default_sink_name;
 
@@ -490,7 +491,7 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
             break;
 
         case PA_CONTEXT_READY:
-            std::cout << "PulseAudio connection established" << std::endl;
+            ADK_LOG_INFO("PulseAudio connection established\n");
             pa_operation_unref(
                 pa_context_get_server_info(c, server_info_callback, userdata));
             // pa_context_get_sink_info_list(c, get_sink_info_callback, userdata);
@@ -498,12 +499,11 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
 
         case PA_CONTEXT_TERMINATED:
             pa->PAQuit(0);
-            std::cout << "PulseAudio connection terminated" << std::endl;
+            ADK_LOG_INFO("PulseAudio connection terminated\n");
             break;
 
         case PA_CONTEXT_FAILED:
-            std::cout << "Connection failure: %s" << pa_strerror(pa_context_errno(c))
-                      << std::endl;
+            ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
             pa->PAQuit(1);
             break;
     }
@@ -513,21 +513,20 @@ bool GlobalController::PAInit() {
     mainloop_ = pa_threaded_mainloop_new();
 
     if (!mainloop_) {
-        std::cout << "pa_mainloop_new() failed" << std::endl;
+        ADK_LOG_ERROR("pa_mainloop_new() failed\n");
         return false;
     }
 
     mainloop_api_ = pa_threaded_mainloop_get_api(mainloop_);
     context_ = pa_context_new(mainloop_api_, "AudioManager");
     if (!context_) {
-        std::cout << "pa_context_new() failed" << std::endl;
+        ADK_LOG_ERROR("pa_context_new() failed\n");
         return false;
     }
 
     pa_context_set_state_callback(context_, context_state_callback, this);
     if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
-        std::cout << "pa_context_connect() failed"
-                  << pa_strerror(pa_context_errno(context_)) << std::endl;
+        ADK_LOG_ERROR("pa_context_connect() failed: %s\n", pa_strerror(pa_context_errno(context_)));
         return false;
     }
 
@@ -552,7 +551,7 @@ int GlobalController::PARun() {
 
     ret = pa_threaded_mainloop_start(mainloop_);
     if (ret < 0)
-        std::cout << "pa_threaded_mainloop_start() failed" << std::endl;
+        ADK_LOG_ERROR("pa_threaded_mainloop_start() failed\n");
 
     return ret;
 }
