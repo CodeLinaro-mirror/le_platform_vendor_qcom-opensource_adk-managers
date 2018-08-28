@@ -142,7 +142,7 @@ static int print_message(sd_bus_message *m) {
                 ADK_LOG_DEBUG("%lu", basic_data.u64);
                 break;
             case SD_BUS_TYPE_DOUBLE:
-                ADK_LOG_DEBUG("%lld", basic_data.d64);
+                ADK_LOG_DEBUG("%lf", basic_data.d64);
                 break;
             case SD_BUS_TYPE_STRING:
             case SD_BUS_TYPE_OBJECT_PATH:

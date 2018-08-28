@@ -198,7 +198,7 @@ void GlobalController::HandleAudioVolumeSet(
 
     if (name_value_map.find("value") != name_value_map.end()) {
         value = name_value_map.at("value").as<double>();
-        ADK_LOG_DEBUG("Received Set volume with: %lld\n", value);
+        ADK_LOG_DEBUG("Received Set volume with: %lf\n", value);
         AudioVolumeSet(value);
     }
 }
@@ -210,7 +210,7 @@ void GlobalController::HandleAudioVolumeUp(
 
     if (name_value_map.find("step") != name_value_map.end()) {
         step = name_value_map.at("step").as<double>();
-        ADK_LOG_DEBUG("Received Volume Up with step: %lld\n", step);
+        ADK_LOG_DEBUG("Received Volume Up with step: %lf\n", step);
         AudioVolumeUp(step);
     }
 }
@@ -222,7 +222,7 @@ void GlobalController::HandleAudioVolumeDown(
 
     if (name_value_map.find("step") != name_value_map.end()) {
         step = name_value_map.at("step").as<double>();
-        ADK_LOG_DEBUG("Received Volume Down with step: %lld\n", step);
+        ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
         AudioVolumeDown(step);
     }
 }
@@ -261,7 +261,7 @@ void GlobalController::AudioMuteToggle() {
 }
 
 void GlobalController::AudioVolumeSet(double volume) {
-    ADK_LOG_DEBUG("AudioVolumeSet: %lld\n", volume);
+    ADK_LOG_DEBUG("AudioVolumeSet: %lf\n", volume);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -284,7 +284,7 @@ void GlobalController::AudioVolumeSet(double volume) {
 }
 
 void GlobalController::AudioVolumeUp(double step) {
-    ADK_LOG_DEBUG("AudioVolumeUp: %lld\n", step);
+    ADK_LOG_DEBUG("AudioVolumeUp: %lf\n", step);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -310,7 +310,7 @@ void GlobalController::AudioVolumeUp(double step) {
 }
 
 void GlobalController::AudioVolumeDown(double step) {
-    ADK_LOG_DEBUG("AudioVolumeDown: %lld\n", step);
+    ADK_LOG_DEBUG("AudioVolumeDown: %lf\n", step);
     pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
@@ -423,7 +423,7 @@ void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
     double volume = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
 
     if (gc->default_sink_.sink_name_ == i->name) {
-        ADK_LOG_INFO("percent volume: %lld\n", volume);
+        ADK_LOG_INFO("percent volume: %lf\n", volume);
         gc->default_sink_.sink_id_ = i->index;
 
         if (volume != gc->default_sink_.volume_) {

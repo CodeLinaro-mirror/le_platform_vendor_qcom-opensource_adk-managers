@@ -180,7 +180,7 @@ class MockAudioManagerService : public GtestMockSender,
                     case IpcSignalHash(STATUS_VOLUME_UPDATED): {
                         if (name_value_map.find("volume") != name_value_map.end()) {
                             double volume = name_value_map.at("volume").as<double>();
-                            ADK_LOG_DEBUG("Volume update with: %lld\n", volume);
+                            ADK_LOG_DEBUG("Volume update with: %lf\n", volume);
                             gResp_.flag_ = AMFlags::VOLUME_UPDATE;
                             gResp_.value_ = volume;
                         }
