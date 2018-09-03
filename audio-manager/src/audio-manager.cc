@@ -157,14 +157,16 @@ void AudioManager::Stop() {
 
 void AudioManager::Start() {
 #ifdef HAVE_SYSTEMD
-    priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
-
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
-
 #endif
 
     priv_->global_controller_.Init();
+
+#ifdef HAVE_SYSTEMD
+    priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
+#endif
+
     priv_->thread_ipc_ = std::move(std::thread{[this]() {
         priv_->ipc_receiver_service_.LaunchConnection();
     }});

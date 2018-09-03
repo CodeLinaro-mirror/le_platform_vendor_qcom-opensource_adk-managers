@@ -342,64 +342,115 @@ void PlayerController::UpdatePlayerChange(std::string player_name) {
     audio_manager_.SendMessageSignal(arg_sig);
 }
 
-int PlayerController::AddPlayerToList(std::string player_name) {
+int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    const sd_bus_error *e;
+    sd_bus_slot *slot = NULL;
+    PlayerController *pc = static_cast<PlayerController *>(userdata);
+    int ret = 0;
+
+    if (pc == NULL)
+        return -1;
+
+    e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR("method failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
+        return -1;
+    }
+
+    do {
+        const char *playback_status;
+        // Parse the response message to get the status
+        std::string unique_name(sd_bus_message_get_sender(m));
+
+        ret = sd_bus_message_enter_container(m, 'v', "s");
+        if (ret < 0) {
+            ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+            break;
+        }
+
+        ret = sd_bus_message_read_basic(m, 's', &playback_status);
+        if (ret < 0) {
+            ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+            break;
+        }
+
+        ADK_LOG_INFO("player status %s\n", playback_status);
+
+        ret = sd_bus_message_exit_container(m);
+        if (ret < 0) {
+            ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+            break;
+        }
+
+        // If the player status is playing, set the player as the current player
+        if (strcmp(playback_status, "Playing") == 0) {
+            pc->UpdatePlayerChange(unique_name);
+        }
+
+        pc->player_list_.push_back(unique_name);
+    } while (false);
+
+    return ret;
+}
+
+int PlayerController::AddPlayerToList(std::string player_name, bool async) {
     int ret;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
     sd_bus_slot *slot = NULL;
-    const char *contents = NULL;
 
     do {
         // create a playerinfo object and add to the list
         // Get the status of the service
         if (sdbus_) {
-            ret = sd_bus_call_method(
-                sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
-                "org.freedesktop.DBus.Properties", "Get", &error, &m, "ss",
-                "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
-            if (ret < 0) {
-                ADK_LOG_ERROR("Failed to issue method call %s\n", error.message);
-                break;
-            }
+            if (async) {
+                ret = sd_bus_call_method_async(sdbus_, NULL,
+                    player_name.c_str(), "/org/mpris/MediaPlayer2",
+                    "org.freedesktop.DBus.Properties", "Get", playback_status_cb, this, "ss",
+                    "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
+                if (ret < 0)
+                    ADK_LOG_ERROR("Failed to issue Player status Get async call:\n");
+            } else {
+                ret = sd_bus_call_method(
+                    sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
+                    "org.freedesktop.DBus.Properties", "Get", &error, &m, "ss",
+                    "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
+                if (ret < 0) {
+                    ADK_LOG_ERROR("Failed to issue method call %s\n", error.message);
+                    break;
+                }
 
-            // Parse the response message to get the status
-            std::string unique_name(sd_bus_message_get_sender(m));
-            const char *playback_status;
-            ret = sd_bus_message_enter_container(m, 'v', "s");
-            if (ret < 0) {
-                ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
-                break;
-            }
-            ret = sd_bus_message_read_basic(m, 's', &playback_status);
-            if (ret < 0) {
-                ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
-                break;
-            }
-            ADK_LOG_INFO("player status %s\n", playback_status);
-            ret = sd_bus_message_exit_container(m);
-            if (ret < 0) {
-                ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
-                break;
-            }
+                // Parse the response message to get the status
+                std::string unique_name(sd_bus_message_get_sender(m));
+                const char *playback_status;
 
-            std::string rule;
-            rule = "type='signal',";
-            rule += "sender='";
-            rule += player_name;
-            rule += "',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
-            // Add match for the property change sinal on the bus name to handle event changes
-            ret = sd_bus_add_match(sdbus_, &slot, rule.c_str(), properties_changed_cb, this);
-            if (ret < 0) {
-                ADK_LOG_ERROR("Failed to add match\n");
-                break;
-            }
+                ret = sd_bus_message_enter_container(m, 'v', "s");
+                if (ret < 0) {
+                    ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+                    break;
+                }
 
-            // If the player status is playing, set the player as the current player
-            if (strcmp(playback_status, "Playing") == 0) {
-                UpdatePlayerChange(unique_name);
-            }
+                ret = sd_bus_message_read_basic(m, 's', &playback_status);
+                if (ret < 0) {
+                    ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+                    break;
+                }
 
-            player_list_.insert({unique_name, slot});
+                ADK_LOG_INFO("player status %s\n", playback_status);
+
+                ret = sd_bus_message_exit_container(m);
+                if (ret < 0) {
+                    ADK_LOG_ERROR("Failed to parse response message %s\n", strerror(-ret));
+                    break;
+                }
+
+                // If the player status is playing, set the player as the current player
+                if (strcmp(playback_status, "Playing") == 0) {
+                    UpdatePlayerChange(unique_name);
+                }
+
+                player_list_.push_back(unique_name);
+            }
         }
     } while (0);
 
@@ -410,9 +461,8 @@ int PlayerController::AddPlayerToList(std::string player_name) {
 }
 
 int PlayerController::RemovePlayerFromList(std::string unique_name) {
-    const auto &iter = player_list_.find(unique_name);
-    if (iter != player_list_.end()) {
-        sd_bus_slot_unref(iter->second);
+    const auto &iter = std::find(std::begin(player_list_), std::end(player_list_), unique_name);
+    if (iter != std::end(player_list_)) {
         player_list_.erase(iter);
         if (active_player_.compare(unique_name) == 0) {
             active_player_ = "";
@@ -460,7 +510,7 @@ void PlayerController::Init() {
             if (name.compare(0, 22, refname) == 0) {
                 ADK_LOG_INFO("Got a MPRIS player service %s\n", contents);
                 // Add the service to the player list
-                AddPlayerToList(name);
+                AddPlayerToList(name, false);
             }
         }
         ret = sd_bus_message_exit_container(m);
@@ -475,6 +525,16 @@ void PlayerController::Init() {
             "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/"
             "DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'",
             nameowner_changed_cb, this);
+        if (ret < 0) {
+            ADK_LOG_ERROR("Failed to add match\n");
+            break;
+        }
+
+        std::string rule;
+        rule = "type='signal',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
+
+        // Add match for the property change sinal on the bus name to handle event changes
+        ret = sd_bus_add_match(sdbus_, &prop_changed_slot_, rule.c_str(), properties_changed_cb, this);
         if (ret < 0) {
             ADK_LOG_ERROR("Failed to add match\n");
             break;
@@ -498,7 +558,7 @@ int PlayerController::nameowner_changed_cb(sd_bus_message *m, void *userdata,
         if (strlen(new_name)) {
             ADK_LOG_INFO("MPRIS player service %s Added\n", name);
             // Add the service to the player list
-            pc->AddPlayerToList(mpris_name);
+            pc->AddPlayerToList(mpris_name, true);
         } else {
             ADK_LOG_INFO("MPRIS player service %s Removed\n", name);
             pc->RemovePlayerFromList(std::string(old_name));
@@ -509,10 +569,21 @@ int PlayerController::nameowner_changed_cb(sd_bus_message *m, void *userdata,
 
 int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
     sd_bus_error *err) {
+    PlayerController *pc = (PlayerController *)userdata;
+    const char *name = sd_bus_message_get_sender(m);
+
+    std::string unique_name(name);
+
+    const auto &iter = std::find(std::begin(pc->player_list_), std::end(pc->player_list_), unique_name);
+
+    if (iter == std::end(pc->player_list_)) {
+        ADK_LOG_INFO("Added Player to list %s\n", name);
+        // Add the player to the player list
+        pc->player_list_.push_back(unique_name);
+    }
+
     ADK_LOG_NOTICE("!!!Property Changed for dbus_name = %s member = %s\n",
         sd_bus_message_get_sender(m), sd_bus_message_get_member(m));
-
-    PlayerController *pc = (PlayerController *)userdata;
 
     const char *object;
     int r = sd_bus_message_read_basic(m, 's', &object);
@@ -591,14 +662,16 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 void PlayerController::Deinit() {
     ADK_LOG_DEBUG("PlayerController::Deinit()\n");
 
-    for (const auto &iter : player_list_) {
-        sd_bus_slot_unref(iter.second);
-    }
     player_list_.clear();
 
     if (noc_slot_) {
         sd_bus_slot_unref(noc_slot_);
         noc_slot_ = NULL;
+    }
+
+    if (prop_changed_slot_) {
+        sd_bus_slot_unref(prop_changed_slot_);
+        prop_changed_slot_ = NULL;
     }
 }
 

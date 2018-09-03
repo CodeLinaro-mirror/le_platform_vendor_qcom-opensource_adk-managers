@@ -62,6 +62,7 @@ class IAudioManager {
     virtual void SendMessageSignal(
         const adk::ipc::Service::AdkMessageSignalPayload& payload) = 0;
 
+    /// Any operation performed after Controller's Init() should always be async.
     virtual void* GetDBusConnection() = 0;
 };
 
