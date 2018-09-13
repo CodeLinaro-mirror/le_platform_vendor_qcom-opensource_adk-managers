@@ -192,7 +192,6 @@ class WiFiControl::Private {
     //  Get the current SSID for the STA connection
     bool GetSTAConnectionSSID(std::string *ssid_ptr);
 
-
     //  Activate Wi-Fi after changing modes (AP/STA)
     bool ActivateWiFi(void);
 };
@@ -1033,6 +1032,19 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool &sta_mode_enable
   std::string cmd;
   std::string onboard_ap_ignore_broadcast_ssid;
 
+  if (sta_mode_enabled) {
+    cout << "Wi-Fi-Control::UpdateWiFiOnboardAPConfig(): backup sta_mode_hostapd.conf" << endl;
+    cmd.append("adk_wifi_config_update");
+    cmd.append(" ").append("backup_sta_mode_hostapd_conf");
+  } else {
+    cout << "Wi-Fi-Control::UpdateWiFiOnboardAPConfig(): backup hostapd.conf" << endl;
+    cmd.append("adk_wifi_config_update");
+    cmd.append(" ").append("backup_hostapd_conf");
+  }
+
+  ExecuteSystem(cmd.c_str());
+  cmd.clear();
+
   // Set the Onboard soft-AP SSID by reading the config data_base
   // onboard_ap_ssid_prefix + serial number
   if (connectivity_wifi_config->Read(&onboard_ap_ssid_prefix,
@@ -1144,6 +1156,19 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool &sta_mode_enable
     return false;
   }
 
+  if (sta_mode_enabled) {
+    cout << "Wi-Fi-Control::UpdateWiFiOnboardAPConfig(): restore sta_mode_hostapd.conf" << endl;
+    cmd.append("adk_wifi_config_update");
+    cmd.append(" ").append("restore_sta_mode_hostapd_conf");
+  } else {
+    cout << "Wi-Fi-Control::UpdateWiFiOnboardAPConfig(): restore hostapd.conf" << endl;
+    cmd.append("adk_wifi_config_update");
+    cmd.append(" ").append("restore_hostapd_conf");
+  }
+
+  ExecuteSystem(cmd.c_str());
+  cmd.clear();
+
   return true;
 }
 
@@ -1192,6 +1217,12 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   std::string  mlan_ap_max_num_sta;
 
   std::string  mlan_ap_ignore_broadcast_ssid;
+
+  cout << "Wi-Fi-Control::UpdateWiFiMLANAPConfig(): Backup sta_mode_hostapd.conf" << endl;
+  cmd.append("adk_wifi_config_update");
+  cmd.append(" ").append("backup_sta_mode_hostapd_conf");
+  ExecuteSystem(cmd.c_str());
+  cmd.clear();
 
   //  Set MLAN AP SSID and password
   if (GetWiFiMLANAPCredentials(&mlan_ap_ssid, &mlan_ap_password)) {
@@ -1402,6 +1433,12 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
          << endl;
     return false;
   }
+
+  cout << "Wi-Fi-Control::UpdateWiFiMLANAPConfig(): restore sta_mode_hostapd.conf" << endl;
+  cmd.append("adk_wifi_config_update");
+  cmd.append(" ").append("restore_sta_mode_hostapd_conf");
+  ExecuteSystem(cmd.c_str());
+  cmd.clear();
 
   return true;
 }
@@ -1867,7 +1904,7 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
 
   assert(ssid_ptr != nullptr);
 
-  std::ifstream wpa_file("/data/misc/wifi/wpa_supplicant.conf");
+  std::ifstream wpa_file("/etc/misc/wifi/wpa_supplicant.conf");
   std::string input_line;
 
   if (wpa_file) {
@@ -1923,6 +1960,7 @@ bool WiFiControl::Private::ActivateWiFi() {
 
   return true;
 }
+
 
 }   //  namespace wifi
 }   //  namespace connectivity

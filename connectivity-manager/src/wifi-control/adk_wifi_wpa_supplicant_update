@@ -44,7 +44,8 @@ do
   esac
 done
 
-file="/data/misc/wifi/wpa_supplicant.conf"
+# Location of wpa_supplicant conf file
+file="/etc/misc/wifi/wpa_supplicant.conf"
 
 hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
 local key_mgmt
@@ -57,7 +58,8 @@ else
 	psk="$(convPassphraseToPsk "$ssid" "$key")"
 fi
 
-cat > /data/misc/wifi/wpa_supplicant.conf.tmp <<-EOF
+# Location of temp wpa_supplicant conf file
+cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	network={
 		scan_ssid=1
@@ -66,5 +68,5 @@ cat > /data/misc/wifi/wpa_supplicant.conf.tmp <<-EOF
 		${psk:+psk=$psk}
 	}
 	EOF
-	mv /data/misc/wifi/wpa_supplicant.conf.tmp "$file"
+	cp /data/wpa_supplicant.conf.tmp "$file"
 

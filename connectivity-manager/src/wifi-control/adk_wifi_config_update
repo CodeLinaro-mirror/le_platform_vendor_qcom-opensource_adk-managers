@@ -28,6 +28,47 @@
 # IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
 
+# Location of wifi conf files
+wifi_hostapd_conf="/etc/misc/wifi/hostapd.conf"
+wifi_sta_mode_hostapd_conf="/etc/misc/wifi/sta_mode_hostapd.conf"
+wifi_wpa_supplicant_conf="/etc/misc/wifi/wpa_supplicant.conf"
+
+#Location of conf files for modification by ADK application
+data_hostapd_conf="/data/hostapd.conf"
+data_sta_mode_hostapd_conf="/data/sta_mode_hostapd.conf"
+data_home_ap_wpa_supplicant_conf="/data/wpa_supplicant_home_ap.conf"
+
+
+# Backup current hostapd.conf file into /data folder for modification
+backup_hostapd_conf() {
+	cp $wifi_hostapd_conf $data_hostapd_conf
+}
+
+# Restore /data/hostapd.conf into /etc/ folder after modification
+restore_hostapd_conf() {
+	cp $data_hostapd_conf $wifi_hostapd_conf
+}
+
+# Backup current sta_mode_hostapd.conf file into /data folder for modification
+backup_sta_mode_hostapd_conf() {
+	cp $wifi_sta_mode_hostapd_conf $data_sta_mode_hostapd_conf
+}
+
+# Restore /data/sta_mode_hostapd.conf into /etc/ folder after modification
+restore_sta_mode_hostapd_conf() {
+	cp $data_sta_mode_hostapd_conf $wifi_sta_mode_hostapd_conf
+}
+
+# Backup current wpa_supplicant.conf (when connected to home-AP) file into /data folder
+backup_home_ap_wpa_supplicant_conf() {
+	cp $wifi_wpa_supplicant_conf $data_home_ap_wpa_supplicant_conf
+}
+
+# Restore home-AP wpa_supplicant.conf as the current wpa_supplicant.conf file
+restore_home_ap_wpa_supplicant_conf() {
+	cp $data_home_ap_wpa_supplicant_conf $wifi_wpa_supplicant_conf
+}
+
 convPassphraseToPsk() {
         local ssid="$1"
         local passphrase="$2"
@@ -48,16 +89,6 @@ configure_param() {
        	sed -i "s/^#$param=.*/$param=$value/" "$file"
         #TO-DO: we should combine the above two seds
 }
-
-
-backup_home_ap_wpa_supplicant_conf() {
-	cp /data/misc/wifi/wpa_supplicant.conf /data/misc/wifi/wpa_supplicant_home_ap.conf
-}
-
-restore_home_ap_wpa_supplicant_conf() {
-	cp /data/misc/wifi/wpa_supplicant_home_ap.conf /data/misc/wifi/wpa_supplicant.conf
-}
-
 
 configure_ap_ssid() {
         local ssid="$1"
@@ -91,18 +122,29 @@ configure_mlan_ap_ssid_and_password() {
         sed -i "s/^#wpa=/wpa=/" "$file"
 }
 
-if [ "$1" = "onboard_ap_ssid" ]; then
-	configure_ap_ssid $2 /data/misc/wifi/hostapd.conf
+# Backup, modify and restore hostapd.conf
+if [ "$1" = "backup_hostapd_conf" ]; then
+	backup_hostapd_conf
+elif [ "$1" = "onboard_ap_ssid" ]; then
+	configure_ap_ssid $2 $data_hostapd_conf
 elif [ "$1" = "onboard_ap_param" ]; then
-	configure_param $2 $3 /data/misc/wifi/hostapd.conf
+	configure_param $2 $3 $data_hostapd_conf
+elif [ "$1" = "restore_hostapd_conf" ]; then
+	restore_hostapd_conf
+# Backup, modify and restore sta_mode_hostapd.conf
+elif [ "$1" = "backup_sta_mode_hostapd_conf" ]; then
+	backup_sta_mode_hostapd_conf
 elif [ "$1" = "onboard_ap_sta_ssid" ]; then
-	configure_ap_ssid $2 /data/misc/wifi/sta_mode_hostapd.conf
+	configure_ap_ssid $2 $data_sta_mode_hostapd_conf
 elif [ "$1" = "onboard_ap_sta_param" ]; then
-	configure_param $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+	configure_param $2 $3 $data_sta_mode_hostapd_conf
 elif [ "$1" = "mlan_ap_param" ]; then
-	configure_param $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+	configure_param $2 $3 $data_sta_mode_hostapd_conf
 elif [ "$1" = "mlan_ap_ssid_and_password" ]; then
-	configure_mlan_ap_ssid_and_password $2 $3 /data/misc/wifi/sta_mode_hostapd.conf
+	configure_mlan_ap_ssid_and_password $2 $3 $data_sta_mode_hostapd_conf
+elif [ "$1" = "restore_sta_mode_hostapd_conf" ]; then
+	restore_sta_mode_hostapd_conf
+# Backup, modify and restore wpa_supplicant.conf
 elif [ "$1" = "backup_home_ap_wpa_supplicant_conf" ]; then
 	backup_home_ap_wpa_supplicant_conf
 elif [ "$1" = "restore_home_ap_wpa_supplicant_conf" ]; then
