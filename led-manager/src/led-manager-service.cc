@@ -65,8 +65,10 @@ LedMgrService::LedMgrService()
     : Listener("com.qualcomm.qti.adk1.led-manager"), priv_(new LedManager()) {
   led_messages_.emplace("start_pattern", &LedMgrService::HandleStartPattern);
   led_messages_.emplace("stop_pattern", &LedMgrService::HandleStopPattern);
+  led_messages_.emplace("indicate_direction_pattern", &LedMgrService::HandleDirectionPattern);
 }
 
+// Helper function to get a given key's value if it exists
 static bool
 FindValueForKey(std::string key, int *value,
                 const ipc::Emitter::AdkMessageSignalPayload &command) {
@@ -84,6 +86,7 @@ FindValueForKey(std::string key, int *value,
   return true;
 }
 
+// Handler function for the "start_pattern" IPC message
 void LedMgrService::HandleStartPattern(const AdkMessageSignalPayload &command) {
   int pattern;
   if (FindValueForKey("pattern", &pattern, command)) {
@@ -97,6 +100,7 @@ void LedMgrService::HandleStartPattern(const AdkMessageSignalPayload &command) {
   }
 }
 
+// Handler function for the "stop_pattern" IPC message
 void LedMgrService::HandleStopPattern(const AdkMessageSignalPayload &command) {
   auto payload_map = std::get<2>(command);
 
@@ -112,15 +116,31 @@ void LedMgrService::HandleStopPattern(const AdkMessageSignalPayload &command) {
   }
 }
 
+// Handler function for the "indicate_direction_pattern" IPC message
+void LedMgrService::HandleDirectionPattern(const AdkMessageSignalPayload &command) {
+  auto payload_map = std::get<2>(command);
+
+  int pattern, direction;
+  if (FindValueForKey("pattern", &pattern, command)) {
+    if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+        if (FindValueForKey("direction", &direction, command)) {  // What angle do we indicate?
+            priv_->led_config_->GetPattern(pattern).StartTarget(direction);
+        } else {
+            ADK_LOG_INFO("No 'direction' key given for indicate_direction", pattern);
+        }
+    } else {
+      ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
+    }
+  } else {
+    ADK_LOG_INFO("Start direction key not found");
+  }
+}
+
 bool LedMgrService::StartSignalListeners() {
   // Match the namespace of the listened signal to Led (i.e arg0="Led")
-  std::cout << "running" << std::endl;
-
   for (std::map<std::string, handler>::iterator it = led_messages_.begin();
        it != led_messages_.end(); ++it) {
     DBusMatchRuleArgs match_arg0{{0, "led"}, {1, it->first}};
-
-    std::cout << "LED manager, supported Message:" << it->first << std::endl;
 
     // Register handler for this particular signal
     // with the desired maching args (i.e AdkMessage arg0="Led").
@@ -140,23 +160,21 @@ bool LedMgrService::StartSignalListeners() {
 
 void LedMgrService::Stop() {}
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk
 
 int main(void) {
-  std::cout << "LED manager" << std::endl;
-
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
-    std::cout << "ERROR: Unable to create process signal mask" << std::endl;
+    ADK_LOG_DEBUG("ERROR: Unable to create process signal mask");
     std::exit(EXIT_FAILURE);
   }
   if (sigaddset(&signal_set, SIGINT) < 0) {
-    std::cout << "ERROR: Unable to add to process signal mask" << std::endl;
+    ADK_LOG_DEBUG("ERROR: Unable to add to process signal mask");
     std::exit(EXIT_FAILURE);
   }
   if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
-    std::cout << "ERROR: Unable to set process signal mask" << std::endl;
+    ADK_LOG_DEBUG("ERROR: Unable to set process signal mask");
     std::exit(EXIT_FAILURE);
   }
 
@@ -177,8 +195,7 @@ int main(void) {
     int error = sigwait(&signal_set, &signal_number);
     // Check there was no error
     if (error) {
-      std::cout << "WARN: Error " << error
-                << " while waiting for process signals" << std::endl;
+        ADK_LOG_INFO("WARN: Error %d while waiting for process signals", error);
       success = false;
       break;
     }
@@ -191,7 +208,7 @@ int main(void) {
       break;
 
     default:
-      std::cout << "ERROR: Received unexpected process signal" << std::endl;
+      ADK_LOG_INFO("ERROR: Received unexpected process signal");
       waiting_for_signals = false;
       success = false;
       break;

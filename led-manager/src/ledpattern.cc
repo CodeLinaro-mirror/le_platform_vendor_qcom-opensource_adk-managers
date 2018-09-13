@@ -53,13 +53,24 @@ namespace led {
 
 LedPattern::~LedPattern() {}
 
-// LedPattern class implementation for Type 1 patterns
 BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
                                  unsigned int t_delay, int repetitions,
                                  std::shared_ptr<AppFunctionInterface> group)
     : on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
       repeat_count_init_(repetitions), current_state_(IS_IDLE),
-      thread_started_(false), LedPattern(group) {}
+      thread_started_(false), LedPattern(group),
+      on_rgb_(0, 0, 0), off_rgb_(0, 0, 0), use_rgb_(false) {
+}
+
+BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
+                                unsigned int t_delay, int repetitions,
+                                RGB t_on_rgb, RGB t_off_rgb,
+                                std::shared_ptr<AppFunctionInterface> group)
+    : on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
+      on_rgb_(t_on_rgb), off_rgb_(t_off_rgb),
+      repeat_count_init_(repetitions), current_state_(IS_IDLE),
+      thread_started_(false), LedPattern(group), use_rgb_(true) {
+}
 
 BasicLEDPattern::~BasicLEDPattern() {}
 
@@ -67,9 +78,8 @@ BasicLEDPattern::~BasicLEDPattern() {}
 // group and then start this pattern.
 void BasicLEDPattern::Start() {
   if (thread_started_) {
-    return;
+      Stop();
   }
-  group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
 
@@ -97,7 +107,7 @@ void BasicLEDPattern::Stop() {
 // next_time_ to the time for the time of the next transition.
 // Return FALSE if the end of the pattern was reached.
 void BasicLEDPattern::ThreadFn() {
-  if (group_ == NULL) { // No LED group associated
+  if (group_ == NULL) {  // No LED group associated
     return;
   }
   std::chrono::milliseconds state_delay;
@@ -107,15 +117,23 @@ void BasicLEDPattern::ThreadFn() {
     case IS_IDLE: {
       current_state_ = IS_ON;
       if (on_time_ > std::chrono::milliseconds(0)) {
-        group()->GetLedGroup()->Set(true);
+          if (use_rgb_) {
+              group()->GetLedGroup()->Set(on_rgb_);
+          } else {
+              group()->GetLedGroup()->Set(true);
+          }
       }
       repeats_ = repeat_count_init_;
       state_delay = on_time_;
     } break;
-    case IS_ON: { // from here we always go to OFF, after off_time_
+    case IS_ON: {  // from here we always go to OFF, after off_time_
       current_state_ = IS_OFF;
       if (off_time_ > std::chrono::milliseconds(0)) {
-        group()->GetLedGroup()->Set(false);
+          if (use_rgb_) {
+              group()->GetLedGroup()->Set(off_rgb_);
+          } else {
+              group()->GetLedGroup()->Set(false);
+          }
       }
       state_delay = off_time_;
     } break;
@@ -125,7 +143,11 @@ void BasicLEDPattern::ThreadFn() {
       if (repeats_ > 0) {
         current_state_ = IS_ON;
         if (on_time_ > std::chrono::milliseconds(0)) {
-          group()->GetLedGroup()->Set(true);
+            if (use_rgb_) {
+                group()->GetLedGroup()->Set(on_rgb_);
+            } else {
+                group()->GetLedGroup()->Set(true);
+            }
         }
         state_delay = on_time_;
       } else {
@@ -136,7 +158,11 @@ void BasicLEDPattern::ThreadFn() {
     case IS_DELAYING: {
       current_state_ = IS_ON;
       if (on_time_ > std::chrono::milliseconds(0)) {
-        group()->GetLedGroup()->Set(true);
+          if (use_rgb_) {
+              group()->GetLedGroup()->Set(on_rgb_);
+          } else {
+              group()->GetLedGroup()->Set(true);
+          }
       }
       repeats_ = repeat_count_init_;
       state_delay = on_time_;
@@ -152,21 +178,24 @@ void BasicLEDPattern::ThreadFn() {
   }
 }
 
-// Impementation for Type 2 patterns (pulsing between 2 colours)
 PulseLEDPattern::~PulseLEDPattern() {}
 
-// LedPattern class implementation for Type 2 patterns
 PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,
                                  unsigned int t_first_hold,
                                  unsigned int t_first_transition,
                                  unsigned int t_second_hold,
                                  unsigned int t_second_transition,
+                                 int t_repeat,
+                                 RGB final_rgb,
                                  std::shared_ptr<AppFunctionInterface> group)
     : first_rgb_(first_rgb), second_rgb_(second_rgb),
       first_hold_time_(t_first_hold),
       first_transition_time_(t_first_transition),
       second_hold_time_(t_second_hold),
-      second_transition_time_(t_second_transition), current_state_(IS_IDLE),
+      second_transition_time_(t_second_transition),
+      repeat_count_(t_repeat),
+      final_rgb_(final_rgb),
+      current_state_(IS_IDLE),
       thread_started_(false), LedPattern(group) {
   if (first_hold_time_ < std::chrono::milliseconds(0)) {
     first_hold_time_ = std::chrono::milliseconds(0);
@@ -180,24 +209,25 @@ PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,
   if (second_transition_time_ < std::chrono::milliseconds(50)) {
     second_transition_time_ = std::chrono::milliseconds(50);
   }
+  if (repeat_count_ < 0) {
+      repeat_count_ = 0;
+  }
 }
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
 void PulseLEDPattern::Start() {
   if (thread_started_) {
-    return;
+    Stop();
   }
-  group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
 
   // start a thread, and remember the thread ID
   stop_thread_ = false;
+  thread_started_ = true;
   pattern_thread_ = std::thread(&PulseLEDPattern::ThreadFn, this);
 
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-
-  thread_started_ = true;
 }
 
 void PulseLEDPattern::Stop() {
@@ -209,15 +239,14 @@ void PulseLEDPattern::Stop() {
   pattern_condition_var_.notify_all();
   pattern_thread_.join();
   thread_started_ = false;
+  stop_thread_ = false;
 }
 
 // Move LED pattern state machine to next state and set the class's
 // next_time_ to the time for the time of the next transition.
-//
-// The 'current_state'
-//
 void PulseLEDPattern::ThreadFn() {
-  if (group_ == NULL) { // No LED group associated
+  if (group_ == NULL) {  // No LED group associated
+    thread_started_ = false;
     return;
   }
   std::chrono::milliseconds state_delay;
@@ -225,6 +254,9 @@ void PulseLEDPattern::ThreadFn() {
   float r_cur = 0.0, g_cur = 0.0, b_cur = 0.0;
   int trans_count = 0;
   int transition_steps;
+  int iterations = repeat_count_;
+
+  current_state_ = IS_IDLE;
 
   while (!stop_thread_) {
     switch (current_state_) {
@@ -239,7 +271,7 @@ void PulseLEDPattern::ThreadFn() {
       // second RGB colour.
       transition_steps = first_transition_time_.count();
       if (transition_steps > 50) {
-        transition_steps /= 50; // TODO(ayates) convert to 50ms intervals
+        transition_steps /= 50;
       } else {
         transition_steps = 1;
       }
@@ -275,7 +307,7 @@ void PulseLEDPattern::ThreadFn() {
       // Now initiate the loop to change back to the first RGB
       transition_steps = second_transition_time_.count();
       if (transition_steps > 50) {
-        transition_steps /= 50; // convert to 50ms intervals
+        transition_steps /= 50;  // convert to 50ms intervals
       } else {
         transition_steps = 1;
       }
@@ -292,6 +324,16 @@ void PulseLEDPattern::ThreadFn() {
     case IS_SECOND_TRANSITIONING: {
       trans_count--;
       if (trans_count == 0) {
+          // Have we completed our number of repeat cycles?
+          if (iterations == 1) {
+              group()->GetLedGroup()->Set(final_rgb_);
+              stop_thread_ = true;
+              break;
+          } else {
+              if (iterations != 0) {  // if iterations == 0 then repeat forever
+                  --iterations;
+              }
+          }
         group()->GetLedGroup()->Set(first_rgb_);
         current_state_ = IS_FIRST_HOLDING;
         state_delay = first_hold_time_;
@@ -326,31 +368,34 @@ TrailLEDPattern::~TrailLEDPattern() {}
 TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                                  float head_size, float body_size,
                                  unsigned int initial_angle, float rps,
-                                 bool body_grows,
+                                 bool body_grows, int t_repeat_count,
+                                 RGB final_rgb,
                                  std::shared_ptr<AppFunctionInterface> group)
     : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       head_size_(head_size), body_size_(body_size),
       initial_angle_(initial_angle), rps_(rps), body_grows_(body_grows),
+      repeat_count_(t_repeat_count), final_rgb_(final_rgb),
       thread_started_(false), LedPattern(group) {
   initial_angle_ %= 360;
+  if (repeat_count_ < 0) {
+      repeat_count_ = 0;
+  }
 }
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
 void TrailLEDPattern::Start() {
-  if (thread_started_) {
-    return;
-  }
-  group_->StopPattern(this);
+    if (thread_started_) {
+      Stop();
+    }
   // Inform our group that we are starting
   group_->StartPattern(this);
 
   // start a thread, and remember the thread ID
   stop_thread_ = false;
+  thread_started_ = true;
   pattern_thread_ = std::thread(&TrailLEDPattern::ThreadFn, this);
 
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-
-  thread_started_ = true;
 }
 
 void TrailLEDPattern::Stop() {
@@ -364,15 +409,14 @@ void TrailLEDPattern::Stop() {
   thread_started_ = false;
 }
 
-// Update the spinning pattern
-//
 void TrailLEDPattern::ThreadFn() {
-  if (group_ == NULL) { // No LED group associated
+  if (group_ == NULL) {  // No LED group associated
+    thread_started_ = false;
     return;
   }
-  float pos = initial_angle_ / 360.0; // convert to ratio for LED group API
+  float pos = initial_angle_ / 360.0;  // convert to ratio for LED group API
   bool fwd = rps_ > 0.0 ? true : false;
-  float vel = rps_ / kUpdateRateReciprocal; // ratios per update rate
+  float vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
   float body_actual_size;
   if (body_grows_) {
     body_actual_size = 0.0;
@@ -380,10 +424,12 @@ void TrailLEDPattern::ThreadFn() {
     body_actual_size = body_size_;
   }
 
+  int iterations = (1000 * repeat_count_) / rps_;  // milliseconds
+  iterations = iterations / kUpdateRate;
+
   while (!stop_thread_) {
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                      head_size_, fwd, body_actual_size);
-
     pos = pos + vel;
 
     if (pos > 1.0) {
@@ -405,6 +451,17 @@ void TrailLEDPattern::ThreadFn() {
       pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds)kUpdateRate);
     }
+
+    // Have we completed our number of repeat cycles?
+    if (iterations == 1) {
+        group()->GetLedGroup()->Set(final_rgb_);
+        stop_thread_ = true;
+        break;
+    } else {
+        if (iterations != 0) {  // if iterations == 0 then repeat forever
+            --iterations;
+        }
+    }
   }
 }
 
@@ -421,22 +478,19 @@ DirectionLEDPattern::DirectionLEDPattern(
 
 void DirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {
-    return;
+    Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
   target_angle_ = fmod(target_angle, 360.0);
-
   group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
 
   // start a thread, and remember the thread ID
   stop_thread_ = false;
-  pattern_thread_ = std::thread(&DirectionLEDPattern::ThreadFn, this);
-
-  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-
   thread_started_ = true;
+  pattern_thread_ = std::thread(&DirectionLEDPattern::ThreadFn, this);
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 }
 
 void DirectionLEDPattern::Stop() {
@@ -450,18 +504,17 @@ void DirectionLEDPattern::Stop() {
   thread_started_ = false;
 }
 
-// Update the spinning pattern
-//
 void DirectionLEDPattern::ThreadFn() {
-  if (group_ == NULL) { // No LED group associated
+  if (group_ == NULL) {  // No LED group associated
     return;
   }
+
   int opposite_angle = target_angle_ + 180;
   opposite_angle %= 360;
   float pos1 = opposite_angle / 360.0;
   float pos2 = pos1;
 
-  float vel = fabs(rps_) / kUpdateRateReciprocal; // degrees per update rate
+  float vel = fabs(rps_) / kUpdateRateReciprocal;  // degrees per update rate
   float body_actual_size;
   if (body_grows_) {
     body_actual_size = 0.0;
@@ -469,14 +522,15 @@ void DirectionLEDPattern::ThreadFn() {
     body_actual_size = body_size_;
   }
 
-  int state = 0;                  // 0 is aiming for target, 1 is body decaying
-  int steps = 1000 / kUpdateRate; // How many iterations to run
+  int state = 0;  // 0 is aiming for target, 1 is body decaying
+  int steps = (kHalfSecondMS  / rps_) / kUpdateRate;  // Iterations in 180 degrees
 
   while (!stop_thread_) {
-    group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
+      group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
                                        pos2, head_size_, body_actual_size);
 
-    if (state == 0) {
+      // Update head position for each of the trails
+    if (state == 0) {  // Head moving towards target
       pos1 = pos1 + vel;
       if (pos1 > 1.0) {
         pos1 -= 1.0;
@@ -487,6 +541,7 @@ void DirectionLEDPattern::ThreadFn() {
       }
     }
 
+    // Update body size
     if (state == 0) {
       if (body_grows_ && body_actual_size < body_size_) {
         body_actual_size += fabs(vel);
@@ -499,22 +554,24 @@ void DirectionLEDPattern::ThreadFn() {
         body_actual_size -= fabs(vel);
         if (body_actual_size < 0.0) {
           body_actual_size = 0.0;
+          stop_thread_ = true;  // No need to continue, pattern is complete
         }
       }
     }
+
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
       pattern_condition_var_.wait_for(lock,
-                                      (std::chrono::milliseconds)kUpdateRate);
+                                      (std::chrono::milliseconds) kUpdateRate);
     }
     --steps;
     if (steps == 0) {
       if (state == 1) {
         stop_thread_ = true;
       } else {
-        state = 1;
-        steps = 500 / kUpdateRate;
+        state = 1;  // Transition to "head stopped, body shrinking" state
+        steps = (kHalfSecondMS  / rps_) / kUpdateRate;  // Iterate until body consumed
       }
     }
   }
@@ -546,5 +603,5 @@ void AppFunctionInterface::StopPattern(LedPattern *p) {
   }
 }
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk

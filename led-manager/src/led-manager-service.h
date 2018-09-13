@@ -50,7 +50,7 @@ namespace led {
   */
 
 class LedManager {
-public:
+ public:
   LedManager();
   ~LedManager();
   // configuration file
@@ -76,14 +76,14 @@ public:
   */
 
 class LedMgrService : public ipc::Listener {
-public:
+ public:
   typedef std::shared_ptr<LedMgrService>
-      Ptr; //!< Needed by resolve_service_on_bus()
+      Ptr;  //!< Needed by resolve_service_on_bus()
   LedMgrService();
   ~LedMgrService();
-  void Stop(); //!< Stop the LED Manager service
+  void Stop();  //!< Stop the LED Manager service
 
-private:
+ private:
   // ADK LED namespace for IPC message
   const std::string led_namespace = "led";
   typedef void (adk::led::LedMgrService::*handler)(
@@ -92,11 +92,12 @@ private:
   virtual bool StartSignalListeners();
   void HandleStartPattern(const AdkMessageSignalPayload &command);
   void HandleStopPattern(const AdkMessageSignalPayload &command);
+  void HandleDirectionPattern(const AdkMessageSignalPayload &command);
   std::unique_ptr<LedManager> priv_;
 
   std::map<std::string, handler> led_messages_;
 };
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk
 
-#endif // LED_MANAGER_SRC_LED_MANAGER_SERVICE_H_
+#endif  // LED_MANAGER_SRC_LED_MANAGER_SERVICE_H_

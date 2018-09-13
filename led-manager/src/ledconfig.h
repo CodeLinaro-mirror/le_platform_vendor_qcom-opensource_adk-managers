@@ -56,7 +56,7 @@ namespace led {
  **/
 
 class LedConfig {
-public:
+ public:
   ~LedConfig();
   /** @fn Create
    *  @brief Factory method to create an LEDConfig object
@@ -81,7 +81,7 @@ public:
 
   enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction };
 
-private:
+ private:
   static const unsigned int max_num_leds = 64;
   static const unsigned int max_num_led_groups = 64;
   static const unsigned int max_num_led_patterns = 64;
@@ -128,6 +128,6 @@ private:
   std::vector<std::shared_ptr<LedPattern>> pattern_list_;
 };
 
-} // namespace led
-} // namespace adk
-#endif // LED_MANAGER_SRC_LEDCONFIG_H_
+}  // namespace led
+}  // namespace adk
+#endif  // LED_MANAGER_SRC_LEDCONFIG_H_

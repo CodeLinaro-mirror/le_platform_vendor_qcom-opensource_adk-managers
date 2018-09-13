@@ -130,6 +130,7 @@ TEST(PulseTests, PulseTest1Pattern) {
 
     adk::led::RGB col1(0xff, 0xff, 0xff);
     adk::led::RGB col2(0, 0, 0);
+    adk::led::RGB final_rgb(0, 0, 0);
 
     auto led1 = std::make_shared<adk::led::testLED>();
 
@@ -139,6 +140,7 @@ TEST(PulseTests, PulseTest1Pattern) {
     const int first_delay = 130, steps_up = 5, second_delay = 220, steps_down = 4;
     pat1 = new adk::led::PulseLEDPattern(col1, col2,
             first_delay, 50*steps_up, second_delay, 50*steps_down,
+            0 /* infinite pulses*/, final_rgb,
             gp1);
     pat1->Start();
     std::this_thread::sleep_for(
@@ -222,6 +224,7 @@ TEST(PulseTests, CheckforInvalidTimes) {
 
     adk::led::RGB col1(0xff, 0xff, 0xff);
     adk::led::RGB col2(0, 0, 0);
+    adk::led::RGB final_rgb(0, 0, 0);
 
     auto led1 = std::make_shared<adk::led::testLED>();
 
@@ -231,6 +234,7 @@ TEST(PulseTests, CheckforInvalidTimes) {
     const int first_delay = 0, steps_up = 0, second_delay = 0, steps_down = 0;
     pat1 = new adk::led::PulseLEDPattern(col1, col2,
             first_delay, 50*steps_up, second_delay, 50*steps_down,
+            0 /* infinite pulses*/, final_rgb,
             gp1);
     pat1->Start();
     std::this_thread::sleep_for(
@@ -289,6 +293,7 @@ TEST(TrailTests, TrailTestForwardsBodyDoesntGrow) {
     adk::led::RGB col1(0xff, 0xff, 0xff);
     adk::led::RGB col2(0x80, 0, 0);
     adk::led::RGB col3(0, 0, 0x80);
+    adk::led::RGB final_rgb(0, 0, 0);
 
     int max_leds = 20;
 
@@ -306,6 +311,7 @@ TEST(TrailTests, TrailTestForwardsBodyDoesntGrow) {
             0.1, 0.3,  // head size is 10% of ring, body is 30% of ring
             0, 1.0,  // Start at 0 degrees, rotate at 1.0 rps (20 steps per second)
             false,
+            0 /* infinite pulses*/, final_rgb,
             gp1);
 
     pat1->Start();
@@ -365,6 +371,7 @@ TEST(TrailTests, TrailTestForwardsBodyGrows) {
        adk::led::RGB col1(0xff, 0xff, 0xff);
        adk::led::RGB col2(0x80, 0, 0);
        adk::led::RGB col3(0, 0, 0x80);
+       adk::led::RGB final_rgb(0, 0, 0);
 
        int max_leds = 20;
 
@@ -382,6 +389,7 @@ TEST(TrailTests, TrailTestForwardsBodyGrows) {
                0.1, 0.3,  // Head is 10%, body is 30% of LED ring size
                0, 1.0,    // Start at 0 degrees, 1.0 rps, or 20 steps
                true,
+               0 /* infinite pulses*/, final_rgb,
                gp1);
 
        pat1->Start();
@@ -448,6 +456,7 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
        adk::led::RGB col1(0xff, 0xff, 0xff);
        adk::led::RGB col2(0xc8, 0, 0);
        adk::led::RGB col3(0, 0, 0x44);
+       adk::led::RGB final_rgb(0, 0, 0);
 
        int max_leds = 20;
 
@@ -465,6 +474,7 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
                0.1, 0.3,  // head is 10%, body is 30%
                0, -1.0,   // Start angle 0 degrees, 1 rev per second or 20 steps per second
                false,     // body does not grow
+               0 /* infinite pulses*/, final_rgb,
                gp1);
 
        pat1->Start();
