@@ -180,7 +180,7 @@ class WiFiControl::Private {
                                             const std::string &mlan_ap_password);
 
     //  Send MLAN stop lead status
-    void SendWiFiMLANStopLeadStatus(const bool &status);
+    void SendWiFiMLANStopStatus(const bool &status);
 
     //  Send MLAN slave start status
     void SendWiFiMLANStartSlaveStatus(const bool &status,
@@ -194,6 +194,12 @@ class WiFiControl::Private {
 
     //  Activate Wi-Fi after changing modes (AP/STA)
     bool ActivateWiFi(void);
+
+    // Get Wi-Fi MLAN lead/slave state from connectivity.states db file
+    bool GetWiFiMLANLeadState(bool *lead);
+
+    // Set Wi-Fi MLAN lead/slave state in connectivity.states db file
+    bool SetWiFiMLANLeadState(const bool &lead);
 };
 
 // Wi-Fi Control service
@@ -709,6 +715,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
+        //  Set the MLAN AP Tx power
+        if (UpdateWiFiMLANAPTxPower()) {
+          cout << "Wi-Fi-Control::Set MLAN AP Tx power successful" << endl;
+        } else {
+          cerr << "Wi-Fi-Control::Set MLAN AP Tx power fail-should not have reached here!"
+               << endl;
+        }
+
         // TBD: should wait for STA mode re-connection with AP?
         if (!WaitForConnectionToAP()) {
           cerr << "Wi-Fi-Control::Wi-Fi STA mode connect failed" << endl;
@@ -727,7 +741,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        // Get the MLAN AP credentials to be returned
+        //  Get the MLAN AP credentials to be returned
         if (GetWiFiMLANAPCredentials(&ssid, &password)) {
           cout << "Wi-Fi-Control::Get MLAN AP credentials successful" << endl;
         } else {
@@ -736,67 +750,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
           SendWiFiMLANStartLeadStatus(false, "", "");
         }
 
-        if (UpdateWiFiMLANAPTxPower()) {
-          cout << "Wi-Fi-Control::Set MLAN AP Tx power successful" << endl;
-        } else {
-          cerr << "Wi-Fi-Control::Set MLAN AP Tx power fail-should not have reached here!"
-               << endl;
-        }
+        // Set the MLAN lead flag
+        SetWiFiMLANLeadState(true);
 
         // Return the start lead status
         SendWiFiMLANStartLeadStatus(true, ssid, password);
       }
       break;
 
-      // Wi-Fi MLAN stop lead (Soft AP enable)
-      case CONNECTIVITY_WIFI_MLAN_STOP_LEAD:
-      {
-        cout << "Wi-Fi-Control::MLAN stop lead command" << endl;
-
-        // Should allow the command only if Wi-Fi is enabled
-        if (!wifi_enabled) {
-          cerr << "Wi-Fi-Control::Wi-Fi disabled when stop lead command" << endl;
-          SendWiFiMLANStopLeadStatus(false);
-          break;
-        }
-
-        // Set STA mode
-        if (qcmap_control->setWlanModeSta()) {
-          cout << "Wi-Fi-Control::STA mode success" << endl;
-        } else {
-          cerr << "Wi-Fi-Control::STA mode failed" << endl;
-          SendWiFiMLANStopLeadStatus(false);
-          break;
-        }
-
-        // Wi-Fi modes changed, activate Wi-Fi to get it effective
-        if (!ActivateWiFi()) {
-          cerr << "Wi-Fi-Control::Wi-Fi activate failed" << endl;
-          SendWiFiMLANStopLeadStatus(false);
-          break;
-        }
-
-        // TBD: should wait for STA mode re-connection with AP?
-        if (!WaitForConnectionToAP()) {
-          cerr << "Wi-Fi-Control::Wi-Fi STA mode connect failed" << endl;
-          SendWiFiMLANStopLeadStatus(false);
-          break;
-        } else {
-          cout << "Wi-Fi-Control::Wi-Fi STA mode connect success" << endl;
-        }
-
-        //  Now update the MLAN AP enable state
-        if (!SetWiFiMLANAPEnable(false)) {
-          // It should have never reached here!
-          cerr << "Wi-Fi control::MLAN AP enable state write failed" << endl;
-          SendWiFiMLANStopLeadStatus(false);
-          break;
-        }
-
-        // Return the stop lead status
-        SendWiFiMLANStopLeadStatus(true);
-      }
-      break;
 
       // Wi-Fi get MLAN AP credentials
       case CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS:
@@ -847,9 +808,38 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
+        SetWiFiMLANLeadState(false);
+
+        bool sta_connected = false;
+        GetWiFiSTAhomeAPConnected(&sta_connected);
+
+        //  If not connected with home-AP before (unconfigured)
+        if (!sta_connected) {
+          // Stop Onboard AP by setting only STA mode.
+
+          // Set STA mode
+          if (qcmap_control->setWlanModeSta()) {
+            cout << "Wi-Fi-Control::STA mode success" << endl;
+          } else {
+            cerr << "Wi-Fi-Control::STA mode failed" << endl;
+            SendWiFiMLANStartSlaveStatus(false, ssid);
+            break;
+          }
+
+          // Wi-Fi modes changed, activate Wi-Fi to get it effective
+          if (!ActivateWiFi()) {
+            cerr << "Wi-Fi-Control::Wi-Fi activate failed" << endl;
+            SendWiFiMLANStartSlaveStatus(false, ssid);
+            break;
+          }
+        }
+
         //  Connect with the input AP
         if (STAConnectWithAP(ssid, passphrase))
         {
+          //  Onboarding of surround completed - the surround is connected with MLAN AP
+          SetWiFiOnboardState(true);
+
           SendWiFiMLANStartSlaveStatus(true, ssid);
         } else {
           // Connection failed
@@ -861,25 +851,107 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      //  Wi-Fi MLAN stop slave
-      case CONNECTIVITY_WIFI_MLAN_STOP_SLAVE:
+      // Wi-Fi MLAN stop
+      case CONNECTIVITY_WIFI_MLAN_STOP:
       {
-        cout << "Wi-Fi-Control::MLAN stop slave command" << endl;
+        cout << "Wi-Fi-Control::MLAN stop command" << endl;
 
         // Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
-          cerr << "Wi-Fi-Control::Wi-Fi disabled when stop slave command" << endl;
-          SendWiFiMLANStopSlaveStatus(false);
+          cerr << "Wi-Fi-Control::Wi-Fi disabled when stop lead command" << endl;
+          SendWiFiMLANStopStatus(false);
           break;
         }
 
-        //  Initiate connection with homeAP if it was connected before
-        STAConnectWithHomeAP();
+        bool mlan_lead;
+        if (!GetWiFiMLANLeadState(&mlan_lead)) {
+          cerr << "Wi-Fi-Control::Wi-Fi MLAN lead state read failed" << endl;
+          SendWiFiMLANStopStatus(false);
+          break;
+        }
 
-        // Return the stop slave status
-        SendWiFiMLANStopSlaveStatus(true);
+        if (mlan_lead) {
+          // MLAN stop lead
+
+          // Stop MLAN AP by setting only setting the STA mode
+
+          // Set STA mode
+          if (qcmap_control->setWlanModeSta()) {
+            cout << "Wi-Fi-Control::STA mode success" << endl;
+          } else {
+            cerr << "Wi-Fi-Control::STA mode failed" << endl;
+            SendWiFiMLANStopStatus(false);
+            break;
+          }
+
+          // Wi-Fi modes changed, activate Wi-Fi to get it effective
+          if (!ActivateWiFi()) {
+            cerr << "Wi-Fi-Control::Wi-Fi activate failed" << endl;
+            SendWiFiMLANStopStatus(false);
+            break;
+          }
+
+          // Wait for STA mode re-connection with AP?
+          if (!WaitForConnectionToAP()) {
+            cerr << "Wi-Fi-Control::Wi-Fi STA mode connect failed" << endl;
+            SendWiFiMLANStopStatus(false);
+            break;
+          } else {
+            cout << "Wi-Fi-Control::Wi-Fi STA mode connect success" << endl;
+          }
+
+          //  Now update the MLAN AP enable state
+          if (!SetWiFiMLANAPEnable(false)) {
+            // It should have never reached here!
+            cerr << "Wi-Fi control::MLAN AP enable state write failed" << endl;
+            SendWiFiMLANStopStatus(false);
+            break;
+          }
+        } else {
+          // MLAN stop slave
+
+          bool sta_connected = false;
+          GetWiFiSTAhomeAPConnected(&sta_connected);
+
+          //  If not connected with home-AP before (unconfigured)
+          if (!sta_connected) {
+            //  Unconfigured - not connected with homeAP before
+
+            // Disconnect STA connection by disabling STA mode,
+            // and then start Onboard-AP again so that onboarding can be started again.
+            // Set STA mode
+            if (qcmap_control->setWlanModeAp()) {
+              cout << "Wi-Fi-Control::AP mode success" << endl;
+            } else {
+              cerr << "Wi-Fi-Control::AP mode failed" << endl;
+              SendWiFiMLANStopStatus(false);
+              break;
+            }
+
+            // Wi-Fi modes changed, activate Wi-Fi to get it effective
+            if (!ActivateWiFi()) {
+              cerr << "Wi-Fi-Control::Wi-Fi activate failed" << endl;
+              SendWiFiMLANStopStatus(false);
+              break;
+            }
+
+            //  Onboard AP is to be started again when the device restarts
+            SetWiFiOnboardState(false);
+
+          } else {
+            //  configured - connected with homeAP before, so try to connect again.
+            STAConnectWithHomeAP();
+          }
+        }
+
+        //  Reset MLAN lead to default value
+        SetWiFiMLANLeadState(false);
+
+        // Return the stop lead status
+        SendWiFiMLANStopStatus(true);
       }
       break;
+
 
       //  Wi-Fi MLAN Onboarding stop
       case CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP:
@@ -1001,6 +1073,34 @@ bool WiFiControl::Private::SetWiFiMLANAPEnable(const bool &state) {
     return true;
   } else {
     cout << "Wi-Fi-Control::MLAN AP enable write state failed" << endl;
+    return false;
+  }
+}
+
+// Get Wi-Fi MLAN lead state from connectivity.states db file
+bool WiFiControl::Private::GetWiFiMLANLeadState(bool *lead) {
+
+  assert(lead != nullptr);
+
+  if (connectivity_states_config->Read(lead,
+      adk::Connectivity::keys::wifi::kWiFiMLANLead)) {
+    cout << "Wi-Fi-Control::Wi-Fi get MLAN lead state:"
+         << *lead << endl;
+    return true;
+  } else {
+    cout << "Wi-Fi-Control::Wi-Fi get MLAN lead read failed" << endl;
+    return false;
+  }
+}
+
+// Set Wi-Fi MLAN lead state in connectivity.states db file
+bool WiFiControl::Private::SetWiFiMLANLeadState(const bool &lead) {
+  if (connectivity_states_config->Write(lead,
+      adk::Connectivity::keys::wifi::kWiFiMLANLead)) {
+    cout << "Wi-Fi-Control::Wi-Fi set MLAN lead state:" << lead << endl;
+    return true;
+  } else {
+    cout << "Wi-Fi-Control::Wi-Fi set MLAN lead write failed" << endl;
     return false;
   }
 }
@@ -1538,8 +1638,8 @@ if (status) {
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
-// Send Wi-Fi MLAN stop lead response
-void WiFiControl::Private::SendWiFiMLANStopLeadStatus(const bool &status) {
+// Send Wi-Fi MLAN stop response
+void WiFiControl::Private::SendWiFiMLANStopStatus(const bool &status) {
 std::map<std::string, ipc::Service::AdkVariant> map;
 if (status) {
     map["status"] =
@@ -1548,8 +1648,8 @@ if (status) {
     map["status"] =
         ipc::Service::AdkVariant::encode<std::string>("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_lead_stopped", map);
-  cout << "Wi-Fi-Control::Sending Wi-Fi MLAN lead stop status: " << status << endl;
+  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_stopped", map);
+  cout << "Wi-Fi-Control::Sending Wi-Fi MLAN stop status: " << status << endl;
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 

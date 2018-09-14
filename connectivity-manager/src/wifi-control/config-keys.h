@@ -111,6 +111,8 @@ const char* kWiFiSTAHomeAPAutoConnect = "connectivity.wifi.sta_home_ap_auto_conn
 const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";
 /** @brief Wi-Fi STA Home-AP connected internal status*/
 const char* kWiFiSTAHomeAPConnected = "connectivity.states.wifi_sta_home_ap_connected";
+/** @brief Wi-Fi STA MLAN lead internal status*/
+const char* kWiFiMLANLead = "connectivity.states.wifi_mlan_lead";
 
 }  // namespace wifi
 }  // namespace keys

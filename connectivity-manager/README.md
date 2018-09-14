@@ -173,14 +173,14 @@ Wi-Fi
     or 
     connectivity wifi.mlan_slave_started "status=fail" - if MLAN start slave has failed
     
-11. connectivity wifi.mlan_stop_slave  - Stop slave mode in surround 
+11. connectivity wifi.mlan_stop  - Stop MLAN mode 
 
-    connectivity wifi.connected "status=success,ssid=home-AP" - if STA connection (in surround) is successfully connected to home-AP
+    connectivity wifi.connected "status=success,ssid=home-AP" - if STA connection (in surround) is successfully connected to home-AP in surround
     and/or
-    connectivity wifi.mlan_slave_stopped "status=success" - if MLAN stop slave is successful
+    connectivity wifi.mlan_stopped "status=success" - if MLAN stop is successful
     
     or 
-    connectivity wifi.mlan_slave_stopped "status=fail" - if MLAN stop slave has failed
+    connectivity wifi.mlan_stopped "status=fail" - if MLAN stop has failed
 
 
 BT
@@ -329,21 +329,17 @@ python adkipc-send.py connectivity wifi.connect "{'ssid':String('HOME-AP-SSID', 
 python adkipc-send.py connectivity wifi.complete_onboarding ""
 
 
-
-
 python adkipc-send.py connectivity wifi.mlan_onboarding_start "{'ssid':String('SURROND-ONBOARD-AP-SSID', variant_level=1)}"
 
 python adkipc-send.py connectivity wifi.mlan_start_lead ""
 
 python adkipc-send.py connectivity wifi.mlan_get_credentials ""
 
-python adkipc-send.py connectivity wifi.mlan_stop_lead ""
+python adkipc-send.py connectivity wifi.mlan_onboarding_stop ""
 
 python adkipc-send.py connectivity wifi.mlan_start_slave "{'ssid':String('MLAN-AP-SSID', variant_level=1),'password':String('MLAN-AP-PASSWORD', variant_level=1)}"
 
-python adkipc-send.py connectivity wifi.mlan_stop_slave ""
-
-python adkipc-send.py connectivity wifi.mlan_onboarding_stop ""
+python adkipc-send.py connectivity wifi.mlan_stop ""
 
 
 

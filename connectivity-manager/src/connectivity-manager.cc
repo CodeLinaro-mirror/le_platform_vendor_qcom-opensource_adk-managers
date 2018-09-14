@@ -128,9 +128,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
   DBusMatchRuleArgs match8_arg { {0, "connectivity" }, {1, "wifi.mlan_start_lead" } };
   DBusMatchRuleArgs match9_arg { {0, "connectivity" }, {1, "wifi.mlan_onboarding_stop" } };
   DBusMatchRuleArgs match10_arg { {0, "connectivity" }, {1, "wifi.mlan_get_credentials" } };
-  DBusMatchRuleArgs match11_arg { {0, "connectivity" }, {1, "wifi.mlan_stop_lead" } };
-  DBusMatchRuleArgs match12_arg { {0, "connectivity" }, {1, "wifi.mlan_start_slave" } };
-  DBusMatchRuleArgs match13_arg { {0, "connectivity" }, {1, "wifi.mlan_stop_slave" } };
+  DBusMatchRuleArgs match11_arg { {0, "connectivity" }, {1, "wifi.mlan_start_slave" } };
+  DBusMatchRuleArgs match12_arg { {0, "connectivity" }, {1, "wifi.mlan_stop" } };
 
   // BT commands
   DBusMatchRuleArgs match100_arg { {0, "connectivity" }, {1, "bt.enable" } };
@@ -274,20 +273,7 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     data_->wifi_control_queue->add(connectivity_command);
   }, match10_arg);
 
-
   // Register handler for this particular signal - match11_arg
-  ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
-
-    ConnectivityCommand connectivity_command;
-    connectivity_command.command = CONNECTIVITY_WIFI_MLAN_STOP_LEAD;
-    data_->wifi_control_queue->add(connectivity_command);
-  }, match11_arg);
-
-
-  // Register handler for this particular signal - match12_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
@@ -303,19 +289,19 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     connectivity_command.payload_adk_ipc = payload_map;
 
     data_->wifi_control_queue->add(connectivity_command);
-  }, match12_arg);
+  }, match11_arg);
 
 
-  // Register handler for this particular signal - match13_arg
+  // Register handler for this particular signal - match12_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
     std::cout << "Connectivity-Manager::AdkMessage received: "
               << std::get<0>(command) << " " << std::get<1>(command) << " "
               << std::endl;
 
     ConnectivityCommand connectivity_command;
-    connectivity_command.command = CONNECTIVITY_WIFI_MLAN_STOP_SLAVE;
+    connectivity_command.command = CONNECTIVITY_WIFI_MLAN_STOP;
     data_->wifi_control_queue->add(connectivity_command);
-  }, match13_arg);
+  }, match12_arg);
 
 
 
