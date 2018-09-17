@@ -109,5 +109,7 @@ Testing
 
 To test the LED Manager, use the adkipc-send.py utility, for example:<br>
 `adkipc-send.py led start_pattern "{'pattern': String(0, variant_level=1)}"`<br>
+`adkipc-send.py led indicate_direction_pattern "{'pattern': String(0, variant_level=1), <br>
+                                                 'direction': String(90, variant_level=1)}"`<br>
 `adkipc-send.py led stop_pattern "{'pattern': String(0, variant_level=1)}"`<br>
 

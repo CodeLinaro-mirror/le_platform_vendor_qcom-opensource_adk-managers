@@ -43,6 +43,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <thread>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 namespace adk {
 namespace led {
 
@@ -51,34 +55,29 @@ Led *Led::Create(unsigned int phys_gpio, bool gpio_is_active_high) {
   // Set the direction to OUT
   {
     std::string export_str = "/sys/class/gpio/export";
-    std::ofstream exportgpio(export_str.c_str()); // Open "export" file.
+    std::ofstream exportgpio(export_str.c_str());  // Open "export" file.
     if (!exportgpio.is_open()) {
-      std::cout << " LED Manager FAILED: Unable to export gpio_" << phys_gpio
-                << " ." << std::endl;
+      ADK_LOG_INFO("Could not export GPIO %s", export_str.c_str());
       return nullptr;
     }
 
-    std::cout << export_str << " gpio " << phys_gpio << std::endl;
-    exportgpio << phys_gpio; // write gpio_ number to export
+    exportgpio << phys_gpio;  // write gpio_ number to export
   }
 
   {
     std::string setdir_str =
         "/sys/class/gpio/gpio" + std::to_string(phys_gpio) + "/direction";
-    std::ofstream setdirgpio(setdir_str.c_str()); // open direction for gpio_
+    std::ofstream setdirgpio(setdir_str.c_str());  // open direction for gpio_
 
     if (!setdirgpio.is_open()) {
-      std::cout << "LED Manager FAILED: Unable to set direction of gpio"
-                << phys_gpio << " ." << std::endl;
-
       // release the gpio_
       // Set the direction to OUT
       std::string export_str = "/sys/class/gpio/unexport";
-      std::ofstream exportgpio(export_str.c_str()); // Open "unexport" file.
-      exportgpio << phys_gpio; // write gpio_ number to unexport
+      std::ofstream exportgpio(export_str.c_str());  // Open "unexport" file.
+      exportgpio << phys_gpio;  // write gpio_ number to unexport
+      ADK_LOG_INFO("Could not open GPIO %s", export_str.c_str());
       return nullptr;
     }
-    setdirgpio << "out"; // gpio_ is an output
   }
 
   return new Led(phys_gpio, gpio_is_active_high);
@@ -87,19 +86,17 @@ Led *Led::Create(unsigned int phys_gpio, bool gpio_is_active_high) {
 Led::~Led() {
   // unexport the gpio_
   std::string unexport_str = "/sys/class/gpio/unexport";
-  std::ofstream unexportgpio(unexport_str.c_str()); // Open unexport file
+  std::ofstream unexportgpio(unexport_str.c_str());  // Open unexport file
   if (!unexportgpio.is_open()) {
-    std::cout << " LED Manager FAILED: Unable to unexport gpio" << gpio_ << " ."
-              << std::endl;
+    ADK_LOG_INFO("Could not unexport GPIO %s", unexport_str.c_str());
     return;
   }
 
-  unexportgpio << this->gpio_; // unexport gpio_
+  unexportgpio << this->gpio_;  // unexport gpio_
 }
 
 Led::Led(unsigned int phys_gpio, bool gpio_is_active_high)
     : gpio_(phys_gpio), active_high_(gpio_is_active_high) {
-  std::cout << "LED constructor\n";
 }
 
 bool Led::Set(bool enable) {
@@ -126,13 +123,12 @@ bool Led::Set(bool enable) {
   std::ofstream setvalgpio(setval_str.c_str(), std::ofstream::out);
 
   if (!setvalgpio.is_open() < 0) {
-    std::cout << " LED Manager FAILED: Unable to set the value of gpio"
-              << this->gpio_ << " ." << std::endl;
+    ADK_LOG_INFO("Could not Set GPIO %s", setval_str.c_str());
     return false;
   }
 
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   return true;
 }
@@ -142,7 +138,6 @@ RGBLed *RGBLed::Create(std::string FilePath) { return new RGBLed(FilePath); }
 RGBLed::~RGBLed() {}
 
 RGBLed::RGBLed(std::string FilePath) : RGBLEDFilePath_(FilePath) {
-  std::cout << "RGBLED constructor, file path " << FilePath << std::endl;
 }
 
 bool RGBLed::Set(bool en) {
@@ -158,20 +153,20 @@ bool RGBLed::Set(bool en) {
   std::string col = setval_base_str + "_r/brightness";
   std::ofstream setvalgpio;
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   // Set GREEN brightness
   col = setval_base_str + "_g/brightness";
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   // Set BLUE brightness
   col = setval_base_str + "_b/brightness";
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
   return true;
 }
 
@@ -182,30 +177,27 @@ bool RGBLed::Set(RGB colour) {
   // Set RED brightness
   std::string col = setval_base_str + "_r/brightness";
   val = colour.red_ & 0xff;
-  //  std::cout << "#" <<std::hex << val;
   std::ofstream setvalgpio;
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   // Set GREEN brightness
   col = setval_base_str + "_g/brightness";
   val = colour.green_ & 0xff;
-  //  std::cout << std::hex << val;
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   // Set BLUE brightness
   col = setval_base_str + "_b/brightness";
   val = colour.blue_ & 0xff;
-  //  std::cout << std::hex << val << std::endl;
   setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;  // write value to value file
-  setvalgpio.close(); // close value file
+  setvalgpio << val;   // write value to value file
+  setvalgpio.close();  // close value file
 
   return true;
 }
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk

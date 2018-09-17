@@ -46,7 +46,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unordered_map>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 using adk::config::Config;
@@ -81,6 +81,27 @@ LedConfig::CreateBasicPattern(std::unique_ptr<Config> &led_config,
                               int pattern_index) {
   int on, off, delay, repeat, group;
   bool success;
+  bool use_rgb;
+  std::string col;
+
+  // Load in the RGB values for "on" and "off". If the RGB values do
+  // not exist in the database, or they are invalid, and the LEDs
+  // in the Basic Pattern group are RGB LEDs, then the default i
+  // on means 'white', #FFFFFF and off means 'black', #000000
+  use_rgb = led_config->Read(&col, pattern_index, keys::kBasicPattern,
+                             keys::kOnRgb) &&
+            ValidateRGB(col);
+  RGB on_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+  use_rgb &= led_config->Read(&col, pattern_index, keys::kBasicPattern,
+                                 keys::kOffRgb) &&
+                ValidateRGB(col);
+  RGB off_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  // Now read in the mandatory configuration keys for this pattern
   success = led_config->Read(&on, pattern_index, keys::kBasicPattern,
                              keys::kOnTime) &&
             led_config->Read(&off, pattern_index, keys::kBasicPattern,
@@ -92,10 +113,20 @@ LedConfig::CreateBasicPattern(std::unique_ptr<Config> &led_config,
             led_config->Read(&group, pattern_index, keys::kBasicPattern,
                              keys::kPatternGroup);
   if (success) {
-    ADK_LOG_INFO("LED pattern %d: on %d off %d repeat %d delay %d group %d",
-                 pattern_index, on, off, repeat, delay, group);
-    std::shared_ptr<LedPattern> qpattern = std::make_shared<BasicLEDPattern>(
-        on, off, delay, repeat, function_list_[group]);
+    std::shared_ptr<LedPattern> qpattern;
+    if (use_rgb) {
+        ADK_LOG_INFO("Basic LED pattern with RGB %d: on %d off %d repeat %d delay %d group %d",
+                     pattern_index, on, off, repeat, delay, group);
+         qpattern = std::make_shared<BasicLEDPattern>(
+            on, off, delay, repeat,
+            on_rgb, off_rgb,
+            function_list_[group]);
+    } else {
+        ADK_LOG_INFO("Basic LED pattern %d: on %d off %d repeat %d delay %d group %d",
+                     pattern_index, on, off, repeat, delay, group);
+        qpattern = std::make_shared<BasicLEDPattern>(
+            on, off, delay, repeat, function_list_[group]);
+    }
     return qpattern;
   } else {
     ADK_LOG_INFO("Could not create basic pattern %d, missing key.",
@@ -116,15 +147,22 @@ LedConfig::CreatePulsePattern(std::unique_ptr<Config> &led_config,
   RGB rgb1(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
            std::strtol(col.substr(3, 2).c_str(), NULL, 16),
            std::strtol(col.substr(5, 2).c_str(), NULL, 16));
-  success = led_config->Read(&col, pattern_index, keys::kPulsePattern,
+
+  success &= led_config->Read(&col, pattern_index, keys::kPulsePattern,
                              keys::kSecondRgb) &&
             ValidateRGB(col);
-
   RGB rgb2(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
            std::strtol(col.substr(3, 2).c_str(), NULL, 16),
            std::strtol(col.substr(5, 2).c_str(), NULL, 16));
 
-  success = led_config->Read(&hold1, pattern_index, keys::kPulsePattern,
+  success &= led_config->Read(&col, pattern_index, keys::kPulsePattern,
+                             keys::kFinalRgb) &&
+            ValidateRGB(col);
+  RGB final_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  success &= led_config->Read(&hold1, pattern_index, keys::kPulsePattern,
                              keys::kFirstHoldTime) &&
             led_config->Read(&trans1, pattern_index, keys::kPulsePattern,
                              keys::kFirstTransitionTime) &&
@@ -133,14 +171,16 @@ LedConfig::CreatePulsePattern(std::unique_ptr<Config> &led_config,
             led_config->Read(&trans2, pattern_index, keys::kPulsePattern,
                              keys::kSecondTransitionTime) &&
             led_config->Read(&group, pattern_index, keys::kPulsePattern,
-                             keys::kPatternGroup);
+                              keys::kPatternGroup) &&
+            led_config->Read(&repeat, pattern_index, keys::kPulsePattern,
+                               keys::kRepeat);
 
   if (success) {
     ADK_LOG_INFO(
         "Pulse Pattern %d, hold1 %d, trans1 %d, hold2 %d, trans2 %d, group %d",
         pattern_index, hold1, trans1, hold2, trans2, group);
     std::shared_ptr<LedPattern> qpattern = std::make_shared<PulseLEDPattern>(
-        rgb1, rgb2, hold1, trans1, hold2, trans2, function_list_[group]);
+        rgb1, rgb2, hold1, trans1, hold2, trans2, repeat, final_rgb, function_list_[group]);
     return qpattern;
   } else {
     ADK_LOG_INFO("Could not create Pulse Pattern %d, missing key.",
@@ -154,7 +194,7 @@ LedConfig::CreateTrailPattern(std::unique_ptr<Config> &led_config,
                               int pattern_index) {
   std::string col;
   double head_size, body_size, rps;
-  int angle, group;
+  int angle, group, repeat;
   bool grows;
   bool success;
   success = led_config->Read(&col, pattern_index, keys::kTrailPattern,
@@ -164,21 +204,28 @@ LedConfig::CreateTrailPattern(std::unique_ptr<Config> &led_config,
            std::strtol(col.substr(3, 2).c_str(), NULL, 16),
            std::strtol(col.substr(5, 2).c_str(), NULL, 16));
 
-  success = led_config->Read(&col, pattern_index, keys::kTrailPattern,
+  success &= led_config->Read(&col, pattern_index, keys::kTrailPattern,
                              keys::kBodyRgb) &&
             ValidateRGB(col);
   RGB rgb2(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
            std::strtol(col.substr(3, 2).c_str(), NULL, 16),
            std::strtol(col.substr(5, 2).c_str(), NULL, 16));
 
-  success = led_config->Read(&col, pattern_index, keys::kTrailPattern,
+  success &= led_config->Read(&col, pattern_index, keys::kTrailPattern,
                              keys::kBackgroundRgb) &&
             ValidateRGB(col);
   RGB rgb3(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
            std::strtol(col.substr(3, 2).c_str(), NULL, 16),
            std::strtol(col.substr(5, 2).c_str(), NULL, 16));
 
-  success =
+  success &= led_config->Read(&col, pattern_index, keys::kTrailPattern,
+                             keys::kFinalRgb) &&
+            ValidateRGB(col);
+  RGB final_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  success &=
       led_config->Read(&head_size, pattern_index, keys::kTrailPattern,
                        keys::kHeadSize) &&
       led_config->Read(&body_size, pattern_index, keys::kTrailPattern,
@@ -188,16 +235,20 @@ LedConfig::CreateTrailPattern(std::unique_ptr<Config> &led_config,
       led_config->Read(&rps, pattern_index, keys::kTrailPattern, keys::kRps) &&
       led_config->Read(&grows, pattern_index, keys::kTrailPattern,
                        keys::kBodyGrows) &&
+       led_config->Read(&repeat, pattern_index, keys::kTrailPattern,
+                      keys::kRepeat) &&
       led_config->Read(&group, pattern_index, keys::kTrailPattern,
-                       keys::kPatternGroup);
+                  keys::kPatternGroup);
   if (success) {
     ADK_LOG_INFO("Trail Pattern %d: Head %f, Body %f, Init angle %d, rps %f, "
-                 "grows? %s, group %d",
+                 "repeat %d grows? %s, group %d",
                  pattern_index, head_size, body_size, angle, rps,
+                 repeat,
                  grows ? "yes" : "no", group);
 
     std::shared_ptr<LedPattern> qpattern = std::make_shared<TrailLEDPattern>(
         rgb1, rgb2, rgb3, head_size, body_size, angle, rps, grows,
+        repeat, final_rgb,
         function_list_[group]);
 
     return qpattern;
@@ -260,6 +311,7 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
 }
 
 std::unique_ptr<LedConfig> LedConfig::Create() {
+  ADK_LOG_INFO("Loading LED config database from %s", LED_CONFIG_FILENAME);
   std::unique_ptr<Config> led_config =
       adk::config::Config::Create(kConfigDatabaseFilePath);
   if (led_config == nullptr) {
@@ -270,8 +322,6 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
   std::unique_ptr<LedConfig> new_LedConfig(new LedConfig());
 
   int num_leds, num_patterns, num_groups, num_pattern_maps;
-
-  std::cout << "Led config filename " << LED_CONFIG_FILENAME << std::endl;
 
   bool success = led_config->Read(&num_leds, keys::kLedCount);
   if (!success) {
@@ -284,6 +334,7 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
 
   // Clamp num_leds to the maximum to defend against malformed data files
   if (num_leds > max_num_leds) {
+    ADK_LOG_INFO("Limiting maximum LEDs to %d", max_num_leds);
     num_leds = max_num_leds;
   }
 
@@ -293,14 +344,14 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
     return nullptr;
   }
   if (num_pattern_maps == 0) {
-    std::cout << "No pattern maps defined; LED manager going to quit"
-              << std::endl;
+    ADK_LOG_INFO("No pattern maps defined; LED manager going to quit");
     return nullptr;
   }
 
   num_groups = max_num_led_groups;
 
   if (num_groups > max_num_led_groups) {
+    ADK_LOG_INFO("Limiting maximum LED groups to %d", max_num_led_groups);
     num_groups = max_num_led_groups;
   }
 
@@ -315,33 +366,35 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
     int group_, gpio_, active_high_;
     success = led_config->Read(&gpio_, i, keys::kLedPrefix, keys::kLedGpio);
 
-    if (!success) { // there is no default gpio_ for a given LED
+    if (!success) {  // there is no default gpio_ for a given LED
+      ADK_LOG_INFO("LED %d missing gpio", i);
       continue;
     }
     success = led_config->Read(&active_high_, i, keys::kLedPrefix,
                                keys::kLedActiveHigh);
     if (!success) {
-      active_high_ = 1; // default is active high
+      ADK_LOG_INFO("LED %d missing polairty, setting to active high.", i);
+      active_high_ = 1;  // default is active high
     }
 
     success = led_config->Read(&group_, i, keys::kLedPrefix, keys::kLedGroup);
-    if (!success) { // there is no default group for an LED
+    if (!success) {  // there is no default group for an LED
+      ADK_LOG_INFO("LED %d missing group", i);
       continue;
     }
 
-    ADK_LOG_DEBUG("LED %d goes into group %d", i, group_);
-
     if (group_ >= num_groups) {
-      ADK_LOG_DEBUG("LED group %d is out of range. Max is %d", group_,
+      ADK_LOG_INFO("LED group %d is out of range. Max is %d", group_,
                     num_groups);
       continue;
     }
+    ADK_LOG_INFO("LED %d goes into group %d", i, group_);
 
     std::shared_ptr<Led> new_led;
     new_led.reset(adk::led::Led::Create(gpio_, active_high_));
     if (new_led) {
       new_LedConfig->led_list_.push_back(new_led);
-      groups[group_]->AddLed(new_led); // Assign this LED to its specified group
+      groups[group_]->AddLed(new_led);  // Assign this LED to its specified group
     }
   }
 
@@ -352,40 +405,37 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
     ADK_LOG_INFO("Could not read %s", keys::kRgbLedCount);
     num_leds = 0;
   }
-  if (num_leds == 0) {
-    ADK_LOG_DEBUG("No RGB LEDs defined.");
-  }
 
   // Clamp num_leds to the maximum to defend against malformed data files
   if (num_leds > max_num_leds) {
     num_leds = max_num_leds;
   }
   /* Read in RGB LEDs now */
-  ADK_LOG_DEBUG("Read in %d RGB LEDs", num_leds);
-  ADK_LOG_DEBUG("Current LED list size is %d", rgb_offset);
+  ADK_LOG_INFO("Read in %d RGB LEDs", num_leds);
 
-  // for each LED, read gpio_ and active_high_
   for (int i = 0; i < num_leds; i++) {
     int group_;
     std::string ledpath;
     success = led_config->Read(&ledpath, i, keys::kRgbLedPrefix,
                                keys::kRgbLedFilepath);
 
-    if (!success) { // there is no default filepath for a given LED
+    if (!success) {  // there is no default filepath for a given LED
+      ADK_LOG_INFO("Missing LED filepath for LED %d", i);
       continue;
     }
-    std::cout << "Config read RGB LED filepath " << ledpath << std::endl;
+
+    ADK_LOG_INFO("Config read RGB LED filepath %s", ledpath.c_str());
     success =
         led_config->Read(&group_, i, keys::kRgbLedPrefix, keys::kLedGroup);
-    if (!success) { // there is no default group for an LED
+    if (!success) {  // there is no default group for an LED
+      ADK_LOG_INFO("Missing LED group for LED %d", i);
       continue;
     }
 
     ADK_LOG_DEBUG("RGB LED %d goes into group %d", i, group_);
 
     if (group_ >= num_groups) {
-      std::cout << "LED group " << group_ << " out of range. Max is "
-                << num_groups << std::endl;
+        ADK_LOG_INFO("LED group %d out of range. Max is %d.", group_, num_groups);
       continue;
     }
 
@@ -394,7 +444,7 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
     new_led.reset(adk::led::RGBLed::Create(ledpath));
     if (new_led) {
       new_LedConfig->led_list_.push_back(new_led);
-      groups[group_]->AddLed(new_led); // Assign this LED to its specified group
+      groups[group_]->AddLed(new_led);  // Assign this LED to its specified group
     }
   }
 
@@ -450,5 +500,5 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
 
 LedConfig::~LedConfig() {}
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk

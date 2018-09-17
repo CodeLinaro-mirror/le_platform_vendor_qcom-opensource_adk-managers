@@ -70,15 +70,15 @@ namespace led {
   *
   **/
 class LedGroup {
-public:
-  LedGroup(); // standard constructor
+ public:
+  LedGroup();
   ~LedGroup();
   void
-  AddLed(std::shared_ptr<BaseLED> led); //!< Add an \e RGBLED to this LED group
+  AddLed(std::shared_ptr<BaseLED> led);  //!< Add an \e RGBLED to this LED group
   bool
-  Set(bool en) const; //!<  Turn on or off a group of LEDs @param en is high/low
+  Set(bool en) const;  //!<  Turn on or off an LED group @param en is high/low
   bool
-  Set(RGB rgb) const; //!<  Set a group of RGB LEDs to the colour in @param rgb
+  Set(RGB rgb) const;  //!<  Set a group of RGB LEDs to the colour in @param rgb
   /**
    * \fn SetTrail
    * \brief Draw a Trail using the RGB LEDs
@@ -119,12 +119,12 @@ public:
   void Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head1_pos,
                   float head2_pos, float head_size, float body_size) const;
 
-private:
+ private:
   std::vector<std::shared_ptr<BaseLED>>
-      led_list_; // list of ptrs to LEDs in the group
+      led_list_;
 };
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk
 
-#endif // LED_MANAGER_SRC_LEDGROUP_H_
+#endif  // LED_MANAGER_SRC_LEDGROUP_H_

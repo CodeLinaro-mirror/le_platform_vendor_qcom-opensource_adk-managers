@@ -87,7 +87,7 @@ namespace led {
   **/
 
 class RGB {
-public:
+ public:
   int red_;
   int green_;
   int blue_;
@@ -95,7 +95,7 @@ public:
 };
 
 class BaseLED {
-public:
+ public:
   virtual ~BaseLED() {}
   virtual bool Set(bool) = 0;
   virtual bool Set(RGB rgb) {
@@ -105,14 +105,14 @@ public:
 };
 
 class Led : public BaseLED {
-public:
+ public:
   ~Led();
   /** @fn Set
    *  @brief Sets an gpio-based LED high or low
    *  @param en True enables the LED, False turns it off
    *  @return True if the LED could be set
    */
-  bool Set(bool en); // on or off
+  bool Set(bool en);
   /** @fn Create
    *  @brief Factory method to create an LED object
    *  @param phys_gpio Physical GPIO for the LED; this corresponds to
@@ -124,14 +124,14 @@ public:
    */
   static Led *Create(unsigned int phys_gpio, bool gpio_is_active_high);
 
-private:
+ private:
   Led(unsigned int phys_gpio, bool gpio_is_active_high);
   int gpio_;
   int active_high_;
 };
 
 class RGBLed : public BaseLED {
-public:
+ public:
   ~RGBLed();
   /** @fn Set
    *  @brief Sets a 3-colour LED to the specified colour
@@ -150,11 +150,11 @@ public:
    */
   static RGBLed *Create(std::string FilePath);
 
-private:
+ private:
   std::string RGBLEDFilePath_;
   explicit RGBLed(std::string FilePath);
 };
 
-} // namespace led
-} // namespace adk
-#endif // LED_MANAGER_SRC_LED_H_
+}  // namespace led
+}  // namespace adk
+#endif  // LED_MANAGER_SRC_LED_H_

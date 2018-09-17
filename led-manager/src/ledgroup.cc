@@ -46,17 +46,21 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cmath>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::INFO
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 namespace adk {
 namespace led {
 
+const float kClipMax (1.0);
+const float kClipMin (1.0);
+const float kRoundingHalf (0.5);
+
 static void clip(float *val) {
-  if (*val > 1.0) {
-    *val = 1.0;
-  } else if (*val < 0.0) {
-    *val = 0.0;
+  if (*val > kClipMax) {
+    *val = kClipMax;
+  } else if (*val < kClipMin) {
+    *val = kClipMin;
   }
 }
 
@@ -102,18 +106,13 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   clip(&head_pos);
   clip(&head_size);
   clip(&body_size);
-  int head_index = led_list_.size() * head_pos;
-  int head_length = led_list_.size() * head_size;
-  int body_length = led_list_.size() * body_size;
+  int head_index = (led_list_.size() * head_pos) + kRoundingHalf;
+  int head_length = (led_list_.size() * head_size) + kRoundingHalf;
+  int body_length = (led_list_.size() * body_size) + kRoundingHalf;
   int index;
 
   // Set the head colour
   index = head_index;
-#ifdef DEBUG_LEDGROUP
-  std::cout << std::endl
-            << "Set head, head_length = " << head_length << std::endl;
-  std::cout << "HEAD Index = " << index << std::endl;
-#endif
   if (head_length == 0) {
     head_length = 1;
   }
@@ -136,10 +135,6 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     head_length--;
   }
 
-#ifdef DEBUG_LEDGROUP
-  std::cout << "Set body, body_length = " << body_length << std::endl;
-  std::cout << "Index = " << index << std::endl;
-#endif
   // Set the body colour
   while (body_length > 0) {
     led_list_[index]->Set(body_rgb);
@@ -157,10 +152,6 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     body_length--;
   }
 
-#ifdef DEBUG_LEDGROUP
-  std::cout << "Set tail, tail_length = " << tail_length << std::endl;
-  std::cout << "Index is now " << index << "out of max " << led_list_.size();
-#endif
   // Set the background colour
   while (tail_length > 0) {
     led_list_[index]->Set(back_rgb);
@@ -179,6 +170,9 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   }
 }
 
+/*
+ * head1_pos should increment, head2_pos should decrement
+ */
 void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                           float head1_pos, float head2_pos, float head_size,
                           float body_size) const {
@@ -189,10 +183,10 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   head1_pos = fabs(head1_pos);
   head2_pos = fabs(head2_pos);
 
-  int head1_index = led_list_.size() * head1_pos;
-  int head2_index = led_list_.size() * head2_pos;
-  int head_length = led_list_.size() * head_size;
-  int body_length = led_list_.size() * body_size;
+  int head1_index = (led_list_.size() * head1_pos) + kRoundingHalf;
+  int head2_index = (led_list_.size() * head2_pos) + kRoundingHalf;
+  int head_length = (led_list_.size() * head_size) + kRoundingHalf;
+  int body_length = (led_list_.size() * body_size) + kRoundingHalf;
   int index = 0;
   int max = led_list_.size() - 1;
   RGB *col = &head_rgb;
@@ -227,7 +221,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   // Set LEDs from head1 to head2 to background
 
   col = &back_rgb;
-  int state = 0; // back col, head col, body col, back col
+  int state = 0;  // back col, head col, body col, back col
   int temp;
   int temp_cnt = 0;
   if (head1_index != head2_index) {
@@ -291,5 +285,5 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   ADK_LOG_DEBUG("Led Group done, h1 %d h2 %d", head1_index, head2_index);
 }
 
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk

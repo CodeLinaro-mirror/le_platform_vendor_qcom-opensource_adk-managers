@@ -82,8 +82,12 @@ const char *kBasicPattern = "ui.led.basic_pattern";
 const char *kOnTime = "on_time";
 /** @brief Off time for Basic Pattern pulse in milliseconds */
 const char *kOffTime = "off_time";
-/** @brief Pulse repeat count for basic pattern */
+/** @brief Pulse repeat count for pattern */
 const char *kRepeat = "repeat";
+/** @brief If set, specify the 'on' RGB color. Only works with RGB LEDs */
+const char *kOnRgb = "on_rgb";
+/** @brief If set, specify the 'off' RGB color. Only works with RGB LEDs */
+const char *kOffRgb = "off_rgb";
 /** @brief Delay time for Basic Pattern in milliseconds */
 const char *kDelay = "delay_time";
 
@@ -96,6 +100,9 @@ const char *kFirstRgb = "first_rgb";
 /** @brief Target RGB value for pulse pattern; specify in HTML format, #RRGGBB
  */
 const char *kSecondRgb = "second_rgb";
+/** @brief Final RGB value for pulse pattern if repeats is non 0; specify in HTML format, #RRGGBB
+ */
+const char *kFinalRgb = "final_rgb";
 /** @brief Duration to hold first colour for, in milliseconds */
 const char *kFirstHoldTime = "first_hold_time";
 /** @brief Time to transition from first to second colour, in milliseconds */
@@ -145,9 +152,9 @@ const char *kDirectionPatternCount = "ui.led.direction_pattern.count";
  * body_grows configuration. */
 const char *kDirectionPattern = "ui.led.direction_pattern";
 
-} // namespace keys
+}  // namespace keys
 /**  @} adk_config_def*/
-} // namespace led
-} // namespace adk
+}  // namespace led
+}  // namespace adk
 
-#endif // LED_MANAGER_SRC_CONFIG_KEYS_H_
+#endif  // LED_MANAGER_SRC_CONFIG_KEYS_H_
