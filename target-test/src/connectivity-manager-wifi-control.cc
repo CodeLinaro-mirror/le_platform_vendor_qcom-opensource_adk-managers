@@ -85,7 +85,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiEnable"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnable"
        << endl;
 
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -203,7 +203,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control:AdkWiFiOnboarding"
+       << ". adk-test::connectivity-manager::wifi-control:AdkWiFiOnboarding"
        << endl;
 
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -321,7 +321,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiScan"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScan"
        << endl;
 
   sleep(5);
@@ -461,7 +461,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiConnect"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnect"
        << endl;
 
   map_command["ssid"] =
@@ -585,7 +585,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiScanAfterConnect"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanAfterConnect"
        << endl;
 
   sleep(5);
@@ -725,7 +725,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control:AdkWiFiCompleteOnboarding"
+       << ". adk-test::connectivity-manager::wifi-control:AdkWiFiCompleteOnboarding"
        << endl;
 
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -843,7 +843,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiScanAfterOnboarded"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanAfterOnboarded"
        << endl;
 
   sleep(5);
@@ -985,7 +985,7 @@ TEST(AdkConnectivityManager,
   sleep(15);
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenOnboarded" << endl;  // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenOnboarded" << endl;  // NOLINT
 
   map_command["ssid"] =
       core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
@@ -1108,7 +1108,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiDisable"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiDisable"
        << endl;
 
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -1227,7 +1227,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiOnboardingWhenDisabled" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiOnboardingWhenDisabled" << endl; // NOLINT
 
   map_command["key"] =
       core::dbus::types::Variant::encode<std::string>("");
@@ -1344,7 +1344,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiScanWhenDisabled" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanWhenDisabled" << endl; // NOLINT
 
   sleep(5);
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -1461,7 +1461,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenDisabled" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenDisabled" << endl; // NOLINT
 
   map_command["ssid"] =
       core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
@@ -1579,7 +1579,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterDisable" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterDisable" << endl; // NOLINT
 
   map_command["key"] =
       core::dbus::types::Variant::encode<std::string>("");
@@ -1726,7 +1726,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiConnectWithWrongPassword" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWithWrongPassword" << endl; // NOLINT
 
   map_command["ssid"] =
       core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
@@ -1849,7 +1849,7 @@ TEST(AdkConnectivityManager,
   sleep(15);
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenEnabled" << endl;  // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenEnabled" << endl;  // NOLINT
 
   map_command["ssid"] =
       core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
@@ -1971,7 +1971,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStart"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStart"
        << endl;
 
   map_command["ssid"] =
@@ -2099,7 +2099,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiDisableWhenOnboardingStarted"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiDisableWhenOnboardingStarted"
        << endl;
 
   map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
@@ -2218,7 +2218,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterOnboardingStarted" << endl; // NOLINT
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterOnboardingStarted" << endl; // NOLINT
 
   map_command["key"] =
       core::dbus::types::Variant::encode<std::string>("");
@@ -2365,7 +2365,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStop"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStop"
        << endl;
 
 
@@ -2489,7 +2489,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANStartLead"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANStartLead"
        << endl;
 
   auto command_payload =
@@ -2607,7 +2607,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANAPGetCredentials"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANAPGetCredentials"
        << endl;
 
   auto command_payload =
@@ -2725,7 +2725,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANAPStartSlave"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANAPStartSlave"
        << endl;
 
   //  For testing with only one device - connect to home-AP instead of MLAN AP
@@ -2858,7 +2858,7 @@ TEST(AdkConnectivityManager,
   std::map<std::string, core::dbus::types::Variant> map_status;
 
   cout << endl << test_num++
-       << ". qsap-test::connectivity-manager::wifi-control::AdkWiFiMLANStop"
+       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANStop"
        << endl;
 
   auto command_payload =

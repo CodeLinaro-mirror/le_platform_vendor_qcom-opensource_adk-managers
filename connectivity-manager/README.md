@@ -298,6 +298,15 @@ BT
     or
     connectivity bt.state status=disabled  - BT is disabled in the device.
 
+13. connectivity bt.exit_discoverable "" -  Exit discoverable (also pairable) mode
+
+    Expected responses:
+
+    connectivity bt.discoverable status=false     - BT is not in discoverable mode
+
+    or
+    connectivity bt.error_response message=bt_not_enabled  - Error response if BT is not enabled
+
 
 Known issues:
 --------------
@@ -360,6 +369,10 @@ python adkipc-send.py connectivity bt.unpair "{'address':String ('xx:xx:xx:xx:xx
 python adkipc-send.py connectivity bt.clear_paired_list ""
 
 python adkipc-send.py connectivity bt.get_state ""
+
+python adkipc-send.py connectivity bt.set_discoverable "{'timeout':String ('100', variant_level=1)}"
+
+python adkipc-send.py connectivity bt.exit_discoverable ""
 
 
 ```

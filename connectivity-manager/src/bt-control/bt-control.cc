@@ -379,6 +379,24 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      // Exit discoverable mode
+      case CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD: {
+        cout << "BTControl::BTControlRXThread():BT exit discoverable  mode command"
+             << endl;
+
+        if (!BTEnabledInConfig()) {
+          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          SendBTErrorResponse("exit_discoverable_bt_not_enabled", "");
+          break;
+        }
+
+        // Invoke adapter interface to exit discoverable mode
+        // Response to ADK-IPC is sent when property changed notification
+        // (CONNECTIVITY_BT_ADAPTER_DISCOVERABLE_CHANGE_IND) is received.
+        adapter_interface->SetDiscoverable(false);
+        break;
+      }
+
       // Start scan
       case CONNECTIVITY_BT_START_SCAN_CMD: {
         cout << "BTControl::BTControlRXThread():BT scan start command"

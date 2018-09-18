@@ -139,11 +139,12 @@ bool adk::ConnectivityManager::StartSignalListeners() {
   DBusMatchRuleArgs match104_arg { {0, "connectivity" }, {1, "bt.pair" } };
   DBusMatchRuleArgs match105_arg { {0, "connectivity" }, {1, "bt.connect" } };
   DBusMatchRuleArgs match106_arg { {0, "connectivity" }, {1, "bt.disconnect" } };
-  DBusMatchRuleArgs match107_arg { {0, "connectivity" }, {1, "bt.clear_paired_list" } };  //  NO LINT
+  DBusMatchRuleArgs match107_arg { {0, "connectivity" }, {1, "bt.clear_paired_list" } };
   DBusMatchRuleArgs match108_arg { {0, "connectivity" }, {1, "bt.unpair" } };
   DBusMatchRuleArgs match109_arg { {0, "connectivity" }, {1, "bt.set_discoverable" } };
   DBusMatchRuleArgs match110_arg { {0, "connectivity" }, {1, "bt.get_paired_list" } };
   DBusMatchRuleArgs match111_arg { {0, "connectivity" }, {1, "bt.get_state" } };
+  DBusMatchRuleArgs match112_arg { {0, "connectivity" }, {1, "bt.exit_discoverable" } };
 
 
   cout << "ConnectivityManagerRX::SubscribeSignalListeners() waiting " << endl;
@@ -461,6 +462,21 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
     data_->bt_control_queue->add(connectivity_command);
   }, match111_arg);
+
+  // Register handler for this particular signal - match112_arg
+  ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
+    // Extract variant payload map argument from the command signal
+    auto payload_map = std::get<2>(command);
+
+    std::cout << "Connectivity-Manager::AdkMessage received: "
+              << std::get<0>(command) << " " << std::get<1>(command) << " "
+              << std::endl;
+    ConnectivityCommand connectivity_command;
+    connectivity_command.command = CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD;
+    // The payload_map contains the timeout values
+    connectivity_command.payload_adk_ipc = payload_map;
+    data_->bt_control_queue->add(connectivity_command);
+  }, match112_arg);
 
   return true;
 }
