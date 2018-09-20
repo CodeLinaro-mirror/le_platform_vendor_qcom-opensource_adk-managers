@@ -55,7 +55,7 @@ add_subdirectory(button-manager)
 add_subdirectory(led-manager)
 add_subdirectory(rules-manager)
 add_subdirectory(display-manager)
-add_subdirectory(audio-manager)
+## add_subdirectory(audio-manager)
 
 if(WITH_CONNECTIVITY_MANAGER)
   add_subdirectory(connectivity-manager)
