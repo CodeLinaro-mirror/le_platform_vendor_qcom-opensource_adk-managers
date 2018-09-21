@@ -46,14 +46,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cmath>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 namespace adk {
 namespace led {
 
 const float kClipMax (1.0);
-const float kClipMin (1.0);
+const float kClipMin (0.0);
 const float kRoundingHalf (0.5);
 
 static void clip(float *val) {
@@ -107,6 +107,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   clip(&head_size);
   clip(&body_size);
   int head_index = (led_list_.size() * head_pos) + kRoundingHalf;
+  head_index = head_index % led_list_.size();
   int head_length = (led_list_.size() * head_size) + kRoundingHalf;
   int body_length = (led_list_.size() * body_size) + kRoundingHalf;
   int index;
@@ -118,7 +119,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   }
 
   int tail_length = led_list_.size() - body_length - head_length;
-
+  
   while (head_length > 0) {
     led_list_[index]->Set(head_rgb);
     if (forwards) {
@@ -184,7 +185,9 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   head2_pos = fabs(head2_pos);
 
   int head1_index = (led_list_.size() * head1_pos) + kRoundingHalf;
+  head1_index = head1_index % led_list_.size();
   int head2_index = (led_list_.size() * head2_pos) + kRoundingHalf;
+  head2_index = head2_index % led_list_.size();
   int head_length = (led_list_.size() * head_size) + kRoundingHalf;
   int body_length = (led_list_.size() * body_size) + kRoundingHalf;
   int index = 0;

@@ -45,7 +45,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 namespace adk {
@@ -386,7 +386,7 @@ TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
 void TrailLEDPattern::Start() {
     if (thread_started_) {
       Stop();
-    }
+    } 
   // Inform our group that we are starting
   group_->StartPattern(this);
 
@@ -444,7 +444,6 @@ void TrailLEDPattern::ThreadFn() {
         body_actual_size = body_size_;
       }
     }
-
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
