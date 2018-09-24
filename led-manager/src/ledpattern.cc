@@ -424,7 +424,7 @@ void TrailLEDPattern::ThreadFn() {
     body_actual_size = body_size_;
   }
 
-  int iterations = (1000 * repeat_count_) / rps_;  // milliseconds
+  int iterations = abs((1000 * repeat_count_) / rps_);  // milliseconds
   iterations = iterations / kUpdateRate;
 
   while (!stop_thread_) {
@@ -522,7 +522,7 @@ void DirectionLEDPattern::ThreadFn() {
   }
 
   int state = 0;  // 0 is aiming for target, 1 is body decaying
-  int steps = (kHalfSecondMS  / rps_) / kUpdateRate;  // Iterations in 180 degrees
+  int steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterations in 180 degrees
 
   while (!stop_thread_) {
       group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
@@ -570,7 +570,7 @@ void DirectionLEDPattern::ThreadFn() {
         stop_thread_ = true;
       } else {
         state = 1;  // Transition to "head stopped, body shrinking" state
-        steps = (kHalfSecondMS  / rps_) / kUpdateRate;  // Iterate until body consumed
+        steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterate until body consumed
       }
     }
   }
