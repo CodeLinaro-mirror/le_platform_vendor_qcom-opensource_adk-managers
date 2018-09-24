@@ -46,6 +46,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <unistd.h>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 /** @file bluezdeviceclient.h */
 
 /**
@@ -64,7 +68,7 @@ class BluezDeviceClient {
                       const core::dbus::types::ObjectPath path)
     : object_(object_ptr->add_object_for_path(path)) {  // NO LINT
 
-    std::cout << "BluezDeviceClient::BluezDeviceClient()" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::BluezDeviceClient()");
 
     properties.address =
         object_->get_property<DeviceInterfaces::Device1::Properties::Address>();
@@ -79,7 +83,7 @@ class BluezDeviceClient {
   }
 
   ~BluezDeviceClient() {
-    std::cout << "BluezDeviceClient::~BluezDeviceClient()" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::~BluezDeviceClient()");
   }
 
   /** @fn Address
@@ -137,7 +141,7 @@ class BluezDeviceClient {
    *  @returns None
    */
   inline void Pair() {
-    std::cout << "BluezDeviceClient::Pair -->" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::Pair -->");
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Pair, void>();
     return;
@@ -148,7 +152,7 @@ class BluezDeviceClient {
    *  @returns None
    */
   inline void Connect() {
-    std::cout << "BluezDeviceClient::Connect -->" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::Connect -->");
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Connect, void>();
     return;
@@ -159,7 +163,7 @@ class BluezDeviceClient {
    *  @returns None
    */
   inline void Disconnect() {
-    std::cout << "BluezDeviceClient::Disconnect -->" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::Disconnect -->");
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Disconnect, void>();
     return;
@@ -170,7 +174,7 @@ class BluezDeviceClient {
    *  @returns None
    */
   inline void CancelPairing() {
-    std::cout << "BluezDeviceClient::CancelPairing -->" << std::endl;
+    ADK_LOG_DEBUG("BluezDeviceClient::CancelPairing -->");
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::CancelPairing, void>();
     return;
@@ -181,7 +185,7 @@ class BluezDeviceClient {
    *  @returns current value of the BlueZ powered flag.
    */
   inline std::string GetRemoteName() {
-    std::cout << "BluezAdapterClient::GetRemoteName -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::GetRemoteName -->");
     return properties.name->get();
   }
 

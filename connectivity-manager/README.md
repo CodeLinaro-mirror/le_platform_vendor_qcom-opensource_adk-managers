@@ -139,7 +139,7 @@ Wi-Fi
 
 6.  connectivity wifi.complete_onboarding ""       - Complete onboarding
 
-    connectivity wifi.onboarded "status=success" - if Wi-Fi onboard is successful
+    connectivity wifi.onboarded "status=success,ssid=xxx" - if Wi-Fi onboard is successful
     or
     connectivity wifi.onboarded "status=fail"    - if Wi-Fi onboard failed
     

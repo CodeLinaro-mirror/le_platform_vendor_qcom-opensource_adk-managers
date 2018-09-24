@@ -41,11 +41,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/resolver.h>
 #include <adk/config/config.h>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 using adk::config::Config;
-using std::cout;
-using std::cin;
-using std::endl;
-using std::cerr;
 
 namespace dbus = core::dbus;
 
@@ -112,21 +112,21 @@ class BTControl::Private {
     bool BTEnabledInConfig();
 
     //  Update BT enable state in config file
-    bool ConfigUpdateBTEnableState(const bool &state);
+    bool ConfigUpdateBTEnableState(const bool state);
 
     //  Send BT enable status in ADK-IPC
-    void SendBTEnableStatus(const bool &status);
+    void SendBTEnableStatus(const bool status);
 
     //  Send BT disable status in ADK-IPC
-    void SendBTDisableStatus(const bool &status);
+    void SendBTDisableStatus(const bool status);
 
     //  Send BT pair status in ADK-IPC
     void SendBTPairStatus(const std::string &btaddress,
                           const std::string &name,
-                          const bool &status);
+                          const bool status);
 
     //  Send BT clear pair status in ADK-IPC
-    void SendBTClearPairedStatus(const bool &status);
+    void SendBTClearPairedStatus(const bool status);
 
     //  Send BT connect status in ADK-IPC
     void SendBTConnectStatus(const std::string &btaddress);
@@ -135,7 +135,8 @@ class BTControl::Private {
     void SendBTDisconnectStatus(const std::string &btaddress);
 
     //  Send BT scan status in ADK-IPC
-    void SendBTScanStatus(const std::string &btaddress, const std::string &name);
+    void SendBTScanStatus(const std::string &btaddress,
+                          const std::string &name);
 
     //  Send BT scan stopped status in ADK-IPC
     void SendBTScanStoppedStatus();
@@ -145,10 +146,11 @@ class BTControl::Private {
                              const std::string &btaddress);
 
     //  Update BT connected state in device_data
-    void UpdateBTConnectedState(const std::string &btaddress, const bool &status);
+    void UpdateBTConnectedState(const std::string &btaddress,
+                                const bool status);
 
     //  Update BT paired state in device_data
-    void UpdateBTPairedState(const std::string &btaddress, const bool &status);
+    void UpdateBTPairedState(const std::string &btaddress, const bool status);
 
     //  Register for device interface callbacks
     void RegisterDeviceInterfaceCallbacks(const std::string &bt_address,
@@ -181,11 +183,11 @@ class BTControl::Private {
 BTControl::BTControl(ConnectivityManager *connectivity_manager,
     std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue) :
     data_(new Private(connectivity_manager, queue)) {
-  cout << "BTControl::BTControl Started()" << endl;
+  ADK_LOG_DEBUG("BTControl::BTControl Started()");
 }
 
 BTControl::~BTControl() {
-  cout << "BTControl::BTControl~" << endl;
+  ADK_LOG_DEBUG("BTControl::BTControl~");
 
   //  Delete the device_data entries which were created dynamically
   //  when device interfaces were added
@@ -211,17 +213,19 @@ BTControl::~BTControl() {
   //  Now delete the device_data entry itself
   data_->device_data.clear();
 
-  cout << "BTControl::BTControl~ device_data deleted" << endl;
+  ADK_LOG_DEBUG("BTControl::BTControl~ device_data deleted");
 }
 
 // Initialise BT control
 bool BTControl::Init() {
-  cout << "BTControl::Init()" << endl;
+  ADK_LOG_DEBUG("BTControl::Init()");
 
   ConnectivityCommand connectivity_command;
-  data_->connectivity_bt_config = adk::config::Config::Create(CONFIG_PATH_CONNECTIVITY_BT);
+  data_->connectivity_bt_config =
+      adk::config::Config::Create(CONFIG_PATH_CONNECTIVITY_BT);
   if (data_->connectivity_bt_config == nullptr) {
-      cerr << "BT-Control::Failed to open db file " << CONFIG_PATH_CONNECTIVITY_BT << endl;
+      ADK_LOG_ERROR("BT-Control::Failed to open db file: %s",
+                     CONFIG_PATH_CONNECTIVITY_BT);
       return false;
   }
 
@@ -237,7 +241,7 @@ bool BTControl::Init() {
   data_->adapter_interface->Init();
 
   data_->connectivity_bt_config->Read(&data_->auto_connect,
-                                    adk::Connectivity::keys::bt::kBTAutoConnect);
+                                  adk::Connectivity::keys::bt::kBTAutoConnect);
 
   // Register for the callbacks from BT-daemon over D-bus
   data_->RegisterAdapterCallbacks();
@@ -260,7 +264,7 @@ bool BTControl::Init() {
 }
 
 void BTControl::Private::BTControlRXThread() {
-  cout << "BTControl::BTControlRXThread()" << endl;
+  ADK_LOG_DEBUG("BTControl::BTControlRXThread()");
 
   ConnectivityCommand received_command;
 
@@ -269,8 +273,8 @@ void BTControl::Private::BTControlRXThread() {
     // Get the input BT control commands from the connectivity queue
     received_command = connectivity_queue->remove();
 
-    cout << "BTControl::BTControlRXThread()::connectivity command received:"
-         << received_command.command << endl;
+    ADK_LOG_DEBUG("BTControl::BTControlRXThread()::command received: %d",
+                  received_command.command);
 
     switch (received_command.command) {
       case CONNECTIVITY_INIT_MESSAGE_QUEUE_CMD: {
@@ -280,19 +284,19 @@ void BTControl::Private::BTControlRXThread() {
       }
       // Enable BT
       case CONNECTIVITY_BT_ENABLE_CMD: {
-        cout << "BTControl::BTControlRXThread():BT enable command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT enable command");
 
         // TBD: get the current list of GetManagedObjects from BT-daemon using
         // UpdateGetManagedObjects();
 
         if (adapter_interface->GetPowered()) {
-          cout << "BTControl::BT already enabled in BT-daemon" << endl;
+          ADK_LOG_DEBUG("BTControl::BT already enabled in BT-daemon");
 
           InitialiseBTWhenEnabled();
           break;
         }
 
-        cout << "BTControl::enable BT" << endl;
+        ADK_LOG_DEBUG("BTControl::enable BT");
 
         //  First update th BT state as disabled to avoid processing
         //  of any further commands whilst the BT-daemon is getting powered ON
@@ -306,10 +310,10 @@ void BTControl::Private::BTControlRXThread() {
       }
       // Disable BT
       case CONNECTIVITY_BT_DISABLE_CMD: {
-        cout << "BTControl::BTControlRXThread():BT disable command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disable command");
 
         if (!adapter_interface->GetPowered()) {
-          cout << "BTControl::BT already disabled in BT-daemon" << endl;
+          ADK_LOG_DEBUG("BTControl::BT already disabled in BT-daemon");
 
           // Set BT as disabled
           ConfigUpdateBTEnableState(false);
@@ -318,7 +322,7 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-        cout << "BTControl::disable BT" << endl;
+        ADK_LOG_DEBUG("BTControl::disable BT");
 
         //  First update th BT state as disabled to avoid processing
         //  of any further commands whilst the BT-daemon is getting powered OFF
@@ -333,16 +337,16 @@ void BTControl::Private::BTControlRXThread() {
 
       // Enable BT
       case CONNECTIVITY_BT_GET_STATE_CMD: {
-        cout << "BTControl::BTControlRXThread():BT get state command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT get state command");
 
         std::map<std::string, ipc::Service::AdkVariant> map;
 
         if (BTEnabledInConfig()) {
-          cout << "BTControl::BT is enabled" << endl;
+          ADK_LOG_DEBUG("BTControl::BT is enabled");
           map["status"] =
               ipc::Service::AdkVariant::encode<std::string>("enabled");
         } else {
-          cout << "BTControl::BT is disabled" << endl;
+          ADK_LOG_DEBUG("BTControl::BT is disabled");
           map["status"] =
               ipc::Service::AdkVariant::encode<std::string>("disabled");
         }
@@ -353,13 +357,12 @@ void BTControl::Private::BTControlRXThread() {
 
       // Set discoverable
       case CONNECTIVITY_BT_SET_DISCOVERABLE_CMD: {
-        cout << "BTControl::BTControlRXThread():BT set discoverable command"
-             << endl;
+        ADK_LOG_DEBUG("BTControl::set discoverable command");
 
         int timeout;
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("set_discoverable_bt_not_enabled", "");
           break;
         }
@@ -367,12 +370,12 @@ void BTControl::Private::BTControlRXThread() {
         // Check if timeout is in the payload
         if (received_command.payload_adk_ipc.find("timeout") ==
             received_command.payload_adk_ipc.end()) {
-          cerr << "BTControl::BTControlRXThread(): no timeout" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): no timeout");
           SendBTErrorResponse("make_discoverable_invalid parameter", "");
           break;
         }
         timeout =
-            std::stoi(received_command.payload_adk_ipc.find("timeout")->second.as<std::string>());
+            std::stoi(received_command.payload_adk_ipc.find("timeout")->second.as<std::string>()); // NO LINT
 
         adapter_interface->SetDiscoverableTimeout(timeout);
         adapter_interface->SetDiscoverable(true);
@@ -381,11 +384,10 @@ void BTControl::Private::BTControlRXThread() {
 
       // Exit discoverable mode
       case CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD: {
-        cout << "BTControl::BTControlRXThread():BT exit discoverable  mode command"
-             << endl;
+        ADK_LOG_DEBUG("BTControl:: exit discoverable  mode command");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("exit_discoverable_bt_not_enabled", "");
           break;
         }
@@ -399,11 +401,10 @@ void BTControl::Private::BTControlRXThread() {
 
       // Start scan
       case CONNECTIVITY_BT_START_SCAN_CMD: {
-        cout << "BTControl::BTControlRXThread():BT scan start command"
-             << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT scan start command");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -417,11 +418,10 @@ void BTControl::Private::BTControlRXThread() {
 
       // Stop scan
       case CONNECTIVITY_BT_STOP_SCAN_CMD: {
-        cout << "BTControl::BTControlRXThread():BT scan stop command"
-             << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT scan stop command");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -433,10 +433,10 @@ void BTControl::Private::BTControlRXThread() {
 
       // Pair BT
       case CONNECTIVITY_BT_PAIR_CMD: {
-        cout << "BTControl::BTControlRXThread():BT pair command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT pair command");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -444,26 +444,25 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_adk_ipc.find("address") ==
             received_command.payload_adk_ipc.end()) {
-          cerr << "BTControl::BTControlRXThread(): no BT address" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
           SendBTErrorResponse("invalid btaddr", "");
           break;
         }
         std::string address =
-            received_command.payload_adk_ipc.find("address")->second.as<std::string>();
+            received_command.payload_adk_ipc.find("address")->second.as<std::string>(); // NO LINT
 
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          cout << "BTControl::BTControlRXThread(): address:"
-               << address << " device not available" << endl;
+          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+                        address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
         }
 
         // Check if the device is already paired or not
         if (device_params->paired) {
-          cerr << "BTControl::BTControlRXThread(): device already paired"
-               << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): device already paired");
           SendBTErrorResponse("device_already_paired", address);
           break;
         }
@@ -471,7 +470,7 @@ void BTControl::Private::BTControlRXThread() {
         // Pair the BT device
         device_params->device_interface->Pair();
 
-        cout << "BTControl::BTControlRXThread():Pair invoked" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
 
         // The response is sent when the BT-daemon changes the "Paired" state.
         break;
@@ -479,11 +478,11 @@ void BTControl::Private::BTControlRXThread() {
 
       // Connect BT
       case CONNECTIVITY_BT_CONNECT_CMD: {
-        cout << "BTControl::BTControlRXThread():BT connect command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT connect command");
 
         // Check if BT is enabled or not
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -491,26 +490,25 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_adk_ipc.find("address") ==
             received_command.payload_adk_ipc.end()) {
-          cerr << "BTControl::BTControlRXThread(): no BT address" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
           SendBTErrorResponse("invalid_address", "");
           break;
         }
         std::string address =
-            received_command.payload_adk_ipc.find("address")->second.as<std::string>();
+            received_command.payload_adk_ipc.find("address")->second.as<std::string>(); // NO LINT
 
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          cout << "BTControl::BTControlRXThread(): address:"
-               << address << " device not available" << endl;
+          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+                         address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
         }
 
         // Check if the device is connected or not
         if (device_params->connected) {
-          cerr << "BTControl::BTControlRXThread(): device already connected"
-               << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): device already connected");
           SendBTErrorResponse("device_already_connected", address);
           break;
         }
@@ -518,7 +516,7 @@ void BTControl::Private::BTControlRXThread() {
         // Connect the BT device
         device_params->device_interface->Connect();
 
-        cout << "BTControl::BTControlRXThread():Connect invoked" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():Connect invoked");
 
         // The response is sent when BT-daemon changes the "Connected" state.
         break;
@@ -526,10 +524,10 @@ void BTControl::Private::BTControlRXThread() {
 
       // Disconnect BT
       case CONNECTIVITY_BT_DISCONNECT_CMD: {
-        cout << "BTControl::BTControlRXThread():BT disconnect command" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disconnect command");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -537,32 +535,31 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_adk_ipc.find("address") ==
             received_command.payload_adk_ipc.end()) {
-          cerr << "BTControl::BTControlRXThread():BT Disconnect no BT address"
-               << endl;
+          ADK_LOG_ERROR("BTControl::BT Disconnect no BT address");
           SendBTErrorResponse("invalid_address", "");
           break;
         }
         std::string address =
-            received_command.payload_adk_ipc.find("address")->second.as<std::string>();
+            received_command.payload_adk_ipc.find("address")->second.as<std::string>(); // NO LINT
 
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          cerr << "BTControl::BTControlRXThread(): btaddr"
-               << address << " device not available" << endl;
+          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+                         address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
         }
 
         if (device_params->device_interface == nullptr) {
-          cout << "BTControl::BTControlRXThread():"
-               << address << " device object interface not created" << endl;
+          ADK_LOG_DEBUG("BTControl:: %s device object not created",
+                         address.c_str());
           SendBTErrorResponse("device_object_not_created", address);
           break;
         }
 
         if (!device_params->connected) {
-          cerr << "BTControl::BTControlRXThread(): device not yet connected"
-               << endl;
+          ADK_LOG_ERROR("BTControl:: device :%s not yet connected",
+                         address.c_str());
           SendBTErrorResponse("device_not_connected", address);
           break;
         }
@@ -570,18 +567,18 @@ void BTControl::Private::BTControlRXThread() {
         // Disconnect the BT device
         device_params->device_interface->Disconnect();
 
-        cout << "BTControl::BTControlRXThread():Disconnect invoked" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():Disconnect invoked");
 
         break;
       }
 
       // Clear paired list
       case CONNECTIVITY_BT_CLEAR_PAIRED_LIST_CMD: {
-        cout << "BTControl::BTControlRXThread():"
-                "BT clear paired list " << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():"
+                "BT clear paired list ");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -599,9 +596,9 @@ void BTControl::Private::BTControlRXThread() {
               device_params = tor->second;
               if (device_params)  {
                 if (device_params->paired) {
-                  cout << "BTControl::removing paired device:"
-                        << tor->first  << endl;
-                  adapter_interface->RemoveDevice(device_params->object_path);  // NO LINT
+                  ADK_LOG_DEBUG("BTControl::removing paired device: %s",
+                                 tor->first.c_str());
+                  adapter_interface->RemoveDevice(device_params->object_path);
                   device_params->paired = false;
                 }
               }
@@ -614,11 +611,11 @@ void BTControl::Private::BTControlRXThread() {
 
       // Unpair the input address
       case CONNECTIVITY_BT_UNPAIR_CMD: {
-        cout << "BTControl::BTControlRXThread():"
-                "BT unpair device " << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():"
+                "BT unpair device ");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -626,43 +623,42 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_adk_ipc.find("address") ==
             received_command.payload_adk_ipc.end()) {
-          cerr << "BTControl::BTControlRXThread(): no BT address" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
           SendBTErrorResponse("invalid_address", "");
           break;
         }
         std::string address =
-            received_command.payload_adk_ipc.find("address")->second.as<std::string>();
+            received_command.payload_adk_ipc.find("address")->second.as<std::string>(); // NO LINT
 
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          cout << "BTControl::BTControlRXThread(): address:"
-               << address << " device not available" << endl;
-          SendBTErrorResponse("device_not_in_interface_list", address);
+          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+                         address.c_str());
+          SendBTErrorResponse("device_not_in_interface_list", address.c_str());
           break;
         }
 
         // Check if the device is paired or not
         if (!device_params->paired) {
-          cerr << "BTControl::BTControlRXThread(): device not paired"
-               << endl;
-          SendBTErrorResponse("device_not_paired", address);
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): device not paired");
+          SendBTErrorResponse("device_not_paired", address.c_str());
           break;
         }
 
-        cout << "BTControl::removing paired device:" << address  << endl;
-        adapter_interface->RemoveDevice(device_params->object_path);  //  NO LINT
+        ADK_LOG_DEBUG("BTControl::removing paired device: %s", address.c_str());
+        adapter_interface->RemoveDevice(device_params->object_path);
 
         break;
       }
 
       // Get paired list
       case CONNECTIVITY_BT_GET_PAIRED_LIST_CMD: {
-        cout << "BTControl::BTControlRXThread():"
-                "BT get paired list " << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():"
+                "BT get paired list ");
 
         if (!BTEnabledInConfig()) {
-          cerr << "BTControl::BTControlRXThread():BT not enabled" << endl;
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
           SendBTErrorResponse("bt_not_enabled", "");
           break;
         }
@@ -670,7 +666,7 @@ void BTControl::Private::BTControlRXThread() {
         DeviceData::iterator it =  device_data.begin();
         DeviceParameters *device_params;
 
-        cout << "BTControl::GetBTPariedList(): " << endl;
+        ADK_LOG_DEBUG("BTControl::GetBTPariedList(): ");
         std::map<std::string, ipc::Service::AdkVariant> paired_list;
         std::string address;
 
@@ -684,26 +680,28 @@ void BTControl::Private::BTControlRXThread() {
               device_params = tor->second;
               if (device_params)  {
                 if (device_params->paired) {
-                  cout << "BTControl::BT paired device:"
-                        << " address:" << tor->first
-                        << " name:" << device_params->name << endl;
+                  ADK_LOG_DEBUG("BTControl::BT paired device: %s name: %s",
+                              tor->first.c_str(), device_params->name.c_str());
 
                   //  Read the remote device name if it's empty
                   if (device_params->name.empty()) {
-                    cout << "BTControl::Read device name" << endl;
-                    device_params->name = device_params->device_interface->GetRemoteName();
+                    ADK_LOG_DEBUG("BTControl::Read device name");
+                    device_params->name =
+                        device_params->device_interface->GetRemoteName();
                   }
 
                   //  Add the address and name in the paired list
                   address =  tor->first;
-                  paired_list[address] = ipc::Service::AdkVariant::encode(device_params->name);
+                  paired_list[address] =
+                      ipc::Service::AdkVariant::encode(device_params->name);
                 }
               }
             }
         }
 
-        auto arg_bp = std::make_tuple("connectivity", "bt.paired_list", paired_list);
-        cout << "BTControl::Sending BT paired list response "  << endl;
+        auto arg_bp =
+            std::make_tuple("connectivity", "bt.paired_list", paired_list);
+        ADK_LOG_DEBUG("BTControl::Sending BT paired list response ");
         connectivity_manager->EmitMessageSignal(arg_bp);
 
         break;
@@ -713,24 +711,23 @@ void BTControl::Private::BTControlRXThread() {
 
       // Powered change indication from BT-daemon
       case CONNECTIVITY_BT_ADAPTER_POWER_CHANGE_IND: {
-        cout << "BTControl::BTControlRXThread():BT adapter powered in" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT adapter powered in");
         std::string powered;
 
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("powered") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): powered missing BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl::powered missing from BT-daemon");
           break;
         }
 
         powered = received_command.payload_btdaemon.find("powered")->second;
 
-        cout << "BTControl::BTControlRXThread():BT-daemon powered: "
-             << powered << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT-daemon powered: %s",
+                      powered.c_str());
 
         if (powered == "true") {
-          cout << "BTControl::BTControlRXThread(): Powered = true" << endl;
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Powered = true");
 
           // TO-DO: wait for few seconds for the BT-daemon to actually power-ON
           // TBD: is it really required?
@@ -739,7 +736,7 @@ void BTControl::Private::BTControlRXThread() {
           InitialiseBTWhenEnabled();
 
         } else {
-          cout << "BTControl::BTControlRXThread():Powered = false" << endl;
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread():Powered = false");
 
           // TO-DO: wait for few seconds for the BT-daemon to actually power-OFF
           // TBD: is it really required?
@@ -752,56 +749,55 @@ void BTControl::Private::BTControlRXThread() {
 
       // Discoverable change indication from BT-daemon
       case CONNECTIVITY_BT_ADAPTER_DISCOVERABLE_CHANGE_IND: {
-        cout << "BTControl::BTControlRXThread():BT adapter discoverable ind"
-             << endl;
+        ADK_LOG_DEBUG("BTControl::BT adapter discoverable ind");
 
         std::string discoverable_ind;
 
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("discoverable") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): discoverable flag missing from BT-daemon"  //  NO LINT
-               << endl;
+          ADK_LOG_ERROR("BTControl::discoverable flag missing from BT-daemon");
           break;
         }
 
-        discoverable_ind = received_command.payload_btdaemon.find("discoverable")->second;
+        discoverable_ind =
+            received_command.payload_btdaemon.find("discoverable")->second;
 
         //  Send ADK-IPC message with discoverable notification
         std::map<std::string, ipc::Service::AdkVariant> map;
 
-        map["status"] = ipc::Service::AdkVariant::encode<std::string>(discoverable_ind);
+        map["status"] =
+            ipc::Service::AdkVariant::encode<std::string>(discoverable_ind);
         auto arg_bp = std::make_tuple("connectivity", "bt.discoverable", map);
-        cout << "BTControl::Sending BT set discoverable:" << discoverable_ind
-             << " response" <<  endl;
+        ADK_LOG_DEBUG("BTControl::Sending BT set discoverable: %s response ",
+                       discoverable_ind.c_str());
         connectivity_manager->EmitMessageSignal(arg_bp);
         break;
       }
 
       // Dicoverable change indication from BT-daemon
       case CONNECTIVITY_BT_ADAPTER_DISCOVERING_CHANGE_IND: {
-        cout << "BTControl::BTControlRXThread():BT adapter discov in" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT adapter discov in");
 
         std::string discovering_ind;
 
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("discovering") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): discover missing BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl:: discovering missing BT-daemon");
           break;
         }
 
         discovering_ind =
             received_command.payload_btdaemon.find("discovering")->second;
 
-        cout << "BTControl::BTControlRXThread():BT-daemon discovering: "
-             << discovering_ind << endl;
+        ADK_LOG_DEBUG("BTControl::from BT-daemon discovering: %s ",
+                       discovering_ind.c_str());
 
         if (discovering_ind == "true") {
-          cout << "BTControl::BTControlRXThread():Discovering  = true" << endl;
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread():Discovering  = true");
         } else {
-          cout << "BTControl::BTControlRXThread():Discovering  = false" << endl;
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread():Discovering  = false");
           // Send a notification that the scan has stopped
           SendBTScanStoppedStatus();
         }
@@ -825,12 +821,12 @@ void BTControl::Private::BTControlRXThread() {
         core::dbus::types::ObjectPath  object_path =
             core::dbus::types::ObjectPath(received_command.payload_btdaemon.find("object_path")->second);  // NO LINT
 
-        cout << "BTControl::BTControlRXThread():InterfaceAdded ind address:"
-             << address << " Path:" << object_path << endl;
+        ADK_LOG_DEBUG("BTControl::InterfaceAdded ind address: %s path: %s ",
+                      address.c_str(), object_path.as_string().c_str());
 
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          cout << "BTControl::BTControlRXThread():++ entry at the end" << endl;
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread():++ entry at the end");
 
           DeviceDataMap *device_map = new DeviceDataMap;
           DeviceParameters *device_params_new = new DeviceParameters;
@@ -843,7 +839,7 @@ void BTControl::Private::BTControlRXThread() {
 
           device_params = device_params_new;
         }
-        cout << "BTControl::BTControlRXThread():update device params" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():update device params");
 
         device_params->connected = (connected == "true") ? true : false;
         device_params->paired = (paired == "true") ? true : false;
@@ -858,20 +854,21 @@ void BTControl::Private::BTControlRXThread() {
         CreateDeviceInterfaceAndRegisterCb(address, device_params);
 
         if (name.empty()) {
-          cout << "BTControl::Read device name" << endl;
+          ADK_LOG_DEBUG("BTControl::Read device name");
           name = device_params->device_interface->GetRemoteName();
         }
         device_params->name = name;
 
         //  Auto connect with a already paired device
         if (auto_connect && device_params->paired) {
-          cout << "BTControl::auto connect with paired device:"
-                << address  << endl;
+          ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
+                         address.c_str());
           // Connect the BT device
           device_params->device_interface->Connect();
         }
 
-        // Send the interface added as scan result if asked to discover the peer devices.
+        // Send the interface added as scan result
+        // if asked to discover the peer devices.
         if (adapter_interface->GetDiscovering()) {
           SendBTScanStatus(address, name);
         }
@@ -883,8 +880,8 @@ void BTControl::Private::BTControlRXThread() {
         core::dbus::types::ObjectPath  object_path =
             core::dbus::types::ObjectPath(received_command.payload_btdaemon.find("object_path")->second);  // NO LINT
 
-        cout << "BTControl::BTControlRXThread():BT interface removed ind"
-             << " Path:" << object_path << endl;
+        ADK_LOG_DEBUG("BTControl::BT interface removed ind path: %s",
+                       object_path.as_string().c_str());
 
         DeviceData::iterator it =  device_data.begin();
         DeviceParameters *device_params;
@@ -903,8 +900,8 @@ void BTControl::Private::BTControlRXThread() {
               device_params = tor->second;
               if (device_params)  {
                 if (device_params->object_path == object_path) {
-                  cout << "BTControl::removing device:"
-                        << tor->first << " at index:" << index << endl;
+                  ADK_LOG_DEBUG("BTControl::removing device: %s at :%d ",
+                        tor->first.c_str(), index);
 
                   //  Send unpaired notification if it was already paired
                   if (device_params->paired) {
@@ -938,7 +935,7 @@ void BTControl::Private::BTControlRXThread() {
 
       // Paired indication from BT-daemon
       case CONNECTIVITY_BT_DEVICE_PAIRED_IND: {
-        cout << "BTControl::BTControlRXThread():BT device paired ind" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT device paired ind");
 
         std::string address;
         std::string paired;
@@ -947,8 +944,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("address") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): address err from BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl::paired ind address err from BT-daemon");
           break;
         }
         address =
@@ -957,20 +953,19 @@ void BTControl::Private::BTControlRXThread() {
         // Check if "paired" indication is in the payload
         if (received_command.payload_btdaemon.find("paired") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): paired missing BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl::paired missing from BT-daemon");
           break;
         }
         paired = received_command.payload_btdaemon.find("paired")->second;
 
-        cout << "BTControl::BTControlRXThread():BT-daemon address:"
-             << address << " paired:" << paired << endl;
+        ADK_LOG_DEBUG("BTControl::BT-daemon address: %s paired: %s",
+                      address.c_str(), paired.c_str());
 
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
           //  Shouldn't have reached here - there should be a device entry!
-          cerr << "BTControl::BT device paired ind: btaddr"
-               << address << " device not available" << endl;
+          ADK_LOG_ERROR("BTControl::paired ind addr: %s device not available",
+                         address.c_str());
         } else {
           name = device_params->name;
         }
@@ -987,7 +982,7 @@ void BTControl::Private::BTControlRXThread() {
 
       // Connect indication from BT-daemon
       case CONNECTIVITY_BT_DEVICE_CONNECTED_IND: {
-        cout << "BTControl::BTControlRXThread():BT device connect ind" << endl;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT device connect ind");
 
         std::string address;
         std::string connected;
@@ -995,8 +990,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("address") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): address err from BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl::connected ind address err from BT-daemon");
           break;
         }
         address =
@@ -1005,14 +999,13 @@ void BTControl::Private::BTControlRXThread() {
         // Check if "connected" flag is in the payload
         if (received_command.payload_btdaemon.find("connected") ==
             received_command.payload_btdaemon.end()) {
-          cerr << "BTControl::BTControlRXThread(): connected missing BT-daemon"
-               << endl;
+          ADK_LOG_ERROR("BTControl::connected ind connected missing BT-daemon");
           break;
         }
         connected = received_command.payload_btdaemon.find("connected")->second;
 
-        cout << "BTControl::BTControlRXThread():BT-daemon address:"
-             << address << " connected:" << connected << endl;
+        ADK_LOG_DEBUG("BTControl:: address: %s connected: %s",
+                      address.c_str(), connected.c_str());
 
         if (connected == "true") {
           UpdateBTConnectedState(address, true);
@@ -1025,8 +1018,8 @@ void BTControl::Private::BTControlRXThread() {
       }
 
       default:
-        cerr << "BTControl::BTControlRXThread():Command not yet supported: "
-             << received_command.command << endl;
+        ADK_LOG_ERROR("BTControl::Command not yet supported: %d",
+                      received_command.command);
         SendBTErrorResponse("command_not_supported", "");
         break;
     }
@@ -1040,25 +1033,24 @@ bool BTControl::Private::BTEnabledInConfig() {
   bool state;
   if (connectivity_bt_config->Read(&state,
       adk::Connectivity::keys::bt::kBTEnable)) {
-    cout << "BTControl::BTEnabledInConfig():BT enable get state:" << state << endl;
+    ADK_LOG_DEBUG("BTControl::BTEnabledInConfig():BT enable get state: %d",
+                   state);
     return state;
   } else {
-    cerr << "BTControl::BTEnabledInConfig():BT enable state read failed" << endl;
-    // TO-DO: Panic here
+    ADK_LOG_ERROR("BTControl::BTEnabledInConfig():BT enable state read failed");
     return false;
   }
 }
 
 // Update the BT enabled state in the config file
-bool BTControl::Private::ConfigUpdateBTEnableState(const bool &state) {
+bool BTControl::Private::ConfigUpdateBTEnableState(const bool state) {
   if (connectivity_bt_config->Write(state,
       adk::Connectivity::keys::bt::kBTEnable)) {
-    cout << "BTControl::ConfigUpdateBTEnableState():BT enabled state:"
-         << state << endl;
+    ADK_LOG_DEBUG("BTControl::BTEnableState():BT enable state: %d",
+                 state);
     return true;
   } else {
-    cerr << "BTControl::ConfigUpdateBTEnableState():BT enable write failed"
-         << endl;
+    ADK_LOG_ERROR("BTControl::BTEnableState():BT enable write failed");
     return false;
   }
 }
@@ -1067,7 +1059,7 @@ bool BTControl::Private::ConfigUpdateBTEnableState(const bool &state) {
 void BTControl::Private::SetBTDiscoverable() {
   int discoverable_timeout = 60;
 
-  cout << "BTControl::SetBTDiscoverable()" << endl;
+  ADK_LOG_DEBUG("BTControl::SetBTDiscoverable()");
   // Update the values from the config database
   connectivity_bt_config->Read(&discoverable_timeout,
       adk::Connectivity::keys::bt::kBTDiscoverableTimeOut);
@@ -1079,8 +1071,8 @@ void BTControl::Private::SetBTDiscoverable() {
 }
 
 // Get the device object path for the input address
-DeviceParameters* BTControl::Private::GetDeviceData(const std::string &address) {
-  cout << "BTControl::GetDeviceData() for :" << address << endl;
+DeviceParameters* BTControl::Private::GetDeviceData(const std::string &address) {  // NO LINT
+  ADK_LOG_DEBUG("BTControl::GetDeviceData() for : %s", address.c_str());
 
   DeviceData::iterator it =  device_data.begin();
 
@@ -1093,27 +1085,27 @@ DeviceParameters* BTControl::Private::GetDeviceData(const std::string &address) 
             tor != map_it->end();
             ++tor) {
         if (tor->first == address) {
-          cout << "BTControl::GetDeviceData():"
-               << address << " found in the device_data" << endl;
+          ADK_LOG_DEBUG("BTControl::GetDeviceData(): %s found in device_data",
+                        address.c_str());
           return tor->second;
         }
       }
   }
-  cerr << "BTControl::GetDeviceData(): Device:"
-       << address << " not found in the device_data" << endl;
+  ADK_LOG_ERROR("BTControl:: Device: %s not found in device_data",
+                address.c_str());
   return nullptr;
 }
 
 // Insert the device data
 void BTControl::Private::InsertDeviceData(DeviceDataMap *device_map) {
-  cout << "BTControl::InsertDeviceData()" << endl;
+  ADK_LOG_DEBUG("BTControl::InsertDeviceData()");
 
   device_data.push_back(device_map);
 }
 
 
 void BTControl::Private::UpdateGetManagedObjects() {  // NO LINT
-  cout << "BTControl::UpdateGetManagedObjects()" << endl;
+  ADK_LOG_DEBUG("BTControl::UpdateGetManagedObjects()");
 
   core::dbus::Result<adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties> ret =   //  NO LINT
       adapter_interface->GetManagedObjects();
@@ -1121,40 +1113,43 @@ void BTControl::Private::UpdateGetManagedObjects() {  // NO LINT
 
 // Callbacks for the Device objects clients
 void BTControl::Private::RegisterAdapterCallbacks() {
-  cout << "BTControl::RegisterAdapterCallbacks()" << endl;
+  ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks()");
 
   // Address change
-  adapter_interface->Address()->changed().connect([this](std::string address) {  // NO LINT
-    cout << "BTControl::BTControlRXThread(): Address changed to:" <<
-        address << endl;
+  adapter_interface->Address()->changed().connect([this](std::string address) {
+    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Address changed to: %s",
+                  address.c_str());
   });
 
   // Name change
   adapter_interface->Name()->changed().connect([this](std::string name) {
-    cout << "BTControl::BTControlRXThread(): Name changed to:" << name << endl;
+    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name changed to: %s",
+                   name.c_str());
   });
 
   // Powered change
   adapter_interface->Powered()->changed().connect([this](bool status) {
-    cout << "BTControl::RegisterAdapterCallbacks():"
-         << " powered: "<< status << endl;
+    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): powered status: %d",
+                  status);
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_ADAPTER_POWER_CHANGE_IND;
 
     // TO-DO: don't pass the boolean as string!
-    connectivity_command.payload_btdaemon["powered"] = (status ? "true":"false");
+    connectivity_command.payload_btdaemon["powered"] =
+                                      (status ? "true":"false");
 
     connectivity_queue->add(connectivity_command);
   });
 
   // Discoverable change
   adapter_interface->Discoverable()->changed().connect([this](bool status) {
-    cout << "BTControl::RegisterAdapterCallbacks():"
-         << " discoverable: "<< status << endl;
+    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): discoverable: %d",
+                   status);
 
     ConnectivityCommand connectivity_command;
-    connectivity_command.command = CONNECTIVITY_BT_ADAPTER_DISCOVERABLE_CHANGE_IND;
+    connectivity_command.command =
+                 CONNECTIVITY_BT_ADAPTER_DISCOVERABLE_CHANGE_IND;
 
     // TO-DO: don't pass the boolean as string!
     connectivity_command.payload_btdaemon["discoverable"] =
@@ -1164,10 +1159,11 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 
   // Discovering change
   adapter_interface->Discovering()->changed().connect([this](bool status) {  // NO LINT
-    cout << "BTControl::RegisterAdapterCallbacks():"
-         << " discovering: "<< status << endl;
+    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks():discovering state: %d",
+                  status);
     ConnectivityCommand connectivity_command;
-    connectivity_command.command = CONNECTIVITY_BT_ADAPTER_DISCOVERING_CHANGE_IND;
+    connectivity_command.command =
+                  CONNECTIVITY_BT_ADAPTER_DISCOVERING_CHANGE_IND;
 
     // TO-DO: don't pass the boolean as string!
     connectivity_command.payload_btdaemon["discovering"] =
@@ -1179,17 +1175,17 @@ void BTControl::Private::RegisterAdapterCallbacks() {
   // InterfaceAdded change
   adapter_interface->InterfacesAdded()->connect([this](
       adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfaceAdded payload) {  // NO LINT
+
     core::dbus::types::ObjectPath object_path = std::get<0>(payload);
     auto payload_map = std::get<1>(payload);
 
-    cout << "BTControl::BTControlRXThread():InterfaceAdded():object path:"
-         << object_path << endl;
+    ADK_LOG_DEBUG("BTControl::InterfaceAdded():object path: %s ",
+                   object_path.as_string().c_str());
 
     auto device_map = payload_map.find("org.bluez.Device1");
 
-    if ( device_map == payload_map.end() ) {
-      cerr << "BTControl::BTControlRXThread():InterfaceAdded():not device1"
-           << endl;
+    if ( device_map == payload_map.end()) {
+      ADK_LOG_ERROR("BTControl:: InterfaceAdded():no device");
     } else {
         bool device_found = false;
         auto item_map = payload_map.find("org.bluez.Device1")->second;
@@ -1203,12 +1199,16 @@ void BTControl::Private::RegisterAdapterCallbacks() {
         bool paired           = item_map.find("Paired")->second.as<bool>();
         bool connected        = item_map.find("Connected")->second.as<bool>();
 
-        cout << "BTControl::BTControlRXThread(): Discovered Device:" << address
-                  << "  Name:"      << name
-                  << "  Paired:"    << paired
-                  << "  Adapter:"   << adapter
-                  << "  Connected:" << connected
-                  << endl;
+
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s",
+                       address.c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s",
+                      name.c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Adapter: %s",
+                       adapter.c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d",
+                       connected);
 
         ConnectivityCommand connectivity_command;
         connectivity_command.command = CONNECTIVITY_BT_INTERFACE_ADDED_IND;
@@ -1218,10 +1218,11 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 
         // TO-DO: don't pass the boolean as string!
         connectivity_command.payload_btdaemon["paired"] =
-            (paired ? "true" : "false");
+                                              (paired ? "true" : "false");
         connectivity_command.payload_btdaemon["connected"] =
-            (connected ? "true" : "false");
-        connectivity_command.payload_btdaemon["object_path"] = object_path.as_string();
+                                               (connected ? "true" : "false");
+        connectivity_command.payload_btdaemon["object_path"] =
+                                                object_path.as_string();
 
         connectivity_queue->add(connectivity_command);
     }
@@ -1232,12 +1233,13 @@ void BTControl::Private::RegisterAdapterCallbacks() {
       adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfaceRemoved payload) {  // NO LINT
     core::dbus::types::ObjectPath object_path = std::get<0>(payload);
 
-    cout << "BTControl::BTControlRXThread():InterfacesRemoved():object path:"
-         << object_path << endl;
+    ADK_LOG_DEBUG("BTControl::InterfacesRemoved():object path: %s",
+                  object_path.as_string().c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_INTERFACE_REMOVED_IND;
-    connectivity_command.payload_btdaemon["object_path"] = object_path.as_string();
+    connectivity_command.payload_btdaemon["object_path"] =
+                        object_path.as_string();
     connectivity_queue->add(connectivity_command);
   });
 }
@@ -1245,13 +1247,14 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 // Callbacks for the Device objects clients
 void BTControl::Private::RegisterDeviceInterfaceCallbacks(const std::string &address,
     const adk::connectivity::bluetooth::BluezDeviceClient::Ptr &device_interface) {  // NO LINT
-  cout << "BTControl::RegisterDeviceInterfaceCallbacks() for address:"
-       << address << endl;
+
+  ADK_LOG_DEBUG("BTControl::RegisterDeviceInterfaceCallbacks() address: %s",
+                 address.c_str());
 
   // Paired change property change
   device_interface->Paired()->changed().connect([this, address](bool status) {
-    cout << "BTControl::DeviceInterfaceCallback():address:"
-         << address << " paired: "<< status << endl;
+    ADK_LOG_DEBUG("BTControl::BT-daemon paired:address: %s paird: %d ",
+                  address.c_str(), status);
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_DEVICE_PAIRED_IND;
@@ -1264,34 +1267,33 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(const std::string &add
 
   // Connected change property change
   device_interface->Connected()->changed().connect([this, address](bool status) {  // NO LINT
-    cout << "BTControl::DeviceInterfaceCallback():address:"
-         << address << " connected: "<< status << endl;
+
+    ADK_LOG_DEBUG("BTControl::BT-daemon connect():address: %s paird: %d ",
+                   address.c_str(), status);
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_DEVICE_CONNECTED_IND;
 
     connectivity_command.payload_btdaemon["address"] = address;
-    connectivity_command.payload_btdaemon["connected"] = (status ? "true":"false");
+    connectivity_command.payload_btdaemon["connected"] =
+                                           (status ? "true":"false");
 
     connectivity_queue->add(connectivity_command);
   });
 
   // Name change property change
   device_interface->Name()->changed().connect([this, address](std::string name) {
-    cout << "BTControl::DeviceInterfaceCallback():Device Name:"
-         << name << endl;
+    ADK_LOG_DEBUG("BTControl::BT-daemon name():name: %s ", name.c_str());
   });
 
   // Address change property change
   device_interface->Address()->changed().connect([this, address](std::string address) {  // NO LINT
-    cout << "BTControl::DeviceInterfaceCallback():Device Address:"
-         << address << endl;
+    ADK_LOG_DEBUG("BTControl::BT-daemon Address():addr: %s ", address.c_str());
   });
 
   // Class change property change
-  device_interface->Class()->changed().connect([this, address](std::uint32_t value) {  // NO LINT
-    cout << "BTControl::DeviceInterfaceCallback():Device Address:"
-         << value << endl;
+  device_interface->Class()->changed().connect([this, address](std::uint32_t Class) {  // NO LINT
+    ADK_LOG_DEBUG("BTControl::BT-daemon Class():Class: %d ", Class);
   });
 }
 
@@ -1302,7 +1304,7 @@ void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
   if (device_params->device_interface == nullptr) {
     device_params->device_interface =
         std::make_shared<adk::connectivity::bluetooth::BluezDeviceClient>(adapter_interface->GetObjectPtr(),  // NO LINT
-                                                                          device_params->object_path);
+                                                                          device_params->object_path);        // NO LINT
     RegisterDeviceInterfaceCallbacks(address,
                                      device_params->device_interface);
   }
@@ -1310,14 +1312,14 @@ void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
 
 // Update the BT connect state
 void BTControl::Private::UpdateBTConnectedState(const std::string &address,
-                                            const bool &status) {
-  cout << "BTControl::UpdateBTConnectState():address:"
-       << address << " status:" << status << endl;
+                                            const bool status) {
+  ADK_LOG_DEBUG("BTControl::UpdateBTConnectState():address:%s status:%d",
+                 address.c_str(), status);
 
   DeviceParameters *device_params = GetDeviceData(address);
   if (device_params == nullptr) {
-    cerr << "BTControl::UpdateBTConnectState(): btaddr"
-         << address << " device not available" << endl;
+    ADK_LOG_ERROR("BTControl::btaddr: %s device not available",
+                  address.c_str());
     return;
   }
 
@@ -1327,14 +1329,14 @@ void BTControl::Private::UpdateBTConnectedState(const std::string &address,
 
 // Update the BT paired state
 void BTControl::Private::UpdateBTPairedState(const std::string &address,
-                                         const bool &status) {
-  cout << "BTControl::UpdateBTPairedState():address:"
-       << address << " status:" << status << endl;
+                                         const bool status) {
+  ADK_LOG_DEBUG("BTControl::UpdateBTPairedState():address:%s status:%d",
+                 address.c_str(), status);
 
   DeviceParameters *device_params = GetDeviceData(address);
   if (device_params == nullptr) {
-    cerr << "BTControl::UpdateBTConnectState(): btaddr"
-         << address << " device not available" << endl;
+    ADK_LOG_ERROR("BTControl::UpdateBTConnectState(): %s not available",
+                  address.c_str());
     return;
   }
 
@@ -1347,22 +1349,22 @@ void BTControl::Private::SendBTErrorResponse(const std::string &message,
                                          const std::string &address) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTErrorResponse():message:"
-       << message << " address:" << address << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTErrorResponse():message: %s address:%s",
+                message.c_str(), address.c_str());
 
   map["status"] = ipc::Service::AdkVariant::encode<std::string>(message);
   map["address"] = ipc::Service::AdkVariant::encode<std::string>(address);
 
   auto arg_bp = std::make_tuple("connectivity", "bt.error_response", map);
-  cout << "BTControl::Sending BT error response " <<  endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT error response");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
 // Send BT enable status
-void BTControl::Private::SendBTEnableStatus(const bool &status) {
+void BTControl::Private::SendBTEnableStatus(const bool status) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTEnableStatus():status:" << status << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTEnableStatus():status: %d", status);
 
   if (status) {
     map["status"] =
@@ -1372,14 +1374,14 @@ void BTControl::Private::SendBTEnableStatus(const bool &status) {
         ipc::Service::AdkVariant::encode<std::string>("fail");
   }
   auto arg_bp = std::make_tuple("connectivity", "bt.enabled", map);
-  cout << "BTControl::Sending BT enable status: " << status << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT enable status: %d", status);
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
 // Send BT disable status
-void BTControl::Private::SendBTDisableStatus(const bool &status) {
+void BTControl::Private::SendBTDisableStatus(const bool status) {
   std::map<std::string, ipc::Service::AdkVariant> map;
-  cout << "BTControl::SendBTDisableStatus():status:" << status << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTDisableStatus():status: %d",status);
 
   if (status) {
     map["status"] =
@@ -1389,22 +1391,22 @@ void BTControl::Private::SendBTDisableStatus(const bool &status) {
         ipc::Service::AdkVariant::encode<std::string>("fail");
   }
   auto arg_bp = std::make_tuple("connectivity", "bt.disabled", map);
-  cout << "BTControl::Sending BT disable status: " << status << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT disable status: %d", status);
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
 // Send BT pair status
 void BTControl::Private::SendBTPairStatus(const std::string &address,
                                       const std::string &name,
-                                      const bool &status) {
+                                      const bool status) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTPairStatus():address: "
-       << address << " name:" << name << " status:" << status << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTPairStatus():address: %s, name: %s",
+                address.c_str(), name.c_str());
 
   map["address"] = ipc::Service::AdkVariant::encode<std::string>(address);
   map["name"] = ipc::Service::AdkVariant::encode<std::string>(name);
-  cout << "BTControl::Sending BT pair status: " << status << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT pair status:%d", status);
 
   if (status) {
     auto arg_bp = std::make_tuple("connectivity", "bt.paired", map);
@@ -1419,13 +1421,13 @@ void BTControl::Private::SendBTPairStatus(const std::string &address,
 void BTControl::Private::SendBTConnectStatus(const std::string &address) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTConnectStatus():address: "
-      << address << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTConnectStatus():address: %s",
+                 address.c_str());
 
   map["address"] = ipc::Service::AdkVariant::encode<std::string>(address);
 
   auto arg_bp = std::make_tuple("connectivity", "bt.connected", map);
-  cout << "BTControl::Sending BT connect response " << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT connect response ");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
@@ -1433,22 +1435,21 @@ void BTControl::Private::SendBTConnectStatus(const std::string &address) {
 void BTControl::Private::SendBTDisconnectStatus(const std::string &address) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTDisconnectStatus():address: "
-       << address << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTDisconnectStatus():address: %s",
+                 address.c_str());
 
   map["address"] = ipc::Service::AdkVariant::encode<std::string>(address);
 
   auto arg_bp = std::make_tuple("connectivity", "bt.disconnected", map);
-  cout << "BTControl::Sending BT disconnected response "  << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT disconnected response");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
 // Send BT clear paired status
-void BTControl::Private::SendBTClearPairedStatus(const bool &status) {
+void BTControl::Private::SendBTClearPairedStatus(const bool status) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTClearPairedStatus():status: "
-       << status << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTClearPairedStatus():status: %d", status);
 
   if (status) {
     map["status"] =
@@ -1459,7 +1460,7 @@ void BTControl::Private::SendBTClearPairedStatus(const bool &status) {
   }
 
   auto arg_bp = std::make_tuple("connectivity", "bt.cleared_paired_list", map);
-  cout << "BTControl::Sending BT clear paired list response "  << endl;
+  ADK_LOG_DEBUG("BTControl::Sending BT clear paired list response ");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
@@ -1468,8 +1469,8 @@ void BTControl::Private::SendBTScanStatus(const std::string &address,
                                       const std::string &name) {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTScanStatus():address:"
-       << address << " name:" << name << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTScanStatus():address: %s, name: %s",
+                address.c_str(), name.c_str());
 
   map["address"] =
       ipc::Service::AdkVariant::encode<std::string>(address);
@@ -1478,7 +1479,7 @@ void BTControl::Private::SendBTScanStatus(const std::string &address,
       ipc::Service::AdkVariant::encode<std::string>(name);
 
   auto arg_bp = std::make_tuple("connectivity", "bt.scan_result", map);
-  cout << "BTControl::SendBTScanStatus():Sending BT scan status" << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTScanStatus():Sending BT scan status");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
@@ -1486,19 +1487,19 @@ void BTControl::Private::SendBTScanStatus(const std::string &address,
 void BTControl::Private::SendBTScanStoppedStatus() {
   std::map<std::string, ipc::Service::AdkVariant> map;
 
-  cout << "BTControl::SendBTScanStoppedStatus():" << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTScanStoppedStatus()");
 
   map["status"] =
       ipc::Service::AdkVariant::encode<std::string>("success");
 
   auto arg_bp = std::make_tuple("connectivity", "bt.scan_stopped", map);
-  cout << "BTControl::SendBTScanStatus():Sending BT scan stopped " << endl;
+  ADK_LOG_DEBUG("BTControl::SendBTScanStatus():Sending BT scan stopped ");
   connectivity_manager->EmitMessageSignal(arg_bp);
 }
 
 //  Initialise BT when enabled
 void BTControl::Private::InitialiseBTWhenEnabled() {
-  cout << "BTControl::InitialiseBTWhenEnabled():" << endl;
+  ADK_LOG_DEBUG("BTControl::InitialiseBTWhenEnabled()");
 
   std::string name;
 

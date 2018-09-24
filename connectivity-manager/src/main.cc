@@ -37,13 +37,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 #include <core/posix/signal.h>
 
-using std::cout;
-using std::endl;
-using std::cin;
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
 
 
 int main(void) {
-  cout << "Connectivity Manager starting" << endl;
+  ADK_LOG_DEBUG("Connectivity Manager starting" );
 
   // Instantiate a SignalTrap object to handle blocking of the enumerated
   // list of system termination signals we wish to block. The signaltrap
@@ -82,7 +82,7 @@ int main(void) {
   // until signaltrap->stop() is called.
   signaltrap->run();
 
-  cout << "Connectivity Manager exiting..." << endl;
+  ADK_LOG_DEBUG("Connectivity Manager exiting...");
 
   return EXIT_SUCCESS;
 }

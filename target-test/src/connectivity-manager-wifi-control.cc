@@ -56,17 +56,17 @@ int test_num = 1;
 
 //  ********************* Modify the below for the test environment **********
 // Enter the home AP credentials
-const char *kHomeAPSSID = "BG-DEV-CLOUD-5G";
-const char *kHomeAPPassword = "Password";
+const char *kHomeAPSSID = "my-home-AP-SSID";
+const char *kHomeAPPassword = "my-home-AP-Password";
 
 //  Surround Onboard AP - use a phone hotspot for testing
-const char *kSurroundOnboardAPSSID = "Alcatel 3V";
+const char *kSurroundOnboardAPSSID = "my-surround-AP-SSID";
 
 //  MLAN AP SSID - This needs to changed for the device under test
-const char *kMLANAPSSID = "QSAP-MLAN-AP-SN-9876543210";
+const char *kMLANAPSSID = "my-MLAN-AP-SSID";
 
 //  MLAN AP password - This needs to changed for the device under test
-const char *kMLANAPPassword = "1233456789";
+const char *kMLANAPPassword = "my-MLAN-AP-Password";
 
 // ***************************** End of test environment constants **********
 
@@ -820,6 +820,9 @@ TEST(AdkConnectivityManager,
 
     EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
               std::string("success"));
+
+    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
+              std::string(kHomeAPSSID));
 
     return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
                                          : core::posix::exit::Status::success;

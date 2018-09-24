@@ -46,6 +46,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <unistd.h>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
@@ -158,7 +162,7 @@ struct Interfaces {
 
   struct ObjectManager {
     static const std::string& name() {
-      std::cout << "Interfaces::ObjectManager::name() <-->" << std::endl;
+      ADK_LOG_DEBUG("Interfaces::ObjectManager::name() <-->");
       static const std::string s{"org.freedesktop.DBus.ObjectManager"};
       return s;
     }
@@ -218,8 +222,7 @@ template <>
 //};
 struct Service<adk::connectivity::bluetooth::Interfaces> {
   static std::string interface_name() {
-    std::cout << "traits::Service<Interfaces>::interface_name() -->"
-              << std::endl;
+    ADK_LOG_DEBUG("traits::Service<Interfaces>::interface_name() -->");
     return "org.bluez";
   }
 };

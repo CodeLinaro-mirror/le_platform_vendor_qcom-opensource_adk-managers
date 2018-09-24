@@ -50,6 +50,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/json_parser.hpp>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 // NL80211_BSS_CAPABILITY flags. Taken from wpa_supplicant's driver.h
 #define IEEE80211_CAP_IBSS 0x0002
 #define IEEE80211_CAP_PRIVACY 0x0010
@@ -164,13 +168,13 @@ static int dumpScanCallback(struct nl_msg *msg, void *data) {
       genlmsg_attrlen(gnlh, 0), NULL);
 
   if (!tb_msg[NL80211_ATTR_BSS]) {
-    LogError(("[dumpScanCallback] bss not found"));
+    ADK_LOG_ERROR("[dumpScanCallback] bss not found");
     return NL_SKIP;
   }
 
   if (nla_parse_nested(bss, NL80211_BSS_MAX, tb_msg[NL80211_ATTR_BSS],
       bss_policy)) {
-    LogError(("[dumpScanCallback] error parsing nested attributes"));
+    ADK_LOG_ERROR("[dumpScanCallback] error parsing nested attributes");
     return NL_SKIP;
   }
 
@@ -250,7 +254,7 @@ static bool setMulticastMembership(struct nl_sock *sock) {
 
   nl_msg *msg = nlmsg_alloc();
   if (!msg) {
-    LogError(("[setMulticastMembership] failed to alloc message"));
+    ADK_LOG_ERROR("[setMulticastMembership] failed to alloc message");
     return success;
   }
 
@@ -258,8 +262,8 @@ static bool setMulticastMembership(struct nl_sock *sock) {
   int groupId = -1;
   int nlCtrlId = genl_ctrl_resolve(sock, "nlctrl");
   if (nlCtrlId < 0) {
-    LogError(
-    ("[setMulticastMembership] failed to resolve generic netlink family name"));
+    ADK_LOG_ERROR(
+    "[setMulticastMembership] failed to resolve generic netlink family name");
     goto nla_put_failure;
   }
   genlmsg_put(msg, 0, 0, nlCtrlId, 0, 0, CTRL_CMD_GETFAMILY, 0);
@@ -268,7 +272,7 @@ static bool setMulticastMembership(struct nl_sock *sock) {
 
   status = nl_send_auto_complete(sock, msg);
   if (status < 0) {
-    LogError(("[setMulticastMembership] failed to send command: %d"), status);
+    ADK_LOG_ERROR("[setMulticastMembership] failed to send command: %d", status);
     goto nla_put_failure;
   }
 
@@ -281,7 +285,7 @@ static bool setMulticastMembership(struct nl_sock *sock) {
   } while ((s_cbData > 0) && (status == 0));
 
   if ((s_cbData < 0) || (status < 0)) {
-    LogError(("[] failed to get family: status = %d, error = %d-%s"), status,
+    ADK_LOG_ERROR("[] failed to get family: status = %d, error = %d-%s", status,
         s_cbData, nl_geterror(s_cbData));
     goto nla_put_failure;
   }
@@ -315,7 +319,7 @@ static bool performScan(struct nl_sock *sock, int index,
     std::vector<ScanInfo> *scanList) {
   int res = genl_connect(sock);
   if (res < 0) {
-    LogError(("[performScan] failed to connect: %d - %s"), res,
+    ADK_LOG_ERROR("[performScan] failed to connect: %d - %s", res,
         nl_geterror(res));
     return false;
   }
@@ -327,19 +331,19 @@ static bool performScan(struct nl_sock *sock, int index,
 
   int family = genl_ctrl_resolve(sock, NL80211_GENL_FAMILY);
   if (family < 0) {
-    LogError(("[performScan] family %s not found"), NL80211_GENL_FAMILY);
+    ADK_LOG_ERROR("[performScan] family %s not found", NL80211_GENL_FAMILY);
     return false;
   }
 
   struct nl_msg *ssids = nlmsg_alloc();
   if (!ssids) {
-    LogError(("[performScan] failed to alloc ssids"));
+    ADK_LOG_ERROR("[performScan] failed to alloc ssids");
     return false;
   }
 
   nl_msg *msg = nlmsg_alloc();
   if (!msg) {
-    LogError(("[performScan] failed to alloc message"));
+    ADK_LOG_ERROR("[performScan] failed to alloc message");
     nlmsg_free(ssids);
     return false;
   }
@@ -358,7 +362,7 @@ static bool performScan(struct nl_sock *sock, int index,
 
   status = nl_send_auto_complete(sock, msg);
   if (status < 0) {
-    LogError(("[performScan] failed to send command: %d"), status);
+    ADK_LOG_ERROR("[performScan] failed to send command: %d", status);
     goto nla_put_failure;
   }
   nl_socket_modify_cb(sock, NL_CB_VALID, NL_CB_CUSTOM, triggerScanCallback,
@@ -369,8 +373,8 @@ static bool performScan(struct nl_sock *sock, int index,
     status = nl_recvmsgs_default(sock);
   } while ((s_cbData > 0) && (status == 0));
   if ((s_cbData < 0) || (status < 0)) {
-    LogError(
-        ("[performScan] failed to trigger scan: status = %d, error = %d-%s"),
+    ADK_LOG_ERROR(
+        "[performScan] failed to trigger scan: status = %d, error = %d-%s",
         status, s_cbData, nl_geterror(s_cbData));
     goto nla_put_failure;
   }
@@ -378,8 +382,8 @@ static bool performScan(struct nl_sock *sock, int index,
     status = nl_recvmsgs_default(sock);
   } while ((!scanDone) && (status == 0) && (s_cbData >= 0));
   if ((s_cbData < 0) || (status < 0)) {
-    LogError(
-        ("[performScan] failed waiting for scan: status = %d, error = %d-%s"),
+    ADK_LOG_ERROR(
+        "[performScan] failed waiting for scan: status = %d, error = %d-%s",
         status, s_cbData, nl_geterror(s_cbData));
     goto nla_put_failure;
   }
@@ -389,7 +393,7 @@ static bool performScan(struct nl_sock *sock, int index,
 
   status = nl_send_auto_complete(sock, msg);
   if (status < 0) {
-    LogError(("[performScan] failed to send command: %d"), status);
+    ADK_LOG_ERROR("[performScan] failed to send command: %d", status);
     goto nla_put_failure;
   }
   scanList->clear();
@@ -401,8 +405,8 @@ static bool performScan(struct nl_sock *sock, int index,
     status = nl_recvmsgs_default(sock);
   } while ((s_cbData > 0) && (status == 0));
   if ((s_cbData < 0) || (status < 0)) {
-    LogError(
-      ("[performScan] failed to get scan results: status = %d, error = %d-%s"),
+    ADK_LOG_ERROR(
+      "[performScan] failed to get scan results: status = %d, error = %d-%s",
         status, s_cbData, nl_geterror(s_cbData));
     goto nla_put_failure;
   }
@@ -460,14 +464,14 @@ int performWiFiScan(const char *interfaceName,
   unsigned int index = if_nametoindex(interfaceName);
 
   if (index == 0) {
-    LogError(("Error getting interface index for %s: %d-%s"), interfaceName,
+    ADK_LOG_ERROR("Error getting interface index for %s: %d-%s", interfaceName,
         errno, strerror(errno));
     return 1;
   }
 
   nl_sock *sock = nl_socket_alloc();
   if (!sock) {
-    LogError(("[main] create socket failed"));
+    ADK_LOG_ERROR("[main] create socket failed");
     return 1;
   }
   performScan(sock, index, scanList);

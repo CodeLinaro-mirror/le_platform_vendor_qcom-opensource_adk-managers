@@ -49,6 +49,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <map>
 #include <vector>
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
+
 /** @file bluezadapterclient.h */
 
 /**
@@ -70,7 +74,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
       : dbus::Stub<Interfaces>(bus),
         object_manager_(access_service()->object_for_path(
             dbus::types::ObjectPath("/"))) {
-    std::cout << "BluezAdapterClient::BluezAdapterClient <-->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::BluezAdapterClient <-->");
 
     adapter_ = object_manager_->add_object_for_path(dbus::types::ObjectPath("/org/bluez/hci0"));
 
@@ -99,7 +103,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   }
 
   ~BluezAdapterClient() {
-    std::cout << "BluezAdapterClient::~BluezAdapterClient()" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::~BluezAdapterClient()");
     access_bus()->stop();
   }
 
@@ -108,11 +112,11 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None.
    */
   void Init() {
-    std::cout << "BluezAdapterClient::Init -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::Init -->");
 
     std::thread dbus_systemlistener{std::bind(&dbus::Bus::run, access_bus())};
     dbus_systemlistener.detach();
-    std::cout << "BluezAdapterClient::Init <--" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::Init <--");
   }
 
   /** @fn Address
@@ -210,7 +214,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns object manager pointer.
    */
   core::dbus::Object::Ptr GetObjectPtr() {
-    std::cout << "BluezAdapterClient::GetObjectPtr -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::GetObjectPtr -->");
     return object_manager_;
   }
 
@@ -239,7 +243,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns Return D-bus objects managed
    */
   inline  core::dbus::Result<adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties> GetManagedObjects() {  // NO LINT
-     std::cout << "BluezAdapterClient::GetManagedObjects -->" << std::endl;
+     ADK_LOG_DEBUG("BluezAdapterClient::GetManagedObjects -->");
      return object_manager_->invoke_method_synchronously<Interfaces::ObjectManager::Methods::GetManagedObjects,  // NO LINT
                      adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties>();  // NO LINT
   }
@@ -249,7 +253,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetAlias(std::string name) {
-    std::cout << "BluezAdapterClient::SetAlias -->" << name << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetAlias: %s", name.c_str());
     properties.alias->set(name);
   }
 
@@ -259,7 +263,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetPowered(bool value) {
-    std::cout << "BluezAdapterClient::SetPowered -->" << value << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetPowered: %d", value);
     properties.powered->set(value);
   }
 
@@ -268,7 +272,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns current value of the BlueZ powered flag.
    */
   inline bool GetPowered() {
-    std::cout << "BluezAdapterClient::GetPowered -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::GetPowered -->");
     return properties.powered->get();
   }
 
@@ -278,7 +282,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetDiscoverable(bool value) {
-    std::cout << "BluezAdapterClient::SetDiscoverable -->" << value << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverable: %d", value);
     properties.discoverable->set(value);
   }
 
@@ -288,7 +292,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetPairable(bool value) {
-    std::cout << "BluezAdapterClient::SetPairable -->" << value << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetPairable: %d", value);
     properties.pairable->set(value);
   }
 
@@ -298,8 +302,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetDiscoverableTimeout(std::uint32_t value) {
-    std::cout << "BluezAdapterClient::SetDiscoverableTimeout -->"
-              << value << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d", value);
     properties.discoverabletimeout->set(value);
   }
 
@@ -309,8 +312,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void SetPairableTimeout(std::uint32_t value) {
-    std::cout << "BluezAdapterClient::SetPairableTimeout -->"
-              << value << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::SetPairableTimeout: %d", value);
     properties.pairabletimeout->set(value);
   }
 
@@ -319,7 +321,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void StartDiscovery() {
-    std::cout << "BluezAdapterClient::StartDiscovery -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::StartDiscovery -->");
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StartDiscovery, void>();
     return;
@@ -330,7 +332,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns current value of the BlueZ Discovering  flag.
    */
   inline bool GetDiscovering () {
-    std::cout << "BluezAdapterClient::GetDiscovering  -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::GetDiscovering  -->");
     return properties.discovering->get();
   }
 
@@ -339,7 +341,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void StopDiscovery() {
-    std::cout << "BluezAdapterClient::StopDiscovery -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::StopDiscovery -->");
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StopDiscovery, void>();
     return;
@@ -351,7 +353,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns None
    */
   inline void RemoveDevice(core::dbus::types::ObjectPath object) {
-    std::cout << "BluezAdapterClient::RemoveDevice -->" << std::endl;
+    ADK_LOG_DEBUG("BluezAdapterClient::RemoveDevice -->");
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
     return;

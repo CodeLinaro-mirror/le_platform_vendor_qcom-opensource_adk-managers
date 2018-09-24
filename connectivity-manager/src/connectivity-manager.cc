@@ -42,10 +42,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "adk/ipc/servicefactory.h"
 
 using adk::config::Config;
-using std::cout;
-using std::endl;
-using std::cin;
-using std::cerr;
+
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
 
 // Private data structure
 struct adk::ConnectivityManager::Private {
@@ -66,16 +66,16 @@ adk::ConnectivityManager::ConnectivityManager()
         : Emitter("com.qualcomm.qti.adk1.connectivitymanager.listen"),
           Listener("com.qualcomm.qti.adk1.connectivitymanager.send"),
     data_(new Private()) {
-  cout << "Connectivity-Manager::Connectivity Manager started" << endl;
+  ADK_LOG_DEBUG("Connectivity-Manager::Connectivity Manager started");
 }
 
 adk::ConnectivityManager::~ConnectivityManager() {
-  cout << "Connectivity-Manager::Connectivity Manager ended" << endl;
+  ADK_LOG_DEBUG("Connectivity-Manager::Connectivity Manager ended");
 }
 
 // Handle connectivity commands received over ADK IPC
 bool adk::ConnectivityManager::StartServerService() {
-  cout << "Connectivity-Manager::StartServerService()" << endl;
+  ADK_LOG_DEBUG("Connectivity-Manager::StartServerService()");
 
   // Message queue between connectivity-manager and Wi-Fi control thread
   data_->wifi_control_queue =
@@ -98,13 +98,13 @@ bool adk::ConnectivityManager::StartServerService() {
 
   // Initialise Wi-Fi control
   if (!data_->wifi_control->Init()) {
-    cerr << "Wi-Fi-Control::init failed" << endl;
+    ADK_LOG_ERROR("Wi-Fi-Control::init failed");
     return false;
   }
 
   // Initialise BT control
   if (!data_->bt_control->Init()) {
-    cerr << "BT-Control::init failed" << endl;
+    ADK_LOG_ERROR("BT-Control::init failed");
     return false;
   }
 
@@ -113,7 +113,7 @@ bool adk::ConnectivityManager::StartServerService() {
 
 // Handle connectivity commands received over ADK IPC
 bool adk::ConnectivityManager::StartSignalListeners() {
-  cout << "ConnectivityManager::StartSignalListeners()" << endl;
+  ADK_LOG_DEBUG("ConnectivityManager::StartSignalListeners()");
 
   // Match the signal to connectivity (i.e arg0="connectivity")
 
@@ -147,15 +147,14 @@ bool adk::ConnectivityManager::StartSignalListeners() {
   DBusMatchRuleArgs match112_arg { {0, "connectivity" }, {1, "bt.exit_discoverable" } };
 
 
-  cout << "ConnectivityManagerRX::SubscribeSignalListeners() waiting " << endl;
+  ADK_LOG_DEBUG("ConnectivityManagerRX::SubscribeSignalListeners() waiting");
 
   // Wi-Fi commands - forwarded to Wi-Fi message queue
 
   // Register handler for this particular signal - match1_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_ONBOARD_CMD;
@@ -164,9 +163,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match2_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_ENABLE_CMD;
@@ -175,9 +173,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match3_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_DISABLE_CMD;
     data_->wifi_control_queue->add(connectivity_command);
@@ -185,9 +183,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match4_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_SCAN_CMD;
@@ -199,9 +196,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_CONNECT_CMD;
@@ -214,10 +210,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match6_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
-
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_COMPLETE_ONBOARDING;
     data_->wifi_control_queue->add(connectivity_command);
@@ -228,9 +222,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_ONBOARDING_START;
@@ -243,9 +236,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match8_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_START_LEAD;
@@ -254,9 +246,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match9_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP;
@@ -265,9 +256,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match10_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS;
@@ -279,9 +269,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_START_SLAVE;
@@ -295,9 +284,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match12_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_MLAN_STOP;
@@ -311,9 +299,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match100_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_ENABLE_CMD;
@@ -322,9 +309,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match101_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_DISABLE_CMD;
     data_->bt_control_queue->add(connectivity_command);
@@ -332,9 +319,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match102_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_START_SCAN_CMD;
@@ -343,9 +329,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match103_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_STOP_SCAN_CMD;
@@ -357,9 +342,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_PAIR_CMD;
     // The payload_map contains the BT address
@@ -373,9 +358,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
 
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_CONNECT_CMD;
@@ -390,9 +374,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_DISCONNECT_CMD;
     // The payload_map contains the BT address
@@ -403,9 +387,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match107_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_CLEAR_PAIRED_LIST_CMD;
     data_->bt_control_queue->add(connectivity_command);
@@ -416,9 +400,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_UNPAIR_CMD;
     // The payload_map contains the BT address
@@ -431,9 +415,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_SET_DISCOVERABLE_CMD;
     // The payload_map contains the timeout values
@@ -443,9 +427,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match110_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_GET_PAIRED_LIST_CMD;
 
@@ -454,9 +438,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
   // Register handler for this particular signal - match111_arg
   ListenMessageSignalWithArgs([this](AdkMessageSignalPayload command) {
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_GET_STATE_CMD;
 
@@ -468,9 +452,9 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     // Extract variant payload map argument from the command signal
     auto payload_map = std::get<2>(command);
 
-    std::cout << "Connectivity-Manager::AdkMessage received: "
-              << std::get<0>(command) << " " << std::get<1>(command) << " "
-              << std::endl;
+    ADK_LOG_DEBUG("Connectivity-Manager::AdkMessage received: %s ",
+                  std::get<0>(command).c_str());
+
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD;
     // The payload_map contains the timeout values

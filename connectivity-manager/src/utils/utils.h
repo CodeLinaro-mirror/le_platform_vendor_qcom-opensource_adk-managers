@@ -34,6 +34,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 void CleanStringForShell(std::string *str);
-int ExecuteSystem(const char *cmd);
+bool ExecuteSystem(const char *cmd);
 
 #endif  //  CONNECTIVITY_MANAGER_SRC_UTILS_UTILS_H_
