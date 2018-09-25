@@ -576,6 +576,81 @@ void DirectionLEDPattern::ThreadFn() {
   }
 }
 
+// Impementation for Percentage Indication patterns
+PercentLEDPattern::~PercentLEDPattern() {}
+
+PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
+                                 unsigned int initial_angle,
+                                 int t_timeout, bool clockwise,
+                                 RGB final_rgb,
+                                 std::shared_ptr<AppFunctionInterface> group)
+    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(0, 0, 0),
+      initial_angle_(initial_angle),
+      timeout_(t_timeout), clockwise_(clockwise),
+      final_rgb_(final_rgb),
+      thread_started_(false), LedPattern(group) {
+  initial_angle_ %= 360;
+  if (timeout_ < 0) {
+      timeout_ = 0;
+  }
+}
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void PercentLEDPattern::Start(unsigned int percent) {
+    if (thread_started_) {
+      Stop();
+    }
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  head_size_ = (float)percent/100;
+  body_size_ = 1.0 - head_size_;
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&PercentLEDPattern::ThreadFn, this);
+
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+void PercentLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+void PercentLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+    thread_started_ = false;
+    return;
+  }
+  float pos = initial_angle_ / 360.0;  // convert to ratio for LED group API
+
+    group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
+                                   head_size_, clockwise_, body_size_);
+  // We need to be interruptible, in case of 'stop_pattern'
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    pattern_condition_var_.wait_for(lock,
+                                    (std::chrono::milliseconds)timeout_);
+  }
+
+  // Have we completed our number of repeat cycles?
+  if (timeout_ != 0) {
+      group()->GetLedGroup()->Set(final_rgb_);
+  }
+
+  stop_thread_ = true;
+}
+
+
+
 AppFunctionInterface::~AppFunctionInterface() {}
 
 // Stop any currently executing pattern on this Function

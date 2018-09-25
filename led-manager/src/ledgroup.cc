@@ -106,6 +106,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   clip(&head_pos);
   clip(&head_size);
   clip(&body_size);
+
   int head_index = (led_list_.size() * head_pos) + kRoundingHalf;
   head_index = head_index % led_list_.size();
   int head_length = (led_list_.size() * head_size) + kRoundingHalf;
@@ -114,9 +115,6 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
 
   // Set the head colour
   index = head_index;
-  if (head_length == 0) {
-    head_length = 1;
-  }
 
   int tail_length = led_list_.size() - body_length - head_length;
   
