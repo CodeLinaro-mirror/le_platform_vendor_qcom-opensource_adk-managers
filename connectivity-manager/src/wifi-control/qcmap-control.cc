@@ -32,9 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/tokenizer.hpp>
 #include <data/QCMAP_Client.h>
 
-using std::cout;
-using std::cin;
-using std::endl;
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
 
 struct adk::QCMAPControl::Private {
   // QCMAP Client object
@@ -46,18 +46,18 @@ void qcmapStatusCb(qmi_client_type /*user_handle*/, unsigned int /*msg_id*/,
 }
 
 adk::QCMAPControl::QCMAPControl() : data_(new Private()) {
-  cout << "QCMAPControl::QCMAPControl created()" << endl;
+  ADK_LOG_DEBUG("QCMAPControl::QCMAPControl created()");
   data_->qcmap_client = new QCMAP_Client(qcmapStatusCb);
 }
 
 adk::QCMAPControl::~QCMAPControl() {
-  cout << "QCMAPControl::QCMAPControl Ended()" << endl;
+  ADK_LOG_DEBUG("QCMAPControl::QCMAPControl Ended()");
   delete data_->qcmap_client;
 }
 
 bool adk::QCMAPControl::QCMAPControlStatus() {
   if (data_->qcmap_client->qmi_qcmap_msgr_handle == 0) {
-    std::cerr << "QCMAPControl::Failed to setup client" << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to setup client");
     return false;
   }
   return true;
@@ -68,8 +68,7 @@ bool adk::QCMAPControl::enableMobileap() {
 
   bool result = data_->qcmap_client->EnableMobileAP(&qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to enable MobileAP: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to enable MobileAP: %x", qmiErrNum);
   }
   return result;
 }
@@ -82,8 +81,7 @@ bool adk::QCMAPControl::enableWlan(bool enable) {
           data_->qcmap_client->EnableWLAN(&qmiErrNum) :
           data_->qcmap_client->DisableWLAN(&qmiErrNum));
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to enable/disable Wlan: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to enable/disable Wlan: %x",qmiErrNum);
   }
   return result;
 }
@@ -93,8 +91,7 @@ bool adk::QCMAPControl::activateWlan() {
 
   bool result = data_->qcmap_client->ActivateWLAN(&qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to activate WLAN: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to activate WLAN: %x", qmiErrNum);
   }
   return result;
 }
@@ -104,8 +101,8 @@ bool adk::QCMAPControl::activateSupplicantConfig() {
 
   bool result = data_->qcmap_client->ActivateSupplicantConfig(&qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed activate WPA supplicant: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed activate WPA supplicant: %x",
+                  qmiErrNum);
   }
   return result;
 }
@@ -117,13 +114,12 @@ bool adk::QCMAPControl::getStationModeStatus() {
   bool result =
       data_->qcmap_client->GetStationModeStatus(&status, &qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to get GetStationModeStatus: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to get GetStationModeStatus: %x",
+                   qmiErrNum);
     return false;
   }
   if (status != QCMAP_MSGR_STATION_MODE_CONNECTED_V01) {
-    std::cerr << "QCMAPControl::GetStationModeStatus: status: "
-        << std::hex << status << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::GetStationModeStatus: status: %x", qmiErrNum);
     return false;
   }
   return true;
@@ -141,8 +137,7 @@ bool adk::QCMAPControl::setWlanModeSta() {
   bool result = data_->qcmap_client->SetWLANConfig(wlanMode,
       guestApAccessProfile, stationConfig, &qmiErrNum);
   if (!result) {
-    std::cerr << "Failed to set WLAN mode: " << std::hex << qmiErrNum
-        << std::dec << std::endl;
+    ADK_LOG_ERROR("Failed to set WLAN mode:  %x", qmiErrNum);
   }
   return result;
 }
@@ -159,8 +154,7 @@ bool adk::QCMAPControl::setWlanModeAp() {
   bool result = data_->qcmap_client->SetWLANConfig(wlanMode,
       guestApAccessProfile, stationConfig, &qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to set WLAN mode: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to set WLAN mode: %x", qmiErrNum);
   }
   return result;
 }
@@ -177,8 +171,7 @@ bool adk::QCMAPControl::setWlanModeApSTA() {
   bool result = data_->qcmap_client->SetWLANConfig(wlanMode,
       guestApAccessProfile, stationConfig, &qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to set WLAN mode: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to set WLAN mode: %x", qmiErrNum);
   }
   return result;
 }
@@ -196,8 +189,7 @@ bool adk::QCMAPControl::setWlanModeApSTABridge() {
   bool result = data_->qcmap_client->SetWLANConfig(wlanMode,
       guestApAccessProfile, stationConfig, &qmiErrNum);
   if (!result) {
-    std::cerr << "Failed to set WLAN mode: " << std::hex << qmiErrNum
-        << std::dec << std::endl;
+    ADK_LOG_ERROR("Failed to set WLAN mode: %x", qmiErrNum);
   }
   return result;
 }
@@ -213,8 +205,8 @@ bool adk::QCMAPControl::enableWlanBoot(bool enable) {
   bool result = data_->qcmap_client->SetQCMAPBootupCfg(mobileapEnable,
       wlanEnable, &qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to enable/disable WLAN boot: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to enable/disable WLAN boot: %x",
+                  qmiErrNum);
   }
   return result;
 }
@@ -229,8 +221,7 @@ bool adk::QCMAPControl::reloadApConfig() {
   bool result = data_->qcmap_client->ActivateHostapdConfig(apType, actionType,
       &qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to reload AP config: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to reload AP config: %x", qmiErrNum);
   }
   return result;
 }
@@ -240,8 +231,7 @@ bool adk::QCMAPControl::reloadStaConfig() {
 
   bool result = data_->qcmap_client->ActivateSupplicantConfig(&qmiErrNum);
   if (!result) {
-    std::cerr << "QCMAPControl::Failed to reload STA config: "
-        << std::hex << qmiErrNum << std::dec << std::endl;
+    ADK_LOG_ERROR("QCMAPControl::Failed to reload STA config: %x", qmiErrNum);
   }
   return result;
 }

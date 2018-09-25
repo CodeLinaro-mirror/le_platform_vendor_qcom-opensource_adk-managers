@@ -32,9 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <iostream>
 #include "utils.h"
 
-using std::cout;
-using std::cin;
-using std::endl;
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#include "adk/log.h"
 
 void CleanStringForShell(std::string *str) {
   std::string source;
@@ -67,17 +67,22 @@ void CleanStringForShell(std::string *str) {
   return;
 }
 
-int ExecuteSystem(const char*cmd) {
-  if (!cmd) return -1;
-  cout << endl << "executing:" << cmd << endl;
+bool ExecuteSystem(const char*cmd) {
+  if (!cmd) {
+    return false;
+  }
+
+  ADK_LOG_DEBUG("Executing: %s", cmd);
+
   int result = system(cmd);
   if (!WIFEXITED(result)) {
-    return -1;
+    return false;
   }
 
   result = WEXITSTATUS(result);
   if (-1 == result) {
-    cout << endl << "Error executing system: result:" << result << endl;
+    ADK_LOG_ERROR("System command execution failed, result: %d ", result);
+    return false;
   }
-  return result;
+  return true;
 }

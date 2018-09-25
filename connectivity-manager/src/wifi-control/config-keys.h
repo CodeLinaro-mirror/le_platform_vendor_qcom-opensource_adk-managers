@@ -114,6 +114,9 @@ const char* kWiFiSTAHomeAPConnected = "connectivity.states.wifi_sta_home_ap_conn
 /** @brief Wi-Fi STA MLAN lead internal status*/
 const char* kWiFiMLANLead = "connectivity.states.wifi_mlan_lead";
 
+/** @brief Path of wpa_supplicant conf file*/
+const char* kWpaSupplicantConfFile = "/etc/misc/wifi/wpa_supplicant.conf";
+
 }  // namespace wifi
 }  // namespace keys
 /**  @} adk_config_def*/

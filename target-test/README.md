@@ -1,5 +1,6 @@
 ADK Test
 ==============
+On-target test application for ADK managers.
 
 Requirements
 ------------
@@ -11,18 +12,22 @@ Requirements
 
 Requirements
 ------------
-Modify the Wi-Fi home AP details in "src/connectivity-manager-wifi-control.cc" 
-and rebuild the application if testing against a different AP.
+Modify the peer device details in "src/connectivity-manager-wifi-control.cc" 
+and "src/connectivity-manager-bt-control.cc" before building the application. 
+
+Add (IMAGE_INSTALL) "adk-test" to the package to install the required
+libraries (e.g. gtest) automatically.
 
 
 How to build
 -----------
-rebake lib32-qsap-test
+rebake qsap-test
+adb push tmp-glibc/work/aarch64-oe-linux/adk-test/git-r0/image/usr/bin/adk-test /usr/bin
 ```
 
 
 ```
-How to build
+How to run
 -----------
 
 ```
