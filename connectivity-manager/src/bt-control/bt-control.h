@@ -73,4 +73,5 @@ class BTControl {
 }  // bluetooth
 }  // namespace connectivity
 }  // namespace adk
+
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BT_CONTROL_H_

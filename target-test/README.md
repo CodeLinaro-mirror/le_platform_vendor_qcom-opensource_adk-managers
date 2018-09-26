@@ -5,7 +5,6 @@ On-target test application for ADK managers.
 Requirements
 ------------
 
-* Git
 * CMake
 * GTest
 * A C++ compiler, e.g., GCC,
@@ -21,7 +20,7 @@ libraries (e.g. gtest) automatically.
 
 How to build
 -----------
-rebake qsap-test
+rebake adk-test
 adb push tmp-glibc/work/aarch64-oe-linux/adk-test/git-r0/image/usr/bin/adk-test /usr/bin
 ```
 
