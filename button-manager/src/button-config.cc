@@ -46,9 +46,6 @@ using std::string;
 
 using ButtonId = unsigned int;
 
-// Default path to input device to monitor for key events
-const char kDefaultInputDevicePath[] = "/dev/input/event2";
-
 // Private implementation methods and variables
 struct ButtonConfig::Private {
   std::map<KeyCombo, ButtonId> logical_button_map_;
@@ -96,8 +93,13 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
         return;
     }
 
-  self_->input_device_path_ = ReadWithDefault<string>(
-      kDefaultInputDevicePath, *config, keys::kInputDevicePath);
+    // We cannot set a default for the InputPath as it depends on the platform
+  if (!config->Read(&self_->input_device_path_, keys::kInputDevicePath)) {
+      self_->input_device_path_ = "";
+      std::cerr << "Button Manager::No input path specified in" << database_file << std::endl;
+      return;
+  }
+
   self_->long_press_duration_ = std::chrono::milliseconds(
       ReadWithDefault<int>(1000, *config, keys::kLongPressDuration));
   self_->very_long_press_duration_ = std::chrono::milliseconds(
@@ -192,11 +194,7 @@ string ButtonConfig::GetButtonName(const KeyCombo& key_combo) const {
 }
 
 std::string ButtonConfig::GetInputDevicePath() const {
-  if (self_->input_device_path_ == "") {
-    return kDefaultInputDevicePath;
-  } else {
     return self_->input_device_path_;
-  }
 }
 
 }  // namespace button

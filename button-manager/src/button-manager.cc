@@ -121,6 +121,11 @@ bool ButtonManager::Run() {
     return false;
   }
 
+  if (self_->button_config_.GetInputDevicePath() == "")  {
+      ADK_LOG_ERROR("ButtonManager misconfigured; no input path");
+      return FALSE;
+  }
+
   // Open input device
   self_->input_device_ = self_->file_system_->Open(
       self_->button_config_.GetInputDevicePath(), O_RDONLY);
