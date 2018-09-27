@@ -5,6 +5,9 @@ The Connectivity Manager (CM) is responsible for configuration (OEM configuratio
 the control path of Wi-Fi (using QCMAP interface) and Bluetooth (using BT-daemon BlueZ interface) technologies 
 in the ADK platform.
 
+Set "WITH_CONNECTIVITY_MANAGER_BT" to "ON" in "connectivity-manager/src/CMakeLists.txt"
+to enable BT-control feature in Connectivity Manager.
+
 
 Requirements
 ------------

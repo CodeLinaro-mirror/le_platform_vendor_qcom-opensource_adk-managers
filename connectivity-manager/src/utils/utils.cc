@@ -31,6 +31,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <fstream>
 #include <iostream>
 #include "utils.h"
+#include "assert.h"
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
@@ -68,9 +69,8 @@ void CleanStringForShell(std::string *str) {
 }
 
 bool ExecuteSystem(const char*cmd) {
-  if (!cmd) {
-    return false;
-  }
+
+  assert(cmd != nullptr);
 
   ADK_LOG_DEBUG("Executing: %s", cmd);
 

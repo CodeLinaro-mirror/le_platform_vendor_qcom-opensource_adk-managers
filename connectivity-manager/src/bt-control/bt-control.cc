@@ -384,7 +384,7 @@ void BTControl::Private::BTControlRXThread() {
 
       // Exit discoverable mode
       case CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD: {
-        ADK_LOG_DEBUG("BTControl:: exit discoverable  mode command");
+        ADK_LOG_DEBUG("BTControl::exit discoverable  mode command");
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
@@ -454,7 +454,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+          ADK_LOG_DEBUG("BTControl::address: %s device not available",
                         address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
@@ -500,7 +500,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+          ADK_LOG_DEBUG("BTControl::address: %s device not available",
                          address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
@@ -544,21 +544,21 @@ void BTControl::Private::BTControlRXThread() {
 
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+          ADK_LOG_DEBUG("BTControl::address: %s device not available",
                          address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address);
           break;
         }
 
         if (device_params->device_interface == nullptr) {
-          ADK_LOG_DEBUG("BTControl:: %s device object not created",
+          ADK_LOG_DEBUG("BTControl::%s device object not created",
                          address.c_str());
           SendBTErrorResponse("device_object_not_created", address);
           break;
         }
 
         if (!device_params->connected) {
-          ADK_LOG_ERROR("BTControl:: device :%s not yet connected",
+          ADK_LOG_ERROR("BTControl::device :%s not yet connected",
                          address.c_str());
           SendBTErrorResponse("device_not_connected", address);
           break;
@@ -633,7 +633,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
-          ADK_LOG_DEBUG("BTControl:: address: %s device not available",
+          ADK_LOG_DEBUG("BTControl::address: %s device not available",
                          address.c_str());
           SendBTErrorResponse("device_not_in_interface_list", address.c_str());
           break;
@@ -784,7 +784,7 @@ void BTControl::Private::BTControlRXThread() {
         // Check if BT address is in the payload
         if (received_command.payload_btdaemon.find("discovering") ==
             received_command.payload_btdaemon.end()) {
-          ADK_LOG_ERROR("BTControl:: discovering missing BT-daemon");
+          ADK_LOG_ERROR("BTControl::discovering missing BT-daemon");
           break;
         }
 
@@ -1004,7 +1004,7 @@ void BTControl::Private::BTControlRXThread() {
         }
         connected = received_command.payload_btdaemon.find("connected")->second;
 
-        ADK_LOG_DEBUG("BTControl:: address: %s connected: %s",
+        ADK_LOG_DEBUG("BTControl::address: %s connected: %s",
                       address.c_str(), connected.c_str());
 
         if (connected == "true") {
@@ -1091,7 +1091,7 @@ DeviceParameters* BTControl::Private::GetDeviceData(const std::string &address) 
         }
       }
   }
-  ADK_LOG_ERROR("BTControl:: Device: %s not found in device_data",
+  ADK_LOG_ERROR("BTControl::Device: %s not found in device_data",
                 address.c_str());
   return nullptr;
 }
@@ -1185,7 +1185,7 @@ void BTControl::Private::RegisterAdapterCallbacks() {
     auto device_map = payload_map.find("org.bluez.Device1");
 
     if ( device_map == payload_map.end()) {
-      ADK_LOG_ERROR("BTControl:: InterfaceAdded():no device");
+      ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
     } else {
         bool device_found = false;
         auto item_map = payload_map.find("org.bluez.Device1")->second;
