@@ -61,42 +61,43 @@ int main(int, char**) {
   bool success = service->LaunchConnection();
 
   // Check Button Manager started successfully
-  if (success) {
-    // Main loop waiting for signals
-    bool waiting_for_signals = true;
-    while (waiting_for_signals) {
-      // Block until a signal arrives
-      int signal_number;
-      int error = sigwait(&signal_set, &signal_number);
+  if (!success) {
+      ADK_LOG_INFO("Button manager failed to start correctly.");
+  }
 
-      // Check there was no error
-      if (error) {
-        ADK_LOG_WARNING(" Error code: %d while waiting for process signals", 
-            error );
-        success = false;
-        break;
-      }
+  // Main loop waiting for signals
+  bool waiting_for_signals = true;
+  while (waiting_for_signals) {
+    // Block until a signal arrives
+    int signal_number;
+    int error = sigwait(&signal_set, &signal_number);
 
-      // Check which signal it was
-      switch (signal_number) {
-        case SIGINT:
-          // Exit loop, terminate gracefully
-          waiting_for_signals = false;
-          break;
-
-        default:
-          ADK_LOG_ERROR("Received unexpected process signal");
-          waiting_for_signals = false;
-          success = false;
-          break;
-      }
+    // Check there was no error
+    if (error) {
+      ADK_LOG_WARNING(" Error code: %d while waiting for process signals",
+        error );
+      success = false;
+      break;
     }
 
+  // Check which signal it was
+  switch (signal_number) {
+    case SIGINT:
+      // Exit loop, terminate gracefully
+      waiting_for_signals = false;
+      break;
+
+    default:
+      ADK_LOG_ERROR("Received unexpected process signal");
+      waiting_for_signals = false;
+      success = false;
+      break;
+    }
+  }
     // Stop Button Manager service
     if (!service->Stop()) {
       success = false;
     }
-  }
 
   if (success) {
     return EXIT_SUCCESS;
