@@ -1,0 +1,89 @@
+pragma foreign_keys = ON;
+drop table if exists database_meta_table;
+drop table if exists config_table;
+drop table if exists meta_table;
+
+CREATE TABLE database_meta_table(key TEXT, value TEXT);
+
+CREATE TABLE config_table(key TEXT UNIQUE, value TEXT, value_default TEXT, meta_id INTEGER,read_only INTEGER,internal_only INTEGER,FOREIGN KEY(meta_id) REFERENCES meta_table(id));
+                        
+CREATE TABLE meta_table( id INTEGER PRIMARY KEY, description TEXT, value_type TEXT,  value_constraints TEXT);
+
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("UKNOWN",NULL,"Default constraints for UKNOWN types");
+
+INSERT INTO database_meta_table(key,value) VALUES ("database_version","1.0");
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("int",'{"list":[1,2,5,6]}',"A GPIO mapping of a button");
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'{"list":["VOL_UP","VOL_DOWN","PWR","PLAY_PAUSE"]}',"The name of the button");
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'{"list":["QSAP_VOLUME","QSAP_POWER","QSAP_AUDIO"]}',"QSAP event when this button is pressed");
+
+INSERT INTO config_table VALUES ("ui.led.count", 1, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.0.gpio", 45, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.0.active_high", 1, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.0.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.count", 6, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.0.on_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.0.off_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.0.delay_time", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.0.repeat", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.0.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.1.on_time", 50, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.1.off_time", 50, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.1.delay_time", 250, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.1.repeat", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.1.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.2.on_time", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.2.off_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.2.delay_time", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.2.repeat", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.2.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.3.on_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.3.off_time", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.3.delay_time", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.3.repeat", 0, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.3.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.4.on_time", 100, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.4.off_time", 100, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.4.delay_time", 500, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.4.repeat", 2, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.4.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.5.on_time", 100, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.5.off_time", 100, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.5.delay_time", 500, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.5.repeat", 4, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.basic_pattern.5.group", 0, 0, 1, 0, 0);
+
+
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.count", 1, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.first_rgb", "#123456", 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.second_rgb", "#abcdef", 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.first_hold_time", 150, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.first_transition_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.second_hold_time", 250, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.second_transition_time", 1000, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.pulse_pattern.0.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.count", 1, 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.head_rgb","#fff040", 0, 1, 0, 0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.body_rgb", "#a0a020",0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.background_rgb", "#2020a0",0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.head_size", 0.1,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.body_size", 0.3,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.initial_angle", 90,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.rps", 0.5, 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.body_grows", 1,0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.trail_pattern.0.group", 0, 0, 1, 0, 0);
+
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.count", 1, 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.head_rgb", "#ff0000", 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.body_rgb", "#00ff00", 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.background_rgb", "#202020", 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.head_size", 0.1, 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.body_size", 0.3, 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.rps", 0.5, 0,1,0,0);
+INSERT INTO config_table VALUES ("ui.led.direction_pattern.0.group",0, 0,1,0,0);

@@ -1,0 +1,459 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef LED_MANAGER_SRC_LEDPATTERN_H_
+#define LED_MANAGER_SRC_LEDPATTERN_H_
+
+#include "led.h"
+#include "ledgroup.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <iostream>
+#include <queue>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace adk {
+namespace led {
+
+class AppFunctionInterface;
+
+/**
+  * @class LedPattern
+  *
+  * @brief LedPattern is a pure virtual base class. New LED patterns
+  * should inherit from this and provide implementations for all
+  * the required functions.
+  *
+  * Each pattern has a type identifier which will be referenced
+  * by the configuration file.
+  * Patterns can repeat infinitely
+  * Patterns are started via the \c Start() function which in turn
+  * invokes the Pattern's group Start function. The Pattern Group
+  * will stop its current pattern, then start up the new pattern
+  * thread.\n
+  * Patterns need a priority; a pattern can only interrupt a
+  * currently running pattern (on a group) if its priority
+  * is greater than or equal to the current pattern.
+  *
+  * A pattern must belong to a group. This is configured with the group item:
+  * <tt>ui.led.pattern.\<Pattern Num>.group = \<GROUP></tt>
+  * There is no default group.
+  */
+
+class LedPattern {
+ public:
+  /** @fn LedPattern
+   *  @brief Constructor for an LedPattern
+   *  @param group Adds this pattern to the specified group
+   */
+  explicit LedPattern(std::shared_ptr<AppFunctionInterface> group)
+      : group_(group) {}
+  virtual ~LedPattern();
+
+  virtual void Start() = 0;  //!< Start the LED pattern
+  virtual void StartTarget(unsigned int target) {}  //!< Start the LED
+                                      // pattern with target parameter
+  virtual void Stop() = 0;  //!< Stop the LED pattern from running
+
+  /** @fn group
+   *  @brief Return the group to which this LED Pattern belongs
+   */
+  std::shared_ptr<AppFunctionInterface> group() const { return group_; }
+
+ protected:
+  const int kUpdateRate = 50;  // milliseconds between LED pattern updates
+  const int kUpdateRateReciprocal =
+      (1000 / kUpdateRate);    // milliseconds between LED pattern updates
+  const int kHalfSecondMS = 500;
+
+  std::shared_ptr<AppFunctionInterface> group_;  //!< Pointer to group which is
+                                                 //! called by the pattern during
+                                                 //! its transitions.
+};
+
+/**
+  * @class BasicLEDPattern
+  *
+  * @brief BasicLEDPattern is a basic pattern.
+  *  It consists of a loop of \a repetition pulses of duration \a t_on and \a
+  *t_off
+  *  Then a delay of \a t_delay. After this delay, the pattern starts again.
+  *  The pattern continues indefinitely.
+  *
+  *  It is configured from the configuration file with the following options:
+  *
+  * <tt>ui.led.num_basic_patterns = \<Num Basic Patterns></tt>
+  * A maximum of 64 patterns can be added to the system. This is controlled by
+  * max_num_led_patterns in Led.cc. Pattern IDs above this number will
+  * not be added.
+  *
+  * <tt>ui.led.basic_pattern.\<Pattern Num>.on_time = \<On time in
+  *milliseconds>\n
+  * ui.led.basic_pattern.\<Pattern Num>.off_time = \<Off time in milliseconds>\n
+  * ui.led.basic_pattern.\<Pattern Num>.repeat = \<Number of on/off
+  *repetitions>\n
+  * ui.led.basic_pattern.\<Pattern Num>.delay_time = \<Delay in milliseconds
+  *before
+  *                                             restarting the pattern>\n
+  *                                             </tt>
+  * ui.led.basic_pattern.\<Pattern Num>.group = \<Functional group this pattern
+  *belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+class BasicLEDPattern : public LedPattern {
+ public:
+  /** @fn BasicLEDPattern
+   *  @brief Creates a basic LED pattern
+   *  @param t_on, t_off Set the high and low time in ms
+   *  @param repetition Number of times the on/off blinking happens
+   *  @param t_delay Time delay in ms after the final blink before the pattern
+   * restarts
+   * @param t_on_rgb and t_off_rgb If used, will set an RGB LED to these colors
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    BasicLEDPattern(unsigned int t_on, unsigned int t_off, unsigned int t_delay,
+                    int repetition,
+                    std::shared_ptr<AppFunctionInterface> group);
+
+    BasicLEDPattern(unsigned int t_on, unsigned int t_off, unsigned int t_delay,
+                    int repetition,
+                    RGB t_on_rgb, RGB t_off_rgb,
+                    std::shared_ptr<AppFunctionInterface> group);
+  ~BasicLEDPattern();
+
+  void Start();  //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  enum BasicLEDPatternState { IS_IDLE, IS_ON, IS_OFF, IS_DELAYING };
+
+  std::chrono::milliseconds on_time_;
+  std::chrono::milliseconds off_time_;
+  std::chrono::milliseconds delay_time_;
+  RGB on_rgb_;
+  RGB off_rgb_;
+  bool use_rgb_;
+  int repeats_;            //!<  Repetition counts for the current loop
+  int repeat_count_init_;  //!<  Number of repetitions in each loop
+
+  BasicLEDPatternState current_state_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+/**
+  * @class PulseLEDPattern
+  *
+  * @brief PulseLEDPattern is pulsing pattern.
+  *
+  * The pulse pattern alternates between 2 RGB values on the set of LEDs.
+  * The pulse duration is configured by 3 parameters:
+  *
+  * RGB start (first) where each of RGB is 0 to 255
+  * RGB target (second) where each of RGB is 0 to 255
+  * Time to hold start
+  * Time from start to target
+  * Time to hold target
+  * Time from target to start
+  *
+  * <tt>ui.led.pulse_pattern.count = \<Num Patterns></tt>
+  *
+  * ui.led.pulse_pattern.N.first_colour.rgb = RRGGBB
+  * ui.led.pulse_pattern.N.second_colour.rgb = RRGGBB
+  * ui.led.pulse_pattern.N.first_hold_time = <time in milliseconds to hold the
+  *first colour>
+  * ui.led.pulse_pattern.N.first_transition_time = <time in milliseconds to
+  *transition from the first to the second colour>
+  * ui.led.pulse_pattern.N.second_hold_time = <time in milliseconds to hold the
+  *second colour>
+  * ui.led.pulse_pattern.N.second_transition_time = <time in milliseconds to
+  *transition from the second to the first colour>
+  * ui.led.pulse_pattern.\<Pattern Num>.group = \<Functional group this pattern
+  *belongs to>\n
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  *
+  * The pattern will transition between the colours in 50m time intervals.
+  **/
+
+class PulseLEDPattern : public LedPattern {
+ public:
+  /** @fn PulseLEDPattern
+   *  @brief Creates a pulse LED pattern
+   *  @param group The group to which this LED pattern belongs
+   *  @param t_first_hold Time to hold the first colour for. Any negative value
+   * is treated as 0
+   *  @param t_transition_time Time to take to transition from the first to
+   * second colour. Values < 50ms are treated as 50ms.
+   *  @param t_second_hold Time to hold the second colour for. Any negative
+   * value is treated as 0
+   *  @param t_second_time Time to take to transition from the second back to
+   * the first colour. Values < 50ms are treated as 50ms.
+   * @param t_repeat_count If 0 then repeat forever otherwise specifies the
+   * number of pattern repeats.
+   * @param final_rgb If repeats is non-0, the final color of the LED group
+   */
+
+  PulseLEDPattern(RGB first_rgb, RGB second_rgb, unsigned int t_first_hold,
+                  unsigned int t_first_transition, unsigned int t_second_hold,
+                  unsigned int t_second_transition, int t_repeat_count,
+                  RGB final_rgb,
+                  std::shared_ptr<AppFunctionInterface> group);
+  ~PulseLEDPattern();
+
+  void Start();  //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  enum PulseLEDPatternState {
+    IS_IDLE,
+    IS_FIRST_HOLDING,
+    IS_FIRST_TRANSITIONING,
+    IS_SECOND_HOLDING,
+    IS_SECOND_TRANSITIONING
+  };
+
+  RGB first_rgb_;
+  RGB second_rgb_;
+  RGB final_rgb_;
+  std::chrono::milliseconds first_hold_time_;
+  std::chrono::milliseconds first_transition_time_;
+  std::chrono::milliseconds second_hold_time_;
+  std::chrono::milliseconds second_transition_time_;
+  int repeat_count_;
+
+  PulseLEDPatternState current_state_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+/**
+  * @class TrailLEDPattern
+  *
+  * @brief TrailLEDPattern is spinning pattern.
+  *
+  * The spinning pattern is an trail, corresponding to a head and a body.
+  * The trail can move either clockwise or anti-clockwise (or be stationary)
+  *
+  * RGB for the Trail head where each of RGB is 0 to 255
+  * RGB for the Body where each of RGB is 0 to 255
+  * RGB for the remaining LEDs in the target group where each of RGB is 0 to 255
+  * Initial angle (0 to 360 degrees, 0 is "East", positive is anti clockwise)
+  * RPM
+  *
+  * <tt>ui.led.trail_pattern.count = \<Num Patterns></tt>
+  *
+  * ui.led.trail_pattern.N.head_rgb = RRGGBB
+  * ui.led.trail_pattern.N.body_rgb = RRGGBB
+  * ui.led.trail_pattern.N.background_rgb = RRGGBB
+  * ui.led.trail_pattern.N.head_size = <float> range 0 to 1 as a ratio of the
+  *set of LEDs in the groups
+  * ui.led.trail_pattern.N.body_size = <float> range 0 to 1 as a ratio of the
+  *set of LEDs in the groups
+  * ui.led.trail_pattern.N.initial_angle = Value from 0 to 360
+  * ui.led.trail_pattern.N.rps = <float> Speed or trail in revolutions per
+  *second (update rate is 50ms)
+  * ui.led.trail_pattern.N.body_grows = <bool> If true then the trail body grows
+  *from 0.0 to the target in 0.1 steps
+  * ui.led.trail_pattern.\<Pattern Num>.group = \<Functional group this pattern
+  *belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+
+class TrailLEDPattern : public LedPattern {
+ public:
+  /** @fn TrailLEDPattern
+   *  @brief Creates a Trail LED pattern
+   *  @param head_rgb RGB value of the 'head' of the trail
+   *  @param body_rgb RGB value of the 'body' of the trail
+   *  @param back_rgb RGB value of the background
+   *  @param head_size Size of head as a ratio 0.0 to 1.0 of the LED group
+   *  @param body_size Size of body as a ratio 0.0 to 1.0 of the LED group
+   *  @param initial_angle Angle 0 to 360 from where to start the trail
+   *  @param rps Speed of rotation of trail in revolutions per second
+   *  @param body_grows If 'true' then the trail start with no body
+   *  @param repeat_count How many times to spin before stopping, 0 is infinite
+   *  @param final_rgb If repeat_count is non 0, the final colour of the LEDs
+   *  @param group The group to which this LED pattern belongs
+   */
+
+  TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
+                  float body_size, unsigned int initial_angle, float rps,
+                  bool body_grows,  int t_repeat_count,
+                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
+  ~TrailLEDPattern();
+
+  void Start();  //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const int kUpdateRate = (50);  // milliseconds between LED pattern updates
+  const int kUpdateRateReciprocal =
+      (1000 / kUpdateRate);  // milliseconds between LED pattern updates
+  RGB head_rgb_;
+  RGB body_rgb_;
+  RGB back_rgb_;
+  RGB final_rgb_;
+  unsigned int initial_angle_;
+  int repeat_count_;
+  float rps_;
+  float head_size_;
+  float body_size_;
+  bool body_grows_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+/**
+  * @class DirectionLEDPattern
+  *
+  * @brief DirectionLEDPattern is pattern to indicate a direction.
+  *
+  * The Direction pattern is 2 trail which converge on a target.
+  *
+  * RGB for the Trail head where each of RGB is 0 to 255
+  * RGB for the Body where each of RGB is 0 to 255
+  * RGB for the remaining LEDs in the target group where each of RGB is 0 to 255
+  *
+  * Note there is no "initial angle"; the pattern is initated with a target
+  *direction.
+  * The pattern starts from the opposite side (180 degrees); 2 trails then
+  *converge
+  * on the target position.
+  *
+  * <tt>ui.led.direction_pattern.count = \<Num Patterns></tt>
+  *
+  * ui.led.direction_pattern.N.head_rgb = RRGGBB
+  * ui.led.direction_pattern.N.body_rgb = RRGGBB
+  * ui.led.direction_pattern.N.background_rgb = RRGGBB
+  * ui.led.direction_pattern.N.head_size = <float> range 0 to 1 as a ratio of
+  *the set of LEDs in the groups
+  * ui.led.direction_pattern.N.body_size = <float> range 0 to 1 as a ratio of
+  *the set of LEDs in the groups
+  * ui.led.direction_pattern.N.rps = <float> Speed or trail in revolutions per
+  *second (update rate is 50ms)
+  * ui.led.direction_pattern.\<Pattern Num>.group = \<Functional group this
+  *pattern belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+
+class DirectionLEDPattern : public LedPattern {
+ public:
+  /** @fn TrailLEDPattern
+   *  @brief Creates a Type 3 LED pattern (spinning)
+   *  @param group The group to which this LED pattern belongs
+   */
+
+  DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
+                      float body_size, float rps,
+                      std::shared_ptr<AppFunctionInterface> group);
+  ~DirectionLEDPattern();
+
+  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
+  void Start() {}                           //!< Start the LED pattern, does nothing without targer
+  void Stop();                              //!< Stop the LED pattern
+
+ private:
+  RGB head_rgb_;
+  RGB body_rgb_;
+  RGB back_rgb_;
+  unsigned int target_angle_;
+  float rps_;
+  float head_size_;
+  float body_size_;
+  bool body_grows_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+/**
+  * @class AppFunctionInterface
+  *
+  * @brief AppFunctionInterface is a basic class for an functional group.
+  * A simple implementation would consist of an \a LED which is toggled by
+  * the LedPattern running.
+  *
+  * Calling StartPattern() will cause the current pattern to stop, then
+  * the new pattern will start.
+  **/
+
+class AppFunctionInterface {
+ public:
+  explicit AppFunctionInterface(std::shared_ptr<LedGroup> led_group)
+      : current_pattern_(nullptr), ledgroup_(led_group) {}
+  virtual ~AppFunctionInterface();
+  void StartPattern(LedPattern *);  //!< Start the LED pattern on this Group
+  void StopPattern(LedPattern *);   //!< Stop the given LED pattern, or any
+                                    //! others in its group, from running
+  std::shared_ptr<LedGroup> GetLedGroup() const { return ledgroup_; }
+
+ private:
+  LedPattern *current_pattern_;
+  std::shared_ptr<LedGroup> ledgroup_;
+};
+
+}  // namespace led
+}  // namespace adk
+#endif  // LED_MANAGER_SRC_LEDPATTERN_H_

@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.0)
+
+find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
+
+pkg_check_modules(DBUSCPP dbus-cpp)
+pkg_check_modules(DBUS REQUIRED dbus-1)
+pkg_check_modules(PROCESS_CPP process-cpp)
+
+set(CONFIG_DEVICE_DB "adk.device.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_DEVICE="${CONFIG_DEVICE_DB}")
+
+set(CONFIG_CONNECTIVITY_WIFI_DB "adk.connectivity.wifi.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_CONNECTIVITY_WIFI="${CONFIG_CONNECTIVITY_WIFI_DB}")
+
+set(CONFIG_CONNECTIVITY_BT_DB "adk.connectivity.bt.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_CONNECTIVITY_BT="${CONFIG_CONNECTIVITY_BT_DB}")
+
+set(CONFIG_CONNECTIVITY_STATES_DB "adk.connectivity.states.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_CONNECTIVITY_STATES="${CONFIG_CONNECTIVITY_STATES_DB}")
+
+link_directories(
+  ${ADK_IPC_LIBRARY_DIRS}
+  ${ADK_CONFIG_LIBRARY_DIRS}
+  ${DBUSCPP_LIBRARY_DIRS}
+)
+
+add_executable (
+  ${PROJECT_NAME}
+  
+  main.cc
+  connectivity-manager.cc
+  wifi-control/wifi-control.cc
+  wifi-control/qcmap-control.cc
+  wifi-control/wifi-scan.cc
+  bt-control/bt-control.cc
+  utils/utils.cc
+)
+
+target_link_libraries(
+  ${PROJECT_NAME}
+  
+  ${CMAKE_THREAD_LIBS_INIT}
+  libqcmap_client.so
+  libqmi.so
+  libnl-genl-3.so
+  libnl-3.so
+  ${ADK_IPC_LIBRARIES}
+  ${ADK_CONFIG_LIBRARIES}
+  ${DBUSCPP_LIBRARIES}
+  ${PROCESS_CPP_LIBRARIES}
+)
+
+target_include_directories (
+  ${PROJECT_NAME} PUBLIC
+  
+  ${ADK_IPC_INCLUDE_DIRS}
+  ${ADK_CONFIG_INCLUDE_DIRS}
+  ${DBUSCPP_INCLUDE_DIRS}
+  ./
+)
+
+install(
+  TARGETS ${PROJECT_NAME}
+  DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

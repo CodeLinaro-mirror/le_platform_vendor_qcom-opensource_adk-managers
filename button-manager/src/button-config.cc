@@ -1,0 +1,203 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#include "button-config.h"
+
+#include <chrono>
+#include <map>
+#include <memory>
+#include <string>
+#include <iostream>
+
+#include "adk/config/config.h"
+#include "config-keys.h"
+
+namespace adk {
+namespace button {
+
+using adk::config::Config;
+using std::string;
+
+using ButtonId = unsigned int;
+
+// Default path to input device to monitor for key events
+const char kDefaultInputDevicePath[] = "/dev/input/event2";
+
+// Private implementation methods and variables
+struct ButtonConfig::Private {
+  std::map<KeyCombo, ButtonId> logical_button_map_;
+  std::map<ButtonId, string> ipc_button_names_;
+  std::chrono::milliseconds long_press_duration_;
+  std::chrono::milliseconds very_long_press_duration_;
+  std::string input_device_path_;
+};
+
+// Template function to read a config item of type T and return its value,
+// automatically returning a given default value if the read fails.
+template <typename T>
+static T ReadWithDefault(const T& default_value, const Config& config,
+                         const std::string& key) {
+  T result;
+  if (!config.Read(&result, key)) {
+    result = default_value;
+  }
+  return result;
+}
+
+// Overloaded version for reading config array items with an index.
+template <typename T>
+static T ReadWithDefault(const T& default_value, const Config& config,
+                         int index, const std::string& key,
+                         const std::string& subkey) {
+  T result;
+  if (!config.Read(&result, index, key, subkey)) {
+    result = default_value;
+  }
+  return result;
+}
+
+// Constructor - Create private implementation instance
+ButtonConfig::ButtonConfig() : self_(new Private()) {}
+
+// Destructor - Must be in same compilation unit as self_ is constructed
+ButtonConfig::~ButtonConfig() {}
+
+void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
+    std::unique_ptr<Config> config =
+        adk::config::Config::Create(database_file);
+    if (config == nullptr) {
+	    std::cerr << "Button Manager::Failed to open db file " << database_file << std::endl;
+        return;
+    }
+
+  self_->input_device_path_ = ReadWithDefault<string>(
+      kDefaultInputDevicePath, *config, keys::kInputDevicePath);
+  self_->long_press_duration_ = std::chrono::milliseconds(
+      ReadWithDefault<int>(1000, *config, keys::kLongPressDuration));
+  self_->very_long_press_duration_ = std::chrono::milliseconds(
+      ReadWithDefault<int>(3000, *config, keys::kVeryLongPressDuration));
+
+  // Read number of entries in combinations table
+  auto count = ReadWithDefault<int>(0, *config, keys::kCombinationsCount);
+  // Loop over each combination
+  for (int i = 0; i < count; i++) {
+    KeyCombo key_combo;
+    // Read number of keys in combo, assume max 5 if no entry in config
+    auto key_count = ReadWithDefault<int>(5, *config, i, keys::kCombinations,
+                                          keys::kCombinationsSubKeyCount);
+    // Loop over each key
+    for (int j = 0; j < key_count; j++) {
+      // Read key code, only add to combo if entry exists in config
+      int key;
+      if (config->Read(&key, i, keys::kCombinations,
+                      keys::kCombinationsSubKey + std::to_string(j)) &&
+          key > 0) {
+        key_combo.insert(key);
+      }
+    }
+    // Only add combo to button map if not empty, and logical button ID entry
+    // exists in config
+    if (key_combo.size() > 0) {
+      int button_id;
+      if (config->Read(&button_id, i, keys::kCombinations,
+                      keys::kCombinationsLogicalButton)) {
+        self_->logical_button_map_[key_combo] = button_id;
+      }
+    }
+  }
+
+  // Read Read number of entries in IPC mapping table
+  count = ReadWithDefault<int>(0, *config, keys::kMappingsCount);
+  // Loop over each mapping
+  for (int i = 0; i < count; i++) {
+    // Read logical button ID for mapping, if it exists add name to names table
+    int button_id;
+    if (config->Read(&button_id, i, keys::kMappings,
+                    keys::kMappingsSubButtonID)) {
+      self_->ipc_button_names_[button_id] =
+          ReadWithDefault<string>(std::to_string(button_id), *config, i,
+                                  keys::kMappings, keys::kMappingsSubIPCName);
+    }
+  }
+}
+
+bool ButtonConfig::MapContains(const KeyCombo& key_combo) const {
+  if (self_->logical_button_map_.count(key_combo) > 0) {
+    auto button_id = self_->logical_button_map_.at(key_combo);
+    return (self_->ipc_button_names_.count(button_id));
+  }
+  return false;
+}
+
+bool ButtonConfig::MapContains(uint16_t key_code) const {
+  bool key_in_map = false;
+  for (auto& pair : self_->logical_button_map_) {
+    if ((pair.first.count(key_code) > 0) &&
+        (self_->ipc_button_names_.count(pair.second) > 0)) {
+      key_in_map = true;
+    }
+  }
+  return key_in_map;
+}
+
+ButtonEvent ButtonConfig::GetButtonEvent(
+    const std::chrono::milliseconds& press_duration) const {
+  ButtonEvent event_type;
+
+  if (press_duration >= self_->very_long_press_duration_) {
+    event_type = kButtonEventVeryLongPress;
+  } else if (press_duration >= self_->long_press_duration_) {
+    event_type = kButtonEventLongPress;
+  } else {
+    event_type = kButtonEventShortPress;
+  }
+
+  return event_type;
+}
+
+string ButtonConfig::GetButtonName(const KeyCombo& key_combo) const {
+  if (self_->logical_button_map_.count(key_combo) > 0) {
+    auto button_id = self_->logical_button_map_.at(key_combo);
+    if (self_->ipc_button_names_.count(button_id) > 0) {
+      return self_->ipc_button_names_.at(button_id);
+    }
+  }
+  return "";
+}
+
+std::string ButtonConfig::GetInputDevicePath() const {
+  if (self_->input_device_path_ == "") {
+    return kDefaultInputDevicePath;
+  } else {
+    return self_->input_device_path_;
+  }
+}
+
+}  // namespace button
+}  // namespace adk
