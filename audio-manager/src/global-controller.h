@@ -38,6 +38,11 @@
 #define AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_
 
 #include <pulse/pulseaudio.h>
+
+#ifdef HAVE_SYSTEMD
+#    include <systemd/sd-bus.h>
+#endif
+
 #include "audio-manager.h"
 
 // Command Signals
@@ -52,6 +57,13 @@
 
 #define STATUS_VOLUME_UPDATED "volume_updated"
 #define STATUS_MUTE_UPDATED "mute_updated"
+
+#ifdef HAVE_SYSTEMD
+#    define GC_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/global_controller"
+#    define GC_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager.global_controller"
+#    define GC_DBUS_PROP_VOLUME "Volume"
+#    define GC_DBUS_PROP_MUTE "Mute"
+#endif
 
 class SinkInfo {
  public:
@@ -86,6 +98,11 @@ class GlobalController : public adk::audiomanager::IController {
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
+#ifdef HAVE_SYSTEMD
+    sd_bus *dbus_conn_;
+    sd_bus_slot *slot_;
+#endif
+
     void HandleAudioMuteSet(adk::ipc::Emitter::AdkMessageSignalPayload &command);
     void HandleAudioMuteToggle(
         adk::ipc::Emitter::AdkMessageSignalPayload &command);
@@ -107,7 +124,19 @@ class GlobalController : public adk::audiomanager::IController {
     void UpdateMuteChange(bool mute);
     void UpdateDefaultSinkInfo(std::string sink_name);
 
-    // Pulse audio specific members
+#ifdef HAVE_SYSTEMD
+    /** D-Bus Controller property method handlers */
+    static int property_get_volume(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_volume(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_get_mute(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_mute(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+#endif
+
+    /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;

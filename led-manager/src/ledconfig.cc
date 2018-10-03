@@ -74,7 +74,8 @@ static const std::unordered_map<std::string, int> pattern_type_string_to_case{
     {"basic", LedConfig::basic},
     {"pulse", LedConfig::pulse},
     {"trail", LedConfig::trail},
-    {"direction", LedConfig::direction}};
+    {"direction", LedConfig::direction},
+    {"percent", LedConfig::percent}};
 
 std::shared_ptr<LedPattern>
 LedConfig::CreateBasicPattern(std::unique_ptr<Config> &led_config,
@@ -310,6 +311,61 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
   return nullptr;
 }
 
+std::shared_ptr<LedPattern>
+LedConfig::CreatePercentPattern(std::unique_ptr<Config> &led_config,
+                              int pattern_index) {
+  std::string col;
+  int angle, group, timeout, clockwise;
+  bool success;
+  success = led_config->Read(&col, pattern_index, keys::kPercentPattern,
+                             keys::kHeadRgb) &&
+            ValidateRGB(col);
+  RGB rgb1(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  success &= led_config->Read(&col, pattern_index, keys::kPercentPattern,
+                             keys::kBodyRgb) &&
+            ValidateRGB(col);
+  RGB rgb2(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  success &= led_config->Read(&col, pattern_index, keys::kPercentPattern,
+                             keys::kFinalRgb) &&
+            ValidateRGB(col);
+  RGB final_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  success &=
+      led_config->Read(&angle, pattern_index, keys::kPercentPattern,
+                       keys::kInitialAngle) &&
+       led_config->Read(&timeout, pattern_index, keys::kPercentPattern,
+                      keys::kTimeout) &&
+       led_config->Read(&clockwise, pattern_index, keys::kPercentPattern,
+                      keys::kDirection) &&
+      led_config->Read(&group, pattern_index, keys::kPercentPattern,
+                  keys::kPatternGroup);
+  if (success) {
+    ADK_LOG_INFO("Percent Pattern %d: Init angle %d, "
+                 "repeat %d , group %d",
+                 pattern_index, angle,
+                 timeout, group);
+
+    std::shared_ptr<LedPattern> qpattern = std::make_shared<PercentLEDPattern>(
+        rgb1, rgb2, angle,
+        timeout, clockwise==1, final_rgb,
+        function_list_[group]);
+
+    return qpattern;
+  } else {
+    ADK_LOG_INFO("Could not create Percent Pattern %d, missing key.",
+                 pattern_index);
+    return nullptr;
+  }
+}
+
 std::unique_ptr<LedConfig> LedConfig::Create() {
   ADK_LOG_INFO("Loading LED config database from %s", LED_CONFIG_FILENAME);
   std::unique_ptr<Config> led_config =
@@ -485,6 +541,10 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
       case LedConfig::direction:
         new_LedConfig->pattern_list_.push_back(std::move(
             new_LedConfig->CreateDirectionPattern(led_config, map_index)));
+        break;
+      case LedConfig::percent:
+        new_LedConfig->pattern_list_.push_back(std::move(
+            new_LedConfig->CreatePercentPattern(led_config, map_index)));
         break;
       default:
         ADK_LOG_INFO("Unknown pattern type, %s", map_type.c_str());

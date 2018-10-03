@@ -152,6 +152,18 @@ const char *kDirectionPatternCount = "ui.led.direction_pattern.count";
  * body_grows configuration. */
 const char *kDirectionPattern = "ui.led.direction_pattern";
 
+/** @brief Number of Percentage Patterns to configure */
+const char *kPercentPatternCount = "ui.led.percent_pattern.count";
+/** @brief Key prefix for Percent Pattern configuration */
+const char *kPercentPattern = "ui.led.percent_pattern";
+/** @brief Timeout to hold the percentage for before displaying the final RGB
+ */
+const char *kTimeout = "timeout";
+/** @brief Set to 1 if the 'head' of the pattern is to be displayed clockwise round the LED Array
+ */
+const char *kDirection = "direction";
+
+
 }  // namespace keys
 /**  @} adk_config_def*/
 }  // namespace led

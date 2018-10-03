@@ -66,6 +66,7 @@ LedMgrService::LedMgrService()
   led_messages_.emplace("start_pattern", &LedMgrService::HandleStartPattern);
   led_messages_.emplace("stop_pattern", &LedMgrService::HandleStopPattern);
   led_messages_.emplace("indicate_direction_pattern", &LedMgrService::HandleDirectionPattern);
+  led_messages_.emplace("indicate_percent_pattern", &LedMgrService::HandleIndicatePercentPattern);
 }
 
 // Helper function to get a given key's value if it exists
@@ -130,6 +131,26 @@ void LedMgrService::HandleDirectionPattern(const AdkMessageSignalPayload &comman
         }
     } else {
       ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
+    }
+  } else {
+    ADK_LOG_INFO("Start direction key not found");
+  }
+}
+
+// Handler function for the "indicate_direction_pattern" IPC message
+void LedMgrService::HandleIndicatePercentPattern(const AdkMessageSignalPayload &command) {
+  auto payload_map = std::get<2>(command);
+
+  int pattern, percent;
+  if (FindValueForKey("pattern", &pattern, command)) {
+    if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+        if (FindValueForKey("percent", &percent, command)) {  // How complete
+            priv_->led_config_->GetPattern(pattern).StartPercent(percent);
+        } else {
+            ADK_LOG_INFO("No 'percent' key given for indicate_direction", pattern);
+        }
+    } else {
+      ADK_LOG_INFO("Start percent pattern %d out of bounds", pattern);
     }
   } else {
     ADK_LOG_INFO("Start direction key not found");

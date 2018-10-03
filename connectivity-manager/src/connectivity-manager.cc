@@ -55,11 +55,13 @@ struct adk::ConnectivityManager::Private {
   // Wi-Fi control object
   std::unique_ptr<adk::connectivity::wifi::WiFiControl> wifi_control;
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   // Connectivity command queue to BT listening thread.
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> bt_control_queue;
 
   // BT control object
   std::unique_ptr<adk::connectivity::bluetooth::BTControl> bt_control;
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 };
 
 adk::ConnectivityManager::ConnectivityManager()
@@ -82,19 +84,11 @@ bool adk::ConnectivityManager::StartServerService() {
                    std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
   data_->wifi_control_queue->set_size(CONNECTIVITY_WIFI_MESSAGE_QUEUE_LENGTH);
 
-  // Message queue between connectivity-manager and BT control thread
-  data_->bt_control_queue =
-             std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
-  data_->bt_control_queue->set_size(CONNECTIVITY_BT_MESSAGE_QUEUE_LENGTH);
 
   // Start Wi-Fi control
   data_->wifi_control =
       std::unique_ptr<adk::connectivity::wifi::WiFiControl>(
           new adk::connectivity::wifi::WiFiControl(this, data_->wifi_control_queue));
-
-  // Start BT control
-  data_->bt_control =
-      std::unique_ptr<adk::connectivity::bluetooth::BTControl>(new adk::connectivity::bluetooth::BTControl(this, data_->bt_control_queue));  //  NO LINT
 
   // Initialise Wi-Fi control
   if (!data_->wifi_control->Init()) {
@@ -102,11 +96,22 @@ bool adk::ConnectivityManager::StartServerService() {
     return false;
   }
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
+  // Message queue between connectivity-manager and BT control thread
+  data_->bt_control_queue =
+             std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
+  data_->bt_control_queue->set_size(CONNECTIVITY_BT_MESSAGE_QUEUE_LENGTH);
+
+  // Start BT control
+  data_->bt_control =
+      std::unique_ptr<adk::connectivity::bluetooth::BTControl>(new adk::connectivity::bluetooth::BTControl(this, data_->bt_control_queue));  //  NO LINT
+
   // Initialise BT control
   if (!data_->bt_control->Init()) {
     ADK_LOG_ERROR("BT-Control::init failed");
     return false;
   }
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
   return true;
 }
@@ -131,6 +136,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
   DBusMatchRuleArgs match11_arg { {0, "connectivity" }, {1, "wifi.mlan_start_slave" } };
   DBusMatchRuleArgs match12_arg { {0, "connectivity" }, {1, "wifi.mlan_stop" } };
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
+
   // BT commands
   DBusMatchRuleArgs match100_arg { {0, "connectivity" }, {1, "bt.enable" } };
   DBusMatchRuleArgs match101_arg { {0, "connectivity" }, {1, "bt.disable" } };
@@ -145,6 +152,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
   DBusMatchRuleArgs match110_arg { {0, "connectivity" }, {1, "bt.get_paired_list" } };
   DBusMatchRuleArgs match111_arg { {0, "connectivity" }, {1, "bt.get_state" } };
   DBusMatchRuleArgs match112_arg { {0, "connectivity" }, {1, "bt.exit_discoverable" } };
+
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
 
   ADK_LOG_DEBUG("ConnectivityManagerRX::SubscribeSignalListeners() waiting");
@@ -294,6 +303,7 @@ bool adk::ConnectivityManager::StartSignalListeners() {
 
 
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
 
   // BT commands - forwarded to BT message queue
 
@@ -461,6 +471,8 @@ bool adk::ConnectivityManager::StartSignalListeners() {
     connectivity_command.payload_adk_ipc = payload_map;
     data_->bt_control_queue->add(connectivity_command);
   }, match112_arg);
+
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
   return true;
 }

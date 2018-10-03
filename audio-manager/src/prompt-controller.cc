@@ -102,7 +102,7 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
     struct dirent *dir;
     dir_loc = opendir(dir_loc_.c_str());
     struct pollfd fds_[2];
-    bool prompt_not_found = false;
+    bool prompt_found = false;
 
     if (dir_loc) {
         while ((dir = readdir(dir_loc)) != NULL) {
@@ -112,12 +112,12 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
             if (prompt_sep != std::string::npos) {
                 auto file_search = file_name.substr(0, prompt_sep);
                 if (voice_prompt_search == file_search) {
-                    prompt_not_found = true;
+                    prompt_found = true;
                     adk::MediaPlayer::StreamType type;
-                    if ( voice_prompt_type.compare("tone") ) {
+                    if (voice_prompt_type.compare("tone") == 0) {
                         type = adk::MediaPlayer::StreamType::Tone;
                     }
-                    else if (voice_prompt_type.compare("cue")) {
+                    else if (voice_prompt_type.compare("cue") == 0) {
                         type = adk::MediaPlayer::StreamType::Cue;
                     }
                     else {
@@ -166,7 +166,7 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
     } else if (!dir_loc) {
           ADK_LOG_ERROR("Invalid Directory Location");
     }
-    if(!prompt_not_found) {
+    if(!prompt_found) {
         //prompt to be played was not found.
         ADK_LOG_WARNING("Invalid prompt");
         #ifdef UNIT_TESTS

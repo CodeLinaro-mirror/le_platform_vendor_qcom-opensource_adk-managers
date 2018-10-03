@@ -101,6 +101,8 @@ The following ADK IPC Commands are currently supported:
 |-----------|---------|-----|-----|-------------|
 | led | start_pattern | pattern=P | N/A | Start pattern P running, stops previous pattern on the same group |
 | led | stop_pattern | pattern=P | N/A | Stop pattern P from running, or any other pattern in its group |
+| led | indicate_direction_pattern | pattern=P, direction=D | N/A | Using pattern P, indicate angle D on the circluar LED array |
+| led | indicate_percent_pattern | pattern=P, percent=N | N/A | Using pattern P, indicate percentage N on the circluar LED array |
 
 
 Testing
@@ -112,4 +114,5 @@ To test the LED Manager, use the adkipc-send.py utility, for example:<br>
 `adkipc-send.py led indicate_direction_pattern "{'pattern': String(0, variant_level=1), <br>
                                                  'direction': String(90, variant_level=1)}"`<br>
 `adkipc-send.py led stop_pattern "{'pattern': String(0, variant_level=1)}"`<br>
+`adkipc-send.py led indicate_percent_pattern "{'pattern': String(11, variant_level=1), 'percent': String(100, variant_level=1)}"` <br>
 

@@ -1138,10 +1138,10 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   std::string cmd;
   std::string onboard_ap_ignore_broadcast_ssid;
 
-  ADK_LOG_DEBUG("Wi-Fi-Control:: UpdateWiFiOnboardAPConfig()");
+  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateWiFiOnboardAPConfig()");
 
   if (sta_enabled) {
-    ADK_LOG_DEBUG("Wi-Fi-Control:: backup sta_mode_hostapd.conf");
+    ADK_LOG_DEBUG("Wi-Fi-Control::backup sta_mode_hostapd.conf");
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("backup_sta_mode_hostapd_conf");
   } else {
@@ -1295,7 +1295,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("restore_sta_mode_hostapd_conf");
   } else {
-    ADK_LOG_DEBUG("Wi-Fi-Control:: restore hostapd.conf");
+    ADK_LOG_DEBUG("Wi-Fi-Control::restore hostapd.conf");
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("restore_hostapd_conf");
   }
@@ -2148,7 +2148,7 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
             ssid_ascii.push_back(ascii_char);
           }
 
-          ADK_LOG_DEBUG("Wi-Fi Control:: SSID read: %s", ssid_ascii.c_str());
+          ADK_LOG_DEBUG("Wi-Fi Control::SSID read: %s", ssid_ascii.c_str());
 
           //  Return the SSID in ascii format
           *ssid_ptr = ssid_ascii;

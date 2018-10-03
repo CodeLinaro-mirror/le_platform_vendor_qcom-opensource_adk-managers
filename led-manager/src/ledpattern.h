@@ -83,6 +83,8 @@ class LedPattern {
   virtual void Start() = 0;  //!< Start the LED pattern
   virtual void StartTarget(unsigned int target) {}  //!< Start the LED
                                       // pattern with target parameter
+  virtual void StartPercent(unsigned int percent) {}  //!< Start the LED
+                                      // pattern with percentage parameter
   virtual void Stop() = 0;  //!< Stop the LED pattern from running
 
   /** @fn group
@@ -395,7 +397,7 @@ class TrailLEDPattern : public LedPattern {
 class DirectionLEDPattern : public LedPattern {
  public:
   /** @fn TrailLEDPattern
-   *  @brief Creates a Type 3 LED pattern (spinning)
+   *  @brief Creates a spinning LED pattern
    *  @param group The group to which this LED pattern belongs
    */
 
@@ -406,7 +408,7 @@ class DirectionLEDPattern : public LedPattern {
 
   void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
   void Start(unsigned int initial_angle_);  //!< Start the LED pattern
-  void Start() {}                           //!< Start the LED pattern, does nothing without targer
+  void Start() {}                           //!< Start the LED pattern, does nothing without target
   void Stop();                              //!< Stop the LED pattern
 
  private:
@@ -418,6 +420,55 @@ class DirectionLEDPattern : public LedPattern {
   float head_size_;
   float body_size_;
   bool body_grows_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+class PercentLEDPattern : public LedPattern {
+ public:
+  /** @fn PercentLEDPattern
+   *  @brief Creates a Percent LED pattern
+   *  @param head_rgb RGB value of the 'head' of the trail
+   *  @param body_rgb RGB value of the 'body' of the trail
+   *  @param back_rgb RGB value of the background
+   *  @param head_size Size of head as a ratio 0.0 to 1.0 of the LED group
+   *  @param body_size Size of body as a ratio 0.0 to 1.0 of the LED group
+   *  @param initial_angle Angle 0 to 360 from where to start the trail
+   *  @param t_timeout How many ms to hold the pattern for, 0 is infinite
+   *  @param final_rgb If t_timeout is non 0, the final colour of the LEDs
+   *  @param group The group to which this LED pattern belongs
+   */
+
+  PercentLEDPattern(RGB head_rgb, RGB body_rgb,
+                  unsigned int initial_angle,
+                  int t_timeout, bool clockwise,
+                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
+  ~PercentLEDPattern();
+
+  void StartPercent(unsigned int percent_) { Start(percent_);}   //!< Start the Percent pattern
+  void Start(unsigned int percent_) ; //!< Start the LED pattern
+  void Start() {};  //!< Start the LED pattern, does nothing without percent
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const int kUpdateRate = (50);  // milliseconds between LED pattern updates
+  const int kUpdateRateReciprocal =
+      (1000 / kUpdateRate);  // milliseconds between LED pattern updates
+  RGB head_rgb_;
+  RGB body_rgb_;
+  RGB back_rgb_;
+  RGB final_rgb_;
+  unsigned int initial_angle_;
+  int timeout_;
+  bool clockwise_;
+  float head_size_;
+  float body_size_;
 
   void ThreadFn();  //!< The thread for this LED pattern
   bool thread_started_;

@@ -79,7 +79,7 @@ class PlayerController : public adk::audiomanager::IController {
  private:
     //    std::list<PlayerInfo*> player_list_;
     std::string active_player_;
-    std::map<std::string, sd_bus_slot *> player_list_;
+    std::vector<std::string> player_list_;
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
@@ -109,20 +109,16 @@ class PlayerController : public adk::audiomanager::IController {
 
     // sdbus specific members
     sd_bus *sdbus_ = NULL;
-    sd_bus_slot *nocslot_ = NULL;
+    sd_bus_slot *noc_slot_ = NULL, *prop_changed_slot_ = NULL;
 
-    std::thread thread_;
-
-    int stopfd_, dbusfd_;
-    struct pollfd fds_[2];
-    int ProcessBusMessages();
-
-    int AddPlayerToList(std::string player_name);
+    int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);
 
     static int nameowner_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
     static int properties_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
+    static int playback_status_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 };
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_

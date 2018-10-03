@@ -19,7 +19,7 @@ INSERT INTO "config_table" VALUES('ui.led.basic_pattern.2.on_time','0','100',5,0
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.3.on_time','1000','100',5,0,0);
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.4.on_time','100','100',5,0,0);
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.5.on_time','100','100',5,0,0);
-INSERT INTO "config_table" VALUES('ui.led.basic_pattern.0.off_time','1000','100',6,0,0);
+INSERT INTO "config_table" VALUES('ui.led.basic_pattern.0.off_time','0','0',6,0,0);
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.1.off_time','200','100',6,0,0);
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.2.off_time','1000','100',6,0,0);
 INSERT INTO "config_table" VALUES('ui.led.basic_pattern.3.off_time','0','100',6,0,0);
@@ -96,21 +96,21 @@ INSERT INTO "config_table" VALUES('ui.rgb_led.14.group','0','0',11,0,0);
 INSERT INTO "config_table" VALUES('ui.rgb_led.15.group','0','0',11,0,0);
 
 
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.count','9','4',1,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.count','5','5',1,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.first_rgb','#0000ff','#f08020',12,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.first_rgb','#b000c0','#f08020',12,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.first_rgb','#800080','#f08020',12,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.second_rgb','#00ffff','#20f020',13,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_rgb','#800080','#20f020',13,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_rgb','#b000c0','#20f020',13,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.first_hold_time','200','500',14,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.first_hold_time','50','500',14,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.first_transition_time','50','500',15,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.first_transition_time','500','500',15,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.first_transition_time','200','500',15,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.second_hold_time','200','500',16,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_hold_time','50','500',16,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_hold_time','300','500',16,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.second_transition_time','50','500',17,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_transition_time','500','500',17,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.second_transition_time','0','500',17,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.repeat','0','0',18,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.repeat','0','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.repeat','1','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.final_rgb','#000000','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.1.final_rgb','#000000','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.0.group','0','0',18,0,0);
@@ -136,6 +136,16 @@ INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.3.repeat','0','0',18,0,0
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.3.final_rgb','#ffffff','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.3.group','0','0',18,0,0);
 
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.first_rgb','#b000c0','#f08020',12,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.second_rgb','#100018','#20f020',13,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.first_hold_time','50','100',14,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.first_transition_time','400','500',15,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.second_hold_time','50','100',16,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.second_transition_time','400','500',17,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.repeat','0','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.final_rgb','#b000c0','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pulse_pattern.4.group','0','0',18,0,0);
+
 
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.count','4','2',1,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.0.head_rgb','#00ffff','#ffff00',21,0,0);
@@ -152,7 +162,7 @@ INSERT INTO "config_table" VALUES('ui.led.trail_pattern.0.group','0','0',25,0,0)
 
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.head_rgb','#ba1000','#0000ff',21,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.body_rgb','#800700','#008080',21,0,0);
-INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.background_rgb','#500200','#101010',21,0,0);
+INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.background_rgb','#080100','#101010',21,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.head_size','0.1','0.1',22,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.body_size','0.3','0.3',23,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.1.initial_angle','0','0',24,0,0);
@@ -170,8 +180,8 @@ INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.body_size','0.3','0.3'
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.initial_angle','0','0',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.rps','-0.5','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.body_grows','1','1',24,0,0);
-INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.repeat','0','0',18,0,0);
-INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.final_rgb','#000000','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.repeat','2','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.final_rgb','#b000c0','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.2.group','0','0',25,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.head_rgb','#00ff00','#0000ff',21,0,0);
@@ -182,7 +192,7 @@ INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.body_size','0.3','0.3'
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.initial_angle','0','0',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.rps','-0.5','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.body_grows','1','1',24,0,0);
-INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.repeat','3','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.repeat','0','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.final_rgb','#00c0f0','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.group','0','0',25,0,0);
 
@@ -195,15 +205,24 @@ INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_size','0.2','
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.rps','-1.0','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.group','0','0',29,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.count','11','1',1,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.head_rgb','#f0f0f0','#0000ff',21,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.body_rgb','#040404','#008080',21,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.initial_angle','0','0',24,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.timeout','5000','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.direction','1','1',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.final_rgb','#000000','0',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.group','0','0',25,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.0.type','trail','pulse',30,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.count','12','1',1,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.0.type','trail','trail',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.0.index','0','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.1.type','direction','pulse',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.1.type','direction','direction',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.1.index','0','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.2.type','pulse','trail',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.2.type','pulse','pulse',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.2.index','0','0',31,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.3.type','trail','trail',30,0,0);
@@ -212,24 +231,26 @@ INSERT INTO "config_table" VALUES('ui.led.pattern.3.index','1','0',31,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.4.type','pulse','pulse',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.4.index','1','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.5.type','trail','basic',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.5.type','trail','trail',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.5.index','2','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.6.type','pulse','basic',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.6.type','pulse','pulse',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.6.index','2','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.7.type','pulse','basic',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.7.type','pulse','pulse',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.7.index','3','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.8.type','trail','basic',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.8.type','trail','trail',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.8.index','3','0',31,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.9.type','basic','basic',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.9.index','0','0',31,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.10.type','basic','basic',30,0,0);
-INSERT INTO "config_table" VALUES('ui.led.pattern.10.index','1','0',31,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.10.type','pulse','pulse',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.10.index','4','0',31,0,0);
 
+INSERT INTO "config_table" VALUES('ui.led.pattern.11.type','percent','percent',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.11.index','0','0',31,0,0);
 
 CREATE TABLE "database_meta_table" (
             "key"           TEXT,

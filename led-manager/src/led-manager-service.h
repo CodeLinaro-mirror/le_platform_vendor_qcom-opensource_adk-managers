@@ -93,6 +93,7 @@ class LedMgrService : public ipc::Listener {
   void HandleStartPattern(const AdkMessageSignalPayload &command);
   void HandleStopPattern(const AdkMessageSignalPayload &command);
   void HandleDirectionPattern(const AdkMessageSignalPayload &command);
+  void HandleIndicatePercentPattern(const AdkMessageSignalPayload &command);
   std::unique_ptr<LedManager> priv_;
 
   std::map<std::string, handler> led_messages_;

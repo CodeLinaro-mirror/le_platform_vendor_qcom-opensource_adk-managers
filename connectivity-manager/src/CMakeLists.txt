@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.1)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
@@ -6,6 +6,12 @@ find_package(Threads REQUIRED)
 pkg_check_modules(DBUSCPP dbus-cpp)
 pkg_check_modules(DBUS REQUIRED dbus-1)
 pkg_check_modules(PROCESS_CPP process-cpp)
+
+option(WITH_CONNECTIVITY_MANAGER_BT_CONTROL "Enable BT-control in Connectivity Manager" OFF)
+
+if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
+  add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL)
+endif()
 
 set(CONFIG_DEVICE_DB "adk.device.db" CACHE STRING "")
 add_definitions(-DCONFIG_PATH_DEVICE="${CONFIG_DEVICE_DB}")
@@ -33,9 +39,12 @@ add_executable (
   wifi-control/wifi-control.cc
   wifi-control/qcmap-control.cc
   wifi-control/wifi-scan.cc
-  bt-control/bt-control.cc
   utils/utils.cc
 )
+
+if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
+  target_sources(${PROJECT_NAME} PUBLIC bt-control/bt-control.cc)
+endif()
 
 target_link_libraries(
   ${PROJECT_NAME}
