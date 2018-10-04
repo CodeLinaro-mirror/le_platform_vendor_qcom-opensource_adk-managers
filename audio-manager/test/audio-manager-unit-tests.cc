@@ -40,6 +40,7 @@
 #include <gtest/gtest.h>
 #include "adk/log.h"
 #include "adk/messages/messages.h"
+#include <adk/config/config.h>
 #include "audio-manager.h"
 #include "global-controller.h"
 
@@ -182,6 +183,7 @@ class AudioManagerTest : public ::testing::Test {
         onPrev_ = true;
     }
     std::unique_ptr<adk::MediaPlayer> player_;
+    std::unique_ptr<adk::config::Config> config_;
     bool onNext_ = false, onPrev_ = false;
 #endif
 
@@ -190,6 +192,7 @@ class AudioManagerTest : public ::testing::Test {
 
 TEST_F(AudioManagerTest, RunUnitTests) {
     AdkMessage send_message;
+    config_ = adk::config::Config::Create(CONFIG_FILENAME);
 
     gResp_.flag_ = AMFlags::NONE;
     {
@@ -245,8 +248,28 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
 
-    //valid volume values
+    // read mute status from database after setting it.
     gResp_.flag_ = AMFlags::NONE;
+    {
+        auto mute_set_msg = send_message.mutable_audio_mute_set();
+        mute_set_msg->set_mute(false);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    mute = gResp_.value_;
+    bool db_mute;
+    config_->Read(&db_mute, kMute);
+    ASSERT_EQ(mute, db_mute);
+
+    // Valid volume values
     {
         auto volume_set_msg = send_message.mutable_audio_volume_set();
         volume_set_msg->set_value(0.5);
@@ -376,6 +399,28 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
+
+    // read volume from database after setting it.
+    gResp_.flag_ = AMFlags::NONE;
+    {
+        auto volume_set_msg = send_message.mutable_audio_volume_set();
+        volume_set_msg->set_value(0.4);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+    volume = gResp_.value_;
+    double db_volume;
+    config_->Read(&db_volume, kVolume);
+    ASSERT_EQ(round(volume), round(db_volume));
 
 #ifdef WITH_SYSTEMD
     // Start Media player instance using adk-mediaplayer-lib and check if it's notified
@@ -514,6 +559,7 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+
     PromptController *pc = (PromptController *)ipc_service_->audio_manager_.GetPromptControllerObject();
     ASSERT_EQ(pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
 

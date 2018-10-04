@@ -38,6 +38,7 @@
 #    include "prompt-controller.h"
 #endif
 
+#include <adk/config/config.h>
 #include <unistd.h>  // sleep()
 #include <csignal>
 #include <functional>
@@ -59,9 +60,12 @@ struct AudioManager::Private {
         , prompt_controller_(impl)
 #endif
     {
+        config_ = adk::config::Config::Create(CONFIG_FILENAME);
     }
 
     bool running_;
+    std::unique_ptr<adk::config::Config> config_;
+
     AdkMessageService message_service_;
     // Extend the controllers that are managed by audio manager
     GlobalController global_controller_;
@@ -144,6 +148,13 @@ void AudioManager::Stop() {
 }
 
 void AudioManager::Start() {
+    /**Returns valid pointer to a Config Object if database initialisation is
+    * successful
+    * otherwise will return nullptr.*/
+    if (priv_->config_ == nullptr) {
+        ADK_LOG_ERROR("Unable to load database\n");
+    }
+
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
@@ -158,6 +169,34 @@ void AudioManager::Start() {
     priv_->message_service_.Initialise();
     RunReceiver();
     RunSender();
+}
+
+bool AudioManager::Save(const std::string key, double value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, bool value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, double* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, bool* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
 }
 
 bool AudioManager::RunReceiver() {

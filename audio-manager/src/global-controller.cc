@@ -117,6 +117,21 @@ int GlobalController::property_set_mute(
 #endif
 
 void GlobalController::Init() {
+    if (audio_manager_.Load(kVolume, &db_volume_)) {
+        db_volume_ = (db_volume_ < 0.0) ? 0.0 : (db_volume_ > 1.0) ? 1.0 : db_volume_;
+        ADK_LOG_INFO("Initial Volume: %lf\n", db_volume_);
+    } else {
+        ADK_LOG_INFO("Unable to load initial volume from database\n");
+        db_volume_ = 0.5;
+    }
+
+    if (audio_manager_.Load(kMute, &db_mute_))
+        ADK_LOG_INFO("Initial Mute: %d\n", db_mute_);
+    else {
+        ADK_LOG_INFO("Unable to load initial mute from database\n");
+        db_mute_ = false;
+    }
+
     if (!PAInit())
         PAQuit();
 
@@ -321,6 +336,11 @@ void GlobalController::UpdateVolumeChange(double volume) {
     audio_manager_.SendMessageSignal(send_message);
 
     default_sink_.volume_ = volume;
+    db_volume_ = volume;
+    if (audio_manager_.Save(kVolume, default_sink_.volume_))
+        ADK_LOG_INFO("Update volume in database: %lf\n", default_sink_.volume_);
+    else
+        ADK_LOG_INFO("Unable to save volume to database\n");
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
@@ -338,6 +358,11 @@ void GlobalController::UpdateMuteChange(bool mute) {
     audio_manager_.SendMessageSignal(send_message);
 
     default_sink_.mute_ = mute;
+    db_mute_ = mute;
+    if (audio_manager_.Save(kMute, default_sink_.mute_))
+        ADK_LOG_INFO("Update mute status in database: %d\n", default_sink_.mute_);
+    else
+        ADK_LOG_INFO("Unable to save mute status to database\n");
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
@@ -433,17 +458,41 @@ void GlobalController::subscribe_callback(pa_context *c,
         pa_operation_unref(o);
 }
 
+void GlobalController::set_def_sink_info_callback(pa_context *c, const pa_sink_info *i,
+    int eol, void *userdata) {
+    GlobalController *gc = (GlobalController *)userdata;
+
+    if (!i || eol)
+        return;
+
+    pa_cvolume cv;
+
+    pa_cvolume_set(&cv, i->channel_map.channels, gc->default_sink_.volume_ * (double)PA_VOLUME_NORM);
+    pa_operation_unref(pa_context_set_sink_volume_by_name(c,
+        gc->default_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+
+    pa_operation_unref(pa_context_set_sink_mute_by_name(c,
+        gc->default_sink_.sink_name_.c_str(), gc->default_sink_.mute_, NULL, NULL));
+}
+
 void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
 
     ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
 
-    gc->default_sink_.sink_name_ = i->default_sink_name;
+    /// Load values of volume and mute from database for current sink.
+    if (gc->default_sink_.sink_name_ != i->default_sink_name) {
+        gc->default_sink_.sink_name_ = i->default_sink_name;
 
-    //  gc->sink_name_ = default_sink;
-    pa_operation_unref(pa_context_get_sink_info_by_name(
-        c, i->default_sink_name, sink_info_callback, userdata));
+        gc->default_sink_.volume_ = gc->db_volume_;
+        gc->default_sink_.mute_ = gc->db_mute_;
+
+        pa_operation_unref(pa_context_get_sink_info_by_name(
+            c, i->default_sink_name, set_def_sink_info_callback, userdata));
+    }
+
+    //  gc->sink_name_ = default_sink
 
     // Subscribe to sink events from the server to get volume change notifications
     // from the server.

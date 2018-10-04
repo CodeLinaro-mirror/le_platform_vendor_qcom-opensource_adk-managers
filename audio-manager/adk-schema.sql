@@ -27,41 +27,39 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <iostream>
-#include <tuple>
+pragma foreign_keys = ON;
 
-#include "audio-manager-service.h"
+DROP TABLE IF EXISTS `config_table`;
+CREATE TABLE IF NOT EXISTS `config_table` (
+	`key`	TEXT UNIQUE,
+	`value`	TEXT,
+	`value_default`	TEXT,
+	`meta_id`	INTEGER,
+	`read_only`	INTEGER,
+	`internal_only`	INTEGER,
+	FOREIGN KEY(`meta_id`) REFERENCES `meta_table`(`id`)
+);
 
-namespace adk {
-namespace audiomanager {
+DROP TABLE IF EXISTS `meta_table`;
+CREATE TABLE IF NOT EXISTS `meta_table` (
+	`id`	INTEGER,
+	`description`	TEXT,
+	`value_type`	TEXT,
+	`value_constraints`	TEXT,
+	PRIMARY KEY(`id`)
+);
 
-AudioManagerService::AudioManagerService()
-    : Emitter("com.qualcomm.qti.adk1.audiomanager.server"), Listener("com.qualcomm.qti.adk1.audiomanager.client"), audio_manager_(*this, *this), running_(false) {
-}
+DROP TABLE IF EXISTS `database_meta_table`;
+CREATE TABLE IF NOT EXISTS `database_meta_table` (
+	`key`	TEXT,
+	`value`	TEXT
+);
 
-bool AudioManagerService::StartServerService() {
-    audio_manager_.RunSender();
-    return true;
-}
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("UKNOWN",NULL,"Default constraints for UKNOWN types");
+INSERT INTO `database_meta_table` VALUES ('database_version','1.0');
 
-void AudioManagerService::Start() {
-    audio_manager_.Start();
-    running_ = true;
-}
+INSERT INTO meta_table(value_type, value_constraints, description) VALUES ("double",'{"range":[{"min":0.0,"max":1.0}]}',"Volume");
+INSERT INTO config_table VALUES ("audio.manager.volume", 0.5, 0.5, 2, 0, 0);
 
-void AudioManagerService::Stop() {
-    audio_manager_.Stop();
-    running_ = false;
-}
-
-bool AudioManagerService::IsRunning() {
-    return running_;
-}
-
-bool AudioManagerService::StartSignalListeners() {
-    audio_manager_.RunReceiver();
-    return true;
-}
-
-}  // namespace audiomanager
-}  // namespace adk
+INSERT INTO meta_table(value_type, value_constraints, description) VALUES ("bool", NULL, "Mute");
+INSERT INTO config_table VALUES ("audio.manager.mute", 0, 0, 3, 0, 0);

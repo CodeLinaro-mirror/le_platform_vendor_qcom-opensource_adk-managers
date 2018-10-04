@@ -52,6 +52,10 @@
 #    define GC_DBUS_PROP_MUTE "Mute"
 #endif
 using adk::msg::AdkMessage;
+
+const char kVolume[] = "audio.manager.volume";
+const char kMute[] = "audio.manager.mute";
+
 class SinkInfo {
  public:
     std::string sink_name_;
@@ -95,6 +99,9 @@ class GlobalController : public adk::audiomanager::IController {
     void HandleAudioVolumeSet(const AdkMessage &command);
     void HandleAudioVolumeUp(const AdkMessage &command);
     void HandleAudioVolumeDown(const AdkMessage &command);
+
+    double db_volume_;
+    bool db_mute_;
 
     std::list<std::string> global_cmd_list_;
 
@@ -143,6 +150,8 @@ class GlobalController : public adk::audiomanager::IController {
     static void get_sink_info_callback(pa_context *c, const pa_sink_info *i,
         int eol, void *userdata);
     static void simple_callback(pa_context *c, int success, void *userdata);
+    static void set_def_sink_info_callback(pa_context *c, const pa_sink_info *i,
+        int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_

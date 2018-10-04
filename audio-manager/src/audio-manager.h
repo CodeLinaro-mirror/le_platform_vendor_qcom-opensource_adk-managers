@@ -65,6 +65,14 @@ class IAudioManager {
 
     /// Any operation performed after Controller's Init() should always be async.
     virtual void* GetDBusConnection() = 0;
+
+    ///Writes value to a key in table.
+    virtual bool Save(const std::string key, double value) = 0;
+    virtual bool Save(const std::string key, bool value) = 0;
+
+    ///Reads value to a key in table.
+    virtual bool Load(const std::string key, double* value) = 0;
+    virtual bool Load(const std::string key, bool* value) = 0;
 };
 
 class AudioManager : public IAudioManager {
@@ -84,6 +92,14 @@ class AudioManager : public IAudioManager {
 
     void Stop();
     void Start();
+
+    ///Writes value to a key in table.
+    virtual bool Save(const std::string key, double value) override;
+    virtual bool Save(const std::string key, bool value) override;
+
+    ///Reads value to a key in table.
+    virtual bool Load(const std::string key, double* value) override;
+    virtual bool Load(const std::string key, bool* value) override;
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
