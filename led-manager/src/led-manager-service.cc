@@ -39,11 +39,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <unistd.h>
 
-#include <adk/ipc/serviceemitter.h>
-#include <adk/ipc/servicelistener.h>
-
 #include <adk/config/config.h>
-#include <adk/ipc/servicefactory.h>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
@@ -54,19 +50,24 @@ using adk::led::LedMgrService;
 namespace adk {
 namespace led {
 
-LedManager::LedManager() { led_config_ = std::move(LedConfig::Create()); }
+LedManager::LedManager() : message_service_(std::string("led_manager")) {
+  led_config_ = std::move(LedConfig::Create());
+}
 
 LedManager::~LedManager() = default;
 
 LedMgrService::~LedMgrService() = default;
 
 // Set up the ADK IPC commands to act on
-LedMgrService::LedMgrService()
-    : Listener("com.qualcomm.qti.adk1.led-manager"), priv_(new LedManager()) {
-  led_messages_.emplace("start_pattern", &LedMgrService::HandleStartPattern);
-  led_messages_.emplace("stop_pattern", &LedMgrService::HandleStopPattern);
-  led_messages_.emplace("indicate_direction_pattern", &LedMgrService::HandleDirectionPattern);
-  led_messages_.emplace("indicate_percent_pattern", &LedMgrService::HandleIndicatePercentPattern);
+LedMgrService::LedMgrService() : priv_(new LedManager()) {
+  led_messages_.emplace(AdkMessage::kLedStartPattern,
+                        &LedMgrService::HandleStartPattern);
+  led_messages_.emplace(AdkMessage::kLedStopPattern,
+                        &LedMgrService::HandleStopPattern);
+  led_messages_.emplace(AdkMessage::kLedIndicateDirectionPattern,
+                        &LedMgrService::HandleDirectionPattern);
+  led_messages_.emplace(AdkMessage::kLedIndicatePercentPattern,
+                        &LedMgrService::HandleIndicatePercentPattern);
 }
 
 // Helper function to get a given key's value if it exists
@@ -87,10 +88,9 @@ FindValueForKey(std::string key, int *value,
   return true;
 }
 
-// Handler function for the "start_pattern" IPC message
-void LedMgrService::HandleStartPattern(const AdkMessageSignalPayload &command) {
-  int pattern;
-  if (FindValueForKey("pattern", &pattern, command)) {
+void LedMgrService::HandleStartPattern(const AdkMessage& command) {
+  if (command.led_start_pattern().has_pattern()) {
+    int pattern = command.led_start_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
       priv_->led_config_->GetPattern(pattern).Start();
     } else {
@@ -101,12 +101,9 @@ void LedMgrService::HandleStartPattern(const AdkMessageSignalPayload &command) {
   }
 }
 
-// Handler function for the "stop_pattern" IPC message
-void LedMgrService::HandleStopPattern(const AdkMessageSignalPayload &command) {
-  auto payload_map = std::get<2>(command);
-
-  int pattern;
-  if (FindValueForKey("pattern", &pattern, command)) {
+void LedMgrService::HandleStopPattern(const AdkMessage& command) {
+  if (command.led_stop_pattern().has_pattern()) {
+    int pattern = command.led_stop_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
       priv_->led_config_->GetPattern(pattern).Stop();
     } else {
@@ -117,66 +114,45 @@ void LedMgrService::HandleStopPattern(const AdkMessageSignalPayload &command) {
   }
 }
 
-// Handler function for the "indicate_direction_pattern" IPC message
-void LedMgrService::HandleDirectionPattern(const AdkMessageSignalPayload &command) {
-  auto payload_map = std::get<2>(command);
-
-  int pattern, direction;
-  if (FindValueForKey("pattern", &pattern, command)) {
-    if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
-        if (FindValueForKey("direction", &direction, command)) {  // What angle do we indicate?
-            priv_->led_config_->GetPattern(pattern).StartTarget(direction);
-        } else {
-            ADK_LOG_INFO("No 'direction' key given for indicate_direction", pattern);
-        }
-    } else {
-      ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
-    }
-  } else {
-    ADK_LOG_INFO("Start direction key not found");
-  }
-}
-
-// Handler function for the "indicate_direction_pattern" IPC message
-void LedMgrService::HandleIndicatePercentPattern(const AdkMessageSignalPayload &command) {
-  auto payload_map = std::get<2>(command);
-
-  int pattern, percent;
-  if (FindValueForKey("pattern", &pattern, command)) {
-    if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
-        if (FindValueForKey("percent", &percent, command)) {  // How complete
-            priv_->led_config_->GetPattern(pattern).StartPercent(percent);
-        } else {
-            ADK_LOG_INFO("No 'percent' key given for indicate_direction", pattern);
-        }
-    } else {
-      ADK_LOG_INFO("Start percent pattern %d out of bounds", pattern);
-    }
-  } else {
-    ADK_LOG_INFO("Start direction key not found");
-  }
-}
-
-bool LedMgrService::StartSignalListeners() {
+bool LedMgrService::Start() {
   // Match the namespace of the listened signal to Led (i.e arg0="Led")
-  for (std::map<std::string, handler>::iterator it = led_messages_.begin();
-       it != led_messages_.end(); ++it) {
-    DBusMatchRuleArgs match_arg0{{0, "led"}, {1, it->first}};
+  std::cout << "running" << std::endl;
 
-    // Register handler for this particular signal
-    // with the desired maching args (i.e AdkMessage arg0="Led").
-    ListenMessageSignalWithArgs(
-        [this](AdkMessageSignalPayload command) {
-          // Private implementation of the LedMgrService event handler to
-          // process command signal
-          auto iter = led_messages_.find(std::get<1>(command));
-          if (iter != led_messages_.end()) {
-            (this->*iter->second)(command);
-          }
-        },
-        match_arg0);
+  priv_->message_service_.Initialise();
+  priv_->message_service_.Subscribe(
+      "led",
+      [this](AdkMessage command) {
+        // Private implementation of the LedMgrService event handler to
+        // process command signal
+        auto iter = led_messages_.find(command.adk_msg_case());
+        if (iter != led_messages_.end()) {
+          (this->*iter->second)(command);
+        }
+      });
+}
+
+// Handler function for the "indicate_direction_pattern" IPC message
+void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
+  int pattern, direction;
+  direction = command.led_indicate_direction_pattern().direction();
+  pattern = command.led_indicate_direction_pattern().pattern();
+  if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+    priv_->led_config_->GetPattern(pattern).StartTarget(direction);
+  } else {
+  ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
-  return true;
+}
+
+// Handler function for the "indicate_percent_pattern" IPC message
+void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
+  int pattern, percent;
+  percent = command.led_indicate_percent_pattern().percent();
+  pattern = command.led_indicate_percent_pattern().pattern();
+  if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+    priv_->led_config_->GetPattern(pattern).StartPercent(percent);
+  } else {
+  ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
+  }
 }
 
 void LedMgrService::Stop() {}
@@ -201,12 +177,10 @@ int main(void) {
 
   // Instantiate a LedMgrService. Passing a bus pointer (wrapper to access
   // DBus functionality for internal purposes).
-  auto stub =
-      adk::ipc::resolve_service_on_bus<adk::ipc::Service, LedMgrService>();
+  LedMgrService led_manager;
 
   // Launch a ADK connection for this service
-  auto clientthread = std::thread{[stub]() { stub->LaunchConnection(); }};
-
+  led_manager.Start();
   bool success;
   // Main loop waiting for signals
   bool waiting_for_signals = true;
@@ -236,10 +210,9 @@ int main(void) {
     }
   }
 
-  stub->Stop();
-  auto hand = clientthread.native_handle();
-  pthread_kill(hand, SIGTERM);
-  if (clientthread.joinable())
-    clientthread.join();
+  led_manager.Stop();
+  //  auto hand = clientthread.native_handle();
+  //  pthread_kill(hand, SIGTERM);
+  //  if (clientthread.joinable()) clientthread.join();
   return EXIT_SUCCESS;
 }

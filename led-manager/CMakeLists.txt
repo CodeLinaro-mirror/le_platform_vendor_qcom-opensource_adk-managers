@@ -25,6 +25,10 @@ target_link_libraries (
   ${DBUSCPP_LIBRARIES}
   ${ADK_IPC_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
+  ${ADK_MESSAGES_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
+  ${PROTOBUF_LIBRARY}
+
 )
 
 target_include_directories (
