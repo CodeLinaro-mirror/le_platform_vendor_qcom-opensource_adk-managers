@@ -43,10 +43,9 @@
 #include <map>
 #include <memory>
 #include <string>
+#include "adk/messages/messages.h"
 
-#include <adk/ipc/serviceemitter.h>
-#include <adk/ipc/servicelistener.h>
-
+using adk::msg::AdkMessage;
 namespace adk {
 namespace audiomanager {
 
@@ -56,7 +55,7 @@ class IController {
 
     // Method type for Message handlers of QSAP IPC bus
     typedef std::function<void(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command)>
+        AdkMessage)>
         message_handler;
 
     // Method to be implemented by each controller, upon which have to call Audio

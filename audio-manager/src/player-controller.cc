@@ -28,7 +28,6 @@
  */
 
 #include "player-controller.h"
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 
 #include <stdlib.h>
@@ -65,38 +64,32 @@ void PlayerController::AddListeners() {
 void PlayerController::AddSender() {
 }
 
-void PlayerController::HandleAudioTrackNext(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackNext(const adk::msg::AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackNext\n");
     TrackNext();
 }
 
-void PlayerController::HandleAudioTrackPrev(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPrev(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPrev\n");
     TrackPrevious();
 }
 
-void PlayerController::HandleAudioTrackPlay(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPlay(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPlay\n");
     TrackPlay();
 }
 
-void PlayerController::HandleAudioTrackPause(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPause(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPause\n");
     TrackPause();
 }
 
-void PlayerController::HandleAudioTrackStop(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackStop(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackStop\n");
     TrackStop();
 }
 
-void PlayerController::HandleAudioTrackPlayPause(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPlayPause(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPlayPause\n");
     TrackPlayToggle();
 }
@@ -184,38 +177,25 @@ void PlayerController::TrackPlayToggle() {
 }
 
 void PlayerController::UpdateTrackPlayStatus(const char *status) {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
-    event_map["status"] = adk::ipc::Service::AdkVariant::encode<std::string>(status);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_STATUS_UPDATE, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_status_update();
+    mutable_message->set_status(status);
+    audio_manager_.SendMessageSignal(message);
 }
 
 void PlayerController::UpdateTrackMetadataChange() {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
-    event_map["player"] = adk::ipc::Service::AdkVariant::encode<std::string>(active_player_);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_METADATA_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_metadata_updated();
+    mutable_message->set_player(active_player_);
+    audio_manager_.SendMessageSignal(message);
 }
 
 void PlayerController::UpdatePlayerChange(std::string player_name) {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
     active_player_ = player_name;
-
-    event_map["name"] = adk::ipc::Service::AdkVariant::encode<std::string>(player_name);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_updated();
+    mutable_message->set_name(player_name);
+    audio_manager_.SendMessageSignal(message);
 }
 
 int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
