@@ -29,7 +29,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "rules-manager-config.h"
 #include <adk/config/config.h>
-#include <core/dbus/stub.h>
 #include <iostream>
 #include <istream>
 #include <sstream>
@@ -45,8 +44,7 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
 
   int rule_count;
   using adk::config::Config;
-  std::unique_ptr<Config> config_ =
-      adk::config::Config::Create(database_file);
+  std::unique_ptr<Config> config_ = adk::config::Config::Create(database_file);
   if (config_ == nullptr) {
     return false;
   }
@@ -59,67 +57,29 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
   }
 
   for (int i = 0; i < rule_count; i++) {
-    std::string input_namespace;
     std::string input_name;
-    std::string input_payload;
-    std::string input_key;
-    std::string output_namespace;
-    std::string output_name;
-    std::string output_payload;
+    std::string input_json_string;
+    std::string output_proto_string;
 
-    if (!config_->Read(&input_namespace, i, keys::kRules,
-                      keys::kRulesSubNamespace)) {
-      continue;
-    }
     if (!config_->Read(&input_name, i, keys::kRules, keys::kRulesSubName)) {
       continue;
     }
-    if (!config_->Read(&input_payload, i, keys::kRules,
-                      keys::kRulesSubInputPayload)) {
+    if (!config_->Read(&input_json_string, i, keys::kRules,
+                       keys::kRulesSubInputJsonMatch)) {
       continue;
     }
-    if (!config_->Read(&input_key, i, keys::kRules, keys::kRulesSubInputKey)) {
-      continue;
-    }
-    if (!config_->Read(&output_namespace, i, keys::kRules,
-                      keys::kRulesSubOutputNamespace)) {
-      continue;
-    }
-    if (!config_->Read(&output_name, i, keys::kRules,
-                      keys::kRulesSubOutputName)) {
-      continue;
-    }
-    if (!config_->Read(&output_payload, i, keys::kRules,
-                      keys::kRulesSubOutputPayload)) {
+    if (!config_->Read(&output_proto_string, i, keys::kRules,
+                       keys::kRulesSubOutputPayloadProto)) {
       continue;
     }
 
     Rule rule;
-    rule.payload_ = input_payload;
-    rule.key_ = input_key;
-    rule.output_.emitter_namespace_ = output_namespace;
-    rule.output_.name_ = output_name;
-    std::map<std::string, core::dbus::types::Variant> output_payload_map;
-    if (output_payload.length() == 0) {
-      output_payload_map["key"] =
-          core::dbus::types::Variant::encode<std::string>("");
-    } else {
-      std::istringstream iss(output_payload);
-      std::string token;
-      while (!std::getline(iss, token, ',').fail()) {
-        size_t pos = token.find('=');
-        std::string key = (token.substr(0, pos));
-        std::string value = token.substr(pos + 1);
-        output_payload_map[key] =
-            core::dbus::types::Variant::encode<std::string>(value);
-      }
-    }
-    rule.output_.payload_ = output_payload_map;
+    rule.match_json = json_tokener_parse(input_json_string.c_str());
+    rule.output_proto_text = output_proto_string;
 
     bool match_exists = false;
     for (SignalFilter& signal : signal_filter_list_) {
-      if (signal.emitter_namespace_ == input_namespace &&
-          signal.name_ == input_name) {
+      if (signal.name_ == input_name) {
         match_exists = true;
         signal.rule_list_.push_back(rule);
         break;
@@ -127,7 +87,6 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
     }
     if (!match_exists) {
       SignalFilter new_signal;
-      new_signal.emitter_namespace_ = input_namespace;
       new_signal.name_ = input_name;
       new_signal.rule_list_.push_back(rule);
       signal_filter_list_.push_back(new_signal);

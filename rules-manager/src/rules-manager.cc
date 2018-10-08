@@ -30,181 +30,160 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "rules-manager.h"
 #include <unistd.h>  // sleep()
 #include <functional>
-#include <iostream>  // std::cout
+#include <iostream>
 #include <regex>
 #include <string>
+#include <thread>
 #include <tuple>
-#include "adk/ipc/servicefactory.h"
+#include "google/protobuf/text_format.h"
+#include "json-c/json.h"
 #include "msgqueue.h"
 #include "rules-manager-config.h"
 
-#define DEBUG
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::INFO
+#include "adk/log.h"
 
+#define DEBUG
+using adk::msg::AdkMessageService;
+
+using google::protobuf::Reflection;
+using google::protobuf::Descriptor;
+using google::protobuf::FieldDescriptor;
 namespace adk {
 namespace rules {
 
 struct RulesManager::Private {
   explicit Private(adk::rules::RulesManager* impl)
-      : impl_(impl), database_file_(CONFIG_FILENAME) {}
+      : impl_(impl),
+        database_file_(CONFIG_FILENAME),
+        message_service_(std::string("rules_manager")) {}
 
   adk::rules::RulesManager* impl_;
-  adk::MsgQueue<ipc::Emitter::AdkMessageSignalPayload> m_eventQ_;
+  adk::MsgQueue<ADK_Message_signal> m_eventQ_;
+  //  adk::MsgQueue<AdkMessage> m_eventQ_2;
   std::string database_file_;
-  adk::ipc::Emitter* ipc_skeleton_service_;
-  adk::ipc::Listener* ipc_stub_service_;
   bool running_;
   std::thread eventlistener_;
+  AdkMessageService message_service_;
+  const char* kEmitterBusName = "org.qualcomm.adk1.rulesmanager.server";
+  const char* kListenerBusName = "org.qualcomm.adk1.rulesmanager.client";
 };
 RulesManager::~RulesManager() = default;
 
-RulesManager::RulesManager(ipc::Emitter* ipc_skeleton_service,
-                           ipc::Listener* ipc_stub_service)
-    : self_(new Private(this)) {
-  self_->ipc_skeleton_service_ = ipc_skeleton_service;
-  self_->ipc_stub_service_ = ipc_stub_service;
-}
+RulesManager::RulesManager() : self_(new Private(this)) {}
 
-void RulesManager::RunEmitter() {
+bool RulesManager::Start() {
 #ifdef DEBUG
-  std::cout << "RulesManager::StartServerService()" << std::endl;
-#endif  // DEBUG
-  self_->eventlistener_ = std::thread([this]() { WorkerListenerThread(); });
-}
-
-void RulesManager::WorkerListenerThread() {
-#ifdef DEBUG
-  std::cout << "RulesManager::WorkerListenerThread()" << std::endl;
-#endif  // DEBUG
-  bool quit = false;
-  while (!quit) {
-    // Process any signals arriving to the event Q
-    auto event = self_->m_eventQ_.remove();
-    if (std::get<0>(event) == "RulesManager" &&
-        std::get<1>(event) == "SIGINT") {
-      quit = true;
-      std::cout << "Rules Manager Server Thread Exiting" << std::endl;
-
-    } else {
-      self_->ipc_skeleton_service_->EmitMessageSignal(event);
-#ifdef DEBUG
-      std::cout << "RulesManager -> emitted AdkMessage signal with arguments "
-                << std::get<0>(event) << " " << std::get<1>(event) << std::endl;
-#endif  // DEBUG
-    }
-  }
-}
-
-bool RulesManager::RunListener() {
-#ifdef DEBUG
-  std::cout << "RulesManager::StartClientService()" << std::endl;
+  ADK_LOG_INFO("RulesManager::StartClientService()");
 #endif  // DEBUG
   // Read all the rules from the config into the rules object
   // if there is no count key then the read will fail
   // if there are errors with individual rules then the the call will still
   // succeed. The failed key read will be ignored.
-
+  self_->message_service_.Initialise();
   RulesObject set_of_rules;
-  std::cout << self_->database_file_ << std::endl;
   if (!set_of_rules.GetRulesFromConfig(self_->database_file_)) {
-    std::cerr << "ERROR reading rules from config" << std::endl;
+    ADK_LOG_ERROR("Failed to read rules from config");
+    return false;
   }
 #ifdef DEBUG
   // Print loaded rules:
-  std::cout << "Rules Loaded from config database:" << std::endl;
+  ADK_LOG_INFO("Rules Loaded from config database:");
   for (const SignalFilter& s : set_of_rules.signal_filter_list_) {
-    std::cout << "Signal filter:" << std::endl;
-    std::cout << s.emitter_namespace_ << std::endl;
-    std::cout << s.name_ << std::endl;
-    std::cout << std::endl << "Payload Rules:" << std::endl;
+    ADK_LOG_INFO("Message name:%s\nRules for message:", s.name_.c_str());
     for (const Rule& p : s.rule_list_) {
-      std::cout << p.payload_ << std::endl;
-      std::cout << p.output_.emitter_namespace_ << std::endl;
-      std::cout << p.output_.name_ << std::endl;
-      std::cout << std::endl;
+      ADK_LOG_INFO("Rule:%s\nSend Message:%s",json_object_to_json_string(p.match_json),p.output_proto_text.c_str());
     }
-    std::cout << std::endl;
   }
-  std::cout << "Creating listener objects with rules:" << std::endl;
 #endif  // DEBUG
   // Create a listener object for each name and namespace signal dbus match rule
   for (const SignalFilter& signal : set_of_rules.signal_filter_list_) {
-    adk::ipc::Listener::DBusMatchRuleArgs match_button_arg0{
-        {0, signal.emitter_namespace_}, {1, signal.name_}};
+    auto it = adk::msg::msg_name_to_oneof_id.find(signal.name_);
+    if (it == adk::msg::msg_name_to_oneof_id.end()) {
+      ADK_LOG_ERROR("Message: %s, does not exist in adk-messages",signal.name_.c_str());
+      continue;
+    }
+    AdkMessage::AdkMsgCase msg_case = it->second;
 
-    // self_->ipc_stub_service_->adk::ipc::Listener::ListenStatusSignalWithArgs(
-    // //NA06
-    self_->ipc_stub_service_->adk::ipc::Listener::ListenMessageSignalWithArgs(
-        [this, signal](adk::ipc::Emitter::AdkMessageSignalPayload value) {
-          // For each Rule in the SignalFilter check the if the payload
-          // matches
-          // the filter. If so add the output message to the event queue.
-          // Extract variant payload map argument from the command signal
-          auto payload_map = std::get<2>(value);
-          std::map<std::string, std::string> check_map;
-          std::map<std::string, core::dbus::types::Variant>::iterator
-              variant_map_iterator;
-          variant_map_iterator = payload_map.begin();
-          while (variant_map_iterator != payload_map.end()) {
-            check_map[variant_map_iterator->first] =
-                variant_map_iterator->second.as<std::string>();
-            variant_map_iterator++;
-          }
-
-          std::map<std::string, std::string>::iterator it;
-          it = check_map.begin();
-          std::cout << signal.emitter_namespace_ << " " << signal.name_
-                    << " payloads:" << std::endl;
-          while (it != check_map.end()) {
-            std::cout << "KEY:" << it->first << " VALUE:" << it->second
-                      << std::endl;
-            it++;
-          }
-
-          for (const Rule& payload_rule : signal.rule_list_) {
-            // match payload to rule payload regex
-            std::map<std::string, std::string>::iterator it;
-            it = check_map.find(payload_rule.key_);
-            if (it != check_map.end()) {
-              std::regex reg(payload_rule.payload_);
-              std::string payload = it->second;
-
-#ifdef DEBUG
-              std::cout << "Handler called...  " << payload_rule.payload_
-                        << " -> payload from map: " << payload << std::endl;
-#endif  // DEBUG
-              // if (std::regex_match(std::get<2>(value), reg)) {
-              if (std::regex_match(payload, reg)) {
-#ifdef DEBUG
-                std::cout << "AdkStatus signal rule matched: "
-                          << std::get<0>(value) << " " << std::get<1>(value)
-                          << " \"" << payload << "\"" << std::endl;
-
-                std::cout << "rule: " << signal.emitter_namespace_ << " "
-                          << signal.name_ << " " << payload_rule.payload_
-                          << " : ";
-                std::cout << payload_rule.output_.emitter_namespace_ << " "
-                          << payload_rule.output_.name_ << " " << std::endl;
-#endif  // DEBUG
-                auto output_msg = std::make_tuple(
-                    payload_rule.output_.emitter_namespace_,
-                    payload_rule.output_.name_, payload_rule.output_.payload_);
-                // add output command to event queue for emitter thread.
-                self_->m_eventQ_.add(output_msg);
-              }
-            }
-          }
-        },
-        match_button_arg0);
+    self_->message_service_.Subscribe(
+        msg_case,
+        [this, signal](AdkMessage& dbus_received_message) {
+          ADK_Message_signal handle_message;
+          handle_message.adk_messsage_ = dbus_received_message;
+          handle_message.rule_list_ = signal.rule_list_;
+          handle_message.adk_messsage_.PrintDebugString();
+          self_->m_eventQ_.add(handle_message);
+          //          self_->m_eventQ_2.add(dbus_received_message);
+        });
   }
+  StartEmitterThread();
+
   return true;
 }
 
+void RulesManager::StartEmitterThread() {
+#ifdef DEBUG
+  ADK_LOG_INFO("RulesManager::StartServerService()");
+#endif  // DEBUG
+  self_->eventlistener_ = std::thread([this]() { WorkerEmitterThread(); });
+}
+
+void RulesManager::WorkerEmitterThread() {
+#ifdef DEBUG
+  ADK_LOG_INFO("RulesManager::WorkerListenerThread()");
+#endif  // DEBUG
+  bool quit = false;
+  while (!quit) {
+    // Process any signals arriving to the event Q
+    auto event = self_->m_eventQ_.remove();
+    if (event.stop_) {
+      quit = true;
+      ADK_LOG_INFO("Rules Manager Server Thread Exiting");
+    } else {
+      ADK_LOG_INFO("Message received: %s",event.adk_messsage_.DebugString().c_str());
+      auto recv_refl = event.adk_messsage_.GetReflection();
+      auto recv_desc = event.adk_messsage_.GetDescriptor();
+
+      // Find the field number of the payload case.
+      AdkMessage::AdkMsgCase my_payload_case =
+          event.adk_messsage_.adk_msg_case();
+
+      // Get the payload field descriptor from the payload case
+      auto my_payload_field_descriptor =
+          recv_desc->FindFieldByNumber(my_payload_case);
+
+      // Get a message pointer for the payload
+      const google::protobuf::Message* message = &recv_refl->GetMessage(
+          event.adk_messsage_, my_payload_field_descriptor);
+
+      for (auto rule : event.rule_list_) {
+        if (rule.match_json != nullptr) {
+          if (!MatchMessage(message, rule.match_json)) {
+            continue;
+          }
+        }
+        AdkMessage send_message;
+        google::protobuf::TextFormat::ParseFromString(rule.output_proto_text,
+                                                      &send_message);
+
+        if (send_message.IsInitialized()) {
+          ADK_LOG_INFO("Sending Message: %s", send_message.DebugString().c_str());
+          if (!self_->message_service_.Send(send_message)) {
+            ADK_LOG_ERROR("Failed to send message");
+          }
+        } else {
+          ADK_LOG_ERROR("Message not initialised, required fields might not have been set");
+        }
+      }
+    }
+  }
+  ADK_LOG_INFO("Exiting WorkerEmitterThread");
+}
+
 void RulesManager::Stop() {
-  std::map<std::string, core::dbus::types::Variant> empty_payload_map;
-  auto stop_message =
-      //      std::make_tuple("RulesManager", "SIGINT",empty_payload_map
-      //                      core::dbus::types::Variant::encode<std::string>(""));
-      std::make_tuple("RulesManager", "SIGINT", empty_payload_map);
+  ADK_Message_signal stop_message;
+  stop_message.stop_ = true;
   self_->m_eventQ_.add(stop_message);
   if (self_->eventlistener_.joinable()) self_->eventlistener_.join();
   return;
@@ -212,6 +191,124 @@ void RulesManager::Stop() {
 
 void RulesManager::SetDatabaseFile(std::string database_file) {
   self_->database_file_ = database_file;
+}
+
+bool RulesManager::MatchMessage(const google::protobuf::Message* message,
+                                json_object* rule_object) {
+  // Get the reflection and descriptor object for the message
+  const Reflection* refl = message->GetReflection();
+  const Descriptor* desc = message->GetDescriptor();
+  json_object_object_foreach(rule_object, key, value) {
+    // get a descriptor for the current field
+    const FieldDescriptor* field = desc->FindFieldByName(key);
+    if (field == nullptr) {
+      return false;
+    }
+    // Check the type of the field
+    switch (field->type()) {
+      case FieldDescriptor::TYPE_STRING: {
+        // If the field is repeated use the repeated field methods
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
+          // Check each rule in the array against all message array elements
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+
+            std::string rule_string =
+                json_object_get_string(json_object_array_get_idx(value, j));
+            std::regex reg(rule_string);
+            // Check rule against each message array element
+            for (int i = 0; i < repeated_count; i++) {
+              std::string g = refl->GetRepeatedString(*message, field, i);
+              // Use regex to match strings
+              if (!std::regex_match(g, reg)) {
+                found = true;
+              }
+            }
+            if (!found) {
+              return false;
+            }
+          }
+        } else {
+          // Get the string for the field
+          std::string g = refl->GetString(*message, field);
+          std::string rule_string = json_object_get_string(value);
+
+          std::regex reg(rule_string);
+          // Use regex to match
+          if (!std::regex_match(g, reg)) {
+            return false;
+          }
+        }
+        break;
+      }
+
+      case FieldDescriptor::TYPE_INT32: {
+        // Use the reflection object to get the data at the given field
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
+
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+            int32_t rule_int =
+                json_object_get_int(json_object_array_get_idx(value, j));
+            for (int i = 0; i < repeated_count; i++) {
+              int32_t g = refl->GetRepeatedInt32(*message, field, i);
+              if (g != rule_int) {
+                found = true;
+              }
+            }
+            if (!found) {
+              return false;
+            }
+          }
+        } else {
+          // Get both ints to verify they are equal
+          int32_t g = refl->GetInt32(*message, field);
+          int32_t rule_int = json_object_get_int(value);
+          if (g != rule_int) {
+            return false;
+          }
+        }
+        break;
+      }
+
+      case FieldDescriptor::TYPE_MESSAGE: {
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
+          // Check each rule in the array against all message array elements
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+            json_object* rule_array_obj = json_object_array_get_idx(value, j);
+            // Check rule against each message array element
+            for (int i = 0; i < repeated_count; i++) {
+              if (MatchMessage(&refl->GetRepeatedMessage(*message, field, i),
+                               rule_array_obj)) {
+                found = true;
+              }
+            }
+            if (!found) {
+              return false;
+            }
+          }
+        } else {
+          // Recursively call this method
+          if (!MatchMessage(&refl->GetMessage(*message, field), value)) {
+            return false;
+          }
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  // If all of the checks passed and did not return false then the rule is a
+  // match and returns true
+  return true;
 }
 
 }  // namespace rules

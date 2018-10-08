@@ -32,23 +32,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <list>
 #include <map>
 #include <string>
-#include <core/dbus/stub.h>
+#include "json-c/json.h"
 
 namespace adk {
 namespace rules {
-/**
-  * @class Message
-  *
-  * @brief Container class that contains the three elements that makes up a
-  * message on the IPC.
-  */
-class Message {
- public:
-  std::string emitter_namespace_;
-  std::string name_;
-  std::map<std::string, core::dbus::types::Variant> payload_;  // in regex form
-  Message() {}
-};
 
 /**
   * @class Rule
@@ -58,9 +45,8 @@ class Message {
   */
 class Rule {
  public:
-  std::string key_;
-  std::string payload_;
-  Message output_;
+  json_object* match_json;
+  std::string output_proto_text;
 };
 
 /**
@@ -71,7 +57,6 @@ class Rule {
   */
 class SignalFilter {
  public:
-  std::string emitter_namespace_;
   std::string name_;
   std::list<Rule> rule_list_;
 };
