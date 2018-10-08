@@ -33,7 +33,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 
 #include "file-system-interface.h"
-#include "adk/ipc/serviceemitter.h"
 
 namespace adk {
 namespace button {
@@ -48,15 +47,12 @@ namespace button {
 class ButtonManager {
  public:
   /**
-   * @brief Initialise button manager with a pointer to the parent IPC service
-   * that shall be used to emit ADK status signals, and a pointer to an
+   * @brief Initialise button manager with a pointer to an
    * implementation of the file system interface that shall be used to access
    * the /dev/input subsystem, monitor for events, etc.
-   * @param[in] ipc_service Pointer to the parent IPC service.
    * @param[in] file_system Pointer to the Linux file system interface.
    */
-  ButtonManager(ipc::Emitter* ipc_service,
-                posix::FileSystemInterface* file_system);
+  explicit ButtonManager(posix::FileSystemInterface* file_system);
 
   ~ButtonManager();
 
