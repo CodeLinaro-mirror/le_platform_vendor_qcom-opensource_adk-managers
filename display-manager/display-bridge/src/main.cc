@@ -28,18 +28,20 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <core/posix/signal.h>
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/servicelistener.h>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
-#include "display-bridge-service.h"
+#include "display-bridge.h"
+
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
+#define ADK_LOG_LEVEL adk_log_level::INFO
+#include "adk/log.h"
+
 #define DEBUG
-using std::cerr;
-using std::endl;
-using adk::display::DisplayBridgeService;
+using adk::display::DisplayBridge;
+
 int main(int argc, const char* argv[]) {
   std::string program_name(argv[0]);
   bool running_as_cgi = false;
@@ -60,8 +62,7 @@ int main(int argc, const char* argv[]) {
       // set the dbus session environment variable.
       if (setenv("DBUS_SESSION_BUS_ADDRESS", line.substr(pos + 1).c_str(),
                  true) != 0) {
-        std::cerr << "ERROR FATAL: Unable to set environment variable"
-                  << std::endl;
+        ADK_LOG_ERROR("FATAL: Unable to set environment variable");
         exit(EXIT_FAILURE);
       }
     }
@@ -69,9 +70,7 @@ int main(int argc, const char* argv[]) {
   }
   // if the environment variable cannot be found. exit the program.
   if (getenv("DBUS_SESSION_BUS_ADDRESS") == NULL) {
-    std::cerr << "ERROR FATAL: DBUS_SESSION_BUS_ADDRESS environment variable "
-                 "not found"
-              << std::endl;
+    ADK_LOG_ERROR("ERROR FATAL: DBUS_SESSION_BUS_ADDRESS environment variable not found");
     exit(EXIT_FAILURE);
   }
 
@@ -89,31 +88,20 @@ int main(int argc, const char* argv[]) {
   // service before terminating.
   signaltrap->signal_raised().connect(
       [signaltrap](core::posix::Signal) { signaltrap->stop(); });
-  auto display_manager =
-      adk::ipc::resolve_service_on_bus<adk::ipc::Service,
-                                        DisplayBridgeService>();
+  DisplayBridge display_manager;
 
-  display_manager->SetRunAsCGI(running_as_cgi);
+  display_manager.SetRunAsCGI(running_as_cgi);
   // Launch a ADK connection for this service
-  auto serverthread = std::move(std::thread{[display_manager, signaltrap]() {
-    // Launch a ADK IPC connection for the server side
-    if (display_manager->adk::ipc::Listener::LaunchConnection() == false) {
-      signaltrap->stop();
-    }
-  }});
+  display_manager.Start();
 
   // Start listening for system incoming signals and block program
   // until signaltrap->stop() is called.
   signaltrap->run();
 
-  display_manager->Stop();
+  display_manager.Stop();
 #ifdef DEBUG
-  std::cout << "Display manager Stopped" << std::endl;
+  ADK_LOG_INFO("Display manager Stopped");
 #endif  // DEBUG
-
-  if (serverthread.joinable()) {
-    serverthread.join();
-  }
 
   return 0;
 }

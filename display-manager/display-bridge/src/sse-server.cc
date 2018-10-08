@@ -38,6 +38,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <thread>
 #define RECEIVE_BUFFER_LENGTH 500
+
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
+#define ADK_LOG_LEVEL adk_log_level::INFO
+#include "adk/log.h"
+
 #define DEBUG
 
 using adk::display::SSEServer;
@@ -59,7 +64,7 @@ SSEServer::~SSEServer() {
   close(self_->server_socket);
   close(self_->server_file_descriptor);
 #ifdef DEBUG
-  std::cout << "SSE Server closed" << std::endl;
+  ADK_LOG_INFO("SSE Server closed");
 #endif  // DEBUG
 }
 
@@ -68,7 +73,7 @@ bool SSEServer::StartServer(bool run_as_cgi) {
   // If the program is running in CGI mode get the CGI query string from the
   // QUERY_STRING environment variable
   if (self_->connection_callback == 0) {
-    std::cerr << "ERROR: Server Started without callback" << std::endl;
+    ADK_LOG_ERROR("Server Started without callback");
     return false;
   }
   if (run_as_cgi) {
@@ -76,8 +81,7 @@ bool SSEServer::StartServer(bool run_as_cgi) {
     if ((environment_variable = std::getenv("QUERY_STRING")) != NULL) {
       self_->connection_callback(environment_variable);
     } else {
-      std::cerr << "ERROR: QUERY_STRING environment variable not found"
-                << std::endl;
+      ADK_LOG_ERROR("QUERY_STRING environment variable not found");
       return false;
     }
     // Emit an event to tell the web application that the SSE server has started
@@ -97,7 +101,7 @@ bool SSEServer::StartServer(bool run_as_cgi) {
     struct sockaddr_in address;
     int opt = 1;
     if ((server_fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
-      std::cerr << "ERROR: Failed to create socket" << std::endl;
+      ADK_LOG_ERROR("Failed to create socket");
       close(server_fd);
       return false;
     }
@@ -105,7 +109,7 @@ bool SSEServer::StartServer(bool run_as_cgi) {
 
     if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR | SO_REUSEPORT, &opt,
                    sizeof(opt))) {
-      std::cerr << "ERROR: Failed to set socket options" << std::endl;
+      ADK_LOG_ERROR("Failed to set socket options");
       return false;
     }
 
@@ -115,14 +119,13 @@ bool SSEServer::StartServer(bool run_as_cgi) {
 
     // bind the socket to the address.
     if (bind(server_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
-      std::cerr << "ERROR: Failed to bind socket" << std::endl;
+      ADK_LOG_ERROR("Failed to bind socket");
       return false;
     }
     // begin listening to incomming connections the backlog determines the
     // number of pending connections that cna exist
     if (listen(server_fd, kBacklog) < 0) {
-      std::cerr << "ERROR: Failed to begin listening for connections"
-                << std::endl;
+      ADK_LOG_ERROR("Failed to begin listening for connections");
       return false;
     }
     // Start the connection handling thread.
@@ -154,6 +157,9 @@ bool SSEServer::SendEvent(const std::string &data,
   std::string event_string = "event: " + event_name + "\r\n";
   std::string data_string = "data: " + data + "\r\n\r\n";
 
+  ADK_LOG_INFO("Sending SSE Event:\n%s\n%s\n%s", header.c_str(),
+               event_string.c_str(),
+               data_string.c_str());
   // If running in CGI mode then send the SSE event to stdout
   if (self_->run_as_cgi) {
     std::cout << header;
@@ -185,13 +191,12 @@ void SSEServer::ConnectionListenWorker() {
              accept(self_->server_file_descriptor, (struct sockaddr *)&address,
                     reinterpret_cast<socklen_t *>(&addrlen))) < 0) {
       close(server_socket);
-      std::cerr << "accept failed" << std::endl;
     } else {
 #ifdef DEBUG
       // Print out the connecting ip address as known to the application
       char address_string[INET_ADDRSTRLEN];
       inet_ntop(AF_INET, &(address.sin_addr), address_string, INET_ADDRSTRLEN);
-      std::cout << "Connection request from: " << address_string << std::endl;
+      ADK_LOG_INFO("Connection request from: %s", address_string);
 #endif  // DEBUG
       // Block connections if not from localhost
       if (ntohl(address.sin_addr.s_addr) == kLocalHostAddress) {
@@ -199,7 +204,7 @@ void SSEServer::ConnectionListenWorker() {
         char receive_buffer[RECEIVE_BUFFER_LENGTH] = {0};
         recv(server_socket, receive_buffer, sizeof(receive_buffer), 0);
 #ifdef DEBUG
-        std::cout << "RECEIVED:" << receive_buffer << std::endl;
+        ADK_LOG_INFO("RECEIVED: %s", receive_buffer);
 #endif  // DEBUG
         // Update server_socket for active connection.
         self_->server_socket = server_socket;
