@@ -194,6 +194,34 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     AdkMessage send_message;
     config_ = adk::config::Config::Create(CONFIG_FILENAME);
 
+    /// Unit test for prompt location.
+    {
+        std::string prompt_location;
+        config_->Read(&prompt_location, kPromptLocation);
+        ASSERT_EQ(0, prompt_location.compare("/usr/share/sounds/vipertooth/"));
+    }
+
+    /// Unit test for supported file formats list in prompt controller.
+    {
+        int max_supported_formats;
+        config_->Read(&max_supported_formats, kFormatCount);
+        ASSERT_EQ(3, max_supported_formats);
+
+        std::list<std::string> formats;
+        std::string file_format;
+        for (int i = 0; i < max_supported_formats; i++) {
+            config_->Read(&file_format, i, kFormat, kExtn);
+            formats.push_back(file_format);
+        }
+
+        ASSERT_EQ(0, (formats.front()).compare("wav"));
+        formats.pop_front();
+        ASSERT_EQ(0, (formats.front()).compare("ogg"));
+        formats.pop_front();
+        ASSERT_EQ(0, (formats.front()).compare("mp3"));
+        formats.pop_front();
+    }
+
     gResp_.flag_ = AMFlags::NONE;
     {
         auto mute_toggle_msg = send_message.mutable_audio_mute_toggle();

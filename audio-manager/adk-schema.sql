@@ -63,3 +63,14 @@ INSERT INTO config_table VALUES ("audio.manager.volume", 0.5, 0.5, 2, 0, 0);
 
 INSERT INTO meta_table(value_type, value_constraints, description) VALUES ("bool", NULL, "Mute");
 INSERT INTO config_table VALUES ("audio.manager.mute", 0, 0, 3, 0, 0);
+
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",NULL,"Default location for prompt");
+INSERT INTO config_table VALUES ("audio.manager.prompt_location", "/usr/share/sounds/vipertooth/", "/usr/share/sounds/vipertooth/", 4, 0, 0);
+
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("int", NULL, "Number of file formats supported");
+INSERT INTO config_table VALUES ("audio.manager.file.format.count",3,3,5,0,0);
+
+INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'{"list":["wav","ogg","mp3"]}',"Supported file formats");
+INSERT INTO config_table VALUES ("audio.manager.file.format.0.extn","wav","wav",6,0,0);
+INSERT INTO config_table VALUES ("audio.manager.file.format.1.extn","ogg","ogg",6,0,0);
+INSERT INTO config_table VALUES ("audio.manager.file.format.2.extn","mp3","mp3",6,0,0);

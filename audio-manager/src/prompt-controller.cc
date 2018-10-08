@@ -56,7 +56,6 @@ using namespace std::placeholders;
 
 PromptController::PromptController(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-    dir_loc_ = "/usr/share/sounds/vipertooth/";
 }
 
 PromptController::~PromptController() = default;
@@ -105,7 +104,7 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
     dir_loc = opendir(dir_loc_.c_str());
     struct pollfd fds_[2];
     bool prompt_found = false;
-    bool pref_format[MAX_SUPPORTED_FORMATS] = {false};
+    bool pref_format[(int)format_count_] = {false};
     std::string f_format;
 
     if (dir_loc) {
@@ -116,12 +115,15 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
             if (prompt_sep != std::string::npos) {
                 auto file_search = file_name.substr(0, prompt_sep);
                 auto format_search = file_name.substr(prompt_sep + 1);
-                for (int i = 0; i < MAX_SUPPORTED_FORMATS; i++) {
-                    if ((formats[i].compare(format_search) == 0) && (voice_prompt_search == file_search)) {
-                        prompt_found = true;
-                        pref_format[i] = true;
-                        if (i == 0)
-                            break;
+                if (voice_prompt_search == file_search) {
+                    int i = 0;
+                    for (auto it = formats.begin(); it != formats.end(); it++, i++) {
+                        if (((*it).compare(format_search) == 0)) {
+                            prompt_found = true;
+                            pref_format[i] = true;
+                            if (i == 0)
+                                break;
+                        }
                     }
                 }
             }
@@ -129,10 +131,12 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
     } else if (!dir_loc) {
         ADK_LOG_ERROR("Invalid Directory Location");
     }
+
     if (prompt_found) {
-        for (int i = 0; i < MAX_SUPPORTED_FORMATS; i++) {
+        int i = 0;
+        for (auto it = formats.begin(); it != formats.end(); it++, i++) {
             if (pref_format[i] == true) {
-                f_format = formats[i];
+                f_format = (*it);
                 break;
             }
         }
@@ -222,6 +226,36 @@ void PromptController::AddSender() {
 }
 
 void PromptController::Init() {
+    /// Loads location of prompts from database.
+    if (audio_manager_.Load(kPromptLocation, &dir_loc_))
+        ADK_LOG_INFO("Prompt Location: %s\n", dir_loc_.c_str());
+    else {
+        ADK_LOG_INFO("Unable to load Prompt Location from database\n");
+        dir_loc_ = "/usr/share/sounds/vipertooth/";
+    }
+
+    /// Loads list of supported file formats from database.
+    std::string file_format;
+    int count;
+
+    if (audio_manager_.Load(kFormatCount, &count)) {
+        format_count_ = count;
+        for (int i = 0; i < format_count_; i++) {
+            audio_manager_.Load(kFormat, i, kExtn, &file_format);
+            formats.push_back(file_format);
+        }
+    } else {
+        format_count_ = 3;
+        formats = {"wav", "ogg", "mp3"};
+    }
+
+    ADK_LOG_INFO("Supported file format list: ");
+
+    for (auto it = formats.cbegin(); it != formats.cend(); it++)
+        ADK_LOG_INFO("%s ", (*it).c_str());
+
+    ADK_LOG_INFO("\n");
+
     exit_fd_ = eventfd(0, 0);
 }
 
