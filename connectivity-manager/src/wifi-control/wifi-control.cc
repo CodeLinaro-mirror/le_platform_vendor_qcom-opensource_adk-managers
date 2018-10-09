@@ -53,6 +53,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using adk::config::Config;
 
+// Skip modifying the default Wi-Fi configuration parameters
+// (other than AP SSID and password) for the time being.
+#define UPDATE_WIFI_MISCELLANEOUS_PARAMS 0
+
 namespace adk {
 namespace connectivity {
 namespace wifi {
@@ -396,8 +400,8 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         bool connected = false;
 
-        //  Wait for the STA connection to AP
-        if (WaitForConnectionToAP()) {
+        //  Wait for the STA connection to AP when Wi-Fi is enabled
+        if (onboarded && WaitForConnectionToAP()) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi STA mode connect success");
           connected = true;
         } else {
@@ -533,16 +537,20 @@ void WiFiControl::Private::WiFiControlRXThread() {
         homeAP =
             received_command.payload_adk_ipc.find("homeAP")->second.as<bool>();
 
-        if (STAConnectWithAP(ssid,passphrase) && homeAP) {
+        if (STAConnectWithAP(ssid, passphrase)){
           //  The connection to AP successful, so take a backup of this
-          //  wpa_supplicant.conf file if it's a homeAP
-          ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
-          SetWiFiSTAhomeAPConnected(true);
-          if (!BackupHomeAPWPASupplicantConf()) {
-            ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
+          //  wpa_supplicant.conf file if it's the homeAP as it's required
+          //  to revert to home-AP if a new connection fails later
+          if (homeAP) {
+            ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
+            SetWiFiSTAhomeAPConnected(true);
+            if (!BackupHomeAPWPASupplicantConf()) {
+              ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
+            }
           }
         } else {
-          //  Initiate a connection to homeAP if it was connected before
+          //  New connection failed, initiate a connection to homeAP
+          //  if it was connected before
           STAConnectWithHomeAP();
         }
       }
@@ -1129,14 +1137,9 @@ bool WiFiControl::Private::GetWiFiSTAhomeAPAutoConnect(bool *auto_connect) {
 
 bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   std::string onboard_ap_ssid;
-  std::string onboard_ap_country_code;
   std::string onboard_ap_ssid_prefix;
-  std::string onboard_ap_hw_mode;
-  std::string onboard_ap_channel;
-  std::string onboard_ap_ht_capab;
   std::string serial_num;
   std::string cmd;
-  std::string onboard_ap_ignore_broadcast_ssid;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::UpdateWiFiOnboardAPConfig()");
 
@@ -1179,6 +1182,14 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     ADK_LOG_ERROR("Wi-Fi-Control::Onboard AP SSID read config failed ");
     return false;
   }
+
+#if UPDATE_WIFI_MISCELLANEOUS_PARAMS == 1
+
+  std::string onboard_ap_country_code;
+  std::string onboard_ap_hw_mode;
+  std::string onboard_ap_channel;
+  std::string onboard_ap_ht_capab;
+  std::string onboard_ap_ignore_broadcast_ssid;
 
   //  Set Onboard soft-AP hw_mode
   if (connectivity_wifi_config->Read(&onboard_ap_hw_mode,
@@ -1289,6 +1300,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     ADK_LOG_ERROR("Wi-Fi-Control::ignore_broadcast_ssid config failed");
     return false;
   }
+#endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
 
   if (sta_enabled) {
     ADK_LOG_DEBUG("Wi-Fi-Control::restore sta_mode_hostapd.conf");
@@ -1341,20 +1353,6 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   std::string  cmd;
   std::string  mlan_ap_ssid;
   std::string  mlan_ap_password;
-  std::string  mlan_ap_channel;
-  std::string  mlan_ap_beacon_int;
-  std::string  mlan_ap_wmm_enable;
-  std::string  mlan_ap_dtim_period;
-  std::string  mlan_ap_country_code;
-  std::string  mlan_ap_hw_mode;
-  std::string  mlan_ap_ht_capab;
-  std::string  mlan_ap_ieee80211d;
-  std::string  mlan_ap_ieee80211h;
-  std::string  mlan_ap_ieee80211n;
-  std::string  mlan_ap_ieee80211ac;
-  std::string  mlan_ap_max_num_sta;
-
-  std::string  mlan_ap_ignore_broadcast_ssid;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Backup UpdateWiFiMLANAPConfig()");
 
@@ -1384,6 +1382,23 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     ADK_LOG_ERROR("Wi-Fi-Control::MLAN AP get credentials failed");
     return false;
   }
+
+#if UPDATE_WIFI_MISCELLANEOUS_PARAMS == 1
+
+  std::string  mlan_ap_channel;
+  std::string  mlan_ap_beacon_int;
+  std::string  mlan_ap_wmm_enable;
+  std::string  mlan_ap_dtim_period;
+  std::string  mlan_ap_country_code;
+  std::string  mlan_ap_hw_mode;
+  std::string  mlan_ap_ht_capab;
+  std::string  mlan_ap_ieee80211d;
+  std::string  mlan_ap_ieee80211h;
+  std::string  mlan_ap_ieee80211n;
+  std::string  mlan_ap_ieee80211ac;
+  std::string  mlan_ap_max_num_sta;
+
+  std::string  mlan_ap_ignore_broadcast_ssid;
 
   //  Set MLAN AP channel number
   if (connectivity_wifi_config->Read(&mlan_ap_channel,
@@ -1636,6 +1651,7 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     ADK_LOG_ERROR("Wi-Fi-Control::MLAN AP ignore_broadcast_ssid config failed");
     return false;
   }
+#endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
 
   ADK_LOG_DEBUG("Wi-Fi-Control::restore sta_mode_hostapd.conf");
   cmd.append("adk_wifi_config_update");
@@ -2046,7 +2062,7 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
 bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
                                             const std::string &password) {
 
-  ADK_LOG_DEBUG("Connectivity-Manager::STA connect AP: %s, password: %s",
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s",
                  ssid.c_str(), password.c_str());
 
 #define ADD_QUOTE "\""
@@ -2169,19 +2185,12 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
 
 //  Activate Wi-Fi after changing modes
 bool WiFiControl::Private::ActivateWiFi() {
-  //  TO-DO: qcmap_control->activateWlan() is not taking the
-  //  mode changes (AP ---> AP+STA ---> STA, etc.),
-  //  so disable and enable WLAN for now!
+  ADK_LOG_DEBUG("Wi-Fi-Control::ActivateWiFi()");
 
-  if (!qcmap_control->enableWlan(false)) {
-    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disable during ActivateWiFi failed");
+  if (!qcmap_control->activateWlan()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::activateWlan() failed");
     return false;
   }
-  if (!qcmap_control->enableWlan(true)) {
-    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi enable during ActivateWiFi failed");
-    return false;
-  }
-
   return true;
 }
 
