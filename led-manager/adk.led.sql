@@ -203,6 +203,7 @@ INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.background_rgb','#
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.head_size','0.06','0.1',27,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_size','0.2','0.3',28,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.rps','-1.0','1',24,0,0);
+INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_grows','0','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.group','0','0',29,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.head_rgb','#f0f0f0','#0000ff',21,0,0);
