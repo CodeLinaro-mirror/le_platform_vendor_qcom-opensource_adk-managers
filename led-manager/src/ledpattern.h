@@ -385,6 +385,8 @@ class TrailLEDPattern : public LedPattern {
   *the set of LEDs in the groups
   * ui.led.direction_pattern.N.body_size = <float> range 0 to 1 as a ratio of
   *the set of LEDs in the groups
+  * ui.led.direction_pattern.N.body_grows = <bool> If set the body of the
+  *pattern will fade after the direction has been indicated.
   * ui.led.direction_pattern.N.rps = <float> Speed or trail in revolutions per
   *second (update rate is 50ms)
   * ui.led.direction_pattern.\<Pattern Num>.group = \<Functional group this
@@ -402,7 +404,7 @@ class DirectionLEDPattern : public LedPattern {
    */
 
   DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
-                      float body_size, float rps,
+                      float body_size, bool body_grows, float rps,
                       std::shared_ptr<AppFunctionInterface> group);
   ~DirectionLEDPattern();
 
