@@ -473,7 +473,7 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
        pat1 = new adk::led::TrailLEDPattern(col1, col2, col3,
                0.1, 0.3,  // head is 10%, body is 30%
                0, -1.0,   // Start angle 0 degrees, 1 rev per second or 20 steps per second
-               false,     // body does not grow
+               false,     // body does not grow 
                0 /* infinite pulses*/, final_rgb,
                gp1);
 
@@ -515,73 +515,195 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
        }
 }
 
-/* Direction Type tests
- * leds = 16
- *   From 0, 90, 180, 270 degrees
- *   Body > 0.5
- *
- */
-TEST(DirectionTests, DirectionTestFrom90) {
-       auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+class DirectionTestsSet :
+    public ::testing::TestWithParam<float> {
+};
 
-       auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
-       adk::led::DirectionLEDPattern* pat1;
 
-       adk::led::RGB col1(0xff, 0xff, 0xff);
-       adk::led::RGB col2(0xc8, 0, 0);
-       adk::led::RGB col3(0, 0, 0x44);
+TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
+  auto ledgp1 = std::make_shared<adk::led::LedGroup>();
 
-       int max_leds = 16;
-       int target_angle = 270;
+  auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+  adk::led::DirectionLEDPattern* pat1;
 
-       std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
-       for (int i=0; i < max_leds; i++) {
-         leds[i] = std::make_shared<adk::led::testLED>();
-       }
+  adk::led::RGB col1(0xff, 0xff, 0xff);
+  adk::led::RGB col2(0xc8, 0, 0);
+  adk::led::RGB col3(0, 0, 0x44);
 
-       // Create the LED list to run the 'trail' pattern on
-       for (int i=0; i < max_leds; i++) {
-           ledgp1->AddLed(leds[i]);
-       }
+  int max_leds = 10;  // The test assertions assume max_leds = 10
+  int target_angle = GetParam();
 
-       pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
-               0.1, 0.3,  // head size, body size
-               0.5,  // revs per second
-               gp1);
+  std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+  for (int i=0; i < max_leds; i++) {
+    leds[i] = std::make_shared<adk::led::testLED>();
+  }
 
-       pat1->Start(target_angle);
-       std::this_thread::sleep_for(
-               std::chrono::duration<int, std::milli>(2500));
-       pat1->Stop();
-       delete (pat1);
+  // Create the LED list to run the 'trail' pattern on
+  for (int i=0; i < max_leds; i++) {
+      ledgp1->AddLed(leds[i]);
+  }
 
-#ifdef OUTPUT_FOR_LED_SIMULATOR
-       std::cout << "prep for led ring " << std::endl;
-       std::cout << std::hex;
-       for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
-           std::cout << "\"";
-           for (int i=0; i < max_leds; i++) {
-               adk::led::RGB temp = leds[i]->transition_cols_[j];
-               std::cout << " #";
-               std::cout << std::setfill('0') << std::setw(2) << temp.red_;
-               std::cout << std::setfill('0') << std::setw(2) << temp.green_;
-               std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
-           }
-           std::cout << "\"," << std::endl;
-       }
-#endif
+  pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
+          0.1, 0.0,  // head size, body size
+          false,  // body does not grow; tests the Alexa use case
+          1.0,  // revs per second
+          gp1);
 
-       /* Check that the first set of LED colours has the HEAD at the target-180 degrees
-        * and that the last one has the head colour at target position.
-        */
-       int expected_start_led_index = max_leds - ((max_leds * target_angle)/360);
-       int expected_end_led_index = (max_leds * target_angle)/360;
-       int test_set_size = leds[0]->transition_cols_.size()-1;
+  pat1->Start(target_angle);
+  std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(1100));
+  pat1->Stop();
+  delete (pat1);
 
-       ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
-       ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[test_set_size].red_, col1.red_);
+  /* Check that the first set of LED colours has the HEAD at the target-180 degrees
+   * and that the last one has the head colour at target position.
+   */
+  int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
+  int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
+  int test_set_size = leds[0]->transition_cols_.size()-1;
+  expected_start_led_index %= max_leds;
+  expected_end_led_index %= max_leds;
+
+  // Start should be just head and background
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col3.red_);
+  // Final should be head and back in this test because body size is 0.0
+  ASSERT_NE(leds[expected_start_led_index]->transition_cols_[test_set_size].red_, col2.red_);
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[test_set_size].red_, col1.red_);
 }
 
+TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
+  auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+  auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+  adk::led::DirectionLEDPattern* pat1;
+
+  adk::led::RGB col1(0xff, 0xff, 0xff);
+  adk::led::RGB col2(0xc8, 0, 0);
+  adk::led::RGB col3(0, 0, 0x44);
+
+  int max_leds = 10;
+  int target_angle = GetParam();
+
+  std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+  for (int i=0; i < max_leds; i++) {
+    leds[i] = std::make_shared<adk::led::testLED>();
+  }
+
+  // Create the LED list to run the 'trail' pattern on
+  for (int i=0; i < max_leds; i++) {
+      ledgp1->AddLed(leds[i]);
+  }
+
+  pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
+          0.1, 1.0,  // head size, body size
+          false,  // body does not grow; tests the Alexa use case
+          1.0,  // revs per second
+          gp1);
+
+  pat1->Start(target_angle);
+  std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(1100));
+  pat1->Stop();
+  delete (pat1);
+
+  /* Check that the first set of LED colours has the HEAD at the target-180 degrees
+   * and that the last one has the head colour at target position.
+   */
+  int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
+  int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
+  int test_set_size = leds[0]->transition_cols_.size()-1;
+  expected_start_led_index %= max_leds;
+  expected_end_led_index %= max_leds;
+
+  // Start should be just head and background
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col3.red_);
+  // Final should be head and body in this test because body size is 1.0
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[test_set_size].red_, col2.red_);
+  // Head is just 0.1 so there should only be 1 'head_col'
+  int other_side = (expected_end_led_index+1) % max_leds;
+  ASSERT_NE(leds[other_side]->transition_cols_[test_set_size].red_, col1.red_);
+  other_side =  (expected_end_led_index - 1);
+  if (other_side < 0) {
+    other_side += max_leds;
+  }
+  ASSERT_NE(leds[other_side]->transition_cols_[test_set_size].red_, col1.red_);
+}
+
+
+TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
+  auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+  auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+  adk::led::DirectionLEDPattern* pat1;
+
+  adk::led::RGB col1(0xff, 0xff, 0xff);
+  adk::led::RGB col2(0xc8, 0, 0);
+  adk::led::RGB col3(0, 0, 0x44);
+
+  int max_leds = 10;  // The test assertions assume max_leds = 10
+  int target_angle = GetParam();
+
+  std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+  for (int i=0; i < max_leds; i++) {
+    leds[i] = std::make_shared<adk::led::testLED>();
+  }
+
+  // Create the LED list to run the 'trail' pattern on
+  for (int i=0; i < max_leds; i++) {
+      ledgp1->AddLed(leds[i]);
+  }
+
+  pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
+          0.1, 0.2,  // head size, body size
+          false,  // body does not grow; tests the Alexa use case
+          1.0,  // revs per second
+          gp1);
+
+  pat1->Start(target_angle);
+  std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(1100));
+  pat1->Stop();
+  delete (pat1);
+
+  /* Check that the first set of LED colours has the HEAD at the target-180 degrees
+   * and that the last one has the head colour at target position.
+   */
+  int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
+  int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
+  int test_set_size = leds[0]->transition_cols_.size()-1;
+  expected_start_led_index %= max_leds;
+  expected_end_led_index %= max_leds;
+
+  // Start should be just head and background
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col3.red_);
+  // Final should be head and body in this test because body size is 0.2
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[test_set_size].red_, col3.red_);
+  // Since body is 0.2, we should have 2 body colours after the head
+  int check_idx = (expected_end_led_index+1) % max_leds;
+  for (int i =0; i< 2; i++) {
+      ASSERT_EQ(leds[check_idx]->transition_cols_[test_set_size].red_, col2.red_);
+      ++check_idx;
+      check_idx %= max_leds;
+  }
+  // check next one is background
+  ASSERT_EQ(leds[check_idx]->transition_cols_[test_set_size].red_, col3.red_);
+  check_idx = (expected_end_led_index-1);
+  if (check_idx == -1) {
+      check_idx = max_leds-1;
+  }
+  for (int i =0; i< 2; i++) {
+      ASSERT_EQ(leds[check_idx]->transition_cols_[test_set_size].red_, col2.red_);
+      --check_idx;
+      if (check_idx == -1) {
+          check_idx = max_leds-1;
+      }
+  }
+  // check next one is background
+  ASSERT_EQ(leds[check_idx]->transition_cols_[test_set_size].red_, col3.red_);
+}
 
 TEST(BasicTypeTests, BasicTest1Pattern) {
     auto ledgp1 = std::make_shared<adk::led::LedGroup>();
@@ -888,6 +1010,9 @@ TEST(ConfigTests, ConfirmDbLoadsCorrectly) {
     // the db file supplied for unit tests.
     ASSERT_FALSE(NULL == led_config_.get());
 }
+
+const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.};
+INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
 
 int main(int argc, char **argv) {
     testing::InitGoogleTest(&argc, argv);

@@ -93,7 +93,7 @@ class LedGroup {
    * \param body_size The ratio of the number of LEDs to the body (0.5 means use
    *half the LEDs for the body)
   **/
-  void SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_pos,
+  void SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb, double head_pos,
                 float head_size, bool forwards, float body_size) const;
 
   /**
@@ -116,8 +116,9 @@ class LedGroup {
    *
    * All LEDs not in the head or body set are set to the back_rgb colour.
   **/
-  void Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head1_pos,
-                  float head2_pos, float head_size, float body_size) const;
+  void Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
+          double head_pos, double symmetry_pos,
+          float head_size, float body_size) const;
 
  private:
   std::vector<std::shared_ptr<BaseLED>>
