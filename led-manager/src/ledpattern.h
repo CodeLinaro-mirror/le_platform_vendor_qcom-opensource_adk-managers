@@ -98,6 +98,11 @@ class LedPattern {
       (1000 / kUpdateRate);    // milliseconds between LED pattern updates
   const int kHalfSecondMS = 500;
 
+  const int kDegreesInACircle = 360;
+  const int kDegreesInASemicircle = 180;
+
+  const double kZeroRps = 0.0;
+
   std::shared_ptr<AppFunctionInterface> group_;  //!< Pointer to group which is
                                                  //! called by the pattern during
                                                  //! its transitions.
@@ -403,8 +408,9 @@ class DirectionLEDPattern : public LedPattern {
    *  @param group The group to which this LED pattern belongs
    */
 
-  DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
-                      float body_size, bool body_grows, float rps,
+  DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
+                      float head_size, float body_size,
+                      bool body_grows, float rps,
                       std::shared_ptr<AppFunctionInterface> group);
   ~DirectionLEDPattern();
 
@@ -414,6 +420,8 @@ class DirectionLEDPattern : public LedPattern {
   void Stop();                              //!< Stop the LED pattern
 
  private:
+  enum DirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
+
   RGB head_rgb_;
   RGB body_rgb_;
   RGB back_rgb_;

@@ -376,7 +376,7 @@ TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       initial_angle_(initial_angle), rps_(rps), body_grows_(body_grows),
       repeat_count_(t_repeat_count), final_rgb_(final_rgb),
       thread_started_(false), LedPattern(group) {
-  initial_angle_ %= 360;
+  initial_angle_ %= kDegreesInACircle;
   if (repeat_count_ < 0) {
       repeat_count_ = 0;
   }
@@ -414,7 +414,7 @@ void TrailLEDPattern::ThreadFn() {
     thread_started_ = false;
     return;
   }
-  float pos = initial_angle_ / 360.0;  // convert to ratio for LED group API
+  float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
   bool fwd = rps_ > 0.0 ? true : false;
   float vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
   float body_actual_size;
@@ -469,18 +469,22 @@ DirectionLEDPattern::~DirectionLEDPattern() {}
 
 // LedPattern class implementation for Type 3 patterns
 DirectionLEDPattern::DirectionLEDPattern(
-    RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size, float body_size,
-    bool body_grows, float rps, std::shared_ptr<AppFunctionInterface> group)
+    RGB head_rgb, RGB body_rgb, RGB back_rgb,
+    float head_size, float body_size,
+    bool body_grows,
+    float rps,
+    std::shared_ptr<AppFunctionInterface> group)
     : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
-      head_size_(head_size), body_size_(body_size), rps_(rps),
-      body_grows_(body_grows), thread_started_(false), LedPattern(group) {}
+      head_size_(head_size), body_size_(body_size),
+      body_grows_(body_grows), rps_(rps),
+      thread_started_(false), LedPattern(group) {}
 
 void DirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {
     Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
-  target_angle_ = fmod(target_angle, 360.0);
+  target_angle_ = target_angle % kDegreesInACircle;
   group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
@@ -508,10 +512,14 @@ void DirectionLEDPattern::ThreadFn() {
     return;
   }
 
-  int opposite_angle = target_angle_ + 180;
-  opposite_angle %= 360;
-  float pos1 = opposite_angle / 360.0;
-  float pos2 = pos1;
+  if (rps_ == kZeroRps) {  // illegal speed
+    return;
+  }
+
+  int opposite_angle = target_angle_ + kDegreesInASemicircle;
+  opposite_angle %= kDegreesInACircle;
+  double pos1 = opposite_angle / (double)kDegreesInACircle;
+  double sym = pos1;  // pos2 is the 'middle'
 
   float vel = fabs(rps_) / kUpdateRateReciprocal;  // degrees per update rate
   float body_actual_size;
@@ -521,27 +529,24 @@ void DirectionLEDPattern::ThreadFn() {
     body_actual_size = body_size_;
   }
 
-  int state = 0;  // 0 is aiming for target, 1 is body decaying
+
+  int state = IS_HEAD;  // 0 is aiming for target, 1 is body decaying
   int steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterations in 180 degrees
 
   while (!stop_thread_) {
       group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
-                                       pos2, head_size_, body_actual_size);
+                                       sym, head_size_, body_actual_size);
 
       // Update head position for each of the trails
-    if (state == 0) {  // Head moving towards target
+    if (state == IS_HEAD) {  // Head moving towards target
       pos1 = pos1 + vel;
       if (pos1 > 1.0) {
         pos1 -= 1.0;
       }
-      pos2 = pos2 - vel;
-      if (pos2 < 0.0) {
-        pos2 += 1.0;
-      }
     }
 
     // Update body size
-    if (state == 0) {
+    if (state == IS_HEAD) {
       if (body_grows_ && body_actual_size < body_size_) {
         body_actual_size += fabs(vel);
         if (body_actual_size > body_size_) {
@@ -566,10 +571,10 @@ void DirectionLEDPattern::ThreadFn() {
     }
     --steps;
     if (steps == 0) {
-      if (state == 1) {
+      if (state == IS_BODY) {
         stop_thread_ = true;
       } else {
-        state = 1;  // Transition to "head stopped, body shrinking" state
+        state = IS_BODY;  // Transition to "head stopped, body shrinking" state
         steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterate until body consumed
       }
     }
@@ -589,7 +594,7 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
       timeout_(t_timeout), clockwise_(clockwise),
       final_rgb_(final_rgb),
       thread_started_(false), LedPattern(group) {
-  initial_angle_ %= 360;
+  initial_angle_ %= kDegreesInACircle;
   if (timeout_ < 0) {
       timeout_ = 0;
   }
@@ -630,7 +635,7 @@ void PercentLEDPattern::ThreadFn() {
     thread_started_ = false;
     return;
   }
-  float pos = initial_angle_ / 360.0;  // convert to ratio for LED group API
+  float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
 
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                    head_size_, clockwise_, body_size_);

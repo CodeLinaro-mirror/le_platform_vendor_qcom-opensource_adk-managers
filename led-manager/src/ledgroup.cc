@@ -52,16 +52,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace adk {
 namespace led {
 
-const float kClipMax (1.0);
-const float kClipMin (0.0);
-const float kRoundingHalf (0.5);
+// Helper to scale a number and round to the nearest whole
+template <typename T> int scale_and_round(int scale, T n) {
+  return (scale * n) + (T)0.5;
+}
 
-static void clip(float *val) {
-  if (*val > kClipMax) {
-    *val = kClipMax;
-  } else if (*val < kClipMin) {
-    *val = kClipMin;
-  }
+// Helper to clip a number to 0.0 or 1.0
+template <typename T> void clip(T *n) {
+  *n = std::max((T)0.0, std::min(*n, (T)1.0));
 }
 
 // implementation for group of LEDs
@@ -101,16 +99,16 @@ bool LedGroup::Set(RGB rgb) const {
 }
 
 void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
-                        float head_pos, float head_size, bool forwards,
+                        double head_pos, float head_size, bool forwards,
                         float body_size) const {
   clip(&head_pos);
   clip(&head_size);
   clip(&body_size);
 
-  int head_index = (led_list_.size() * head_pos) + kRoundingHalf;
+  int head_index = scale_and_round(led_list_.size(), head_pos);
   head_index = head_index % led_list_.size();
-  int head_length = (led_list_.size() * head_size) + kRoundingHalf;
-  int body_length = (led_list_.size() * body_size) + kRoundingHalf;
+  int head_length = scale_and_round(led_list_.size(), head_size);
+  int body_length = scale_and_round(led_list_.size(), body_size);
   int index;
 
   // Set the head colour
@@ -169,122 +167,113 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   }
 }
 
-/*
- * head1_pos should increment, head2_pos should decrement
- */
+// Plot 2 symmetrical trails centred around 'symmetry_pos'
 void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
-                          float head1_pos, float head2_pos, float head_size,
-                          float body_size) const {
+                          double head1_pos, double symmetry_pos,
+                          float head_size, float body_size) const {
   clip(&head1_pos);
-  clip(&head2_pos);
+  clip(&symmetry_pos);
   clip(&head_size);
   clip(&body_size);
-  head1_pos = fabs(head1_pos);
-  head2_pos = fabs(head2_pos);
 
-  int head1_index = (led_list_.size() * head1_pos) + kRoundingHalf;
-  head1_index = head1_index % led_list_.size();
-  int head2_index = (led_list_.size() * head2_pos) + kRoundingHalf;
-  head2_index = head2_index % led_list_.size();
-  int head_length = (led_list_.size() * head_size) + kRoundingHalf;
-  int body_length = (led_list_.size() * body_size) + kRoundingHalf;
+  ADK_LOG_DEBUG("Set2Trails");
+
+  int symmetry_index = scale_and_round(led_list_.size(), symmetry_pos);
+  ADK_LOG_DEBUG("Symmetry point = %d, led_list size= %d, body size %f, pos %f", symmetry_index, led_list_.size(), body_size, head1_pos);
+
+  int head1_index = scale_and_round(led_list_.size(), head1_pos);
+  int head_length = scale_and_round(led_list_.size(), head_size);
+  int body_length = scale_and_round(led_list_.size(), body_size);
+
+  enum Set2TrailStates {
+    kPlotHead = 0,
+    kPlotBody,
+    kPlotBack,
+  };
+
   int index = 0;
+  int index2;
   int max = led_list_.size() - 1;
-  RGB *col = &head_rgb;
+  RGB *col;
 
-  // Set the head colour
   head1_index %= led_list_.size();
-  head2_index %= led_list_.size();
-
   if (head_length == 0) {
     head_length = 1;
   }
 
-  if (body_length > 0) {
-    int max_body_length = (head1_index + led_list_.size() - head2_index) / 2;
-    ADK_LOG_DEBUG("max body calc, 1 = %d", max_body_length);
-    if (body_length > max_body_length) {
-      ADK_LOG_DEBUG("Body too big.");
+  ADK_LOG_DEBUG("Set head, pos %f, head_length = %d, body len %d", head1_pos, head_length, body_length);
 
-      body_length = max_body_length;
-      ADK_LOG_DEBUG("Clipped to %d", body_length);
-    }
-  }
-
-  ADK_LOG_DEBUG("HEAD1 Pos %f, head2_pos = %f, Index1 = %d, index2 = %d",
-                head1_pos, head2_pos, head1_index, head2_index);
-  ADK_LOG_DEBUG("Set head, head_length = %d", head_length);
-  ADK_LOG_DEBUG("body length %d", body_length);
-  ADK_LOG_DEBUG("Max = %d", max);
-
-  ADK_LOG_DEBUG("1: head len %d body len %d\n", head_length, body_length);
-
-  // Set LEDs from head1 to head2 to background
-
-  col = &back_rgb;
-  int state = 0;  // back col, head col, body col, back col
+  int state = kPlotHead;
   int temp;
-  int temp_cnt = 0;
-  if (head1_index != head2_index) {
-    temp = head1_index + 1;
-    temp %= led_list_.size();
-    while (temp != head2_index) {
-      led_list_[temp]->Set(*col);
-      ++temp;
-      if (temp == led_list_.size()) {
-        temp = 0;
-      }
-      ++temp_cnt;
-    }
+  int tmp_count = 0;
+  
+  index = head1_index;
+  if (head_length != 0 ) {
+    col = &head_rgb;
+  } else if (body_length != 0 ) {
+    col = &body_rgb;
+    state = kPlotBody;
+  } else {
+    col = &back_rgb;
+    state = kPlotBack;
   }
 
-  col = &head_rgb;
-
-  while (index < ((led_list_.size() - temp_cnt) + 1) / 2) {
-    led_list_[head1_index]->Set(*col);
-    if (head2_index != head1_index) {
-      led_list_[head2_index]->Set(*col);
+  do {
+    led_list_[index]->Set(*col);
+    {
+      int dist = index - symmetry_index;
+      dist = -dist;
+      index2 = symmetry_index + dist;
+      if (index2 < 0) {
+        index2 += led_list_.size();
+      } else if(index2 >= led_list_.size()) {
+        index2 -= led_list_.size();
+      }
     }
-    --head1_index;
-    if (head1_index < 0) {
-      head1_index = led_list_.size() - 1;
+    ADK_LOG_DEBUG("Setting col_r %d at indexes %d and %d", col->red_, index, index2);
+    if (index2 != index) {
+      led_list_[index2]->Set(*col);
     }
-    ++head2_index;
-    if (head2_index == led_list_.size()) {
-      head2_index = 0;
+    if (index == symmetry_index ) {
+      col = &back_rgb;
+      state = kPlotBack;
+      index += led_list_.size() / 2;
+      if (index < 0) {
+        index += led_list_.size();
+      } else if(index >= led_list_.size()) {
+        index -= led_list_.size();
+      }
+    } else {
+      --index;
     }
-    ++index;
-
+    ++tmp_count;
+    if (index < 0) {
+      index = led_list_.size() - 1;
+    }
     switch (state) {
-    case 0:
-      if (index == head_length) {
+    case kPlotHead:
+      if (tmp_count == head_length) {
         ADK_LOG_DEBUG("Head length reached");
 
         if (body_length) {
+	  ADK_LOG_DEBUG("Now use body colour, index %d", index);
           col = &body_rgb;
         } else {
           col = &back_rgb;
         }
-        state = 1;
+        state = kPlotBody;
       }
       break;
-    case 1:
-      if (index == head_length + body_length) {
-        ADK_LOG_DEBUG("Head and body length reached");
+    case kPlotBody:
+      if (tmp_count == head_length + body_length) {
+        ADK_LOG_DEBUG("Head and body length reached at index %d", index);
 
         col = &back_rgb;
         ADK_LOG_DEBUG("New col %x %x %x", col->red_, col->green_, col->blue_);
       }
       break;
     }
-  }
-
-  if (head1_index == head2_index) {
-    led_list_[head1_index]->Set(*col);
-  }
-
-  ADK_LOG_DEBUG("Led Group done, h1 %d h2 %d", head1_index, head2_index);
+  } while (tmp_count <= led_list_.size()/2);
 }
-
 }  // namespace led
 }  // namespace adk
