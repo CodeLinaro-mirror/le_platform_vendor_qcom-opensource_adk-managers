@@ -103,14 +103,15 @@ int GlobalController::property_set_mute(
     sd_bus_error *error) {
     GlobalController *gc = static_cast<GlobalController *>(userdata);
 
-    bool mute_status;
+    int mute_status;
 
     int r = sd_bus_message_read(reply, "b", &mute_status);
     if (r < 0) {
         ADK_LOG_ERROR("SD_BUS message reading failed\n");
     }
 
-    gc->AudioMuteSet(mute_status);
+    bool mute = mute_status ? true : false;
+    gc->AudioMuteSet(mute);
 
     return 1;
 }

@@ -1192,21 +1192,18 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 
         std::string address   =
             item_map.find("Address")->second.as<std::string>();
+
         std::string name      =
             item_map.find("Name")->second.as<std::string>();
-        std::string adapter   =
-            item_map.find("Adapter")->second.as<std::string>();
+
         bool paired           = item_map.find("Paired")->second.as<bool>();
         bool connected        = item_map.find("Connected")->second.as<bool>();
-
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s",
                        address.c_str());
         ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s",
                       name.c_str());
         ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Adapter: %s",
-                       adapter.c_str());
         ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d",
                        connected);
 

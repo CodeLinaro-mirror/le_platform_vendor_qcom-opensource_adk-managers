@@ -266,6 +266,7 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
   std::string col;
   double head_size, body_size, rps;
   int group;
+  bool grows;
   bool success;
   success = led_config->Read(&col, pattern_index, keys::kDirectionPattern,
                              keys::kHeadRgb) &&
@@ -292,16 +293,18 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
                              keys::kHeadSize) &&
             led_config->Read(&body_size, pattern_index, keys::kDirectionPattern,
                              keys::kBodySize) &&
+            led_config->Read(&grows, pattern_index, keys::kDirectionPattern,
+                       keys::kBodyGrows) &&
             led_config->Read(&rps, pattern_index, keys::kDirectionPattern,
                              keys::kRps) &&
             led_config->Read(&group, pattern_index, keys::kDirectionPattern,
                              keys::kPatternGroup);
   if (success) {
-    ADK_LOG_INFO("Direction Pattern %d: Head %f, Body %f, rps %f, group %d",
-                 pattern_index, head_size, body_size, rps, group);
+    ADK_LOG_INFO("Direction Pattern %d: Head %f, Body %f, grows %d, rps %f, group %d",
+                 pattern_index, head_size, body_size, grows, rps, group);
     std::shared_ptr<LedPattern> qpattern =
         std::make_shared<DirectionLEDPattern>(
-            rgb1, rgb2, rgb3, head_size, body_size, rps, function_list_[group]);
+            rgb1, rgb2, rgb3, head_size, body_size, grows, rps, function_list_[group]);
     return qpattern;
 
   } else {

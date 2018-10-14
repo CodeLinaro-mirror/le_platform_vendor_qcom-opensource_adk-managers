@@ -470,10 +470,10 @@ DirectionLEDPattern::~DirectionLEDPattern() {}
 // LedPattern class implementation for Type 3 patterns
 DirectionLEDPattern::DirectionLEDPattern(
     RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size, float body_size,
-    float rps, std::shared_ptr<AppFunctionInterface> group)
+    bool body_grows, float rps, std::shared_ptr<AppFunctionInterface> group)
     : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       head_size_(head_size), body_size_(body_size), rps_(rps),
-      body_grows_(true), thread_started_(false), LedPattern(group) {}
+      body_grows_(body_grows), thread_started_(false), LedPattern(group) {}
 
 void DirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {

@@ -37,6 +37,7 @@
 
 #ifndef AUDIOMANAGER_SRC_PROMPT_CONTROLLER_H
 #define AUDIOMANAGER_SRC_PROMPT_CONTROLLER_H
+#define MAX_SUPPORTED_FORMATS 3
 
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
@@ -69,6 +70,6 @@ class PromptController : public adk::audiomanager::IController {
     adk::audiomanager::IAudioManager &audio_manager_;
     void HandleAudioPrompt(adk::ipc::Emitter::AdkMessageSignalPayload &command);
     std::string dir_loc_;
-
+    std::string formats[MAX_SUPPORTED_FORMATS] = {"wav", "ogg", "mp3"};
 };
 #endif

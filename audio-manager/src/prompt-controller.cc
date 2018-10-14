@@ -35,27 +35,29 @@
  *    description
  ***************************************************************/
 #include <dirent.h>
+#include <poll.h>
 #include <sys/eventfd.h>
+#include <unistd.h>
 #include <condition_variable>
 #include <functional>
-#include <unistd.h>
 #include <regex>
 #include <string>
 #include <thread>
 #include <tuple>
-#include <poll.h>
 
 #include "adk/ipc/servicefactory.h"
-#include "adk/mediaplayer.h"
-#include "prompt-controller.h"
-#include "audio-manager.h"
 #include "adk/log.h"
+#include "adk/mediaplayer.h"
+#include "audio-manager.h"
+#include "prompt-controller.h"
 
 using namespace std::placeholders;
 
+#define MAX_DBUS_NAME_LENGTH 255
+
 PromptController::PromptController(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-    dir_loc_ = "//usr/share/sounds/vipertooth/";
+    dir_loc_ = "/usr/share/sounds/vipertooth/";
 }
 
 PromptController::~PromptController() = default;
@@ -77,7 +79,8 @@ class PCPlayer {
         write(player_fd_, &pass_code, sizeof(pass_code));
     }
 
-    PCPlayer(std::string pc_thread_id, adk::MediaPlayer::StreamType type, int thread_fd):player_fd_(thread_fd) {
+    PCPlayer(std::string pc_thread_id, adk::MediaPlayer::StreamType type, int thread_fd)
+        : player_fd_(thread_fd) {
         player_ = adk::MediaPlayer::Create(pc_thread_id, type);
         if (!player_) {
             //media player creation failed. signal the poll;
@@ -92,9 +95,9 @@ class PCPlayer {
     ~PCPlayer() {
         player_.reset(nullptr);
     }
+
  private:
     int player_fd_;
-
 };
 
 void PromptController::PromptSearchHandler(std::string voice_prompt_search, std::string voice_prompt_type) {
@@ -103,6 +106,8 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
     dir_loc = opendir(dir_loc_.c_str());
     struct pollfd fds_[2];
     bool prompt_found = false;
+    bool pref_format[MAX_SUPPORTED_FORMATS] = {false};
+    std::string f_format;
 
     if (dir_loc) {
         while ((dir = readdir(dir_loc)) != NULL) {
@@ -111,67 +116,86 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
 
             if (prompt_sep != std::string::npos) {
                 auto file_search = file_name.substr(0, prompt_sep);
-                if (voice_prompt_search == file_search) {
-                    prompt_found = true;
-                    adk::MediaPlayer::StreamType type;
-                    if (voice_prompt_type.compare("tone") == 0) {
-                        type = adk::MediaPlayer::StreamType::Tone;
+                auto format_search = file_name.substr(prompt_sep + 1);
+                for (int i = 0; i < MAX_SUPPORTED_FORMATS; i++) {
+                    if ((formats[i].compare(format_search) == 0) && (voice_prompt_search == file_search)) {
+                        prompt_found = true;
+                        pref_format[i] = true;
+                        if (i == 0)
+                            break;
                     }
-                    else if (voice_prompt_type.compare("cue") == 0) {
-                        type = adk::MediaPlayer::StreamType::Cue;
-                    }
-                    else {
-                        //if type is not specified as tone/cue, by default it will be made as tone.
-                        ADK_LOG_WARNING("Converting all Stream Type to Tone if anything other than tone/cue");
-                        type = adk::MediaPlayer::StreamType::Tone;
-                    }
-                    int thread_fd = eventfd(0, 0);
-
-                    auto myid = std::this_thread::get_id();
-                    std::stringstream ss;
-                    ss << myid;
-                    std::string thread_id = ss.str();
-
-                    PCPlayer pc_player(thread_id, type, thread_fd);
-
-                    if (!pc_player.player_) {
-                        ADK_LOG_ERROR("Media player instance creation failed");
-                        return;
-                    }
-
-                    uint64_t val;
-                    bool res = pc_player.player_->SetSource("file:/" + dir_loc_ + file_name);
-                    adk::MediaPlayer::Result mediaResult = pc_player.player_->Play();
-
-                    fds_[0].fd = exit_fd_;
-                    fds_[0].events = POLLIN;
-
-                    fds_[1].fd = thread_fd;
-                    fds_[1].events = POLLIN;
-
-                    poll(fds_, 2, -1);
-
-                    if (fds_[0].revents & POLLIN) {
-                        read(fds_[0].fd, &val, sizeof(val));
-                    }
-                    else if (fds_[1].revents & POLLIN) {
-                        read(fds_[1].fd, &val, sizeof(val));
-                    }
-#ifdef UNIT_TESTS
-                    exit_map_.insert(std::pair<std::string, uint64_t>(voice_prompt_search, val));
-#endif
                 }
             }
         }
     } else if (!dir_loc) {
-          ADK_LOG_ERROR("Invalid Directory Location");
+        ADK_LOG_ERROR("Invalid Directory Location");
     }
-    if(!prompt_found) {
+    if (prompt_found) {
+        for (int i = 0; i < MAX_SUPPORTED_FORMATS; i++) {
+            if (pref_format[i] == true) {
+                f_format = formats[i];
+                break;
+            }
+        }
+
+        adk::MediaPlayer::StreamType type;
+        if (voice_prompt_type.compare("tone") == 0) {
+            type = adk::MediaPlayer::StreamType::Tone;
+        } else if (voice_prompt_type.compare("cue") == 0) {
+            type = adk::MediaPlayer::StreamType::Cue;
+        } else {
+            //if type is not specified as tone/cue, by default it will be made as tone.
+            ADK_LOG_WARNING("Converting all Stream Type to Tone if anything other than tone/cue");
+            type = adk::MediaPlayer::StreamType::Tone;
+        }
+        int thread_fd = eventfd(0, 0);
+
+        unsigned int des_length;
+        std::string unique_id;
+        auto myid = std::this_thread::get_id();
+        std::stringstream ss;
+        ss << myid;
+        std::string thread_id = ss.str();
+        if (voice_prompt_search.length() + thread_id.length() > MAX_DBUS_NAME_LENGTH - 1) {
+            des_length = MAX_DBUS_NAME_LENGTH - thread_id.length() - 1;
+            unique_id = voice_prompt_search.substr(0, (des_length - 1)) + "_" + thread_id;
+        } else {
+            unique_id = voice_prompt_search + "_" + thread_id;
+        }
+
+        PCPlayer pc_player(unique_id, type, thread_fd);
+
+        if (!pc_player.player_) {
+            ADK_LOG_ERROR("Media player instance creation failed");
+            return;
+        }
+
+        uint64_t val;
+        bool res = pc_player.player_->SetSource("file://" + dir_loc_ + voice_prompt_search + "." + f_format);
+        adk::MediaPlayer::Result mediaResult = pc_player.player_->Play();
+
+        fds_[0].fd = exit_fd_;
+        fds_[0].events = POLLIN;
+
+        fds_[1].fd = thread_fd;
+        fds_[1].events = POLLIN;
+
+        poll(fds_, 2, -1);
+
+        if (fds_[0].revents & POLLIN) {
+            read(fds_[0].fd, &val, sizeof(val));
+        } else if (fds_[1].revents & POLLIN) {
+            read(fds_[1].fd, &val, sizeof(val));
+        }
+#ifdef UNIT_TESTS
+        exit_map_.insert(std::pair<std::string, uint64_t>(voice_prompt_search, val));
+#endif
+    } else {
         //prompt to be played was not found.
         ADK_LOG_WARNING("Invalid prompt");
-        #ifdef UNIT_TESTS
-            exit_map_.insert(std::pair<std::string, uint64_t>(voice_prompt_search, invalid_code));
-        #endif
+#ifdef UNIT_TESTS
+        exit_map_.insert(std::pair<std::string, uint64_t>(voice_prompt_search, invalid_code));
+#endif
     }
 
     closedir(dir_loc);
