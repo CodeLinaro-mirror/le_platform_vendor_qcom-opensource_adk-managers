@@ -2185,12 +2185,21 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
 
 //  Activate Wi-Fi after changing modes
 bool WiFiControl::Private::ActivateWiFi() {
-  ADK_LOG_DEBUG("Wi-Fi-Control::ActivateWiFi()");
+  ADK_LOG_DEBUG("Wi-Fi-Control::ActivateWiFi() - disable/enable Wi-Fi()");
 
-  if (!qcmap_control->activateWlan()) {
-    ADK_LOG_ERROR("Wi-Fi-Control::activateWlan() failed");
+  //  TO-DO: qcmap_control->activateWlan() is not taking the
+  //  mode changes (AP ---> AP+STA ---> STA, etc.)
+  //  after modifying Wi-Fi conf parameters, so disable and enable WLAN for now!
+
+  if (!qcmap_control->enableWlan(false)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disable during ActivateWiFi failed");
     return false;
   }
+  if (!qcmap_control->enableWlan(true)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi enable during ActivateWiFi failed");
+    return false;
+  }
+
   return true;
 }
 
