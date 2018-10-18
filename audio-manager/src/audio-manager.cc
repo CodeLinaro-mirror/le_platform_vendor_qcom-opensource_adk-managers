@@ -178,6 +178,13 @@ bool AudioManager::Save(const std::string key, double value) {
         return false;
 }
 
+bool AudioManager::Save(const std::string key, int value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
 bool AudioManager::Save(const std::string key, bool value) {
     if (priv_->config_)
         return priv_->config_->Write(value, key);
@@ -186,6 +193,13 @@ bool AudioManager::Save(const std::string key, bool value) {
 }
 
 bool AudioManager::Save(const std::string key, std::string value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, const char* value) {
     if (priv_->config_)
         return priv_->config_->Write(value, key);
     else
@@ -216,6 +230,27 @@ bool AudioManager::Load(const std::string key, bool* value) {
 bool AudioManager::Load(const std::string key, std::string* value) {
     if (priv_->config_)
         return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, double* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, int* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, bool* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
     else
         return false;
 }

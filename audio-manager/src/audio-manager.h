@@ -68,14 +68,19 @@ class IAudioManager {
 
     ///Writes value to a key in table.
     virtual bool Save(const std::string key, double value) = 0;
+    virtual bool Save(const std::string key, int value) = 0;
     virtual bool Save(const std::string key, bool value) = 0;
     virtual bool Save(const std::string key, std::string value) = 0;
+    virtual bool Save(const std::string key, const char* value) = 0;
 
     ///Reads value to a key in table.
     virtual bool Load(const std::string key, double* value) = 0;
     virtual bool Load(const std::string key, int* value) = 0;
     virtual bool Load(const std::string key, bool* value) = 0;
     virtual bool Load(const std::string key, std::string* value) = 0;
+    virtual bool Load(const std::string key, int index, const std::string subkey, double* value) = 0;
+    virtual bool Load(const std::string key, int index, const std::string subkey, int* value) = 0;
+    virtual bool Load(const std::string key, int index, const std::string subkey, bool* value) = 0;
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) = 0;
 };
 
@@ -99,14 +104,19 @@ class AudioManager : public IAudioManager {
 
     ///Writes value to a key in table.
     virtual bool Save(const std::string key, double value) override;
+    virtual bool Save(const std::string key, int value) override;
     virtual bool Save(const std::string key, bool value) override;
     virtual bool Save(const std::string key, std::string value) override;
+    virtual bool Save(const std::string key, const char* value) override;
 
     ///Reads value to a key in table.
     virtual bool Load(const std::string key, double* value) override;
     virtual bool Load(const std::string key, int* value) override;
     virtual bool Load(const std::string key, bool* value) override;
     virtual bool Load(const std::string key, std::string* value) override;
+    virtual bool Load(const std::string key, int index, const std::string subkey, double* value) override;
+    virtual bool Load(const std::string key, int index, const std::string subkey, int* value) override;
+    virtual bool Load(const std::string key, int index, const std::string subkey, bool* value) override;
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) override;
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
