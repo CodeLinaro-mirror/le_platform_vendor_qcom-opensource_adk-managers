@@ -92,7 +92,7 @@ AudioManager::AudioManager()
     }
 
     if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        ADK_LOG_ERROR("D-Bus is not Initialised\n");
+        ADK_LOG_ERROR("Failed to acquire name on user bus\n");
     }
 #endif
 }
@@ -100,6 +100,10 @@ AudioManager::AudioManager()
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
 void* AudioManager::GetPromptControllerObject() {
     return &(priv_->prompt_controller_);
+}
+
+void* AudioManager::GetPlayerControllerObject() {
+    return &(priv_->player_controller_);
 }
 #endif
 

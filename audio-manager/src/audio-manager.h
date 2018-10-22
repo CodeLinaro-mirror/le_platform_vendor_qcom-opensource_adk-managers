@@ -121,6 +121,7 @@ class AudioManager : public IAudioManager {
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
+    void* GetPlayerControllerObject();
 #endif
 
  private:

@@ -167,6 +167,19 @@ class MockAudioManagerService {
     typedef std::shared_ptr<MockAudioManagerService> Ptr;
 };
 
+static const char *state_enum_to_string(adk::MediaPlayer::State state) {
+    switch (state) {
+        case adk::MediaPlayer::State::Playing:
+            return "Playing";
+
+        case adk::MediaPlayer::State::Paused:
+            return "Paused";
+
+        case adk::MediaPlayer::State::Stopped:
+            return "Stopped";
+    }
+}
+
 class AudioManagerTest : public ::testing::Test {
  public:
     AudioManagerTest() {
@@ -196,6 +209,32 @@ class AudioManagerTest : public ::testing::Test {
     std::unique_ptr<adk::MediaPlayer> player_;
     std::unique_ptr<adk::config::Config> config_;
     bool onNext_ = false, onPrev_ = false;
+
+    void PrintMetadata(std::map<MediaPlayer::Tag, std::string> meta1) {
+        std::cout << "PrintMetadata" << std::endl
+                  << "Album:" << meta1[MediaPlayer::Tag::Album] << std::endl
+                  << "Artist:" << meta1[MediaPlayer::Tag::Artist] << std::endl
+                  << "AudioBitrate:" << meta1[MediaPlayer::Tag::AudioBitrate] << std::endl
+                  << "CoverArt:" << meta1[MediaPlayer::Tag::CoverArt] << std::endl
+                  << "Duration:" << meta1[MediaPlayer::Tag::Duration] << std::endl
+                  << "Genre:" << meta1[MediaPlayer::Tag::Genre] << std::endl
+                  << "Title:" << meta1[MediaPlayer::Tag::Title] << std::endl
+                  << "Url:" << meta1[MediaPlayer::Tag::Url] << std::endl
+                  << std::endl;
+    }
+
+    bool IsMetadataEqual(std::map<MediaPlayer::Tag, std::string> meta1, std::map<MediaPlayer::Tag, std::string> meta2) {
+        if (meta1[MediaPlayer::Tag::Album].compare(meta2[MediaPlayer::Tag::Album]) != 0
+            || meta1[MediaPlayer::Tag::Artist].compare(meta2[MediaPlayer::Tag::Artist]) != 0
+            || meta1[MediaPlayer::Tag::Genre].compare(meta2[MediaPlayer::Tag::Genre]) != 0
+            || meta1[MediaPlayer::Tag::Title].compare(meta2[MediaPlayer::Tag::Title]) != 0
+            || meta1[MediaPlayer::Tag::Duration].compare(meta2[MediaPlayer::Tag::Duration]) != 0) {
+            return false;
+        } else {
+            return true;
+        }
+    }
+
 #endif
 
     MockAudioManagerService::Ptr ipc_service_;
@@ -728,8 +767,198 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_invalid"), invalid_code);
+#endif
+}
+
+#ifdef WITH_SYSTEMD
+TEST_F(AudioManagerTest, AvrcpControllerTest) {
+    auto pc = (PlayerController *)ipc_service_->audio_manager_.GetPlayerControllerObject();
+    auto player = (adk::MediaPlayer *)pc->GetPlayerObject();
+    pid_t pid;
+
+    std::cout << "AvrcpControllerTest" << std::endl;
+
+    if (adk::MediaPlayer::State::Playing == player->GetState()) {
+        std::cout << "Pause the player first........" << std::endl;
+        pid = fork();
+        if (pid == -1) {
+            std::cout << "can't fork, error occured" << std::endl;
+            exit(EXIT_FAILURE);
+        } else if (pid == 0) {
+            // pid == 0 means child process created
+            // getpid() returns process id of calling process
+            std::cout << "child process send pause " << getpid() << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+
+            //sudo dbus-send --session --type=method_call --dest=org.mpris.MediaPlayer2.am_a2dp_sink /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Play
+            execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+                "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause", NULL);
+            exit(EXIT_SUCCESS);
+        }
+        std::cout << "wait for playback status property update.." << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    }
+
+    //Test play
+    std::cout << "testing play........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        // pid == 0 means child process created
+        // getpid() returns process id of calling process
+        std::cout << "child process send play " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        //sudo dbus-send --session --type=method_call --dest=org.mpris.MediaPlayer2.am_a2dp_sink /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Play
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_EQ(adk::MediaPlayer::State::Playing, player->GetState());
+
+    //Test Pause
+    std::cout << "testing pause........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send pause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause", NULL);
+        exit(0);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_EQ(MediaPlayer::State::Paused, player->GetState());
+
+    //Test Stop
+    std::cout << "testing stop........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send play first before sending stop " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_EQ(adk::MediaPlayer::State::Playing, player->GetState());
+
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        // pid == 0 means child process created
+        // getpid() returns process id of calling process
+        std::cout << "child process send stop " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Stop", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_NE(adk::MediaPlayer::State::Playing, player->GetState());
+
+    //Test PlayPause
+    std::cout << "testing PlayPause........" << std::endl;
+    auto state = player->GetState();
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send PlayPause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_NE(state, player->GetState());
+
+    state = player->GetState();
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send PlayPause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
+    ASSERT_NE(state, player->GetState());
+
+    //Test Next
+    std::cout << "testing next........" << std::endl;
+    auto metadata_current = player->GetMetadata();
+    PrintMetadata(metadata_current);
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send Next " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Next", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for metadata update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    auto metadata_new = player->GetMetadata();
+    PrintMetadata(metadata_new);
+    ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
+
+    //Test Previous
+    std::cout << "testing Previous........" << std::endl;
+    metadata_current = player->GetMetadata();
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occured" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send Previous " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Previous", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for metadata update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    metadata_new = player->GetMetadata();
+    PrintMetadata(metadata_new);
+    ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
+
+    std::cout << "all test case executed..." << std::endl;
 }
 #endif
+
 }  // namespace audiomanager
 }  // namespace adk
 
