@@ -237,11 +237,49 @@ class AudioManagerTest : public ::testing::Test {
 
 #endif
 
+    void NoneEventHandler(void* value) {
+        none_handler_ = true;
+    }
+
+    void NoneEventHandler1(void* value) {
+        none_handler_1_ = true;
+    }
+
+    bool none_handler_ = false, none_handler_1_ = false;
+
     MockAudioManagerService::Ptr ipc_service_;
 };
 
 TEST_F(AudioManagerTest, RunUnitTests) {
     AdkMessage send_message;
+
+    gResp_.flag_ = AMFlags::NONE;
+    {
+        auto none_event_handler = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler), this, std::placeholders::_1);
+        auto none_event_handler_1 = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler1), this, std::placeholders::_1);
+        int none_event_key = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler);
+        int none_event_key_1 = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler_1);
+
+        ipc_service_->audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::None, NULL);
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key);
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key_1);
+    }
+    EXPECT_TRUE(none_handler_1_);
+    EXPECT_TRUE(none_handler_);
+    none_handler_ = false;
+    none_handler_1_ = false;
+
+    {
+        auto none_event_handler = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler), this, std::placeholders::_1);
+        int none_event_key = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler);
+
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_FALSE(none_handler_);
+
     config_ = adk::config::Config::Create(CONFIG_FILENAME);
 
     /// Unit test for prompt location.
