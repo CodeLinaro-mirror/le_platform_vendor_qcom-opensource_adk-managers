@@ -28,24 +28,24 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "wifi-control.h"
-#include "qcmap-control.h"
-#include "wifi-scan.h"
 #include "config-keys.h"
+#include "qcmap-control.h"
 #include "utils/utils.h"
+#include "wifi-scan.h"
 
 #include <adk/config/config.h>
-#include <adk/ipc/serviceemitter.h>
 #include <adk/ipc/service.h>
+#include <adk/ipc/serviceemitter.h>
 
 #include <unistd.h>
 #include <iostream>
+#include <regex>
 #include <string>
 #include <tuple>
-#include <regex>
 
 #include <boost/assign/list_of.hpp>
-#include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/json_parser.hpp>
+#include <boost/property_tree/ptree.hpp>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
@@ -53,164 +53,164 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using adk::config::Config;
 
-// Skip modifying the default Wi-Fi configuration parameters
-// (other than AP SSID and password) for the time being.
+using adk::msg::AdkMessage;
+using adk::msg::AdkMessageService;
+
+//  Skip modifying the default Wi-Fi configuration parameters
+//  (other than AP SSID and password) for the time being.
 #define UPDATE_WIFI_MISCELLANEOUS_PARAMS 0
 
 namespace adk {
 namespace connectivity {
 namespace wifi {
 
-// Private data structure for Wi-Fi Control
+//  Private data structure for Wi-Fi Control
 class WiFiControl::Private {
-  public:
-    Private(ConnectivityManager *connectivity,
-        std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
-        : connectivity_manager(connectivity) ,
-          connectivity_queue(queue)
-          {}
-    //  Connectivity queue over which the BT control receives Messages
-    //  from Connectivity Manager
-    std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
+ public:
+  Private(AdkMessageService *connectivity,
+          std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+      : message_service_(connectivity), connectivity_queue(queue) {}
+  //  Connectivity queue over which the BT control receives Messages
+  //  from Connectivity Manager
+  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
 
-    //  Connectivity Manager object for sending status signals
-    adk::ConnectivityManager *connectivity_manager;
+  //  Connectivity Manager object for sending status signals
+  std::shared_ptr<AdkMessageService> message_service_;
 
-    //  QCMAP Control object
-    std::unique_ptr<QCMAPControl> qcmap_control;
+  //  QCMAP Control object
+  std::unique_ptr<QCMAPControl> qcmap_control;
 
-    std::unique_ptr<Config> connectivity_wifi_config;
-    std::unique_ptr<Config> device_config;
-    std::unique_ptr<Config> connectivity_states_config;
+  std::unique_ptr<Config> connectivity_wifi_config;
+  std::unique_ptr<Config> device_config;
+  std::unique_ptr<Config> connectivity_states_config;
 
-    //  Connect timeout - how long to wait for STA connect indication
-    int sta_connect_timeout_sec = 15;
+  //  Connect timeout - how long to wait for STA connect indication (default
+  //  setting)
+  int sta_connect_timeout_sec = 15;
 
-    //  Wi-Fi control receiver thread
-    void WiFiControlRXThread();
+  //  Wi-Fi control receiver thread
+  void WiFiControlRXThread();
 
-    //  Get Wi-Fi enable state from config file
-    bool GetWiFiEnableState(bool *state);
+  //  Get Wi-Fi enable state from config file
+  bool GetWiFiEnableState(bool *state);
 
-    //  Set Wi-Fi enable state in config file
-    bool SetWiFiEnableState(const bool state);
+  //  Set Wi-Fi enable state in config file
+  bool SetWiFiEnableState(const bool state);
 
-    //  Get Wi-Fi onboard state from config file
-    bool GetWiFiOnboardState(bool *state);
+  //  Get Wi-Fi onboard state from config file
+  bool GetWiFiOnboardState(bool *state);
 
-    //  Set Wi-Fi onboard state in config file
-    bool SetWiFiOnboardState(const bool state);
+  //  Set Wi-Fi onboard state in config file
+  bool SetWiFiOnboardState(const bool state);
 
-    //  Get Wi-Fi home AP connected state (configured) from config file
-    bool GetWiFiSTAhomeAPConnected(bool *state);
+  //  Get Wi-Fi home AP connected state (configured) from config file
+  bool GetWiFiSTAhomeAPConnected(bool *state);
 
-    //  Set Wi-Fi home AP connected state (configured) in config file
-    bool SetWiFiSTAhomeAPConnected(const bool connected);
+  //  Set Wi-Fi home AP connected state (configured) in config file
+  bool SetWiFiSTAhomeAPConnected(const bool connected);
 
-    //  Get Wi-Fi home AP auto connect configuration from config file
-    bool GetWiFiSTAhomeAPAutoConnect(bool *auto_connect);
+  //  Get Wi-Fi home AP auto connect configuration from config file
+  bool GetWiFiSTAhomeAPAutoConnect(bool *auto_connect);
 
-    //  Update Wi-Fi onboard AP config by reading the config file
-    bool UpdateWiFiOnboardAPConfig(const bool sta_mode_active);
+  //  Update Wi-Fi onboard AP config by reading the config file
+  bool UpdateWiFiOnboardAPConfig(const bool sta_mode_active);
 
-    //  Update Wi-Fi MLAN AP config by reading the config file
-    bool UpdateWiFiMLANAPConfig();
+  //  Update Wi-Fi  AP config by reading the config file
+  bool UpdateWiFiMLANAPConfig();
 
-    //  Update Wi-Fi Tx power by reading the config file
-    bool UpdateWiFiMLANAPTxPower();
+  //  Update Wi-Fi Tx power by reading the config file
+  bool UpdateWiFiMLANAPTxPower();
 
-    //  Send Wi-Fi enable status in ADK-IPC bus
-    void SendWiFiEnableStatus(const bool status);
+  //  Send Wi-Fi enable status in ADK-IPC bus
+  void SendWiFiEnableStatus(const bool status);
 
-    //  Send Wi-Fi disable status in ADK-IPC bus
-    void SendWiFiDisableStatus(const bool status);
+  //  Send Wi-Fi disable status in ADK-IPC bus
+  void SendWiFiDisableStatus(const bool status);
 
-    //  Send Wi-Fi connect status in ADK-IPC bus
-    void SendWiFiConnectStatus(const bool status, const std::string &ssid);
+  //  Send Wi-Fi connect status in ADK-IPC bus
+  void SendWiFiConnectStatus(const bool status, const std::string &ssid);
 
-    //  Send Wi-Fi onboarding status in ADK-IPC bus
-    void SendWiFiOnboardingStatus(const bool status);
+  //  Send Wi-Fi onboarding status in ADK-IPC bus
+  void SendWiFiOnboardingStatus(const bool status);
 
-    //  Send Wi-Fi onboard status in ADK-IPC bus
-    void SendWiFiOnboardStatus(const bool status, const std::string &ssid);
+  //  Send Wi-Fi onboard status in ADK-IPC bus
+  void SendWiFiOnboardStatus(const bool status, const std::string &ssid);
 
-    //  Send Wi-Fi scan results in ADK-IPC bus
-    void SendWiFiScanResults(const bool status,
-                             const std::vector<ScanInfo> &scanList);
+  //  Send Wi-Fi scan results in ADK-IPC bus
+  void SendWiFiScanResults(const bool status,
+                           const std::vector<ScanInfo> &scanList);
 
-    //  Wait for connection to AP
-    bool WaitForConnectionToAP();
+  //  Wait for connection to AP
+  bool WaitForConnectionToAP();
 
-    //  Take a backup of wpa_supplicant conf file
-    bool BackupHomeAPWPASupplicantConf();
+  //  Take a backup of wpa_supplicant conf file
+  bool BackupHomeAPWPASupplicantConf();
 
-    //  Restore the backed-up wpa_supplicant conf file
-    bool RestoreHomeAPWPASupplicantConf();
+  //  Restore the backed-up wpa_supplicant conf file
+  bool RestoreHomeAPWPASupplicantConf();
 
-    //  Connect with home AP
-    bool STAConnectWithHomeAP();
+  //  Connect with home AP
+  bool STAConnectWithHomeAP();
 
-    //  Extract STA Wi-Fi connect common parameters
-    bool STAConnectGetCommonParams(
-        const std::map<std::string, core::dbus::types::Variant> input_data,
-        std::string *ssid,
-        std::string *passphrase);
+  //  Extract STA Wi-Fi connect common parameters
+  bool STAConnectGetCommonParams(
+      adk::msg::AdkMessage input_data, std::string *ssid,
+      std::string *passphrase);
 
-    //  STA mode connect with AP
-    bool STAConnectWithAP(const std::string &ssid, const std::string &password);
+  //  STA mode connect with AP
+  bool STAConnectWithAP(const std::string &ssid, const std::string &password);
 
-    //  Send MLAN Onboarding start status
-    void SendWiFiMLANStartOnboardingStatus(const bool status,
-                                           const std::string &ssid);
+  //  Send MLAN Onboarding start status
+  void SendWiFiMLANStartOnboardingStatus(const bool status,
+                                         const std::string &ssid);
 
-    //  Send MLAN onboarding stop status
-    void SendWiFiMLANStopOnboardingStatus(const bool status);
+  //  Send MLAN onboarding stop status
+  void SendWiFiMLANStopOnboardingStatus(const bool status);
 
-    //  Send MLAN AP start lead status
-    void SendWiFiMLANStartLeadStatus(const bool status,
-                                     const std::string &mlan_ap_ssid,
-                                     const std::string &mlan_ap_password);
+  //  Send MLAN AP start lead status
+  void SendWiFiMLANStartLeadStatus(const bool status,
+                                   const std::string &mlan_ap_ssid,
+                                   const std::string &mlan_ap_password);
 
-    //  Set MLAN AP enable state
-    bool SetWiFiMLANAPEnable(const bool state);
+  //  Set MLAN AP enable state
+  bool SetWiFiMLANAPEnable(const bool state);
 
-    //  Get MLAN AP credentials
-    bool GetWiFiMLANAPCredentials(std::string *ret_ssid,
-                                  std::string *ret_password);
+  //  Get MLAN AP credentials
+  bool GetWiFiMLANAPCredentials(std::string *ret_ssid,
+                                std::string *ret_password);
 
-    //  Set MLAN AP get credentials
-    void SendWiFiMLANAPGetCredentialsStatus(const bool status,
+  //  Set MLAN AP get credentials
+  void SendWiFiMLANAPGetCredentialsStatus(const bool status,
                                           const std::string &mlan_ap_ssid,
                                           const std::string &mlan_ap_password);
 
-    //  Send MLAN stop lead status
-    void SendWiFiMLANStopStatus(const bool status);
+  //  Send MLAN stop lead status
+  void SendWiFiMLANStopStatus(const bool status);
 
-    //  Send MLAN slave start status
-    void SendWiFiMLANStartSlaveStatus(const bool status,
-                                      const std::string &ssid);
+  //  Send MLAN slave start status
+  void SendWiFiMLANStartSlaveStatus(const bool status, const std::string &ssid);
 
-    //  Send MLAN slave stop status
-    void SendWiFiMLANStopSlaveStatus(const bool status);
+  //  Send MLAN slave stop status
+  void SendWiFiMLANStopSlaveStatus(const bool status);
 
-    //  Get the current SSID for the STA connection
-    bool GetSTAConnectionSSID(std::string *ssid_ptr);
+  //  Get the current SSID for the STA connection
+  bool GetSTAConnectionSSID(std::string *ssid_ptr);
 
-    //  Activate Wi-Fi after changing modes (AP/STA)
-    bool ActivateWiFi(void);
+  //  Activate Wi-Fi after changing modes (AP/STA)
+  bool ActivateWiFi(void);
 
-    // Get Wi-Fi MLAN lead/slave state from connectivity.states db file
-    bool GetWiFiMLANLeadState(bool *lead);
+  //  Set Wi-Fi MLAN lead/slave state in connectivity.states db file
+  bool SetWiFiMLANLeadState(const bool lead);
 
-    // Set Wi-Fi MLAN lead/slave state in connectivity.states db file
-    bool SetWiFiMLANLeadState(const bool lead);
+  //  Get Wi-Fi MLAN lead/slave state from connectivity.states db file
+  bool GetWiFiMLANLeadState(bool *lead);
 };
 
-// Wi-Fi Control service
-WiFiControl::WiFiControl(ConnectivityManager *connectivity_manager,
-    std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue) :
-    data_(new Private(connectivity_manager, queue)) {
-
+//  Wi-Fi Control service
+WiFiControl::WiFiControl(
+    AdkMessageService *connectivity_manager,
+    std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+    : data_(new Private(connectivity_manager, queue)) {
   data_->qcmap_control = std::unique_ptr<QCMAPControl>(new QCMAPControl());
 
   ADK_LOG_DEBUG("WiFiControl::WiFiControl Started()");
@@ -228,43 +228,47 @@ bool WiFiControl::Init() {
 
   data_->connectivity_wifi_config =
       adk::config::Config::Create(CONFIG_PATH_CONNECTIVITY_WIFI);
-
   if (data_->connectivity_wifi_config == nullptr) {
-      ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s ",
-                     CONFIG_PATH_CONNECTIVITY_WIFI);
-      return false;
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s ",
+                  CONFIG_PATH_CONNECTIVITY_WIFI);
+
+    return false;
   }
 
   data_->device_config = adk::config::Config::Create(CONFIG_PATH_DEVICE);
   if (data_->device_config == nullptr) {
-      ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s",
-                    CONFIG_PATH_DEVICE);
-      return false;
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s",
+                  CONFIG_PATH_DEVICE);
+
+    return false;
   }
   data_->connectivity_states_config =
       adk::config::Config::Create(CONFIG_PATH_CONNECTIVITY_STATES);
   if (data_->connectivity_states_config == nullptr) {
-      ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s",
-                     CONFIG_PATH_CONNECTIVITY_STATES);
-      return false;
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to open db file: %s",
+                  CONFIG_PATH_CONNECTIVITY_STATES);
+
+    return false;
   }
   //  Read from config file
-  data_->connectivity_wifi_config->Read(&data_->sta_connect_timeout_sec,
-                         adk::Connectivity::keys::wifi::kWiFiSTAConnectTimeout);
+  data_->connectivity_wifi_config->Read(
+      &data_->sta_connect_timeout_sec,
+      adk::Connectivity::keys::wifi::kWiFiSTAConnectTimeout);
 
-  // Start Wi-Fi Control listener thread
-  auto workerthread_ = std::thread([this]() {data_->WiFiControlRXThread();});
+  //  Start Wi-Fi Control listener thread
+  auto workerthread_ = std::thread([this]() { data_->WiFiControlRXThread(); });
 
   workerthread_.detach();
 
   if (!data_->qcmap_control->QCMAPControlStatus()) {
-    ADK_LOG_ERROR("Wi-Fi-Control::Failed to setup QCMAP Control");;
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to setup QCMAP Control");
     return false;
   }
 
-  // Enable QCMAP/MobileAP client first.
+  //  Enable QCMAP/MobileAP client first.
   if (!data_->qcmap_control->enableMobileap()) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP ENABLE FAILED - EXITING");
+
     return false;
   }
 
@@ -277,19 +281,19 @@ bool WiFiControl::Init() {
     return false;
   }
 
-  // Start onboarding automatically if the Wi-Fi is not yet configured
+  //  Start onboarding automatically if the Wi-Fi is not yet configured
   if (wifi_enabled && !onboarded) {
-    ADK_LOG_INFO("Wi-Fi-Control::InitWiFi():enabled+not-onboarded");
+    ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():enabled+not-onboarded");
 
     ConnectivityCommand connectivity_command;
 
-    // Wi-Fi is enabled in configuration,
-    // enable it in the driver also.
+    //  Wi-Fi is enabled in configuration,
+    //  enable it in the driver also.
     connectivity_command.command = CONNECTIVITY_WIFI_ENABLE_CMD;
     data_->connectivity_queue->add(connectivity_command);
 
-    // Wi-Fi is enabled, but not yet onboarded,
-    // so start onboarding automatically after a reset
+    //  Wi-Fi is enabled, but not yet onboarded,
+    //  so start onboarding automatically after a reset
     connectivity_command.command = CONNECTIVITY_WIFI_ONBOARD_CMD;
     data_->connectivity_queue->add(connectivity_command);
   } else if (onboarded) {
@@ -297,13 +301,14 @@ bool WiFiControl::Init() {
     bool mlan_ap_enable;
     ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():onboarded");
 
-    // TBD: should we disable Wi-Fi before configuring it again?
+    //  TBD: should we disable Wi-Fi before configuring it again?
 
-    // Enable MLAN AP if configured
-    if (data_->connectivity_wifi_config->Read(&mlan_ap_enable,
-                              adk::Connectivity::keys::wifi::kWiFiMLANAPEnable)
-        && (mlan_ap_enable)) {
-      // Set AP+STA mode if configured
+    //  Enable MLAN AP if configured
+    if (data_->connectivity_wifi_config->Read(
+            &mlan_ap_enable,
+            adk::Connectivity::keys::wifi::kWiFiMLANAPEnable) &&
+        (mlan_ap_enable)) {
+      //  Set AP+STA mode if configured
       if (data_->qcmap_control->setWlanModeApSTA()) {
         ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():AP+STA success");
       } else {
@@ -311,7 +316,7 @@ bool WiFiControl::Init() {
         success = false;
       }
     } else {
-      // Set only STA mode
+      //  Set only STA mode
       if (data_->qcmap_control->setWlanModeSta()) {
         ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():STA mode success");
       } else {
@@ -320,24 +325,25 @@ bool WiFiControl::Init() {
       }
     }
 
-    // Now enable Wi-Fi if it was enabled before
+    //  Now enable Wi-Fi if it was enabled before
     if ((success) && (wifi_enabled)) {
       ConnectivityCommand connectivity_command;
       connectivity_command.command = CONNECTIVITY_WIFI_ENABLE_CMD;
       data_->connectivity_queue->add(connectivity_command);
     } else {
-      ADK_LOG_ERROR("Wi-Fi-Control::InitWiFi():disabled");
+      ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():disabled");
     }
   } else if (!wifi_enabled) {
     ADK_LOG_DEBUG("Wi-Fi-Control::InitWiFi():disabled");
 
-    // Wi-Fi was disabled before, so keep it disabled.
+    //  Wi-Fi was disabled before, so keep it disabled.
     ConnectivityCommand connectivity_command;
     connectivity_command.command = CONNECTIVITY_WIFI_DISABLE_CMD;
     data_->connectivity_queue->add(connectivity_command);
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::unhandled enable: %d, onboarded:%d",
-                   wifi_enabled, onboarded);
+                  wifi_enabled, onboarded);
+
     return false;
   }
 
@@ -351,15 +357,15 @@ void WiFiControl::Private::WiFiControlRXThread() {
   bool onboarded;
   bool wifi_enabled;
 
-  // Wait for the Wi-Fi control messages in the connectivityQueue
+  //  Wait for the Wi-Fi control messages in the connectivityQueue
   while (1) {
-    // Get the input Wi-Fi control commands from the connectivity queue
+    //  Get the input Wi-Fi control commands from the connectivity queue
     received_command = connectivity_queue->remove();
 
     ADK_LOG_INFO("Wi-Fi-Control::command received: %d",
                  received_command.command);
 
-    // Read the current state
+    //  Read the current state
     if (!GetWiFiEnableState(&wifi_enabled) ||
         !GetWiFiOnboardState(&onboarded)) {
       ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi state read failed");
@@ -369,18 +375,18 @@ void WiFiControl::Private::WiFiControlRXThread() {
     switch (received_command.command) {
       case CONNECTIVITY_INIT_MESSAGE_QUEUE_CMD:
       {
-        // This is generated when the message queue is initialised.
-        // No need to process this.
+        //  This is generated when the message queue is initialised.
+        //  No need to process this.
       }
       break;
 
-      // Enable Wi-Fi
+      //  Enable Wi-Fi
       case CONNECTIVITY_WIFI_ENABLE_CMD:
       {
         if (!qcmap_control->enableWlan(true)) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi enable failed first");
 
-          // Try again after disabling Wi-Fi first.
+          //  Try again after disabling Wi-Fi first.
           if (!qcmap_control->enableWlan(false)) {
             ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disable before enable failed");
           }
@@ -394,14 +400,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
         ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi enabled");
 
-        // Update the state and send the status message
+        //  Update the state and send the status message
         SetWiFiEnableState(true);
         SendWiFiEnableStatus(true);
 
         bool connected = false;
 
-        //  Wait for the STA connection to AP when Wi-Fi is enabled
-        if (onboarded && WaitForConnectionToAP()) {
+        //  Wait for the STA connection to AP
+        if (WaitForConnectionToAP()) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi STA mode connect success");
           connected = true;
         } else {
@@ -411,17 +417,17 @@ void WiFiControl::Private::WiFiControlRXThread() {
           }
         }
 
-        // Get the current AP SSID if connected
+        //  Get the current AP SSID if connected
         if (connected) {
           std::string ssid;
           GetSTAConnectionSSID(&ssid);
-          SendWiFiConnectStatus(true,ssid);
+          SendWiFiConnectStatus(true, ssid);
         }
 
       }
       break;
 
-        // Disable Wi-Fi
+      //  Disable Wi-Fi
       case CONNECTIVITY_WIFI_DISABLE_CMD:
       {
         if (!qcmap_control->enableWlan(false)) {
@@ -436,16 +442,16 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-        // Wi-Fi onboarding
+      //  Wi-Fi onboarding
       case CONNECTIVITY_WIFI_ONBOARD_CMD:
       {
-        // Should allow onboarding only if is Wi-Fi enabled
+        //  Should allow onboarding only if is Wi-Fi enabled
         if (!wifi_enabled) {
           SendWiFiOnboardingStatus(false);
           break;
         }
 
-        // Set Onboard AP + STA configuration
+        //  Set Onboard AP + STA configuration
         if (UpdateWiFiOnboardAPConfig(true)) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard AP config successful");
         } else {
@@ -454,7 +460,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        // Set AP(Soft-AP)+STA mode
+        //  Set AP(Soft-AP)+STA mode
         if (qcmap_control->setWlanModeApSTA()) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard-AP+STA mode successful");
         } else {
@@ -463,7 +469,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        // Wi-Fi modes changed, activate Wi-Fi to get it effective
+        //  Wi-Fi modes changed, activate Wi-Fi to get it effective
         if (!ActivateWiFi()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
           SendWiFiOnboardingStatus(false);
@@ -478,23 +484,25 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-        // Wi-Fi scan
+      //  Wi-Fi scan
       case CONNECTIVITY_WIFI_SCAN_CMD:
       {
         const char *scan_interface = "wlan0";
         std::vector<ScanInfo> in_scan_list;
 
-        // Should allow scan only if Wi-Fi is enabled
+        //  Should allow scan only if Wi-Fi is enabled
         if (!wifi_enabled) {
           SendWiFiScanResults(false, in_scan_list);
           break;
         }
 
         ADK_LOG_DEBUG("Wi-Fi-Control::Perform Wi-Fi scan");
+
         if (performWiFiScan(scan_interface, &in_scan_list) == 0) {
           ADK_LOG_DEBUG("Wi-Fi control::Wi-Fi scan successful");
           printWiFiScanlist(in_scan_list);
 
+          // TO-DO send scan results
           SendWiFiScanResults(true, in_scan_list);
 
         } else {
@@ -505,14 +513,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      // Wi-Fi STA connect
+      //  Wi-Fi STA connect
       case CONNECTIVITY_WIFI_CONNECT_CMD:
       {
         std::string ssid;
         std::string passphrase;
         bool homeAP;
 
-        // Should allow connect only if Wi-Fi is enabled
+        //  Should allow connect only if Wi-Fi is enabled
         if (!wifi_enabled) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disabled when connect command");
           SendWiFiConnectStatus(false, ssid);
@@ -520,37 +528,32 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         //  Get the SSID and password from the input ADK-IPC message
-        if (!STAConnectGetCommonParams(received_command.payload_adk_ipc,
-                                       &ssid, &passphrase)) {
+        if (!STAConnectGetCommonParams(received_command.payload_adk_ipc, &ssid,
+                                       &passphrase)) {
           ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
           SendWiFiConnectStatus(false, ssid);
           break;
         }
 
-        // Check if homeAP flag key exists
-        if (received_command.payload_adk_ipc.find("homeAP") ==
-            received_command.payload_adk_ipc.end()) {
+        //  Check if homeAP flag key exists
+        if (!received_command.payload_adk_ipc.connectivity_wifi_connect()
+                 .has_homeap()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no homeAP");
           SendWiFiConnectStatus(false, ssid);
           break;
         }
-        homeAP =
-            received_command.payload_adk_ipc.find("homeAP")->second.as<bool>();
+        homeAP = received_command.payload_adk_ipc.connectivity_wifi_connect().homeap();
 
-        if (STAConnectWithAP(ssid, passphrase)){
+        if (STAConnectWithAP(ssid, passphrase) && homeAP) {
           //  The connection to AP successful, so take a backup of this
-          //  wpa_supplicant.conf file if it's the homeAP as it's required
-          //  to revert to home-AP if a new connection fails later
-          if (homeAP) {
-            ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
-            SetWiFiSTAhomeAPConnected(true);
-            if (!BackupHomeAPWPASupplicantConf()) {
-              ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
-            }
+          //  wpa_supplicant.conf file if it's a homeAP
+          ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
+          SetWiFiSTAhomeAPConnected(true);
+          if (!BackupHomeAPWPASupplicantConf()) {
+            ADK_LOG_ERROR("Wi-Fi-Control::backup wpa_supplicant conf failed");
           }
         } else {
-          //  New connection failed, initiate a connection to homeAP
-          //  if it was connected before
+          //  Initiate a connection to homeAP if it was connected before
           STAConnectWithHomeAP();
         }
       }
@@ -574,7 +577,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        std::string  cmd;
+        std::string cmd;
         bool mlan_ap_enable = false;
         bool success = true;
         int count = 0;
@@ -584,8 +587,8 @@ void WiFiControl::Private::WiFiControlRXThread() {
         //  The onboard-AP (Soft-AP) gets disabled when the Wi-Fi mode
         //  is changed below.
 
-        connectivity_wifi_config->Read(&mlan_ap_enable,
-                    adk::Connectivity::keys::wifi::kWiFiMLANAPEnable);
+        connectivity_wifi_config->Read(
+            &mlan_ap_enable, adk::Connectivity::keys::wifi::kWiFiMLANAPEnable);
 
         //  Enable MLAN AP + STA mode if configured
         if (mlan_ap_enable) {
@@ -599,16 +602,17 @@ void WiFiControl::Private::WiFiControlRXThread() {
             break;
           }
 
-          // Set AP+STA mode
+          //  Set AP+STA mode
           if (qcmap_control->setWlanModeApSTA()) {
             ADK_LOG_DEBUG("Wi-Fi-Control::Set AP+STA mode successful");
           } else {
-            ADK_LOG_ERROR("Wi-Fi-Control::Set AP+STA failed onboard comp");
+            ADK_LOG_ERROR(
+                "Wi-Fi-Control::Set AP+STA failed onboard completion");
             SendWiFiOnboardStatus(false, "");
             break;
           }
         } else {
-          // Set STA mode for connecting to home AP
+          //  Set STA mode for connecting to home AP
           if (qcmap_control->setWlanModeSta()) {
             ADK_LOG_DEBUG("Wi-Fi-Control::Set STA mode successful");
           } else {
@@ -618,14 +622,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
           }
         }
 
-        // Wi-Fi modes changed, activate Wi-Fi to get it effective
+        //  Wi-Fi modes changed, activate Wi-Fi to get it effective
         if (!ActivateWiFi()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
           SendWiFiOnboardStatus(false, "");
           break;
         }
 
-        // TBD: should wait for STA mode re-connection with home AP?
+        //  TBD: should wait for STA mode re-connection with home AP?
         if (!WaitForConnectionToAP()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi STA mode connect failed");
           SendWiFiOnboardStatus(false, "");
@@ -636,12 +640,11 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         //  Onboarding successful - update the Wi-Fi state and send message
         SetWiFiOnboardState(true);
-
         std::string ssid;
         GetSTAConnectionSSID(&ssid);
         SendWiFiOnboardStatus(true, ssid);
 
-        // Set MLAN AP Tx power
+        //  Set MLAN AP Tx power
         if (mlan_ap_enable) {
           if (UpdateWiFiMLANAPTxPower()) {
             ADK_LOG_DEBUG("Wi-Fi-Control::Set MLAN AP Tx power successful");
@@ -652,7 +655,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      // Wi-Fi MLAN Onboarding start
+      //  Wi-Fi MLAN Onboarding start
       case CONNECTIVITY_WIFI_MLAN_ONBOARDING_START:
       {
         std::string ssid;
@@ -668,16 +671,19 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         //  Get the SSID and password from the input ADK-IPC message
-        if (!STAConnectGetCommonParams(received_command.payload_adk_ipc,
-                                      &ssid, &passphrase)) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
+        if (received_command.payload_adk_ipc.connectivity_wifi_mlanonboardingstart().has_ssid()) {
+            ssid = received_command.payload_adk_ipc.connectivity_wifi_mlanonboardingstart().ssid();
+        } else {
+          ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no SSID");
           SendWiFiMLANStartOnboardingStatus(false, ssid);
-          break;
+        }
+
+        if (received_command.payload_adk_ipc.connectivity_wifi_mlanonboardingstart().has_password()) {
+          passphrase = received_command.payload_adk_ipc.connectivity_wifi_mlanonboardingstart().password();
         }
 
         //  Connect with the input AP
-        if (STAConnectWithAP(ssid, passphrase))
-        {
+        if (STAConnectWithAP(ssid, passphrase)) {
           SendWiFiMLANStartOnboardingStatus(true, ssid);
         } else {
           //  Connection failed
@@ -689,7 +695,6 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-
       //  Wi-Fi MLAN start lead (MLAN AP enable)
       case CONNECTIVITY_WIFI_MLAN_START_LEAD:
       {
@@ -700,7 +705,8 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         //  Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disabled when start lead command");
+          ADK_LOG_ERROR(
+              "Wi-Fi-Control::Wi-Fi disabled when start lead command");
           SendWiFiMLANStartLeadStatus(false, "", "");
           break;
         }
@@ -723,7 +729,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        // Wi-Fi modes changed, activate Wi-Fi to get it effective
+        //  Wi-Fi modes changed, activate Wi-Fi to get it effective
         if (!ActivateWiFi()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
           SendWiFiMLANStartLeadStatus(false, "", "");
@@ -737,7 +743,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           ADK_LOG_EMERG("Wi-Fi-Control::Set MLAN AP Tx power fail!");
         }
 
-        // TBD: should wait for STA mode re-connection with AP?
+        //  TBD: should wait for STA mode re-connection with AP?
         if (!WaitForConnectionToAP()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi STA mode connect failed");
           SendWiFiMLANStartLeadStatus(false, "", "");
@@ -762,16 +768,15 @@ void WiFiControl::Private::WiFiControlRXThread() {
           SendWiFiMLANStartLeadStatus(false, "", "");
         }
 
-        // Set the MLAN lead flag
+        //  Set the MLAN lead flag
         SetWiFiMLANLeadState(true);
 
-        // Return the start lead status
+        //  Return the start lead status
         SendWiFiMLANStartLeadStatus(true, ssid, password);
       }
       break;
 
-
-      // Wi-Fi get MLAN AP credentials
+      //  Wi-Fi get MLAN AP credentials
       case CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS:
       {
         ADK_LOG_DEBUG("Wi-Fi-Control::MLAN get credentials command");
@@ -779,14 +784,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
         std::string ssid;
         std::string password;
 
-        // Should allow the command only if Wi-Fi is enabled
+        //  Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi get credentials when disabled");
           SendWiFiMLANAPGetCredentialsStatus(false, "", "");
           break;
         }
 
-        // Get MLAN AP credentials
+        //  Get MLAN AP credentials
         if (GetWiFiMLANAPCredentials(&ssid, &password)) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Get MLAN AP credentials successful");
           SendWiFiMLANAPGetCredentialsStatus(true, ssid, password);
@@ -797,7 +802,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      // Wi-Fi MLAN start slave
+      //  Wi-Fi MLAN start slave
       case CONNECTIVITY_WIFI_MLAN_START_SLAVE:
       {
         std::string ssid;
@@ -805,23 +810,28 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         ADK_LOG_DEBUG("Wi-Fi-Control::MLAN start slave command");
 
-        // Should allow the command only if Wi-Fi is enabled
+        //  Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disabled when mlan start command");
+          ADK_LOG_ERROR(
+              "Wi-Fi-Control::Wi-Fi disabled when mlan start command");
           SendWiFiMLANStartSlaveStatus(false, ssid);
           break;
         }
 
-        //  Get the SSID and password from the input ADK-IPC message
-        if (!STAConnectGetCommonParams(received_command.payload_adk_ipc,
-                                       &ssid, &passphrase)) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
+        if (received_command.payload_adk_ipc.connectivity_wifi_mlanstartslave().has_ssid()) {
+          ssid = received_command.payload_adk_ipc.connectivity_wifi_mlanstartslave().ssid();
+        } else {
+          ADK_LOG_ERROR(
+              "Wi-Fi-Control::Unexpected parameters in ADK-IPC command - no "
+              "SSID");
           SendWiFiMLANStartSlaveStatus(false, ssid);
-          break;
+        }
+
+        if (received_command.payload_adk_ipc.connectivity_wifi_mlanstartslave().has_password()) {
+          passphrase = received_command.payload_adk_ipc.connectivity_wifi_mlanstartslave().password();
         }
 
         SetWiFiMLANLeadState(false);
-
         bool sta_connected = false;
         GetWiFiSTAhomeAPConnected(&sta_connected);
 
@@ -829,7 +839,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
         if (!sta_connected) {
           // Stop Onboard AP by setting only STA mode.
 
-          // Set STA mode
+          //  Set STA mode
           if (qcmap_control->setWlanModeSta()) {
             ADK_LOG_DEBUG("Wi-Fi-Control::STA mode success");
           } else {
@@ -838,7 +848,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
             break;
           }
 
-          // Wi-Fi modes changed, activate Wi-Fi to get it effective
+          //  Wi-Fi modes changed, activate Wi-Fi to get it effective
           if (!ActivateWiFi()) {
             ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
             SendWiFiMLANStartSlaveStatus(false, ssid);
@@ -847,12 +857,10 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         //  Connect with the input AP
-        if (STAConnectWithAP(ssid, passphrase))
-        {
+        if (STAConnectWithAP(ssid, passphrase)) {
           //  Onboarding of surround completed -
           // the surround is connected with MLAN AP
           SetWiFiOnboardState(true);
-
           SendWiFiMLANStartSlaveStatus(true, ssid);
         } else {
           // Connection failed
@@ -864,12 +872,12 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      // Wi-Fi MLAN stop
+      //  Wi-Fi MLAN stop
       case CONNECTIVITY_WIFI_MLAN_STOP:
       {
         ADK_LOG_DEBUG("Wi-Fi-Control::MLAN stop command");
 
-        // Should allow the command only if Wi-Fi is enabled
+        //  Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disabled when stop lead command");
           SendWiFiMLANStopStatus(false);
@@ -884,11 +892,11 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         if (mlan_lead) {
-          // MLAN stop lead
+          //  MLAN stop lead
 
-          // Stop MLAN AP by setting only setting the STA mode
+          //  Stop MLAN AP by setting only setting the STA mode
 
-          // Set STA mode
+          //  Set STA mode
           if (qcmap_control->setWlanModeSta()) {
             ADK_LOG_DEBUG("Wi-Fi-Control::STA mode success");
           } else {
@@ -897,14 +905,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
             break;
           }
 
-          // Wi-Fi modes changed, activate Wi-Fi to get it effective
+          //  Wi-Fi modes changed, activate Wi-Fi to get it effective
           if (!ActivateWiFi()) {
             ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
             SendWiFiMLANStopStatus(false);
             break;
           }
 
-          // Wait for STA mode re-connection with AP?
+          //  Wait for STA mode re-connection with AP?
           if (!WaitForConnectionToAP()) {
             ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi STA mode connect failed");
             SendWiFiMLANStopStatus(false);
@@ -915,13 +923,13 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
           //  Now update the MLAN AP enable state
           if (!SetWiFiMLANAPEnable(false)) {
-            // It should have never reached here!
+            //  It should have never reached here!
             ADK_LOG_ERROR("Wi-Fi control::MLAN AP enable state write failed");
             SendWiFiMLANStopStatus(false);
             break;
           }
         } else {
-          // MLAN stop slave
+          //  MLAN stop slave
 
           bool sta_connected = false;
           GetWiFiSTAhomeAPConnected(&sta_connected);
@@ -930,10 +938,10 @@ void WiFiControl::Private::WiFiControlRXThread() {
           if (!sta_connected) {
             //  Unconfigured - not connected with homeAP before
 
-            // Disconnect STA connection by disabling STA mode,
-            // and then start Onboard-AP again so that onboarding
-            // can be started again.
-            // Set STA mode
+            //  Disconnect STA connection by disabling STA mode,
+            //  and then start Onboard-AP again so that onboarding
+            //  can be started again.
+            //  Set STA mode
             if (qcmap_control->setWlanModeAp()) {
               ADK_LOG_DEBUG("Wi-Fi-Control::AP mode success");
             } else {
@@ -942,7 +950,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
               break;
             }
 
-            // Wi-Fi modes changed, activate Wi-Fi to get it effective
+            //  Wi-Fi modes changed, activate Wi-Fi to get it effective
             if (!ActivateWiFi()) {
               ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
               SendWiFiMLANStopStatus(false);
@@ -962,18 +970,17 @@ void WiFiControl::Private::WiFiControlRXThread() {
         //  Reset MLAN lead to default value
         SetWiFiMLANLeadState(false);
 
-        // Return the stop lead status
+        //  Return the stop lead status
         SendWiFiMLANStopStatus(true);
       }
       break;
-
 
       //  Wi-Fi MLAN Onboarding stop
       case CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP:
       {
         ADK_LOG_DEBUG("Wi-Fi-Control::MLAN onboarding stop cmd");
 
-        // Should allow the command only if Wi-Fi is enabled
+        //  Should allow the command only if Wi-Fi is enabled
         if (!wifi_enabled) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disabled when stop mlan command");
           SendWiFiMLANStopOnboardingStatus(false);
@@ -989,23 +996,21 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
       break;
 
-      default:
-      {
-          ADK_LOG_ERROR("Wi-Fi-Control::Command not yet supported: %d",
-                        received_command.command);
-          break;
+      default: {
+        ADK_LOG_ERROR("Wi-Fi-Control::Command not yet supported: %d",
+                      received_command.command);
+      break;
       }
     }
   }
 }
 
-// Get Wi-Fi enabled state
+//  Get Wi-Fi enabled state
 bool WiFiControl::Private::GetWiFiEnableState(bool *state) {
-
   assert(state != nullptr);
 
-  if (connectivity_wifi_config->Read(state,
-      adk::Connectivity::keys::wifi::kWiFiEnable)) {
+  if (connectivity_wifi_config->Read(
+          state, adk::Connectivity::keys::wifi::kWiFiEnable)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi enable get state: %d", *state);
     return true;
   } else {
@@ -1014,10 +1019,10 @@ bool WiFiControl::Private::GetWiFiEnableState(bool *state) {
   }
 }
 
-// Set Wi-Fi enabled state
+//  Set Wi-Fi enabled state
 bool WiFiControl::Private::SetWiFiEnableState(const bool state) {
-  if (connectivity_wifi_config->Write(state,
-      adk::Connectivity::keys::wifi::kWiFiEnable)) {
+  if (connectivity_wifi_config->Write(
+          state, adk::Connectivity::keys::wifi::kWiFiEnable)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi enabled state: %d", state);
     return true;
   } else {
@@ -1026,9 +1031,8 @@ bool WiFiControl::Private::SetWiFiEnableState(const bool state) {
   }
 }
 
-// Get Wi-Fi onboarded state from connectivity.states db file
+//  Get Wi-Fi onboarded state from connectivity.states db file
 bool WiFiControl::Private::GetWiFiOnboardState(bool *state) {
-
   assert(state != nullptr);
 
   if (connectivity_states_config->Read(state,
@@ -1041,7 +1045,7 @@ bool WiFiControl::Private::GetWiFiOnboardState(bool *state) {
   }
 }
 
-// Set Wi-Fi onboarded state in connectivity.states db file
+//  Set Wi-Fi onboarded state in connectivity.states db file
 bool WiFiControl::Private::SetWiFiOnboardState(const bool state) {
   if (connectivity_states_config->Write(state,
       adk::Connectivity::keys::wifi::kWiFiOnboarded)) {
@@ -1053,9 +1057,8 @@ bool WiFiControl::Private::SetWiFiOnboardState(const bool state) {
   }
 }
 
-// Get Wi-Fi STA homeAP connected state from connectivity.states db file
+//  Get Wi-Fi STA homeAP connected state from connectivity.states db file
 bool WiFiControl::Private::GetWiFiSTAhomeAPConnected(bool *state) {
-
   assert(state != nullptr);
 
   if (connectivity_states_config->Read(state,
@@ -1068,7 +1071,7 @@ bool WiFiControl::Private::GetWiFiSTAhomeAPConnected(bool *state) {
   }
 }
 
-// Set Wi-Fi STA homeAP connected state in connectivity.states db file
+//  Set Wi-Fi STA homeAP connected state in connectivity.states db file
 bool WiFiControl::Private::SetWiFiSTAhomeAPConnected(const bool state) {
   if (connectivity_states_config->Write(state,
       adk::Connectivity::keys::wifi::kWiFiSTAHomeAPConnected)) {
@@ -1080,10 +1083,10 @@ bool WiFiControl::Private::SetWiFiSTAhomeAPConnected(const bool state) {
   }
 }
 
-// Set Wi-Fi MLAN AP enable state in connectivity.wifi db file
+//  Set Wi-Fi MLAN AP enable state in connectivity.wifi db file
 bool WiFiControl::Private::SetWiFiMLANAPEnable(const bool state) {
-  if (connectivity_wifi_config->Write(state,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPEnable)) {
+  if (connectivity_wifi_config->Write(
+          state, adk::Connectivity::keys::wifi::kWiFiMLANAPEnable)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::MLAN AP enable state: %d", state);
     return true;
   } else {
@@ -1092,11 +1095,9 @@ bool WiFiControl::Private::SetWiFiMLANAPEnable(const bool state) {
   }
 }
 
-// Get Wi-Fi MLAN lead state from connectivity.states db file
+//  Get Wi-Fi MLAN lead state from connectivity.states db file
 bool WiFiControl::Private::GetWiFiMLANLeadState(bool *lead) {
-
   assert(lead != nullptr);
-
   if (connectivity_states_config->Read(lead,
       adk::Connectivity::keys::wifi::kWiFiMLANLead)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi get MLAN lead state: %d", *lead);
@@ -1107,7 +1108,7 @@ bool WiFiControl::Private::GetWiFiMLANLeadState(bool *lead) {
   }
 }
 
-// Set Wi-Fi MLAN lead state in connectivity.states db file
+//  Set Wi-Fi MLAN lead state in connectivity.states db file
 bool WiFiControl::Private::SetWiFiMLANLeadState(const bool lead) {
   if (connectivity_states_config->Write(lead,
       adk::Connectivity::keys::wifi::kWiFiMLANLead)) {
@@ -1119,13 +1120,13 @@ bool WiFiControl::Private::SetWiFiMLANLeadState(const bool lead) {
   }
 }
 
-// Get Wi-Fi STA homeAP auto_connect state from connectivity.states db file
+//  Get Wi-Fi STA homeAP auto_connect state from connectivity.states db file
 bool WiFiControl::Private::GetWiFiSTAhomeAPAutoConnect(bool *auto_connect) {
-
   assert(auto_connect != nullptr);
 
-  if (connectivity_wifi_config->Read(auto_connect,
-      adk::Connectivity::keys::wifi::kWiFiSTAHomeAPAutoConnect)) {
+  if (connectivity_wifi_config->Read(
+          auto_connect,
+          adk::Connectivity::keys::wifi::kWiFiSTAHomeAPAutoConnect)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi get homeAP auto connect state: %d",
                   *auto_connect);
     return true;
@@ -1159,11 +1160,13 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   }
   cmd.clear();
 
-  // Set the Onboard soft-AP SSID by reading the config data_base
-  // onboard_ap_ssid_prefix + serial number
-  if (connectivity_wifi_config->Read(&onboard_ap_ssid_prefix,
-      adk::Connectivity::keys::wifi::kWiFiOnboardAPSSIDPrefix) &&
-      device_config->Read(&serial_num, adk::Connectivity::keys::wifi::kDeviceSerialNum)) {
+  //  Set the Onboard soft-AP SSID by reading the config data_base
+  //  onboard_ap_ssid_prefix + serial number
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_ssid_prefix,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPSSIDPrefix) &&
+      device_config->Read(&serial_num,
+                          adk::Connectivity::keys::wifi::kDeviceSerialNum)) {
     onboard_ap_ssid = onboard_ap_ssid_prefix + "-" + serial_num;
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
@@ -1172,7 +1175,6 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
       cmd.append(" ").append("onboard_ap_ssid");
     }
     cmd.append(" ").append(onboard_ap_ssid);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1183,6 +1185,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     return false;
   }
 
+
 #if UPDATE_WIFI_MISCELLANEOUS_PARAMS == 1
 
   std::string onboard_ap_country_code;
@@ -1191,9 +1194,11 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   std::string onboard_ap_ht_capab;
   std::string onboard_ap_ignore_broadcast_ssid;
 
+
   //  Set Onboard soft-AP hw_mode
-  if (connectivity_wifi_config->Read(&onboard_ap_hw_mode,
-                              adk::Connectivity::keys::wifi::kWiFiOnboardAPHWMode)) {
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_hw_mode,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPHWMode)) {
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
       cmd.append(" ").append("onboard_ap_sta_param");
@@ -1202,7 +1207,6 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     }
     cmd.append(" ").append("hw_mode");
     cmd.append(" ").append(onboard_ap_hw_mode);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1210,12 +1214,14 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     cmd.clear();
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::Onboard AP hw_mode config failed");
+
     return false;
   }
 
   //  Set Onboard soft-AP channel
-  if (connectivity_wifi_config->Read(&onboard_ap_channel,
-      adk::Connectivity::keys::wifi::kWiFiOnboardAPChannel)) {
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_channel,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPChannel)) {
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
       cmd.append(" ").append("onboard_ap_sta_param");
@@ -1224,7 +1230,6 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     }
     cmd.append(" ").append("channel");
     cmd.append(" ").append(onboard_ap_channel);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1236,8 +1241,9 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   }
 
   //  Set Onboard soft-AP ht_capab
-  if (connectivity_wifi_config->Read(&onboard_ap_ht_capab,
-      adk::Connectivity::keys::wifi::kWiFiOnboardAPHTCapability)) {
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_ht_capab,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPHTCapability)) {
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
       cmd.append(" ").append("onboard_ap_sta_param");
@@ -1246,20 +1252,21 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     }
     cmd.append(" ").append("ht_capab");
     cmd.append(" ").append(onboard_ap_ht_capab);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
     }
     cmd.clear();
+
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::Onboard AP ht_capab config failed ");
     return false;
   }
 
   //  Set Onboard soft-AP country code
-  if (connectivity_wifi_config->Read(&onboard_ap_country_code,
-      adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_country_code,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
       cmd.append(" ").append("onboard_ap_sta_param");
@@ -1268,7 +1275,6 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     }
     cmd.append(" ").append("country_code");
     cmd.append(" ").append(onboard_ap_country_code);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1280,8 +1286,9 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   }
 
   //  Set Onboard AP broadcast SSID
-  if (connectivity_wifi_config->Read(&onboard_ap_ignore_broadcast_ssid,
-      adk::Connectivity::keys::wifi::kWiFiOnboardAPIgnoreBroadcastSSID)) {
+  if (connectivity_wifi_config->Read(
+          &onboard_ap_ignore_broadcast_ssid,
+          adk::Connectivity::keys::wifi::kWiFiOnboardAPIgnoreBroadcastSSID)) {
     cmd.append("adk_wifi_config_update");
     if (sta_enabled) {
       cmd.append(" ").append("onboard_ap_sta_param");
@@ -1290,7 +1297,6 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     }
     cmd.append(" ").append("ignore_broadcast_ssid");
     cmd.append(" ").append(onboard_ap_ignore_broadcast_ssid);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1300,7 +1306,9 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     ADK_LOG_ERROR("Wi-Fi-Control::ignore_broadcast_ssid config failed");
     return false;
   }
+
 #endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
+
 
   if (sta_enabled) {
     ADK_LOG_DEBUG("Wi-Fi-Control::restore sta_mode_hostapd.conf");
@@ -1324,31 +1332,32 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
 //  Get MLAN AP credentials
 bool WiFiControl::Private::GetWiFiMLANAPCredentials(std::string *ret_ssid,
                                                     std::string *ret_password) {
-
   std::string serial_num;
-  std::string  mlan_ap_ssid_prefix;
+  std::string mlan_ap_ssid_prefix;
 
   assert(ret_ssid != nullptr);
   assert(ret_password != nullptr);
 
-  //  Currently the MLAN AP SSID and password are read from wifi
-  //  configuration database.
+  //  Currently the MLAN AP SSID and password are read from wifi configuration
+  //  database
   //  The SSID contains the serial number of the device
-  if (connectivity_wifi_config->Read(&mlan_ap_ssid_prefix,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPSSIDPrefix) &&
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ssid_prefix,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPSSIDPrefix) &&
       device_config->Read(&serial_num,
-           adk::Connectivity::keys::wifi::kDeviceSerialNum) &&
-      connectivity_wifi_config->Read(ret_password,
-          adk::Connectivity::keys::wifi::kWiFiMLANAPPassword)) {
+                          adk::Connectivity::keys::wifi::kDeviceSerialNum) &&
+      connectivity_wifi_config->Read(
+          ret_password, adk::Connectivity::keys::wifi::kWiFiMLANAPPassword)) {
     *ret_ssid = mlan_ap_ssid_prefix + "-" + serial_num;
     return true;
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::MLAN AP SSID config read fail");
+
     return false;
   }
 }
 
-// Update MLAN AP Config parameters
+//  Update MLAN AP Config parameters
 bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   std::string  cmd;
   std::string  mlan_ap_ssid;
@@ -1372,7 +1381,6 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     cmd.append(" ").append("mlan_ap_ssid_and_password");
     cmd.append(" ").append(mlan_ap_ssid);
     cmd.append(" ").append(mlan_ap_password);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1400,14 +1408,15 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
 
   std::string  mlan_ap_ignore_broadcast_ssid;
 
+
   //  Set MLAN AP channel number
-  if (connectivity_wifi_config->Read(&mlan_ap_channel,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPChannel)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_channel,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPChannel)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("channel");
     cmd.append(" ").append(mlan_ap_channel);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1419,13 +1428,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN beacon interval
-  if (connectivity_wifi_config->Read(&mlan_ap_beacon_int,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPBeaconInterval)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_beacon_int,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPBeaconInterval)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("beacon_int");
     cmd.append(" ").append(mlan_ap_beacon_int);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1437,13 +1446,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN WMM_enabled flag
-  if (connectivity_wifi_config->Read(&mlan_ap_wmm_enable,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPWMMEnable)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_wmm_enable,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPWMMEnable)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("wmm_enabled");
     cmd.append(" ").append(mlan_ap_wmm_enable);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1455,13 +1464,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN DTIM period
-  if (connectivity_wifi_config->Read(&mlan_ap_dtim_period,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPDTIMPeriod)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_dtim_period,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPDTIMPeriod)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("dtim_period");
     cmd.append(" ").append(mlan_ap_dtim_period);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1473,13 +1482,12 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP hw_mode
-  if (connectivity_wifi_config->Read(&mlan_ap_hw_mode,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPHWMode)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_hw_mode, adk::Connectivity::keys::wifi::kWiFiMLANAPHWMode)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("hw_mode");
     cmd.append(" ").append(mlan_ap_hw_mode);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1491,8 +1499,9 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP channel
-  if (connectivity_wifi_config->Read(&mlan_ap_channel,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPChannel)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_channel,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPChannel)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("channel");
@@ -1509,13 +1518,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP ht_capab
-  if (connectivity_wifi_config->Read(&mlan_ap_ht_capab,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPHTCapability)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ht_capab,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPHTCapability)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ht_capab");
     cmd.append(" ").append(mlan_ap_ht_capab);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1527,13 +1536,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN country code
-  if (connectivity_wifi_config->Read(&mlan_ap_country_code,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPCountryCode)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_country_code,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPCountryCode)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("country_code");
     cmd.append(" ").append(mlan_ap_country_code);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1545,13 +1554,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP ieee80211d
-  if (connectivity_wifi_config->Read(&mlan_ap_ieee80211d,
-      adk::Connectivity::keys::wifi::kWiFiMLANAP80211dEnable)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ieee80211d,
+          adk::Connectivity::keys::wifi::kWiFiMLANAP80211dEnable)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ieee80211d");
     cmd.append(" ").append(mlan_ap_ieee80211d);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1563,13 +1572,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP ieee80211h
-  if (connectivity_wifi_config->Read(&mlan_ap_ieee80211h,
-      adk::Connectivity::keys::wifi::kWiFiMLANAP80211hEnable)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ieee80211h,
+          adk::Connectivity::keys::wifi::kWiFiMLANAP80211hEnable)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ieee80211h");
     cmd.append(" ").append(mlan_ap_ieee80211h);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1581,13 +1590,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP ieee80211ac
-  if (connectivity_wifi_config->Read(&mlan_ap_ieee80211ac,
-      adk::Connectivity::keys::wifi::kWiFiMLANAP80211acEnable)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ieee80211ac,
+          adk::Connectivity::keys::wifi::kWiFiMLANAP80211acEnable)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ieee80211ac");
     cmd.append(" ").append(mlan_ap_ieee80211ac);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1599,13 +1608,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP ieee80211n
-  if (connectivity_wifi_config->Read(&mlan_ap_ieee80211n,
-      adk::Connectivity::keys::wifi::kWiFiMLANAP80211nEnable)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ieee80211n,
+          adk::Connectivity::keys::wifi::kWiFiMLANAP80211nEnable)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ieee80211n");
     cmd.append(" ").append(mlan_ap_ieee80211n);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1617,13 +1626,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP max_num_sta
-  if (connectivity_wifi_config->Read(&mlan_ap_max_num_sta,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPMaxNumStations)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_max_num_sta,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPMaxNumStations)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("max_num_sta");
     cmd.append(" ").append(mlan_ap_max_num_sta);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1635,13 +1644,13 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   }
 
   //  Set MLAN AP broadcast SSID
-  if (connectivity_wifi_config->Read(&mlan_ap_ignore_broadcast_ssid,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPIgnoreBroadcastSSID)) {
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_ignore_broadcast_ssid,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPIgnoreBroadcastSSID)) {
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_param");
     cmd.append(" ").append("ignore_broadcast_ssid");
     cmd.append(" ").append(mlan_ap_ignore_broadcast_ssid);
-
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
       return false;
@@ -1651,6 +1660,7 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     ADK_LOG_ERROR("Wi-Fi-Control::MLAN AP ignore_broadcast_ssid config failed");
     return false;
   }
+
 #endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
 
   ADK_LOG_DEBUG("Wi-Fi-Control::restore sta_mode_hostapd.conf");
@@ -1666,20 +1676,24 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
   return true;
 }
 
-// Set Wi-Fi MLAN AP Tx power
+//  Set Wi-Fi MLAN AP Tx power
 bool WiFiControl::Private::UpdateWiFiMLANAPTxPower() {
-  std::string  cmd;
+  std::string cmd;
   std::string mlan_ap_tx_power;
 
-  // Set MLAN AP Tx power once the Wi-Fi activated
-  // TBD: can this be done before enabling the Wi-Fi?
-  if (connectivity_wifi_config->Read(&mlan_ap_tx_power,
-      adk::Connectivity::keys::wifi::kWiFiMLANAPMaxTxPower)) {
+  //  Set MLAN AP Tx power once the Wi-Fi activated
+  //  TBD: can this be done before enabling the Wi-Fi?
+  if (connectivity_wifi_config->Read(
+          &mlan_ap_tx_power,
+          adk::Connectivity::keys::wifi::kWiFiMLANAPMaxTxPower)) {
     cmd.append("iwpriv");
     cmd.append(" ").append("wlan1");
     cmd.append(" ").append("setTxPower");
     cmd.append(" ").append(mlan_ap_tx_power);
-    ExecuteSystem(cmd.c_str());
+    if (!ExecuteSystem(cmd.c_str())) {
+      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+      return false;
+    }
     cmd.clear();
   } else {
     ADK_LOG_DEBUG("Wi-Fi-Control::MLAN AP tx power failed ");
@@ -1688,245 +1702,317 @@ bool WiFiControl::Private::UpdateWiFiMLANAPTxPower() {
   return true;
 }
 
-// Send Wi-Fi connect status
+//  Send Wi-Fi connect status
 void WiFiControl::Private::SendWiFiConnectStatus(const bool status,
                                                  const std::string &ssid) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["ssid"] =
-      ipc::Service::AdkVariant::encode<std::string>(ssid);
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_connected();
+
+  if (status) {
+    connected_msg->set_ssid(ssid);
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.connected", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi connect status: %d",
-                status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi connect status: %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_connected()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_connected() message not Initialised");
+  }
 }
 
+//  Send Wi-Fi MLAN Start onboarding status
+void WiFiControl::Private::SendWiFiMLANStartOnboardingStatus(
+    const bool status, const std::string &ssid) {
+  AdkMessage send_message;
+  auto connected_msg =
+      send_message.mutable_connectivity_wifi_mlanonboardingstarted();
 
-// Send Wi-Fi MLAN Start onboarding status
-void WiFiControl::Private::SendWiFiMLANStartOnboardingStatus(const bool status,
-                                                     const std::string &ssid) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["ssid"] =
-      ipc::Service::AdkVariant::encode<std::string>(ssid);
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+  if (status) {
+    connected_msg->set_ssid(ssid);
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity",
-                                "wifi.mlan_onboarding_started", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending MLAN onboarding starting status: %d",
-                 status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG(
+      "Wi-Fi-Control::Sending Wi-Fi MLAN onboarding starting status: %d",
+      status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanonboardingstarted()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanonboardingstarted() message not Initialised");
+  }
 }
 
-// Send Wi-Fi MLAN Stop onboarding status
+//  Send Wi-Fi MLAN Stop onboarding status
 void WiFiControl::Private::SendWiFiMLANStopOnboardingStatus(const bool status) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+  AdkMessage send_message;
+  auto connected_msg =
+      send_message.mutable_connectivity_wifi_mlanonboardingstopped();
+
+  if (status) {
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity",
-                                "wifi.mlan_onboarding_stopped", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending MLAN onboarding stopped status: %d",
-                status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG(
+      "Wi-Fi-Control::Sending Wi-Fi MLAN onboarding stopped status: %d",
+      status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanonboardingstopped()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanonboardingstopped() message not Initialised");
+  }
 }
 
-// Send Wi-Fi MLAN start lead response
-void WiFiControl::Private::SendWiFiMLANStartLeadStatus(const bool status,
-                                          const std::string &mlan_ap_ssid,
-                                          const std::string &mlan_ap_password) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-    map["ssid"] =
-        ipc::Service::AdkVariant::encode<std::string>(mlan_ap_ssid);
-    map["password"] =
-        ipc::Service::AdkVariant::encode<std::string>(mlan_ap_password);
+//  Send Wi-Fi MLAN start lead response
+void WiFiControl::Private::SendWiFiMLANStartLeadStatus(
+    const bool status, const std::string &mlan_ap_ssid,
+    const std::string &mlan_ap_password) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_mlanleadstarted();
+
+  if (status) {
+    connected_msg->set_status("success");
+    connected_msg->set_ssid(mlan_ap_ssid);
+    connected_msg->set_password(mlan_ap_password);
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_lead_started", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN lead start status: %d",
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN lead start status:  %d",
                 status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanleadstarted()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanleadstarted() message not Initialised");
+  }
 }
 
-// Send Wi-Fi MLAN stop response
+//  Send Wi-Fi MLAN stop lead response
 void WiFiControl::Private::SendWiFiMLANStopStatus(const bool status) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_mlanstopped();
+
+  if (status) {
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_stopped", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN stop status: %d", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN stop status:  %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanstopped()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanstopped() message not Initialised");
+  }
 }
 
-// Send Wi-Fi MLAN get credentials response
-void WiFiControl::Private::SendWiFiMLANAPGetCredentialsStatus(const bool status,
-                                          const std::string &mlan_ap_ssid,
-                                          const std::string &mlan_ap_password) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-    map["ssid"] =
-        ipc::Service::AdkVariant::encode<std::string>(mlan_ap_ssid);
-    map["password"] =
-        ipc::Service::AdkVariant::encode<std::string>(mlan_ap_password);
+//  Send Wi-Fi MLAN get credentials response
+void WiFiControl::Private::SendWiFiMLANAPGetCredentialsStatus(
+    const bool status, const std::string &mlan_ap_ssid,
+    const std::string &mlan_ap_password) {
+  AdkMessage send_message;
+  auto connected_msg =
+      send_message.mutable_connectivity_wifi_mlanapgetcredentialsstatus();
+
+  if (status) {
+    connected_msg->set_status("success");
+    connected_msg->set_ssid(mlan_ap_ssid);
+    connected_msg->set_password(mlan_ap_password);
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_credentials", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending MLAN get credentials status: %d",
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN get credentials status:  %d",
                 status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanapgetcredentialsstatus()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanapgetcredentialsstatus() message not Initialised");
+  }
 }
 
+//  Send Wi-Fi MLAN start slave response
+void WiFiControl::Private::SendWiFiMLANStartSlaveStatus(
+    const bool status, const std::string &ssid) {
+  AdkMessage send_message;
+  auto connected_msg =
+      send_message.mutable_connectivity_wifi_mlanslavestarted();
 
-// Send Wi-Fi MLAN start slave response
-void WiFiControl::Private::SendWiFiMLANStartSlaveStatus(const bool status,
-                                                      const std::string &ssid) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-    map["ssid"] =
-      ipc::Service::AdkVariant::encode<std::string>(ssid);
+  if (status) {
+    connected_msg->set_status("success");
+    connected_msg->set_ssid(ssid);
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_slave_started", map);
+
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN slave start status: %d",
-                 status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
-}
-
-// Send Wi-Fi MLAN stop slave response
-void WiFiControl::Private::SendWiFiMLANStopSlaveStatus(const bool status) {
-std::map<std::string, ipc::Service::AdkVariant> map;
-if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-  } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
-  }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.mlan_slave_stopped", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN slave stop status: %d",
                 status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanslavestarted()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanslavestarted() message not Initialised");
+  }
 }
 
-// Send Wi-Fi onboarding status
+//  Send Wi-Fi onboarding status
 void WiFiControl::Private::SendWiFiOnboardingStatus(const bool status) {
-  std::map<std::string, ipc::Service::AdkVariant> map;
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_onboarding();
 
   if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-    map["action"] =
-        ipc::Service::AdkVariant::encode<std::string>("scan/connect");
+    connected_msg->set_status("success");
   } else {
-    map["status"] = ipc::Service::AdkVariant::encode<std::string>(
-                    "fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.onboarding", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboarding status: %d ", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboarding status: %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_onboarding()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_onboarding() message not Initialised");
+  }
 }
 
-// Send Wi-Fi onboard status
-void WiFiControl::Private::SendWiFiOnboardStatus(const bool status,
-                                                 const std::string &ssid) {
-  std::map<std::string, ipc::Service::AdkVariant> map;
+//  Send Wi-Fi onboard status
+void WiFiControl::Private::SendWiFiOnboardStatus(const bool status, const std::string &ssid) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_onboarded();
 
   if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-    map["ssid"] =
-        ipc::Service::AdkVariant::encode<std::string>(ssid);
+    connected_msg->set_status("success");
+    connected_msg->set_ssid(ssid);
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.onboarded", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboard status: %d", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboard status:  %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_onboarded()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_onboarded() message not Initialised");
+  }
 }
 
-// Send Wi-Fi enable status
+//  Send Wi-Fi enable status
 void WiFiControl::Private::SendWiFiEnableStatus(const bool status) {
-  std::map<std::string, ipc::Service::AdkVariant> map;
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_enabled();
+
   if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.enabled", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi enable status: %d", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi enable status:  %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_enabled()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_enabled() message not Initialised");
+  }
 }
 
-// Send Wi-Fi disable status
+//  Send Wi-Fi disable status  //std::map<std::string, ipc::Service::AdkVariant>
+//  map;
 void WiFiControl::Private::SendWiFiDisableStatus(const bool status) {
-  std::map<std::string, ipc::Service::AdkVariant> map;
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_disabled();
+
   if (status) {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
+    connected_msg->set_status("success");
   } else {
-    map["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.disabled", map);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi disable status: %d", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi disable status:  %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_disabled()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_disabled() message not Initialised");
+  }
 }
 
-// Send Wi-Fi scan results
-void WiFiControl::Private::SendWiFiScanResults(const bool status,
-                        const std::vector<ScanInfo> &in_scan_list) {
-  std::map<std::string, ipc::Service::AdkVariant> scan_list;
+//  Send Wi-Fi scan results
+void WiFiControl::Private::SendWiFiScanResults(
+    const bool status, const std::vector<ScanInfo> &in_scan_list) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_scanresults();
 
   if (status) {
-    boost::property_tree::ptree array;
     std::vector<ScanInfo>::const_iterator it = in_scan_list.begin();
     std::vector<ScanInfo>::const_iterator end = in_scan_list.end();
 
-    std::string scan_index;
-    typedef std::map<std::string,
-            ipc::Service::AdkVariant> ScanInfoMapEntry;
-
-    ScanInfoMapEntry scan_map;
-
-    scan_list["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("success");
-
+    connected_msg->set_status("success");
     for (int index = 1; it != end; ++index, ++it) {
+      auto scan_list = connected_msg->add_scan_result_list();
       boost::property_tree::ptree item;
       item.put("ssid", it->ssid);
 
@@ -1936,51 +2022,38 @@ void WiFiControl::Private::SendWiFiScanResults(const bool status,
           bssid << ":";
         }
         bssid << std::hex << std::uppercase << std::setfill('0') << std::setw(2)
-            << (unsigned int) it->bssid[index];
+              << (unsigned int)it->bssid[index];
       }
-      item.put("bssid", bssid.str());
-      item.put("signal", it->rssi);
-
-      boost::property_tree::ptree encryption;
-
-      encryption.put("wpa", it->wpa);
-      item.add_child("encryption", encryption);
-
-      array.push_back(std::make_pair("", item));
-
-      ScanInfoMapEntry scan_map{
-       {"ssid", ipc::Service::AdkVariant::encode<std::string>(it->ssid)},
-       {"bssid",
-           ipc::Service::AdkVariant::encode<std::string>(bssid.str())},
-       {"rssi",
-           ipc::Service::AdkVariant::encode<std::int32_t>(it->rssi)},
-       {"caps",
-           ipc::Service::AdkVariant::encode<std::uint16_t>(it->caps)},
-       {"wpa", ipc::Service::AdkVariant::encode<std::int32_t>(it->wpa)}};
-
-      scan_index = "scan_entry_" + index;
-      scan_list[scan_index] = ipc::Service::AdkVariant::encode(scan_map);
+      scan_list->set_ssid(it->ssid);
+      scan_list->set_bssid(bssid.str());
+      scan_list->set_rssi(it->rssi);
+      scan_list->set_caps(it->caps);
+      scan_list->set_wpa(it->wpa);
     }
 
-    boost::property_tree::ptree pt;
-    pt.add_child("scanlist", array);
-    boost::property_tree::json_parser::write_json(std::cout, pt);
   } else {
-    scan_list["status"] =
-        ipc::Service::AdkVariant::encode<std::string>("fail");
+    connected_msg->set_status("fail");
   }
-  auto arg_bp = std::make_tuple("connectivity", "wifi.scan_result", scan_list);
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi scan status: %d", status);
-  connectivity_manager->EmitMessageSignal(arg_bp);
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi scan status  %d", status);
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_scanresults()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_scanresults() message not Initialised");
+  }
 }
 
-// Wait for connecting to AP
+//  Wait for connecting to AP
 bool WiFiControl::Private::WaitForConnectionToAP() {
   int count;
   //  Wait for sta_connect_timeout_sec for
   //  the STA to connect with the new AP
   for (count = 0; count < sta_connect_timeout_sec; count++) {
-    // Verify if the STA is connected or not
+    //  Verify if the STA is connected or not
     if (qcmap_control->getStationModeStatus()) {
       ADK_LOG_DEBUG("Wi-Fi-Control::WaitForConnectionToAP():connect success");
       return true;
@@ -1991,31 +2064,37 @@ bool WiFiControl::Private::WaitForConnectionToAP() {
   }
 
   ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect not success even after: %d sec",
-                 sta_connect_timeout_sec);
+                sta_connect_timeout_sec);
   return false;
 }
 
-// Take a backup of the home AP wpa_supplicant conf file
+//  Take a backup of the home AP wpa_supplicant conf file
 bool WiFiControl::Private::BackupHomeAPWPASupplicantConf() {
   std::string cmd;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Backup homeAP wpa_supplicant");
   cmd.append("adk_wifi_config_update");
   cmd.append(" ").append("backup_home_ap_wpa_supplicant_conf");
-  return ExecuteSystem(cmd.c_str());
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    return false;
+  }
 }
 
-// Restore the backup home AP wpa_supplicant_conf file
+//  Restore the backup home AP wpa_supplicant_conf file
 bool WiFiControl::Private::RestoreHomeAPWPASupplicantConf() {
   std::string cmd;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Restore homeAP wpa_supplicant");
   cmd.append("adk_wifi_config_update");
   cmd.append(" ").append("restore_home_ap_wpa_supplicant_conf");
-  return ExecuteSystem(cmd.c_str());
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    return false;
+  }
 }
 
-// Connect with homeAP if it was connected before
+//  Connect with homeAP if it was connected before
 bool WiFiControl::Private::STAConnectWithHomeAP() {
   bool home_ap_auto_connect = false;
   bool sta_connected = false;
@@ -2031,7 +2110,7 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
   if (sta_connected && home_ap_auto_connect) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Try connection with homeAP connected before");
 
-    if(!RestoreHomeAPWPASupplicantConf()) {
+    if (!RestoreHomeAPWPASupplicantConf()) {
       ADK_LOG_ERROR("Wi-Fi-Control::Restore home-AP wpa_suppplicant failed");
       return false;
     }
@@ -2058,19 +2137,18 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
   }
 }
 
-// STA connect with AP
+//  STA connect with AP
 bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
                                             const std::string &password) {
-
-  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s",
-                 ssid.c_str(), password.c_str());
+  ADK_LOG_DEBUG("Connectivity-Manager::STA connect AP: %s, password: %s",
+                ssid.c_str(), password.c_str());
 
 #define ADD_QUOTE "\""
   std::string cmd;
   std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
   std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
 
-  // Update the wpa_supplicant conf file with the input
+  //  Update the wpa_supplicant conf file with the input
   cmd.append("adk_wifi_wpa_supplicant_update");
   cmd.append(" ").append("-s");
   cmd.append(" ").append(my_ssid);
@@ -2080,7 +2158,7 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
   }
 
   if (!ExecuteSystem(cmd.c_str())) {
-    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     return false;
   }
   cmd.clear();
@@ -2106,39 +2184,35 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
 }
 
 //  Extract STA connect common parameters from input string
-bool WiFiControl::Private::STAConnectGetCommonParams(
-    const std::map<std::string, core::dbus::types::Variant> input_data,
-    std::string *ssid,
-    std::string *passphrase) {
-  // Check if SSID key exists
-  if (input_data.find("ssid") ==
-      input_data.end()) {
+bool WiFiControl::Private::STAConnectGetCommonParams(AdkMessage input_data,
+                                                     std::string *ssid,
+                                                     std::string *passphrase) {
+  if (!input_data.connectivity_wifi_connect().has_ssid()) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no SSID");
     return false;
   }
-  *ssid = input_data.find("ssid")->second.as<std::string>();
 
-  // Must have SSID value
+  *ssid = input_data.connectivity_wifi_connect().ssid();
+
+  //  Must have SSID value
   if (ssid->empty()) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid SSID");
     return false;
   }
 
-  // Get the input password if it's passed
-  if (input_data.find("password") !=
-      input_data.end()) {
-    *passphrase =
-        input_data.find("password")->second.as<std::string>();
+  if (input_data.connectivity_wifi_connect().has_password()) {
+    *passphrase = input_data.connectivity_wifi_connect().password();
   }
   return true;
 }
 
-//  Get the current SSID in STA connection by reading wpa_supplicant.conf file
+//  Get the current SSID in STA connection by reading the wpa_supplicant.conf
+//  file
 bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
-  std::regex   reg_exp("^ssid=(.*)");
-  std::smatch  reg_exp_match;
-  std::string  ssid_hex;
-  std::string  ssid_ascii;
+  std::regex reg_exp("^ssid=(.*)");
+  std::smatch reg_exp_match;
+  std::string ssid_hex;
+  std::string ssid_ascii;
 
   assert(ssid_ptr != nullptr);
 
@@ -2148,27 +2222,23 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
   std::string input_line;
 
   if (wpa_file) {
-    while(std::getline(wpa_file, input_line)) {
+    while (std::getline(wpa_file, input_line)) {
       //  Search for the "ssid=" in the line read
-      if (std::regex_search(input_line,
-                        reg_exp_match,
-                        reg_exp)) {
-          ssid_hex = reg_exp_match[1];
-          wpa_file.close();
+      if (std::regex_search(input_line, reg_exp_match, reg_exp)) {
+        ssid_hex = reg_exp_match[1];
+        wpa_file.close();
 
-          //  Convert SSID in hex-string into ascii format
-          for(int index = 0; index < ssid_hex.length(); index+=2)
-          {
-            std::string hex_byte = ssid_hex.substr(index, 2);
-            char ascii_char = (char) (int)strtol(hex_byte.c_str(), nullptr, 16);
-            ssid_ascii.push_back(ascii_char);
-          }
+        //  Convert SSID in hex-string into ascii format
+        for (int index = 0; index < ssid_hex.length(); index += 2) {
+          std::string hex_byte = ssid_hex.substr(index, 2);
+          char ascii_char = (char)(int)strtol(hex_byte.c_str(), nullptr, 16);
+          ssid_ascii.push_back(ascii_char);
+        }
+        ADK_LOG_DEBUG("Wi-Fi Control::SSID read: %s", ssid_ascii.c_str());
 
-          ADK_LOG_DEBUG("Wi-Fi Control::SSID read: %s", ssid_ascii.c_str());
-
-          //  Return the SSID in ascii format
-          *ssid_ptr = ssid_ascii;
-          return true;
+        //  Return the SSID in ascii format
+        *ssid_ptr = ssid_ascii;
+        return true;
       }
     }
     wpa_file.close();
@@ -2188,8 +2258,8 @@ bool WiFiControl::Private::ActivateWiFi() {
   ADK_LOG_DEBUG("Wi-Fi-Control::ActivateWiFi() - disable/enable Wi-Fi()");
 
   //  TO-DO: qcmap_control->activateWlan() is not taking the
-  //  mode changes (AP ---> AP+STA ---> STA, etc.)
-  //  after modifying Wi-Fi conf parameters, so disable and enable WLAN for now!
+  //  mode changes (AP ---> AP+STA ---> STA, etc.),
+  //  so disable and enable WLAN for now!
 
   if (!qcmap_control->enableWlan(false)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disable during ActivateWiFi failed");
@@ -2203,7 +2273,6 @@ bool WiFiControl::Private::ActivateWiFi() {
   return true;
 }
 
-
-}   //  namespace wifi
-}   //  namespace connectivity
-}   //  namespace adk
+}  //  namespace wifi
+}  //  namespace connectivity
+}  //  namespace adk

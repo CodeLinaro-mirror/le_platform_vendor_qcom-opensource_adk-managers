@@ -37,13 +37,18 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "bluezdeviceclient.h"
 
 #include <memory>
+#include "adk/message-service/adk-message-service.h"
+
+using adk::msg::AdkMessage;
+using adk::msg::AdkMessageService;
 
 /** @file bt-control.h */
 
 /**
   * @class BTControl
   *
-  * @brief BTControl is a class which provides functionalities for controlling BT.
+  * @brief BTControl is a class which provides functionalities for controlling
+  * BT.
   *
   * The BTControl class handles BT control ADK-IPC messages for
   * enabling/disabling BT in the platform, scan/pair/connect/disconnect, etc.
@@ -54,8 +59,8 @@ namespace connectivity {
 namespace bluetooth {
 class BTControl {
  public:
-  BTControl(ConnectivityManager *connectivity_manager,
-      std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
+  BTControl(AdkMessageService* message_service,
+            std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
 
   ~BTControl();
 
@@ -73,5 +78,4 @@ class BTControl {
 }  // bluetooth
 }  // namespace connectivity
 }  // namespace adk
-
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BT_CONTROL_H_

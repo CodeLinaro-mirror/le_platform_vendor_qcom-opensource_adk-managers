@@ -47,2926 +47,576 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/service.h>
 #include <core/dbus/types/struct.h>
 
+#include <adk/message-service/adk-message-service.h>
+using adk::msg::AdkMessageService;
+using adk::msg::AdkMessage;
+using adk::msg::oneof_id_to_dbus_args;
+#include "msgqueue.h"
+
 using std::cout;
 using std::endl;
 namespace dbus = core::dbus;
 namespace ipc = adk::ipc;
 
-int test_num = 1;
 
 //  ********************* Modify the below for the test environment **********
 // Enter the home AP credentials
-const char *kHomeAPSSID = "my-home-AP-SSID";
-const char *kHomeAPPassword = "my-home-AP-Password";
+const char *kHomeAPSSID = "ssid";
+const char *kHomeAPPassword = "Password";
 
 //  Surround Onboard AP - use a phone hotspot for testing
-const char *kSurroundOnboardAPSSID = "my-surround-AP-SSID";
+const char *kSurroundOnboardAPSSID = "onboard_ssid";
 
 //  MLAN AP SSID - This needs to changed for the device under test
-const char *kMLANAPSSID = "my-MLAN-AP-SSID";
+const char *kMLANAPSSID = "QSAP-MLAN-AP-SN-1234567890";
 
 //  MLAN AP password - This needs to changed for the device under test
-const char *kMLANAPPassword = "my-MLAN-AP-Password";
+const char *kMLANAPPassword = "1233456789";
 
 // ***************************** End of test environment constants **********
-
-// TO-DO: Move the below server and client lambda functions
-// in all the tests as a standard function
-
-//  Test: Connectivity Manager::Wi-Fi enable
-//  Aim:  Verify if Wi-Fi can be enabled in the platform
-//  Pass criteria: Wi-Fi gets enabled successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiEnable) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnable"
-       << endl;
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.enable", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.enabled", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.enabled"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-
-//  Test: Connectivity Manager::Wi-Fi onboarding
-//  Aim:  Verify if Wi-Fi onboarding can be started
-//  Pass criteria: Wi-Fi onboarding started successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiOnboarding) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control:AdkWiFiOnboarding"
-       << endl;
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.onboard", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.onboarding", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.onboarding"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi scan
-//  Aim:  Verify if Wi-Fi scan can be done
-//  Pass criteria: Wi-Fi scan results received which includes the expected AP SSID
-TEST(AdkConnectivityManager,
-     AdkWiFiScan) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScan"
-       << endl;
-
-  sleep(5);
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.scan", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.scan_result", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-    typedef std::map<std::string, core::dbus::types::Variant> ScanInfoMapEntry;
-    std::string scan_index;
-    int index;
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.scan_result"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    cout << "Received payload size: " << payload_map.size() << endl;
-    int max_scan_list = payload_map.size() - 1;
-
-    // There should be at least one scan entry
-    EXPECT_GT(max_scan_list, 1);
-
-    for (index = 1; index <= max_scan_list; index++) {
-        scan_index = "scan_entry_" + index;
-        auto scaninfo1_map =
-            payload_map.find(scan_index)->second.as<ScanInfoMapEntry>();
-        if (scaninfo1_map.find("ssid")->second.as<std::string>() ==
-            std::string(kHomeAPSSID)) {
-          cout << "Home AP in scan list" << endl;
-          break;
-        }
+extern AdkMessageService* message_service_ptr;
+
+class AdkWiFiTests : public ::testing::Test {
+ public:
+  static void SetUpTestCase() {}
+  void TearDown() {
+    for (auto subscription_token : handler_id_list) {
+      EXPECT_TRUE(message_service_ptr->Unsubscribe(subscription_token));
     }
-    EXPECT_GT(max_scan_list, index);
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi connect
-//  Aim:  Verify Wi-Fi can be connected in STA mode to AP (home-AP).
-//  Pass criteria: Wi-Fi gets successfully to home-AP
-TEST(AdkConnectivityManager,
-     AdkWiFiConnect) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnect"
-       << endl;
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPPassword);
-
-  map_command["homeAP"] =
-      core::dbus::types::Variant::encode<bool>(1);
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.connect", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus signal1 received \n";
-          received_signal_payload_1 = status;
-          bus->stop();
-       }, match_args_1);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_1),
-              std::get<0>(received_signal_payload_1));
-    EXPECT_EQ(std::get<1>(expected_signal_payload_1),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi scan after connect
-//  Aim:  Verify Wi-Fi scan can be performed when the STA mode is connected to AP
-//  Pass criteria: Wi-Fi scan results received successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiScanAfterConnect) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanAfterConnect"
-       << endl;
-
-  sleep(5);
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.scan", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.scan_result", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-    typedef std::map<std::string, core::dbus::types::Variant> ScanInfoMapEntry;
-    std::string scan_index;
-    int index;
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.scan_result"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    cout << "Received payload size: " << payload_map.size() << endl;
-    int max_scan_list = payload_map.size() - 1;
-
-    // There should be at least one scan entry
-    EXPECT_GT(max_scan_list, 1);
-
-    for (index = 1; index <= max_scan_list; index++) {
-        scan_index = "scan_entry_" + index;
-        auto scaninfo1_map =
-            payload_map.find(scan_index)->second.as<ScanInfoMapEntry>();
-        if (scaninfo1_map.find("ssid")->second.as<std::string>() ==
-            std::string(kHomeAPSSID)) {
-          cout << "Home AP in scan list" << endl;
-          break;
-        }
+  }
+  adk::MsgQueue<AdkMessage> message_queue_;
+  std::list<adk::msg::SubscriptionToken> handler_id_list;
+};
+
+
+  //  Test1: Connectivity Manager::Wi-Fi enable
+  //  Aim:  Verify if Wi-Fi can be enabled in the platform
+  //  Pass criteria: Wi-Fi gets enabled successfully
+  TEST_F(AdkWiFiTests, WifiEnable) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiEnabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_enable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled";
+  }
+
+  //  Test2: Connectivity Manager::Wi-Fi onboarding
+  //  Aim:  Verify if Wi-Fi onboarding can be started
+  //  Pass criteria: Wi-Fi onboarding started successfully
+  TEST_F(AdkWiFiTests, WifiOnBoard) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiOnboarding,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_onboard();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi failed to onboard";
+  }
+
+  //  Test3: Connectivity Manager::Wi-Fi scan
+  //  Aim:  Verify if Wi-Fi scan can be done
+  //  Pass criteria: Wi-Fi scan results received which includes the expected AP SSID
+  TEST_F(AdkWiFiTests, WifiScan) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiScanresults,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_scan();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiScanresults, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_scanresults().status());
+    bool ssid_flag = false;
+    int total_ssid = received_message.connectivity_wifi_scanresults().scan_result_list().size();
+    for (int index = 0; index <= total_ssid-1; index++) {
+      if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
+        cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
+        ssid_flag = true;
+      }
+      break;
     }
-    EXPECT_GT(max_scan_list, index);
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi complete onboarding
-//  Aim:  Verify Wi-Fi onboarding can be completed when the STA mode is connected to AP.
-//  Pass criteria: Wi-Fi onboarding completed successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiCompleteOnboarding) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control:AdkWiFiCompleteOnboarding"
-       << endl;
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.complete_onboarding", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.onboarded", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.onboarded"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi scan after onboarded
-//  Aim:  Verify Wi-Fi scan can be performed once onboarded
-//  Pass criteria: Wi-Fi scan results received
-TEST(AdkConnectivityManager,
-     AdkWiFiScanAfterOnboarded) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanAfterOnboarded"
-       << endl;
-
-  sleep(5);
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.scan", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.scan_result", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-    typedef std::map<std::string, core::dbus::types::Variant> ScanInfoMapEntry;
-    std::string scan_index;
-    int index;
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.scan_result"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    cout << "Received payload size: " << payload_map.size() << endl;
-    int max_scan_list = payload_map.size() - 1;
-
-    // There should be at least one scan entry
-    EXPECT_GT(max_scan_list, 1);
-
-    for (index = 1; index <= max_scan_list; index++) {
-        scan_index = "scan_entry_" + index;
-        auto scaninfo1_map =
-            payload_map.find(scan_index)->second.as<ScanInfoMapEntry>();
-        if (scaninfo1_map.find("ssid")->second.as<std::string>() ==
-            std::string(kHomeAPSSID)) {
-          cout << "Home AP in scan list" << endl;
-          break;
-        }
+    EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list";
+  }
+
+
+  //  Test4: Connectivity Manager::Wi-Fi connect
+  //  Aim:  Verify Wi-Fi can be connected in STA mode to AP (home-AP).
+  //  Pass criteria: Wi-Fi gets successfully to home-AP
+  TEST_F(AdkWiFiTests, WifiConnect) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password(kHomeAPPassword);
+    wifi_connect_message->set_homeap(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+  }
+
+  //  Test5: Connectivity Manager::Wi-Fi scan after connect
+  //  Aim:  Verify Wi-Fi scan can be performed when the STA mode is connected to AP
+  //  Pass criteria: Wi-Fi scan results received successfully
+  TEST_F(AdkWiFiTests, WifiScanAfterConnect) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiScanresults,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_scan();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiScanresults, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_scanresults().status());
+    bool ssid_flag = false;
+    int total_ssid = received_message.connectivity_wifi_scanresults().scan_result_list().size();
+    for (int index = 0; index <= total_ssid-1; index++) {
+      if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
+        cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
+        ssid_flag = true;
+      }
+      break;
     }
-    EXPECT_GT(max_scan_list, index);
+    EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list after WiFi connect";
+  }
+
+  //  Test6: Connectivity Manager::Wi-Fi complete onboarding
+  //  Aim:  Verify Wi-Fi onboarding can be completed when the STA mode is connected to AP.
+  //  Pass criteria: Wi-Fi onboarding completed successfully
+  TEST_F(AdkWiFiTests, WifiCompleteOnBoarding) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiOnboarded,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_completeonboarding();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarded, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarded().status()) << "WARNING: WiFi failed to complete onboarding";
+  }
+
+  //  Test7: Connectivity Manager::Wi-Fi scan after onboarded
+  //  Aim:  Verify Wi-Fi scan can be performed once onboarded
+  //  Pass criteria: Wi-Fi scan results received
+  TEST_F(AdkWiFiTests, WifiScanAfterOnboarded) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiScanresults,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_scan();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiScanresults, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_scanresults().status());
+    bool ssid_flag = false;
+    int total_ssid = received_message.connectivity_wifi_scanresults().scan_result_list().size();
+    for (int index = 0; index <= total_ssid-1; index++) {
+      if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
+        cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
+        ssid_flag = true;
+      }
+      break;
+    }
+    EXPECT_EQ(true, ssid_flag) << "WARNING: Expected HomeAP SSID not found in scan list after WiFi Onboarded";
+  }
+
+  //  Test8: Connectivity Manager::Wi-Fi connect when onboarded
+  //  Aim:  Verify Wi-Fi connect (to another AP) be performed once onboarded
+  //  Pass criteria: Wi-Fi connected successfully
+  TEST_F(AdkWiFiTests, WifiReConnectAfterOnboarded) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password(kHomeAPPassword);
+    wifi_connect_message->set_homeap(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to reconnect after onboarded";
+  }
+
+  //  Test9: Connectivity Manager::Wi-Fi connect with wrong password
+  //  Aim:  Verify Wi-Fi connect with wrong password
+  //  Pass criteria: Wi-Fi connect failed
+  TEST_F(AdkWiFiTests, WifiWrongPasswordConnect) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password("test123");
+    wifi_connect_message->set_homeap(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi connected with wrong password";
+  }
+
+
+  //  Test10: Connectivity Manager::Wi-Fi disable
+  //  Aim:  Verify Wi-Fi can be disabled
+  //  Pass criteria: Wi-Fi disabled successfully
+  TEST_F(AdkWiFiTests, WifiDisable) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiDisabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_disable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled";
+  }
+
+  //  Test11: Connectivity Manager::Wi-Fi onboarding when Wi-Fi is disabled
+  //  Aim:  Verify Wi-Fi onboarding cannot be done when Wi-Fi is disabled
+  //  Pass criteria: Wi-Fi onboarding request failed
+  TEST_F(AdkWiFiTests, WifiDisabledOnboarding) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiOnboarding,
+                                     [this](AdkMessage received_command) {
+                                       message_queue_.add(received_command);
+                                     },
+                                     &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_onboard();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi completed onboarding when wifi disabled";
+  }
+
+
+  //  Test12: Connectivity Manager::Wi-Fi scan when Wi-Fi is disabled
+  //  Aim:  Verify Wi-Fi scan cannot be done when Wi-Fi is disabled
+  //  Pass criteria: Wi-Fi scan request failed
+  TEST_F(AdkWiFiTests, WifiScanAfterDisabled) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiScanresults,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_scan();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiScanresults, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_scanresults().status()) << "WARNING: WiFi scan successed when wifi is disabled";
+  }
+
+  //  Test13: Connectivity Manager::Wi-Fi connect when disabled
+  //  Aim:  Verify Wi-Fi connect cannot be done when Wi-Fi is disabled
+  //  Pass criteria: Wi-Fi connect request failed
+  TEST_F(AdkWiFiTests, WifiDisableConnect) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password(kHomeAPPassword);
+    wifi_connect_message->set_homeap(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi connected when disabled";
+  }
+
+  //  Test14: Connectivity Manager::Wi-Fi enable after disable
+  //  Aim:  Verify Wi-Fi enable when disabled
+  //  Pass criteria: Wi-Fi enabled successfully
+  TEST_F(AdkWiFiTests, WifiEnableAfterDisable) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiEnabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_enable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled from disable state";
+  }
+
+
+  //  Test15: Connectivity Manager::Wi-Fi connect when enabled
+  //  Aim:  Verify Wi-Fi connect when enabled
+  //  Pass criteria: Wi-Fi connect successfully
+  TEST_F(AdkWiFiTests, WifiConnectAfterEnabled) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password(kHomeAPPassword);
+    wifi_connect_message->set_homeap(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+  }
+
+  //  Test16: Connectivity Manager::Wi-Fi MLAN Onboarding Start command
+  //  Aim:  Verify Wi-Fi MLAN onboarding can be started
+  //  Pass criteria: Wi-Fi MLAN onboarding started successfully
+  TEST_F(AdkWiFiTests, WifiMlanOnboardingStart) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiMlanonboardingstarted,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_message = message.mutable_connectivity_wifi_mlanonboardingstart();
+    wifi_message->set_ssid(kSurroundOnboardAPSSID);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiMlanonboardingstarted, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanonboardingstarted().status()) << "WARNING: Mlan WiFi Onboarding failed";
+  }
+
+  //  Test17: Connectivity Manager::Wi-Fi disable when onboarding started
+  //  Aim:  Verify Wi-Fi can be disabled when MLAN onboarding has been started
+  //  Pass criteria: Wi-Fi disabled successfully
+  TEST_F(AdkWiFiTests, WifiDisableAfterMlanOnboardingStarted) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiDisabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_disable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled after MLAN onbarding started";
+  }
+
+  //  Test18: Connectivity Manager::Wi-Fi enable after Mlan Onboarding onboarding started
+  //  Aim:  Verify Wi-Fi gets enabled and connects to the previous AP auomatically when enabled
+  //  Pass criteria: Wi-Fi gets connected to kSurroundOnboardAPSSID AP when enabled
+  TEST_F(AdkWiFiTests, WifiEnableAfterMlanOnboardingStarted) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiEnabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_enable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled after MLAN onboarding started";
+  }
+
+  //  Test19: Connectivity Manager::Wi-Fi MLAN start lead
+  //  Aim:  Verify Wi-Fi MLAN lead can be started
+  //  Pass criteria: Wi-Fi MLAN lead started successfully
+  TEST_F(AdkWiFiTests, WifiMlanLeadStart) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiMlanleadstarted,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_mlanstartlead();
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiMlanleadstarted, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanleadstarted().status()) << "WARNING: Mlan Lead Start failed";
+    EXPECT_EQ(std::string(kMLANAPSSID), received_message.connectivity_wifi_mlanleadstarted().ssid()) << "WARNING: Mlan Lead Start SSID match failed";
+    EXPECT_EQ(std::string(kMLANAPPassword), received_message.connectivity_wifi_mlanleadstarted().password()) << "WARNING: Mlan Lead Start Password match failed";
+  }
+
+  //  Test20: Connectivity Manager::Wi-Fi MLAN AP get credentials
+  //  Aim:  Verify Wi-Fi MLAN AP credentials can be received
+  //  Pass criteria: Wi-Fi MLAN AP credentials received successfully
+  TEST_F(AdkWiFiTests, WifiMlanAPGetCredentials) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiMlanapgetcredentialsstatus,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_mlangetcredentials();
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiMlanapgetcredentialsstatus, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanapgetcredentialsstatus().status()) << "WARNING: MLAN AP get credentials failed";
+    EXPECT_EQ(std::string(kMLANAPSSID), received_message.connectivity_wifi_mlanapgetcredentialsstatus().ssid()) << "WARNING: MLAN AP get credentials SSID match failed";
+    EXPECT_EQ(std::string(kMLANAPPassword), received_message.connectivity_wifi_mlanapgetcredentialsstatus().password()) << "WARNING: MLAN AP get credentials Password match failed";
+  }
+
+
+  //  Test21: Connectivity Manager::Wi-Fi MLAN slave start
+  //  Aim:  Verify Wi-Fi MLAN slave can be started
+  //  Pass criteria: Wi-Fi MLAN slave started successfully and gets connected to the AP
+  TEST_F(AdkWiFiTests, WifiMlanSlaveStart) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiMlanslavestarted,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_mlanstartslave();
+    wifi_connect_message->set_ssid(kHomeAPSSID);
+    wifi_connect_message->set_password(kHomeAPPassword);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiMlanslavestarted, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanslavestarted().status()) << "WARNING: WiFi Mlan Slave start failed";
+  }
+
+  //  Test22: Connectivity Manager::Wi-Fi MLAN AP stop
+  //  Aim:  Verify Wi-Fi MLAN slave can be stopped
+  //  Pass criteria: Wi-Fi MLAN slave stopped successfully and gets connected back with the home-AP
+  TEST_F(AdkWiFiTests, WifiMlanStop) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiMlanstopped,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_mlanstop();
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiMlanstopped, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanstopped().status()) << "WARNING: WiFi Mlan stop failed";
+  }
 
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
 
-  cout << "Going to start server/client" << endl;
 
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
 
-//  Test: Connectivity Manager::Wi-Fi connect when onboarded
-//  Aim:  Verify Wi-Fi connect (to another AP) be performed once onboarded
-//  Pass criteria: Wi-Fi connected successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiConnectWhenOnboarded) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  sleep(15);
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenOnboarded" << endl;  // NOLINT
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPPassword);
-
-  map_command["homeAP"] =
-      core::dbus::types::Variant::encode<bool>(1);
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.connect", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.connected"}};  // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-
-//  Test: Connectivity Manager::Wi-Fi disable
-//  Aim:  Verify Wi-Fi can be disabled
-//  Pass criteria: Wi-Fi disabled successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiDisable) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiDisable"
-       << endl;
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.disable", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.disabled", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.disabled"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi onboarding when Wi-Fi is disabled
-//  Aim:  Verify Wi-Fi onboarding cannot be done when Wi-Fi is disabled
-//  Pass criteria: Wi-Fi onboarding request failed
-TEST(AdkConnectivityManager,
-     AdkWiFiOnboardingWhenDisabled) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiOnboardingWhenDisabled" << endl; // NOLINT
-
-  map_command["key"] =
-      core::dbus::types::Variant::encode<std::string>("");
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.onboard", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("fail");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.onboarding", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.onboarding"}};  // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("fail"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi scan when Wi-Fi is disabled
-//  Aim:  Verify Wi-Fi scan cannot be done when Wi-Fi is disabled
-//  Pass criteria: Wi-Fi scan request failed
-TEST(AdkConnectivityManager,
-     AdkWiFiScanWhenDisabled) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiScanWhenDisabled" << endl; // NOLINT
-
-  sleep(5);
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.scan", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("fail");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.scan_result", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.scan_result"}};  // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("fail"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi connect when disabled
-//  Aim:  Verify Wi-Fi connect cannot be done when Wi-Fi is disabled
-//  Pass criteria: Wi-Fi connect request failed
-TEST(AdkConnectivityManager,
-     AdkWiFiConnectWhenDisabled) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenDisabled" << endl; // NOLINT
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPPassword);
-
-  map_command["homeAP"] =
-      core::dbus::types::Variant::encode<bool>(1);
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.connect", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("fail");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-  auto client = [this,
-                 expected_signal_payload,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.connected"}};  // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("fail"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi enable after disable
-//  Aim:  Verify Wi-Fi enable when disabled
-//  Pass criteria: Wi-Fi enabled successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiEnableAfterDisable) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterDisable" << endl; // NOLINT
-
-  map_command["key"] =
-      core::dbus::types::Variant::encode<std::string>("");
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.enable", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.enabled", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-
-  auto expected_signal_payload_2 =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload_1,
-                 &received_signal_payload_1,
-                 expected_signal_payload_2,
-                 &received_signal_payload_2,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.enabled"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus signal1 received \n";
-          received_signal_payload_1 = status;
-          // bus->stop();
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal2 received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-        }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_1),
-              std::get<0>(received_signal_payload_1));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload_1),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_2),
-              std::get<0>(received_signal_payload_2));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload_2),
-              std::get<1>(received_signal_payload_2));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi connect with wrong password
-//  Aim:  Verify Wi-Fi connect with wrong password
-//  Pass criteria: Wi-Fi connect failed
-TEST(AdkConnectivityManager,
-     AdkWiFiConnectWrongPassword) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWithWrongPassword" << endl; // NOLINT
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>("test123");
-
-  map_command["homeAP"] =
-      core::dbus::types::Variant::encode<bool>(1);
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.connect", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus signal1 received \n";
-          received_signal_payload_1 = status;
-          bus->stop();
-       }, match_args_1);
-
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload_1));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("fail"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi connect when enabled
-//  Aim:  Verify Wi-Fi connect when enabled
-//  Pass criteria: Wi-Fi connect successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiConnectWhenEnabled) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  sleep(15);
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiConnectWhenEnabled" << endl;  // NOLINT
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPPassword);
-
-  map_command["homeAP"] =
-      core::dbus::types::Variant::encode<bool>(1);
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.connect", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.connected"}};  // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN Onboarding Start command
-//  Aim:  Verify Wi-Fi MLAN onboarding can be started
-//  Pass criteria: Wi-Fi MLAN onboarding started successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANOnboardingStart) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStart"
-       << endl;
-
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kSurroundOnboardAPSSID);
-
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_onboarding_start", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_2 =
-      std::make_tuple("connectivity", "wifi.mlan_onboarding_started", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus wifi connected received \n";
-          received_signal_payload_1 = status;
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.mlan_onboarding_started"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan_onboarding_started received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-       }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kSurroundOnboardAPSSID));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kSurroundOnboardAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi disable when onboarding started
-//  Aim:  Verify Wi-Fi can be disabled when MLAN onboarding has been started
-//  Pass criteria: Wi-Fi disabled successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiDisableWhenOnboardingStarted) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiDisableWhenOnboardingStarted"
-       << endl;
-
-  map_command["key"] = core::dbus::types::Variant::encode<std::string>("");
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.disable", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload =
-      std::make_tuple("connectivity", "wifi.disabled", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload;
-
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload,
-                 &received_signal_payload,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args{{0, "connectivity"},{1, "wifi.disabled"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal received \n";
-          received_signal_payload = status;
-          bus->stop();
-        }, match_args);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload),
-              std::get<0>(received_signal_payload));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload),
-              std::get<1>(received_signal_payload));
-
-    auto payload_map = std::get<2>(received_signal_payload);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi enable after onboarding started
-//  Aim:  Verify Wi-Fi gets enabled and connects to the previous AP auomatically when enabled
-//  Pass criteria: Wi-Fi gets connected to kSurroundOnboardAPSSID AP when enabled
-TEST(AdkConnectivityManager,
-     AdkWiFiEnableAfterOnboardingStarted) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiEnableAfterOnboardingStarted" << endl; // NOLINT
-
-  map_command["key"] =
-      core::dbus::types::Variant::encode<std::string>("");
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.enable", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.enabled", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-
-  auto expected_signal_payload_2 =
-      std::make_tuple("connectivity", "wifi.connected", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this, expected_signal_payload_1,
-                 &received_signal_payload_1,
-                 expected_signal_payload_2,
-                 &received_signal_payload_2,
-                 &server_up,
-                 &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    cout << "Client started" << endl;
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.enabled"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus signal1 received \n";
-          received_signal_payload_1 = status;
-          // bus->stop();
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-            std::cout << "AdkStatus signal2 received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-        }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    cout << "Client waiting for signal" << endl;
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_1),
-              std::get<0>(received_signal_payload_1));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload_1),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_2),
-              std::get<0>(received_signal_payload_2));
-
-    EXPECT_EQ(std::get<1>(expected_signal_payload_2),
-              std::get<1>(received_signal_payload_2));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kSurroundOnboardAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN Onboarding Stop command
-//  Aim:  Verify Wi-Fi MLAN onboarding can be stopped
-//  Pass criteria: Wi-Fi MLAN onboarding stopped successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANOnboardingStop) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANOnboardingStop"
-       << endl;
-
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_onboarding_stop", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.mlan_onboarding_stopped", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus wifi connected received \n";
-          received_signal_payload_1 = status;
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.mlan_onboarding_stopped"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan_onboarding_stopped received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-       }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN start lead
-//  Aim:  Verify Wi-Fi MLAN lead can be started
-//  Pass criteria: Wi-Fi MLAN lead started successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANStartLead) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANStartLead"
-       << endl;
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_start_lead", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.mlan_lead_started", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.mlan_lead_started"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan_lead_started received \n";
-          received_signal_payload_1 = status;
-          bus->stop();
-       }, match_args_1);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_1),
-              std::get<0>(received_signal_payload_1));
-    EXPECT_EQ(std::get<1>(expected_signal_payload_1),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kMLANAPSSID));
-
-    EXPECT_EQ(payload_map.find("password")->second.as<std::string>(),
-              std::string(kMLANAPPassword));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN AP get credentials
-//  Aim:  Verify Wi-Fi MLAN AP credentials can be received
-//  Pass criteria: Wi-Fi MLAN AP credentials received successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANAPGetCredentials) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANAPGetCredentials"
-       << endl;
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_get_credentials", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.mlan_credentials", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.mlan_credentials"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan get credentials received \n";
-          received_signal_payload_1 = status;
-          bus->stop();
-       }, match_args_1);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-    EXPECT_EQ(std::get<0>(expected_signal_payload_1),
-              std::get<0>(received_signal_payload_1));
-    EXPECT_EQ(std::get<1>(expected_signal_payload_1),
-              std::get<1>(received_signal_payload_1));
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kMLANAPSSID));
-
-    EXPECT_EQ(payload_map.find("password")->second.as<std::string>(),
-              std::string(kMLANAPPassword));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN slave start
-//  Aim:  Verify Wi-Fi MLAN slave can be started
-//  Pass criteria: Wi-Fi MLAN slave started successfully and gets connected to the AP
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANAPStartSlave) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANAPStartSlave"
-       << endl;
-
-  //  For testing with only one device - connect to home-AP instead of MLAN AP
-  map_command["ssid"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPSSID);
-
-  map_command["password"] =
-      core::dbus::types::Variant::encode<std::string>(kHomeAPPassword);
-
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_start_slave", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.mlan_slave_started", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus wifi connected received \n";
-          received_signal_payload_1 = status;
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.mlan_slave_started"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan slave started received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-       }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
-
-//  Test: Connectivity Manager::Wi-Fi MLAN stop
-//  Aim:  Verify Wi-Fi MLAN can be stopped
-//  Pass criteria: Wi-Fi MLAN stopped successfully
-TEST(AdkConnectivityManager,
-     AdkWiFiMLANStop) {
-  core::testing::CrossProcessSync server_up;
-  core::testing::CrossProcessSync client_ready;
-
-  std::map<std::string, core::dbus::types::Variant> map_command;
-  std::map<std::string, core::dbus::types::Variant> map_status;
-
-  cout << endl << test_num++
-       << ". adk-test::connectivity-manager::wifi-control::AdkWiFiMLANStop"
-       << endl;
-
-  auto command_payload =
-      std::make_tuple("connectivity", "wifi.mlan_stop", map_command);
-
-  map_status["status"] =
-      core::dbus::types::Variant::encode<std::string>("success");
-
-  auto expected_signal_payload_1 =
-      std::make_tuple("connectivity", "wifi.mlan_stopped", map_status);
-
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-  ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-  auto server = [this, command_payload, &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    auto server = dbus::Service::add_service<ipc::Service>(bus);
-    auto object = server->add_object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-
-    cout << "Server started" << endl;
-
-    server_up.try_signal_ready_for(std::chrono::milliseconds{1000});
-
-    EXPECT_EQ(std::uint32_t(1), client_ready.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{1000}));
-
-    object->emit_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage,
-                        ipc::Service::Interfaces::Events1::Signals::AdkMessage::ArgumentType>(
-                        command_payload);
-    cout << "Server command sent" << endl;
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  auto client = [this,
-                 expected_signal_payload_1,
-                 &server_up, &client_ready]() {
-    auto bus = ipc::the_session_bus();
-    std::thread t{std::bind(&dbus::Bus::run, bus)};
-
-    EXPECT_EQ(std::uint32_t(1), server_up.wait_for_signal_ready_for(
-                                    std::chrono::milliseconds{500}));
-
-    auto stub_server = dbus::Service::use_service(
-        bus, dbus::traits::Service<ipc::Service>::interface_name());
-    auto object = stub_server->object_for_path(dbus::types::ObjectPath{
-        dbus::traits::Service<ipc::Service>::object_path()});
-    auto objectsignal =
-        object->get_signal<ipc::Service::Interfaces::Events1::Signals::AdkMessage>();
-
-    // Create a generic match rule to listen to all events emitted by a
-    // ADK IPC object, independent of sender.
-    dbus::MatchRule rule;
-    rule.type(dbus::Message::Type::signal)
-        .sender("")
-        .interface("")
-        .member("")
-        .path(dbus::types::ObjectPath(
-            dbus::traits::Service<ipc::Service>::object_path()));
-    // Add this rule to the bus
-    // (calls the low level DBus api with this matching rule).
-    bus->add_match(rule);
-
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_1;
-    ipc::Service::AdkMessageSignalPayload received_signal_payload_2;
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_1{{0, "connectivity"},{1, "wifi.connected"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_1](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus wifi connected received \n";
-          received_signal_payload_1 = status;
-       }, match_args_1);
-
-    std::vector<std::pair<std::size_t, std::string>> match_args_2{{0, "connectivity"},{1, "wifi.mlan_stopped"}}; // NOLINT
-    objectsignal->connect_with_match_args([bus, &received_signal_payload_2](
-            ipc::Service::AdkMessageSignalPayload status) {
-          std::cout << "AdkStatus mlan slave stopped received \n";
-          received_signal_payload_2 = status;
-          bus->stop();
-       }, match_args_2);
-
-    client_ready.try_signal_ready_for(std::chrono::milliseconds{500});
-
-    if (t.joinable()) t.join();
-
-    auto payload_map = std::get<2>(received_signal_payload_1);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    EXPECT_EQ(payload_map.find("ssid")->second.as<std::string>(),
-              std::string(kHomeAPSSID));
-
-    payload_map = std::get<2>(received_signal_payload_2);
-    EXPECT_EQ(payload_map.find("status")->second.as<std::string>(),
-              std::string("success"));
-
-    return ::testing::Test::HasFailure() ? core::posix::exit::Status::failure
-                                         : core::posix::exit::Status::success;
-  };
-
-  cout << "Going to start server/client" << endl;
-
-  EXPECT_EQ(core::testing::ForkAndRunResult::empty,
-            core::testing::fork_and_run(server, client));
-}
 

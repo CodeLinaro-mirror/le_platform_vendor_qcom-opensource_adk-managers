@@ -43,7 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 int main(void) {
-  ADK_LOG_DEBUG("Connectivity Manager starting" );
+  ADK_LOG_DEBUG("Connectivity Manager starting");
 
   // Instantiate a SignalTrap object to handle blocking of the enumerated
   // list of system termination signals we wish to block. The signaltrap
@@ -62,25 +62,14 @@ int main(void) {
     signaltrap->stop();
   });
 
-  // Start connectivity manager IPC receiver
-  // (dbus-cpp service to access D-Bus IPC).
-  auto connectivity_manager = adk::ipc::announce_service_on_bus_with_listener<
-      adk::ipc::Service, adk::ConnectivityManager>();
-
-  // Start connectivity manager IPC emitter
-  auto clientthread = std::thread{[connectivity_manager]() {
-    connectivity_manager->adk::ipc::Listener::LaunchConnection();
-  }};
-
-  // Run server DBus listener on its own thread
-  auto serverthread = std::thread{[connectivity_manager]() {
-    connectivity_manager
-        ->adk::ipc::Emitter::LaunchConnection();
-  }};
+  adk::ConnectivityManager connectivity_manager;
+  connectivity_manager.Start();
 
   // Start listening for system incoming signals and block program
   // until signaltrap->stop() is called.
   signaltrap->run();
+
+  connectivity_manager.Stop();
 
   ADK_LOG_DEBUG("Connectivity Manager exiting...");
 
