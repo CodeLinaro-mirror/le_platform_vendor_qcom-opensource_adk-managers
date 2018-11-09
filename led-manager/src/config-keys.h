@@ -171,6 +171,13 @@ const char *kReverseDirectionPatternCount = "ui.led.reverse_direction_pattern.co
 */
 const char *kReverseDirectionPattern = "ui.led.reverse_direction_pattern";
 
+/** @brief Number of Wave Patterns to configure */
+const char *kWavePatternCount = "ui.led.wave_pattern.count";
+/** @brief Key prefix for Wave Pattern configuration. */
+const char *kWavePattern = "ui.led.wave_pattern";
+/** @brief 0.0 to 1.0, spacing between peaks in LED wave pattern. */
+const char *kPeakSpacing = "peak_spacing";
+
 
 }  // namespace keys
 /**  @} adk_config_def*/

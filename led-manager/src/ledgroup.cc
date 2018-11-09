@@ -52,6 +52,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace adk {
 namespace led {
 
+const double PI = 3.141592653589793;
+
 // Helper to scale a number and round to the nearest whole
 template <typename T> int scale_and_round(int scale, T n) {
   return (scale * n) + (T)0.5;
@@ -278,5 +280,38 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     }
   } while (tmp_count <= led_list_.size()/2);
 }
+
+// Draw a sort of sine wave pattern
+void LedGroup::SetWave(RGB first, RGB second,
+        double offset, double peak_distance) {
+  int angle;
+  double intensity, intensity2;
+
+  // Since a "peak distance" of 1.0 should display 1 peak in 360 degrees,
+  // and we're using the absolute value of sin(theta), we need to double the
+  // peak_distance otherwise we'd get 2 peaks in 360 degrees: one at 0 degreed
+  // and one at 180 degrees
+  peak_distance = peak_distance * 2;
+
+  RGB col(0,0,0);
+
+  for (int i = 0; i < led_list_.size(); ++i) {
+    angle = (kDegreesInACircle * i) / led_list_.size();
+    if (peak_distance != 0) {
+        angle = angle / peak_distance;
+    }
+    angle += offset * (double)kDegreesInACircle;
+    angle = angle % kDegreesInACircle;
+    intensity = fabs(sin( ((double) (angle)) * PI / (double)kDegreesInASemiCircle));
+    intensity2 = 1 - intensity;
+    // calculate a colour based on part of col1 and part of col2
+    col.red_ = first.red_ * intensity + second.red_ * intensity2;
+    col.green_ = first.green_ * intensity + second.green_  * intensity2;
+    col.blue_ = first.blue_ * intensity + second.blue_ * intensity2;
+    // Set the LED to the combined colour
+    led_list_[i]->Set(col);
+    }
+}
+
 }  // namespace led
 }  // namespace adk

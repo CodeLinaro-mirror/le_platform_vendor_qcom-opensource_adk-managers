@@ -360,7 +360,7 @@ void PulseLEDPattern::ThreadFn() {
   }
 }
 
-// Impementation for Type 3 patterns (spinning pattern consisting of a head,
+// Implementation for Type 3 patterns (spinning pattern consisting of a head,
 // body and background)
 TrailLEDPattern::~TrailLEDPattern() {}
 
@@ -528,7 +528,6 @@ void DirectionLEDPattern::ThreadFn() {
   } else {
     body_actual_size = body_size_;
   }
-
 
   int state = IS_HEAD;  // 0 is aiming for target, 1 is body decaying
   int steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterations in 180 degrees
@@ -768,6 +767,94 @@ void PercentLEDPattern::ThreadFn() {
   stop_thread_ = true;
 }
 
+// Implementation for Interference Indication patterns
+WaveLEDPattern::~WaveLEDPattern() {}
+
+WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
+        double peak_spacing, double rps, int initial_angle,
+        int timeout_ms,
+        std::shared_ptr<AppFunctionInterface> group)
+    : first_rgb_(first_rgb), second_rgb_(second_rgb), final_rgb_(final_rgb),
+      peak_spacing_(peak_spacing), rps_ (rps),
+      initial_angle_(initial_angle),
+      timeout_ms_(timeout_ms),
+      thread_started_(false), LedPattern(group) {
+  thread_started_ = false;
+  stop_thread_ = false;
+  if (initial_angle < 0) {
+    initial_angle = 0;
+  }
+  initial_angle_ %= kDegreesInACircle;
+}
+
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void WaveLEDPattern::Start(void) {
+    if (thread_started_) {
+      Stop();
+    }
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&WaveLEDPattern::ThreadFn, this);
+
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+
+void WaveLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+inline double wrapOne( double angle )
+{
+    return angle - 1.0 * floor( angle );
+}
+void WaveLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+      thread_started_ = false;
+    return;
+  }
+  double vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
+  double offset = initial_angle_ / (double)kDegreesInACircle;  // LED Group needs 0 to 1.0
+
+  int loops = timeout_ms_ / kUpdateRate;
+
+  while (!stop_thread_) {
+    group()->GetLedGroup()->SetWave(first_rgb_, second_rgb_,
+            offset, peak_spacing_);
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds)kUpdateRate);
+      // stop_thread can be set by the interrupting thread
+    }
+    offset += vel;
+    // keep offset between 0 and 1.
+    offset = wrapOne (offset);
+    if (timeout_ms_ != 0) {
+        --loops;
+        if (loops == 0) {
+            stop_thread_ = true;
+        }
+    }
+  }
+  // Have we completed our number of repeat cycles?
+  if (timeout_ms_ != 0) {
+      group()->GetLedGroup()->Set(final_rgb_);
+  }
+}
 
 
 AppFunctionInterface::~AppFunctionInterface() {}
