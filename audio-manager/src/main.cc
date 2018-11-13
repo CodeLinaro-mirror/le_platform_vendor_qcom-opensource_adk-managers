@@ -33,8 +33,9 @@
 
 #include <adk/ipc/servicefactory.h>
 #include "adk/log.h"
-#include "audio-manager-service.h"
+#include "audio-manager.h"
 
+using adk::audiomanager::AudioManager;
 int main(int argc, char* argv[]) {
     // Instantiate a AudioManagerService
     sigset_t signal_set;
@@ -51,11 +52,9 @@ int main(int argc, char* argv[]) {
         std::exit(EXIT_FAILURE);
     }
 
-    // Create the Audio manager object and start the service
-    auto audio_manager_service = adk::ipc::announce_service_on_bus_with_listener<
-        adk::ipc::Service, adk::audiomanager::AudioManagerService>();
-
-    audio_manager_service->Start();
+  // Create the Audio manager object and start the service
+  AudioManager audio_manager;
+  audio_manager.Start();
 
     bool success;
     // Main loop waiting for signals
@@ -87,7 +86,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Stop the service and cleanup
-    audio_manager_service->Stop();
-    return 0;
+  // Stop the service and cleanup
+  audio_manager.Stop();
+  return 0;
 }

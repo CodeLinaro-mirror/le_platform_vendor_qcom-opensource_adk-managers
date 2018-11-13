@@ -44,10 +44,11 @@
 #include <memory>
 #include <string>
 
-#include <adk/ipc/serviceemitter.h>
-#include <adk/ipc/servicelistener.h>
+#include "adk/messages/messages.h"
 
 #include "icontroller.h"
+
+using adk::msg::AdkMessage;
 
 namespace adk {
 namespace audiomanager {
@@ -60,7 +61,7 @@ class IAudioManager {
         IController::message_handler handler) = 0;
 
     virtual void SendMessageSignal(
-        const adk::ipc::Service::AdkMessageSignalPayload& payload) = 0;
+        const AdkMessage& payload) = 0;
 
     /// Any operation performed after Controller's Init() should always be async.
     virtual void* GetDBusConnection() = 0;
@@ -68,16 +69,15 @@ class IAudioManager {
 
 class AudioManager : public IAudioManager {
  public:
-    AudioManager(adk::ipc::Emitter& ipc_sender, adk::ipc::Listener& ipc_receiver);
-    ~AudioManager();
+  AudioManager();
+  ~AudioManager();
 
-    virtual void AddMessageListener(
-        std::string cmd, IController::message_handler handler) override;
+  void AddMessageListener(std::string cmd,
+                          IController::message_handler handler) override;
 
-    virtual void SendMessageSignal(
-        const adk::ipc::Service::AdkMessageSignalPayload& payload) override;
+  void SendMessageSignal(const AdkMessage& payload) override;
 
-    virtual void* GetDBusConnection() override;
+  void* GetDBusConnection() override;
 
     void RunSender();
     bool RunReceiver();

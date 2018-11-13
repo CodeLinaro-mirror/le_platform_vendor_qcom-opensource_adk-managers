@@ -31,11 +31,11 @@
 #include "global-controller.h"
 
 #ifdef HAVE_SYSTEMD
-#    include <poll.h>
-#    include <sys/eventfd.h>
-#    include <systemd/sd-bus.h>
-#    include "player-controller.h"
-#    include "prompt-controller.h"
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <systemd/sd-bus.h>
+#include "player-controller.h"
+#include "prompt-controller.h"
 #endif
 
 #include <unistd.h>  // sleep()
@@ -44,33 +44,30 @@
 #include <regex>
 #include <tuple>
 
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
-
+#include "adk/message-service/adk-message-service.h"
+using adk::msg::AdkMessageService;
+using adk::msg::AdkMessage;
 namespace adk {
 namespace audiomanager {
 
 struct AudioManager::Private {
-    explicit Private(adk::audiomanager::AudioManager& impl,
-        adk::ipc::Emitter& sender, adk::ipc::Listener& receiver)
-        : global_controller_(impl)
+  explicit Private(adk::audiomanager::AudioManager& impl)
+      : message_service_("audio_manager"),
+        global_controller_(impl)
 #ifdef HAVE_SYSTEMD
         , player_controller_(impl)
         , prompt_controller_(impl)
 #endif
-        , ipc_sender_service_(sender)
-        , ipc_receiver_service_(receiver) {
-    }
+  {
+  }
 
-    adk::ipc::Emitter& ipc_sender_service_;
-    adk::ipc::Listener& ipc_receiver_service_;
+  bool running_;
+  std::thread thread_ipc_;
 
-    bool running_;
-    std::thread thread_ipc_;
-
-    // Extend the controllers that are managed by audio manager
-    GlobalController global_controller_;
-
+  // Extend the controllers that are managed by audio manager
+  GlobalController global_controller_;
+  AdkMessageService message_service_;
 #ifdef HAVE_SYSTEMD
     PlayerController player_controller_;
     PromptController prompt_controller_;
@@ -83,9 +80,7 @@ struct AudioManager::Private {
 
 AudioManager::~AudioManager() = default;
 
-AudioManager::AudioManager(ipc::Emitter& ipc_sender,
-    ipc::Listener& ipc_receiver)
-    : priv_(new Private(*this, ipc_sender, ipc_receiver)) {
+AudioManager::AudioManager() : priv_(new Private(*this)) {
 #ifdef HAVE_SYSTEMD
     if (sd_bus_open_user(&priv_->dbus_conn_) < 0) {
         ADK_LOG_ERROR("D-Bus is not Initialised\n");
@@ -167,11 +162,9 @@ void AudioManager::Start() {
     priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
 #endif
 
-    priv_->thread_ipc_ = std::move(std::thread{[this]() {
-        priv_->ipc_receiver_service_.LaunchConnection();
-    }});
-
-    priv_->ipc_sender_service_.LaunchConnection();
+    priv_->message_service_.Initialise();
+    RunReceiver();
+    RunSender();
 }
 
 bool AudioManager::RunReceiver() {
@@ -195,28 +188,21 @@ void AudioManager::RunSender() {
 }
 
 void AudioManager::AddMessageListener(std::string cmd,
-    IController::message_handler handler) {
-    adk::ipc::Listener::DBusMatchRuleArgs match_arg_cmd_namespace{{0, AM_IPC_NAMESPACE},
-        {1, cmd}};
-
-    priv_->ipc_receiver_service_.ListenMessageSignalWithArgs(
-        [handler](adk::ipc::Emitter::AdkMessageSignalPayload command) {
-            ADK_LOG_DEBUG(
-                "AdkMessage (audio) has been received with argument: %s "
-                " %s\n",
-                std::get<0>(command).c_str(), std::get<1>(command).c_str());
-            (handler)(command);
-        },
-        match_arg_cmd_namespace);
+                                      IController::message_handler handler) {
+  auto message_case = adk::msg::msg_name_to_oneof_id.at(cmd);
+  priv_->message_service_.Subscribe(
+      message_case,
+      [handler](AdkMessage command) {
+        ADK_LOG_DEBUG("AdkMessage (audio) has been received with argument: %s",
+                      command.DebugString().c_str());
+        (handler)(command);
+      });
 }
 
-void AudioManager::SendMessageSignal(
-    const adk::ipc::Service::AdkMessageSignalPayload& payload) {
-    ADK_LOG_DEBUG(
-        "AudioManager send AdkMessageSignal with arguments %s "
-        " %s\n",
-        std::get<0>(payload).c_str(), std::get<1>(payload).c_str());
-    priv_->ipc_sender_service_.EmitMessageSignal(payload);
+void AudioManager::SendMessageSignal(const msg::AdkMessage &payload) {
+  ADK_LOG_DEBUG("AudioManager send AdkMessageSignal with arguments %s",
+                payload.DebugString().c_str());
+  priv_->message_service_.Send(payload);
 }
 
 void* AudioManager::GetDBusConnection() {

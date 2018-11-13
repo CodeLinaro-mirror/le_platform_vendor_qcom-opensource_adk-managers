@@ -7,7 +7,6 @@ pkg_check_modules(SYSTEMD libsystemd)
 
 set(COMMON_SOURCES
   src/main.cc
-  src/audio-manager-service.cc
   src/audio-manager.cc
   src/global-controller.cc
 )
@@ -26,9 +25,7 @@ if(SYSTEMD_FOUND)
 endif()
 
 link_directories(
-  ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}
-  ${DBUSCPP_LIBRARY_DIRS}
   ${PULSE_LIBRARY_DIRS}
   ${SYSTEMD_LIBRARY_DIRS}
   ${ADK_MEDIAPLAYER_LIBRARY_DIRS}
@@ -43,17 +40,15 @@ add_executable (
 target_link_libraries (
   ${PROJECT_NAME}
   ${CMAKE_THREAD_LIBS_INIT}
-  ${ADK_IPC_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
-  ${DBUSCPP_LIBRARIES}
   ${PULSE_LIBRARIES}
   ${SYSTEMD_LIBRARIES}
   ${ADK_MEDIAPLAYER_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
 )
 
 target_include_directories(
   ${PROJECT_NAME} PUBLIC
-  ${ADK_IPC_INCLUDE_DIRS}
   ${ADK_CONFIG_INCLUDE_DIRS}
   ${DBUSCPP_INCLUDE_DIRS}
   ${PULSE_INCLUDE_DIRS}
