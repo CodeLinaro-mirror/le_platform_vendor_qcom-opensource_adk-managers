@@ -11,13 +11,15 @@ project(display-bridge.server)
 add_executable(${PROJECT_NAME}
   src/main.cc
   src/display-bridge.cc
-  src/display-bridge-service.cc
   src/sse-server.cc
   )
+include(FindProtobuf)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 pkg_check_modules(PROCESS_CPP process-cpp)
+pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
+pkg_check_modules(ADK_MESSAGES adk-messages REQUIRED)
 
 target_link_libraries (
   ${PROJECT_NAME}
@@ -26,6 +28,9 @@ target_link_libraries (
   ${ADK_CONFIG_LIBRARIES}
   ${DBUSCPP_LIBRARIES}
   ${PROCESS_CPP_LIBRARIES}
+  ${ADK_MESSAGES_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
+  ${PROTOBUF_LIBRARY}
 
 )
 target_include_directories(
@@ -33,6 +38,8 @@ target_include_directories(
   ${ADK_IPC_INCLUDE_DIRS}
   ${ADK_CONFIG_INCLUDE_DIRS}
   ${DBUSCPP_INCLUDE_DIRS}
+  ${ADK_MESSAGES_INCLUDE_DIRS}
+  ${ADK_MESSAGE_SERVICE_INCLUDE_DIRS}
 )
 
 install(

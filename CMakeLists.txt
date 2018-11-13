@@ -16,13 +16,16 @@ set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wl,--no-as-needed -lpthread")
 
 include(GNUInstallDirs)
-
+include(FindProtobuf)
+find_package(Protobuf REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 
 pkg_check_modules(DBUSCPP dbus-cpp>=5.0 REQUIRED)
 pkg_check_modules(ADK_IPC adk-ipc REQUIRED)
 pkg_check_modules(ADK_CONFIG adk-config REQUIRED)
+pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
+pkg_check_modules(ADK_MESSAGES adk-messages REQUIRED)
 
 # Unit testing with Google Test framework
 if(WITH_TESTS)
