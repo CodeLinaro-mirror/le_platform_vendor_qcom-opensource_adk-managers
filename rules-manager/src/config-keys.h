@@ -54,16 +54,14 @@ const char* kRulesSubNamespace = "namespace";
 /** @brief SubKey for message name to match on the incomming message*/
 const char* kRulesSubName = "name";
 /** @brief SubKey for payload value. This can match on a regex*/
-const char* kRulesSubInputPayload = "input_payload";
-/** @brief SubKey for payload key to match on the incomming message*/
-const char* kRulesSubInputKey = "input_key";
+const char* kRulesSubInputJsonMatch = "input_json_match";
 /** @brief SubKey for output mesage namespace*/
 const char* kRulesSubOutputNamespace = "output_namespace";
 /** @brief SubKey for output mesage name*/
 const char* kRulesSubOutputName = "output_name";
 /** @brief SubKey for output mesage payload. To output a payload with multiple
  * key value pairs use the following syntax <key1=value1,key2=value2>*/
-const char* kRulesSubOutputPayload = "output_payload";
+const char* kRulesSubOutputPayloadProto = "output_payload_proto";
 }  // namespace keys
 /**  @} adk_config_def*/
 
