@@ -38,10 +38,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 #include <tuple>
 
-#include "adk/ipc/serviceemitter.h"
 #include "adk/log.h"
+#include "adk/message-service/adk-message-service.h"
 #include "button-config.h"
 #include "file-system-interface.h"
+
+using adk::msg::AdkMessageService;
+using adk::msg::AdkMessage;
 
 namespace adk {
 namespace button {
@@ -69,8 +72,8 @@ const std::map<ButtonEvent, std::string> kIpcStatusNames = {
 // Private implementation methods and variables
 class ButtonManager::Private {
  public:
-  Private(ipc::Emitter* ipc_service, posix::FileSystemInterface* file_system)
-      : ipc_service_(ipc_service),
+  explicit Private(posix::FileSystemInterface* file_system)
+      : message_service_("button_manager"),
         file_system_(file_system),
         running_(false),
         processing_keys_(true) {}
@@ -78,7 +81,7 @@ class ButtonManager::Private {
   void EventHandler();
 
   ButtonConfig button_config_;
-  ipc::Emitter* ipc_service_;
+  AdkMessageService message_service_;
   posix::FileSystemInterface* file_system_;
   std::thread event_handler_thread_;
   bool running_;
@@ -99,9 +102,8 @@ class ButtonManager::Private {
   std::map<uint16_t, std::chrono::milliseconds> key_press_times_;
 };
 
-ButtonManager::ButtonManager(ipc::Emitter* ipc_service,
-                             posix::FileSystemInterface* file_system)
-    : self_(new Private(ipc_service, file_system)) {
+ButtonManager::ButtonManager(posix::FileSystemInterface* file_system)
+    : self_(new Private(file_system)) {
   self_->button_config_.LoadConfigFrom(kConfigDatabaseFilePath);
 }
 
@@ -116,7 +118,7 @@ bool ButtonManager::Run() {
   }
 
   // Check parameters passed in constructor were valid
-  if (self_->ipc_service_ == nullptr || self_->file_system_ == nullptr) {
+  if (self_->file_system_ == nullptr) {
     ADK_LOG_ERROR("ButtonManager constructed with invalid parameters");
     return false;
   }
@@ -142,6 +144,11 @@ bool ButtonManager::Run() {
       ADK_LOG_ERROR("Error closing input device file descriptor: %d",
                     self_->input_device_);
     }
+    return false;
+  }
+
+  // Start the message service on the IPC
+  if (!self_->message_service_.Initialise()) {
     return false;
   }
 
@@ -335,17 +342,35 @@ void ButtonManager::Private::HandleKeyRelease(
 // Send a status signal for given button event using the parent IPC service
 void ButtonManager::Private::SendButtonEvent(ButtonEvent button_event,
                                              const std::string& button_name) {
-  auto status_name = kIpcStatusNames.at(button_event);
+  AdkMessage send_message;
 
-  IpcStatusPayload payload;
-  payload["button"] =
-      ipc::Service::AdkVariant::encode<std::string>(button_name);
+  switch (button_event) {
+    case kButtonEventShortPress: {
+      auto pressed = send_message.mutable_button_pressed();
+      pressed->set_button(button_name);
+      break;
+    }
+    case kButtonEventLongPress: {
+      auto long_pressed = send_message.mutable_button_long_pressed();
+      long_pressed->set_button(button_name);
+      break;
+    }
+    case kButtonEventVeryLongPress: {
+      auto very_long_pressed = send_message.mutable_button_very_long_pressed();
+      very_long_pressed->set_button(button_name);
+      break;
+    }
+    default:
+      break;
+  }
 
-  ipc_service_->EmitMessageSignal(
-      std::make_tuple(kIpcEmitterNamespace, status_name, payload));
+  message_service_.Send(send_message);
+  auto dbus_args =
+      adk::msg::oneof_id_to_dbus_args.at(send_message.adk_msg_case());
 
   ADK_LOG_DEBUG("Emit status signal: %s.%s, payload: button=\"%s\"",
-                kIpcEmitterNamespace, status_name.c_str(), button_name.c_str());
+                dbus_args.group.c_str(), dbus_args.name.c_str(),
+                button_name.c_str());
 }
 
 }  // namespace button

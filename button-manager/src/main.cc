@@ -32,10 +32,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <csignal>
 #include <iostream>
 
-#include "button-manager-service.h"
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
+#include "button-manager.h"
+#include "file-system.h"
 
+using adk::button::ButtonManager;
 int main(int, char**) {
   // Set up a group of signals that we will block and then later wait for
   sigset_t signal_set;
@@ -51,53 +52,49 @@ int main(int, char**) {
     ADK_LOG_ERROR("Unable to set process signal mask");
     std::exit(EXIT_FAILURE);
   }
+  adk::posix::FileSystem file_system_;
 
-  // Instantiate a ButtonManagerService (dbus-cpp service to access D-Bus IPC).
-  auto service =
-      adk::ipc::announce_service_on_bus<adk::ipc::Service,
-                                         adk::button::ButtonManagerService>();
-
+  ButtonManager service(&file_system_);
   // Launch a ADK connection for this service
-  bool success = service->LaunchConnection();
+  bool success = service.Run();
 
   // Check Button Manager started successfully
-  if (!success) {
-      ADK_LOG_INFO("Button manager failed to start correctly.");
-  }
+  if (success) {
+    // Main loop waiting for signals
+    bool waiting_for_signals = true;
+    while (waiting_for_signals) {
+      // Block until a signal arrives
+      int signal_number;
+      int error = sigwait(&signal_set, &signal_number);
 
-  // Main loop waiting for signals
-  bool waiting_for_signals = true;
-  while (waiting_for_signals) {
-    // Block until a signal arrives
-    int signal_number;
-    int error = sigwait(&signal_set, &signal_number);
+      // Check there was no error
+      if (error) {
+        ADK_LOG_WARNING(" Error code: %d while waiting for process signals",
+                        error);
+        success = false;
+        break;
+      }
 
-    // Check there was no error
-    if (error) {
-      ADK_LOG_WARNING(" Error code: %d while waiting for process signals",
-        error );
-      success = false;
-      break;
+      // Check which signal it was
+      switch (signal_number) {
+        case SIGINT:
+          // Exit loop, terminate gracefully
+          waiting_for_signals = false;
+          break;
+
+        default:
+          ADK_LOG_ERROR("Received unexpected process signal");
+          waiting_for_signals = false;
+          success = false;
+          break;
+      }
     }
 
-  // Check which signal it was
-  switch (signal_number) {
-    case SIGINT:
-      // Exit loop, terminate gracefully
-      waiting_for_signals = false;
-      break;
-
-    default:
-      ADK_LOG_ERROR("Received unexpected process signal");
-      waiting_for_signals = false;
-      success = false;
-      break;
-    }
-  }
     // Stop Button Manager service
-    if (!service->Stop()) {
+    if (!service.Stop()) {
       success = false;
     }
+  }
 
   if (success) {
     return EXIT_SUCCESS;
