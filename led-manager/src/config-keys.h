@@ -163,6 +163,14 @@ const char *kTimeout = "timeout";
  */
 const char *kDirection = "direction";
 
+/** @brief Number of Reverse Direction Patterns to configure */
+const char *kReverseDirectionPatternCount = "ui.led.reverse_direction_pattern.count";
+/** @brief Key prefix for Reverse Directional Pattern configuration. The directional
+ * pattern has
+ * the same configuration as the Direction pattern, except there is no body_grows
+*/
+const char *kReverseDirectionPattern = "ui.led.reverse_direction_pattern";
+
 
 }  // namespace keys
 /**  @} adk_config_def*/

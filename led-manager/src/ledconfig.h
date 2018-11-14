@@ -79,7 +79,7 @@ class LedConfig {
    */
   int GetPatternCount() const { return pattern_list_.size(); }
 
-  enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction, percent };
+  enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction, reverse, percent };
 
  private:
   static const unsigned int max_num_leds = 64;
@@ -121,6 +121,14 @@ class LedConfig {
     */
   std::shared_ptr<LedPattern>
   CreateDirectionPattern(std::unique_ptr<Config> &led_config,
+                         int pattern_index);
+  /** @fn CreateReverseDirectionPattern
+    *  @brief Read in config data for a Reverse Direction pattern
+    *  @param pattern_index Index of the Reverse Direction to read in
+    *  @returns a pointer to a LedPattern or nullptr
+    */
+  std::shared_ptr<LedPattern>
+  CreateReverseDirectionPattern(std::unique_ptr<Config> &led_config,
                          int pattern_index);
   /** @fn LedConfig
      *  @brief Private constructor; public access if via Create()

@@ -581,6 +581,120 @@ void DirectionLEDPattern::ThreadFn() {
   }
 }
 
+// class ReverseDirectionLEDPattern : public LedPattern
+ReverseDirectionLEDPattern::~ReverseDirectionLEDPattern() {}
+
+// LedPattern class implementation for ReverseDirection pattern
+ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
+    RGB head_rgb, RGB body_rgb, RGB back_rgb,
+    float head_size, float body_size,
+    float rps,
+    std::shared_ptr<AppFunctionInterface> group)
+    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
+      head_size_(head_size), body_size_(body_size),
+      rps_(rps),
+      thread_started_(false), LedPattern(group) {}
+
+void ReverseDirectionLEDPattern::Start(unsigned int target_angle) {
+  if (thread_started_) {
+    Stop();      // Call Stop() to ensure the thread is in a known state
+  }
+
+  target_angle_ = target_angle % kDegreesInACircle;
+  group_->StopPattern(this);
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&ReverseDirectionLEDPattern::ThreadFn, this);
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+void ReverseDirectionLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+void ReverseDirectionLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+    return;
+  }
+
+  if (rps_ == kZeroRps) {  // illegal speed
+    return;
+  }
+
+  int current_angle = target_angle_;  // avoid rounding errors by tracking the current angle in degrees
+  float current_head_size = head_size_;
+
+  int opposite_angle = target_angle_;
+  target_angle_ += kDegreesInASemicircle;
+  target_angle_ %= kDegreesInACircle;
+  double pos1; // = opposite_angle / (double)kDegreesInACircle;
+  double sym = target_angle_ / (double) kDegreesInACircle;
+
+  double vel = fabs(rps_) / kUpdateRateReciprocal;  // units per update rate
+  double angular_vel = fabs(rps_ * 360.0) / kUpdateRateReciprocal;  // degrees per update rate
+
+  float body_actual_size = body_size_;
+
+  // animation is as follows:
+  // Start at 'target' angle with head colour and body - potentially even background
+  // Move head back towards opposite angle
+  // If body reaches opposite then reduce body
+  // Head moves until totally gone
+  // LED ring is now background colour
+
+  int state = IS_HEAD;
+  int steps = abs((kSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
+
+  int angle_left = 180;  // keep track of degrees remaining; to avoid rounding errors
+
+  while (!stop_thread_) {
+      pos1 = current_angle / (double)kDegreesInACircle;
+      group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
+                                       sym, current_head_size, body_actual_size);
+
+    if (angle_left > 0) {
+        angle_left -= angular_vel;
+        if (angle_left <= 0 ) {
+            state = IS_BODY;
+        }
+        current_angle -= angular_vel;
+        if (current_angle <= 0.0) {
+            current_angle += 360.0;
+        }
+    }
+
+    if (state == IS_BODY) {
+        current_head_size -= fabs(vel);
+      if (current_head_size < 0.0 ) {
+          current_head_size = 0.0;
+          steps = 1;  // run for 1 more iteration
+      }
+    }
+
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds) kUpdateRate);
+    }
+    --steps;
+    if (steps == 0) {
+        stop_thread_ = true;
+    }
+  }
+}
+
 // Impementation for Percentage Indication patterns
 PercentLEDPattern::~PercentLEDPattern() {}
 
