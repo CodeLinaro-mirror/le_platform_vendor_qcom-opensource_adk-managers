@@ -62,6 +62,7 @@ namespace ipc = adk::ipc;
 //  ********************* Modify the below for the test environment **********
 // Enter the home AP credentials
 const char *kHomeAPSSID = "ssid";
+const char *kHomeAPSSIDAlternate = "alt-ssid";
 const char *kHomeAPPassword = "Password";
 
 //  Surround Onboard AP - use a phone hotspot for testing
@@ -76,6 +77,8 @@ const char *kMLANAPPassword = "1233456789";
 // ***************************** End of test environment constants **********
 extern AdkMessageService* message_service_ptr;
 
+int test_num = 1;
+
 class AdkWiFiTests : public ::testing::Test {
  public:
   static void SetUpTestCase() {}
@@ -88,7 +91,6 @@ class AdkWiFiTests : public ::testing::Test {
   std::list<adk::msg::SubscriptionToken> handler_id_list;
 };
 
-
   //  Test1: Connectivity Manager::Wi-Fi enable
   //  Aim:  Verify if Wi-Fi can be enabled in the platform
   //  Pass criteria: Wi-Fi gets enabled successfully
@@ -100,6 +102,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiEnable"
+         << endl;
 
     AdkMessage message;
     message.mutable_connectivity_wifi_enable();
@@ -122,6 +128,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiOnBoard"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_onboard();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -130,6 +140,7 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi failed to onboard";
   }
+
 
   //  Test3: Connectivity Manager::Wi-Fi scan
   //  Aim:  Verify if Wi-Fi scan can be done
@@ -143,6 +154,12 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiScan"
+         << endl;
+
+    sleep(5);
+
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -152,12 +169,15 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_scanresults().status());
     bool ssid_flag = false;
     int total_ssid = received_message.connectivity_wifi_scanresults().scan_result_list().size();
+
+    cout << "Number of devices in the scan list: " << total_ssid << endl;
+
     for (int index = 0; index <= total_ssid-1; index++) {
       if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
         cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
         ssid_flag = true;
+        break;
       }
-      break;
     }
     EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list";
   }
@@ -175,6 +195,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiConnect"
+         << endl;
+
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
     wifi_connect_message->set_ssid(kHomeAPSSID);
@@ -186,6 +210,8 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
+
   }
 
   //  Test5: Connectivity Manager::Wi-Fi scan after connect
@@ -200,6 +226,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiScanAfterConnect"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -213,8 +243,8 @@ class AdkWiFiTests : public ::testing::Test {
       if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
         cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
         ssid_flag = true;
+        break;
       }
-      break;
     }
     EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list after WiFi connect";
   }
@@ -230,6 +260,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiCompleteOnBoarding"
+         << endl;
 
     AdkMessage message;
     message.mutable_connectivity_wifi_completeonboarding();
@@ -252,6 +286,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiScanAfterOnboarded"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -265,8 +303,8 @@ class AdkWiFiTests : public ::testing::Test {
       if (received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() == std::string(kHomeAPSSID)) {
         cout << "Home AP in scan list -> " << received_message.connectivity_wifi_scanresults().scan_result_list(index).ssid() << endl;
         ssid_flag = true;
+        break;
       }
-      break;
     }
     EXPECT_EQ(true, ssid_flag) << "WARNING: Expected HomeAP SSID not found in scan list after WiFi Onboarded";
   }
@@ -283,6 +321,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiReConnectAfterOnboarded"
+         << endl;
+
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
     wifi_connect_message->set_ssid(kHomeAPSSID);
@@ -294,6 +336,7 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to reconnect after onboarded";
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
   }
 
   //  Test9: Connectivity Manager::Wi-Fi connect with wrong password
@@ -307,6 +350,11 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiWrongPasswordConnect"
+         << endl;
+
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
     wifi_connect_message->set_ssid(kHomeAPSSID);
@@ -330,6 +378,11 @@ class AdkWiFiTests : public ::testing::Test {
                                    message_queue_.add(received_command);
                                  },
                                  &subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiDisable"
+         << endl;
+
     handler_id_list.push_back(subscription_token);
 
     AdkMessage message;
@@ -353,6 +406,10 @@ class AdkWiFiTests : public ::testing::Test {
                                      &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiDisabledOnboarding"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_onboard();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -375,6 +432,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiScanAfterDisabled"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -395,6 +456,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiDisableConnect"
+         << endl;
 
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
@@ -421,6 +486,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiEnableAfterDisable"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -443,6 +512,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiConnectAfterEnabled"
+         << endl;
+
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
     wifi_connect_message->set_ssid(kHomeAPSSID);
@@ -454,6 +527,7 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
   }
 
   //  Test16: Connectivity Manager::Wi-Fi MLAN Onboarding Start command
@@ -467,6 +541,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiMlanOnboardingStart"
+         << endl;
 
     AdkMessage message;
     auto wifi_message = message.mutable_connectivity_wifi_mlanonboardingstart();
@@ -491,6 +569,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiDisableAfterMlanOnboardingStarted"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_disable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -512,6 +594,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiEnableAfterMlanOnboardingStarted"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -532,6 +618,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiMlanLeadStart"
+         << endl;
 
     AdkMessage message;
     message.mutable_connectivity_wifi_mlanstartlead();
@@ -556,6 +646,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiMlanAPGetCredentials"
+         << endl;
 
     AdkMessage message;
     message.mutable_connectivity_wifi_mlangetcredentials();
@@ -582,6 +676,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiMlanSlaveStart"
+         << endl;
+
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_mlanstartslave();
     wifi_connect_message->set_ssid(kHomeAPSSID);
@@ -606,6 +704,10 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiMlanStop"
+         << endl;
+
     AdkMessage message;
     message.mutable_connectivity_wifi_mlanstop();
 
@@ -617,6 +719,108 @@ class AdkWiFiTests : public ::testing::Test {
   }
 
 
+  //  Test23: Connectivity Manager::Wi-Fi WPS connect
+  //  Aim:  Verify Wi-Fi can be connected in STA mode to WPS enabled AP (home-AP).
+  //  Pass criteria: Wi-Fi gets successfully to home-AP
+  TEST_F(AdkWiFiTests, WifiConnectWPS) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiConnectWPS"
+         << endl;
+
+    cout << "**** Enable WPS in the router *********" << endl;
+    sleep(5);
+
+    AdkMessage message;
+    auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
+    wifi_connect_message->set_wps(true);
+
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+
+    if (received_message.connectivity_wifi_connected().status() == std::string("success")) {
+
+      cout << "WPS SSID:" << received_message.connectivity_wifi_connected().ssid() << endl;
+      //  The SSID returned could be any current WPS enabled router
+      //  2.4GHz or 5GHz version of the same AP
+      if (received_message.connectivity_wifi_connected().ssid() != std::string(kHomeAPSSID) &&
+          received_message.connectivity_wifi_connected().ssid() != std::string(kHomeAPSSIDAlternate)) {
+        // Fail the test
+        EXPECT_EQ(1, 0);
+      }
+    }
+  }
+
+  //  Test24: Connectivity Manager::Wi-Fi disable after connecting to WPS router
+  //  Aim:  Verify Wi-Fi can be disabled
+  //  Pass criteria: Wi-Fi disabled successfully
+  TEST_F(AdkWiFiTests, WifiDisableAfterWPSConnect) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiDisabled,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiDisableAfterWPSConnect"
+         << endl;
+
+    sleep(5);
+    AdkMessage message;
+    message.mutable_connectivity_wifi_disable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled";
+  }
 
 
+  //  Test25: Connectivity Manager::Wi-Fi enable after a disable
+  //  Aim:  Verify if Wi-Fi gets auto connected to previous enabled WPS router
+  //  Pass criteria: Wi-Fi gets enabled successfully
+  TEST_F(AdkWiFiTests, WifiEnableAfterWPS) {
+    adk::msg::SubscriptionToken subscription_token;
 
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiEnableAfterWPS"
+         << endl;
+
+    sleep(5);
+    AdkMessage message;
+    message.mutable_connectivity_wifi_enable();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
+
+    if (received_message.connectivity_wifi_connected().status() == std::string("success")) {
+      //  The SSID returned could be any current WPS enabled router
+      //  2.4GHz or 5GHz version of the same AP
+      if (received_message.connectivity_wifi_connected().ssid() != std::string(kHomeAPSSID) &&
+          received_message.connectivity_wifi_connected().ssid() != std::string(kHomeAPSSIDAlternate)) {
+        // Fail the test
+        EXPECT_EQ(1, 0);
+      }
+    }
+  }
