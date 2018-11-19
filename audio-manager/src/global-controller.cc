@@ -28,7 +28,6 @@
  */
 
 #include "global-controller.h"
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 
 #include <condition_variable>
@@ -158,15 +157,15 @@ void GlobalController::Deinit() {
 void GlobalController::AddListeners() {
     // Add the Command and Status messages which are of interest to the
     // GlobalController with audio manager object
-    audio_manager_.AddMessageListener(COMMAND_MUTE_SET,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioMuteSet,
         std::bind(&GlobalController::HandleAudioMuteSet, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_MUTE_TOGGLE,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioMuteToggle,
         std::bind(&GlobalController::HandleAudioMuteToggle, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_VOLUME_SET,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeSet,
         std::bind(&GlobalController::HandleAudioVolumeSet, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_VOLUME_UP,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeUp,
         std::bind(&GlobalController::HandleAudioVolumeUp, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_VOLUME_DOWN,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeDown,
         std::bind(&GlobalController::HandleAudioVolumeDown, this, _1));
 }
 
@@ -175,35 +174,35 @@ void GlobalController::AddSender() {
 }
 
 void GlobalController::HandleAudioMuteSet(const AdkMessage &command) {
-  bool mute = command.audio_mute_set().mute();
-  ADK_LOG_DEBUG("Received Set Mute with: %d\n", mute);
-  AudioMuteSet(mute);
+    bool mute = command.audio_mute_set().mute();
+    ADK_LOG_DEBUG("Received Set Mute with: %d\n", mute);
+    AudioMuteSet(mute);
 }
 
 void GlobalController::HandleAudioMuteToggle(const AdkMessage &command) {
-  ADK_LOG_DEBUG("Received Mute Toggle\n");
-  AudioMuteToggle();
+    ADK_LOG_DEBUG("Received Mute Toggle\n");
+    AudioMuteToggle();
 }
 
 void GlobalController::HandleAudioVolumeSet(const AdkMessage &command) {
-  double value = command.audio_volume_set().value();
+    double value = command.audio_volume_set().value();
 
-  ADK_LOG_DEBUG("Received Set volume with: %lf\n", value);
-  AudioVolumeSet(value);
+    ADK_LOG_DEBUG("Received Set volume with: %lf\n", value);
+    AudioVolumeSet(value);
 }
 
 void GlobalController::HandleAudioVolumeUp(const AdkMessage &command) {
-  double step = command.audio_volume_up().step();
+    double step = command.audio_volume_up().step();
 
-  ADK_LOG_DEBUG("Received Volume Up with step: %lf\n", step);
-  AudioVolumeUp(step);
+    ADK_LOG_DEBUG("Received Volume Up with step: %lf\n", step);
+    AudioVolumeUp(step);
 }
 
 void GlobalController::HandleAudioVolumeDown(const AdkMessage &command) {
-  double step = command.audio_volume_down().step();
+    double step = command.audio_volume_down().step();
 
-  ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
-  AudioVolumeDown(step);
+    ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
+    AudioVolumeDown(step);
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
@@ -315,11 +314,13 @@ void GlobalController::AudioVolumeDown(double step) {
 }
 
 void GlobalController::UpdateVolumeChange(double volume) {
-  AdkMessage send_message;
-  auto volume_change_message = send_message.mutable_audio_volume_updated();
-  volume_change_message->set_volume(volume);
+    AdkMessage send_message;
+    auto volume_change_message = send_message.mutable_audio_volume_updated();
+    volume_change_message->set_volume(volume);
 
-  audio_manager_.SendMessageSignal(send_message);
+    audio_manager_.SendMessageSignal(send_message);
+
+    default_sink_.volume_ = volume;
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
@@ -330,11 +331,13 @@ void GlobalController::UpdateVolumeChange(double volume) {
 }
 
 void GlobalController::UpdateMuteChange(bool mute) {
-  AdkMessage send_message;
-  auto volume_change_message = send_message.mutable_audio_mute_updated();
-  volume_change_message->set_mute(mute);
+    AdkMessage send_message;
+    auto volume_change_message = send_message.mutable_audio_mute_updated();
+    volume_change_message->set_mute(mute);
 
-  audio_manager_.SendMessageSignal(send_message);
+    audio_manager_.SendMessageSignal(send_message);
+
+    default_sink_.mute_ = mute;
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
@@ -518,9 +521,11 @@ void GlobalController::PAQuit(int ret) {
 int GlobalController::PARun() {
     int ret = 1;
 
-    ret = pa_threaded_mainloop_start(mainloop_);
-    if (ret < 0)
-        ADK_LOG_ERROR("pa_threaded_mainloop_start() failed\n");
+    if (mainloop_) {
+        ret = pa_threaded_mainloop_start(mainloop_);
+        if (ret < 0)
+            ADK_LOG_ERROR("pa_threaded_mainloop_start() failed\n");
+    }
 
     return ret;
 }

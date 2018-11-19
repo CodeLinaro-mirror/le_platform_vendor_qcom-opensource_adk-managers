@@ -40,23 +40,10 @@
 #include <pulse/pulseaudio.h>
 #include <list>
 #ifdef HAVE_SYSTEMD
-#include <systemd/sd-bus.h>
+#    include <systemd/sd-bus.h>
 #endif
 
 #include "audio-manager.h"
-
-// Command Signals
-// Volume
-#define COMMAND_VOLUME_UP "volume_up"
-#define COMMAND_VOLUME_DOWN "volume_down"
-#define COMMAND_VOLUME_SET "volume_set"
-
-// Mute
-#define COMMAND_MUTE_TOGGLE "mute_toggle"
-#define COMMAND_MUTE_SET "mute_set"
-
-#define STATUS_VOLUME_UPDATED "volume_updated"
-#define STATUS_MUTE_UPDATED "mute_updated"
 
 #ifdef HAVE_SYSTEMD
 #    define GC_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/global_controller"
@@ -103,11 +90,11 @@ class GlobalController : public adk::audiomanager::IController {
     sd_bus_slot *slot_;
 #endif
 
-  void HandleAudioMuteSet(const AdkMessage &command);
-  void HandleAudioMuteToggle(const AdkMessage &command);
-  void HandleAudioVolumeSet(const AdkMessage &command);
-  void HandleAudioVolumeUp(const AdkMessage &command);
-  void HandleAudioVolumeDown(const AdkMessage &command);
+    void HandleAudioMuteSet(const AdkMessage &command);
+    void HandleAudioMuteToggle(const AdkMessage &command);
+    void HandleAudioVolumeSet(const AdkMessage &command);
+    void HandleAudioVolumeUp(const AdkMessage &command);
+    void HandleAudioVolumeDown(const AdkMessage &command);
 
     std::list<std::string> global_cmd_list_;
 
