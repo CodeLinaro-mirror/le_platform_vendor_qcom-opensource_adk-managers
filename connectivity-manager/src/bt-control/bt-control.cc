@@ -30,6 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "bt-control.h"
 
 #include <unistd.h>
+#include <assert.h>
 #include <iostream>
 #include <map>
 #include <string>
@@ -81,6 +82,9 @@ typedef std::map<std::string, DeviceParameters *> DeviceDataMap;
 // Device data
 typedef std::vector<DeviceDataMap *> DeviceData;
 
+// Invalid device address used for comparing with config db entry
+const char* kBTInvalidDeviceAddr = "00:00:00:00:00:00";
+
 // Private data structure for BT Control
 class BTControl::Private {
  public:
@@ -90,6 +94,8 @@ class BTControl::Private {
         connectivity_queue(queue),
         auto_connect(false) {}
   std::unique_ptr<Config> connectivity_bt_config;
+
+  std::unique_ptr<Config> connectivity_states_config;
 
   //  Connectivity queue over which the BT control receives Messages
   //  from Connectivity Manager
@@ -153,6 +159,12 @@ class BTControl::Private {
 
   //  Update BT paired state in device_data
   void UpdateBTPairedState(const std::string &btaddress, const bool status);
+
+  // Get the last connected peer device address from config file
+  bool BTGetLastConnectedPeerDevice(std::string *peer_address);
+
+  // Update the last connected peer device address in config file
+  bool BTUpdateLastConnectedPeerDevice(const std::string &peer_address);
 
   //  Register for device interface callbacks
   void RegisterDeviceInterfaceCallbacks(
@@ -230,6 +242,15 @@ bool BTControl::Init() {
   if (data_->connectivity_bt_config == nullptr) {
     ADK_LOG_ERROR("BT-Control::Failed to open db file: %s",CONFIG_PATH_CONNECTIVITY_BT);
 
+    return false;
+  }
+
+  data_->connectivity_states_config =
+    adk::config::Config::Create(CONFIG_PATH_CONNECTIVITY_STATES);
+
+  if (data_->connectivity_bt_config == nullptr) {
+    ADK_LOG_ERROR("BT-Control::Failed to open db file: %s",
+                CONFIG_PATH_CONNECTIVITY_STATES);
     return false;
   }
 
@@ -500,13 +521,28 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-        if(!received_command.payload_adk_ipc.connectivity_bt_connect().has_address()){
+        std::string address;
+
+        // Check if the input message contains peer bt address or not,
+        // if not try to get the address from config db file
+        if (!received_command.payload_adk_ipc.connectivity_bt_connect().has_address()){
             ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
-            SendBTErrorResponse("invalid_address", "");
-            break;
+
+            //  Read the peer device BT address from the config database
+            if (!BTGetLastConnectedPeerDevice(&address)) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry not present");
+              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "");
+              break;
+            }
+            if (address.compare(kBTInvalidDeviceAddr) == 0) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry empty");
+              SendBTErrorResponse("bt_last_connected_peer_device_empty", "");
+              break;
+            }
+        } else {
+          address = received_command.payload_adk_ipc.connectivity_bt_connect().address();
+          ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
         }
-        std::string address = received_command.payload_adk_ipc.connectivity_bt_connect().address();
-        ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
 
         //  Check if the BT is in the interface list or not
         DeviceParameters *device_params = GetDeviceData(address);
@@ -545,13 +581,28 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-       if(!received_command.payload_adk_ipc.connectivity_bt_disconnect().has_address()){
+        std::string address;
+
+        // Check if the input message contains peer bt address or not,
+        // if not try to get the address from config db file
+        if (!received_command.payload_adk_ipc.connectivity_bt_disconnect().has_address()){
             ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
-            SendBTErrorResponse("invalid_address", "");
-            break;
+
+            //  Read the peer device BT address from the config database
+            if (!BTGetLastConnectedPeerDevice(&address)) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry not present");
+              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "");
+              break;
+            }
+            if (address.compare(kBTInvalidDeviceAddr) == 0) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry empty");
+              SendBTErrorResponse("bt_last_connected_peer_device_empty", "");
+              break;
+            }
+        } else {
+          address = received_command.payload_adk_ipc.connectivity_bt_disconnect().address();
+          ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
         }
-        std::string address = received_command.payload_adk_ipc.connectivity_bt_disconnect().address();
-        ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
 
         DeviceParameters *device_params = GetDeviceData(address);
         if (device_params == nullptr) {
@@ -748,7 +799,7 @@ void BTControl::Private::BTControlRXThread() {
 
           //  TO-DO: wait for few seconds for the BT-daemon to actually power-ON
           //  TBD: is it really required?
-          sleep(2);
+          sleep(5);
 
           InitialiseBTWhenEnabled();
 
@@ -1030,6 +1081,9 @@ void BTControl::Private::BTControlRXThread() {
                       connected.c_str());
 
         if (connected == "true") {
+          //  Update the peer device connected address in database
+          BTUpdateLastConnectedPeerDevice(address);
+
           UpdateBTConnectedState(address, true);
           SendBTConnectStatus(address);
         } else {
@@ -1074,6 +1128,34 @@ bool BTControl::Private::ConfigUpdateBTEnableState(const bool state) {
   } else {
     ADK_LOG_ERROR(
         "BTControl::ConfigUpdateBTEnableState():BT enable write failed");
+    return false;
+  }
+}
+
+// Get the last connected peer device address from config file
+bool BTControl::Private::BTGetLastConnectedPeerDevice(std::string *peer_address) {
+  assert(peer_address != nullptr);
+
+  if (connectivity_states_config->Read(peer_address,
+  adk::Connectivity::keys::bt::kBTLastConnectedPeerDevice)) {
+    ADK_LOG_DEBUG("BTControl::BTGetLastConnectedPeerDevice()::Peer device addr: %s",
+    peer_address->c_str());
+    return true;
+  } else {
+    ADK_LOG_ERROR("BTControl::BTGetLastConnectedPeerDevice():peer device addr read failed");
+    return false;
+  }
+}
+
+// Update the last connected peer device address in config file
+bool BTControl::Private::BTUpdateLastConnectedPeerDevice(const std::string &peer_address) {
+  if (connectivity_states_config->Write(peer_address,
+    adk::Connectivity::keys::bt::kBTLastConnectedPeerDevice)) {
+    ADK_LOG_DEBUG("BTControl::BTUpdateLastConnectedPeerDevice()::peer addr write: %s",
+        peer_address.c_str());
+    return true;
+  } else {
+    ADK_LOG_ERROR("BTControl::BTUpdateLastConnectedPeerDevice():BT addr write failed");
     return false;
   }
 }

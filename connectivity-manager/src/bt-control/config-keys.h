@@ -58,6 +58,8 @@ const char* kBTDeviceName = "connectivity.bt.device_name";
 /** @brief The device is in discoverable mode for the time specified (in seconds)
  * after BT enable*/
 const char* kBTDiscoverableTimeOut = "connectivity.bt.discoverable_timeout";
+/** @brief Last connected peer device BT address*/
+const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_peer_device";
 }  // namespace bt
 }  // namespace keys
 /**  @} adk_config_def*/
