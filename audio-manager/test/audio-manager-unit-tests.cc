@@ -37,11 +37,11 @@
 #include <thread>
 #include <vector>
 
-#include <adk/ipc/servicefactory.h>
 #include <gtest/gtest.h>
+#include "adk/log.h"
+#include "adk/messages/messages.h"
 #include "audio-manager.h"
 #include "global-controller.h"
-#include "adk/log.h"
 
 #ifdef WITH_SYSTEMD
 #    include <adk/mediaplayer.h>
@@ -68,72 +68,22 @@ class AMResponse {
     std::string str_value_;
 };
 
-static constexpr unsigned int IpcSignalHash(const char* s, int off = 0) {
+static constexpr unsigned int IpcSignalHash(const char *s, int off = 0) {
     return !s[off] ? 5381 : (IpcSignalHash(s, off + 1) * 33) ^ s[off];
 }
 
 AMResponse gResp_;
 
-class GtestMockSender : public adk::ipc::Emitter {
- public:
-    // Needed by announce_service_on_bus()
-    typedef std::shared_ptr<GtestMockSender> Ptr;
-    // For Sync between StartServerService and gtest main
-    std::mutex mtx;
-    std::condition_variable cv;
-    bool ready = false;
+using namespace std::placeholders;
 
- public:
-    GtestMockSender(const std::string& conname)
-        : adk::ipc::Emitter(conname) {}
-
-    /*  inline void GtestMockSenderWaitForDbus() {
-    std::unique_lock<std::mutex> lck(mtx);
-    while (!ready)
-        cv.wait(lck);
-    }
-
-  inline void GtestMockSenderSignalDbusReady() {
-    std::unique_lock<std::mutex> lck(mtx);
-    ready = true;
-    cv.notify_all();
-  }*/
-};
-
-class GtestMockReceiver : public adk::ipc::Listener {
- public:
-    // Needed by resolve_service_on_bus()
-    typedef std::shared_ptr<GtestMockReceiver> Ptr;
-    // For Sync between StartSignalListeners, rx callbacks and gtest main
-    std::mutex mtx;
-    std::condition_variable cv;
-    bool ready = false;
-
-    GtestMockReceiver(const std::string& conname)
-        : adk::ipc::Listener(conname) {}
-
-    void GtestMockReceiverWaitForDbus() {
-        std::unique_lock<std::mutex> lck(mtx);
-        ready = false;
-        while (!ready)
-            cv.wait(lck);
-    }
-
-    void GtestMockReceiverSignalDbusReady() {
-        std::unique_lock<std::mutex> lck(mtx);
-        ready = true;
-        cv.notify_all();
-    }
-};
-
-class MockAudioManagerService : public GtestMockSender,
-                                public GtestMockReceiver {
+class MockAudioManagerService {
  public:
     MockAudioManagerService()
-        : GtestMockSender("com.qualcomm.qti.adk1.audiomanager.server"), GtestMockReceiver("com.qualcomm.qti.adk1.audiomanager.client"), audio_manager_(*this, *this), running_(false) {}
+        : audio_manager_(), running_(false) {}
 
     void Start() {
         audio_manager_.Start();
+        StartSignalListeners();
     }
 
     void Stop() {
@@ -150,65 +100,52 @@ class MockAudioManagerService : public GtestMockSender,
     std::string cVal;
 
  private:
-    virtual bool StartServerService() {
-        audio_manager_.RunSender();
-        return true;
+    void HandleMessages(const AdkMessage &command) {
     }
+
+    void HandleAudioMuteUpdated(const AdkMessage &command) {
+        bool mute = command.audio_mute_updated().mute();
+        ADK_LOG_DEBUG("Mute update with: %d\n", mute);
+
+        gResp_.flag_ = AMFlags::MUTE_UPDATE;
+        gResp_.value_ = mute;
+    }
+
+    void HandleAudioVolumeUpdated(const AdkMessage &command) {
+        double volume = command.audio_volume_updated().volume();
+
+        ADK_LOG_DEBUG("Volume update with: %lf\n", volume);
+
+        gResp_.flag_ = AMFlags::VOLUME_UPDATE;
+        gResp_.value_ = volume;
+    }
+
+    void HandleAudioPlayerUpdated(const AdkMessage &command) {
+        std::string player_name = command.audio_player_updated().name();
+        ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
+
+        gResp_.flag_ = AMFlags::PLAYER_UPDATED;
+        gResp_.str_value_ = player_name;
+    }
+
+    void HandleAudioPlayerStateUpdate(const AdkMessage &command) {
+        std::string player_status = command.audio_player_status_update().status();
+        ADK_LOG_DEBUG("player status update with: %s\n", player_status.c_str());
+
+        gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
+        gResp_.str_value_ = player_status;
+    }
+
     virtual bool StartSignalListeners() {
-        audio_manager_.RunReceiver();
+        audio_manager_.AddMessageListener(AdkMessage::kAudioMuteUpdated,
+            std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this, _1));
+        audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeUpdated,
+            std::bind(&MockAudioManagerService::HandleAudioVolumeUpdated, this, _1));
+        audio_manager_.AddMessageListener(AdkMessage::kAudioPlayerUpdated,
+            std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this, _1));
+        audio_manager_.AddMessageListener(AdkMessage::kAudioPlayerStatusUpdate,
+            std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate, this, _1));
 
-        adk::ipc::Listener::DBusMatchRuleArgs match_arg_status_namespace{
-            {0, AM_IPC_NAMESPACE}};
-
-        ListenMessageSignalWithArgs(
-            [this](adk::ipc::Emitter::AdkMessageSignalPayload status) {
-                ADK_LOG_DEBUG("Message (audio) has been received with argument: %s " " %s\n", std::get<0>(status).c_str(), std::get<1>(status).c_str());
-
-                auto ipc_signal = std::get<1>(status);
-                auto name_value_map = std::get<2>(status);
-
-                switch (IpcSignalHash(ipc_signal.c_str())) {
-                    case IpcSignalHash(STATUS_MUTE_UPDATED): {
-                        if (name_value_map.find("mute") != name_value_map.end()) {
-                            bool mute = name_value_map.at("mute").as<bool>();
-                            ADK_LOG_DEBUG("Mute update with: %d\n", mute);
-                            gResp_.flag_ = AMFlags::MUTE_UPDATE;
-                            gResp_.value_ = mute;
-                        }
-                    } break;
-
-                    case IpcSignalHash(STATUS_VOLUME_UPDATED): {
-                        if (name_value_map.find("volume") != name_value_map.end()) {
-                            double volume = name_value_map.at("volume").as<double>();
-                            ADK_LOG_DEBUG("Volume update with: %lf\n", volume);
-                            gResp_.flag_ = AMFlags::VOLUME_UPDATE;
-                            gResp_.value_ = volume;
-                        }
-                    } break;
-
-#ifdef WITH_SYSTEMD
-                    case IpcSignalHash(STATUS_PLAYER_UPDATED): {
-                        if (name_value_map.find("name") != name_value_map.end()) {
-                            std::string player_name = name_value_map.at("name").as<std::string>();
-                            ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
-                            gResp_.flag_ = AMFlags::PLAYER_UPDATED;
-                            gResp_.str_value_ = player_name;
-                        }
-                    } break;
-                    case IpcSignalHash(STATUS_PLAYER_STATUS_UPDATE): {
-                        if (name_value_map.find("status") != name_value_map.end()) {
-                            std::string status = name_value_map.at("status").as<std::string>();
-                            ADK_LOG_DEBUG("player status update with: %s\n", status.c_str());
-                            gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
-                            gResp_.str_value_ = status;
-                        }
-                    } break;
-#endif
-                }
-            },
-            match_arg_status_namespace);
-
-        GtestMockReceiverSignalDbusReady();
         return true;
     }
 
@@ -220,15 +157,12 @@ class MockAudioManagerService : public GtestMockSender,
 
 class AudioManagerTest : public ::testing::Test {
  public:
-    AudioManagerTest() {}
-
-    void Configure() {
-        ipc_service_ = adk::ipc::announce_service_on_bus_with_listener<
-            adk::ipc::Service, MockAudioManagerService>();
+    AudioManagerTest() {
+        ipc_service_ = std::make_shared<MockAudioManagerService>();
         ipc_service_->Start();
     }
 
-    void Shutdown() {
+    ~AudioManagerTest() {
         ipc_service_->Stop();
     }
 
@@ -255,31 +189,39 @@ class AudioManagerTest : public ::testing::Test {
 };
 
 TEST_F(AudioManagerTest, RunUnitTests) {
-    Configure();
-    ipc_service_->GtestMockReceiverWaitForDbus();
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-
-    // Mute settings
-    // Toggle Mute
+    AdkMessage send_message;
 
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "mute_toggle", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto mute_toggle_msg = send_message.mutable_audio_mute_toggle();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mute_toggle()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mute Toggle::audio_mute_toggle() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::MUTE_UPDATE, gResp_.flag_);
     bool mute = gResp_.value_;
 
+    gResp_.flag_ = AMFlags::NONE;
     // Set Mute state to opposite of current
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["mute"] = ipc::Service::AdkVariant::encode<bool>(!mute);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "mute_set", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto mute_set_msg = send_message.mutable_audio_mute_set();
+        mute_set_msg->set_mute(!mute);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::MUTE_UPDATE, gResp_.flag_);
@@ -288,57 +230,93 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Set the same value again, no update is expected
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["mute"] = ipc::Service::AdkVariant::encode<bool>(!mute);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "mute_set", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto mute_set_msg = send_message.mutable_audio_mute_set();
+        mute_set_msg->set_mute(!mute);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
 
-    // Valid volume values
+    //valid volume values
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["value"] = ipc::Service::AdkVariant::encode<double>(0.5);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_set", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_set_msg = send_message.mutable_audio_volume_set();
+        volume_set_msg->set_value(0.5);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
     double volume = gResp_.value_;
     ASSERT_EQ(0, round(volume * 100 - 50));
 
+    //valid volume values
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["step"] = ipc::Service::AdkVariant::encode<double>(0.1);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_up", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_up_msg = send_message.mutable_audio_volume_up();
+        volume_up_msg->set_step(0.1);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
     ASSERT_EQ(0, round(gResp_.value_ * 100 - 60));
 
+    //valid volume values
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["step"] = ipc::Service::AdkVariant::encode<double>(0.1);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_down", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_down_msg = send_message.mutable_audio_volume_down();
+        volume_down_msg->set_step(0.1);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
     ASSERT_EQ(0, round(gResp_.value_ * 100 - 50));
 
     // out of bound volume more than 100%
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["value"] = ipc::Service::AdkVariant::encode<double>(10.5);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_set", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_set_msg = send_message.mutable_audio_volume_set();
+        volume_set_msg->set_value(10.5);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
@@ -347,22 +325,35 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Step after max: should not exceed max vol
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["step"] = ipc::Service::AdkVariant::encode<double>(0.5);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_up", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_up_msg = send_message.mutable_audio_volume_up();
+        volume_up_msg->set_step(0.5);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
 
     // out of bound volume negative
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["value"] = ipc::Service::AdkVariant::encode<double>(-0.5);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_set", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_set_msg = send_message.mutable_audio_volume_set();
+        volume_set_msg->set_value(-0.5);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
@@ -371,11 +362,17 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Step down after min
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["step"] = ipc::Service::AdkVariant::encode<double>(0.5);
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "volume_down", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto volume_down_msg = send_message.mutable_audio_volume_down();
+        volume_down_msg->set_step(0.5);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
@@ -393,10 +390,16 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Issue pause command and check the player status
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "track_pause", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto track_pause_msg = send_message.mutable_audio_track_pause();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Track Pause::SENDING MESSAGE:audio_track_pause()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Track Pause::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Track Pause::audio_track_pause() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(adk::MediaPlayer::State::Paused, player_->GetState());
@@ -404,10 +407,16 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Issue playpause toggle command and check player status
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "track_playpause", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto track_play_pause_toggle_msg = send_message.mutable_audio_track_play_pause_toggle();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Track Play Pause Toggle::SENDING MESSAGE:audio_track_play_pause_toggle()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Track Play Pause Toggle::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Track Play Pause Toggle::audio_track_play_pause_toggle() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(adk::MediaPlayer::State::Playing, player_->GetState());
@@ -415,10 +424,16 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     // Issue stop command and check player status
     gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "track_stop", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto track_stop_msg = send_message.mutable_audio_track_stop();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Track Stop::SENDING MESSAGE:audio_track_stop()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Track Stop::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Track Stop::audio_track_stop() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(adk::MediaPlayer::State::Stopped, player_->GetState());
@@ -442,22 +457,36 @@ TEST_F(AudioManagerTest, RunUnitTests) {
 
     // Issue Next command and check player callback status variable
     onNext_ = false;
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "track_next", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto track_next_msg = send_message.mutable_audio_track_next();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Track Next::SENDING MESSAGE:audio_track_next()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Track Next::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Track Next::audio_track_next() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(true, onNext_);
 
     // Issue Prev command and check player callback status variable
     onPrev_ = false;
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        arg_br = std::make_tuple(AM_IPC_NAMESPACE, "track_prev", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto track_previous_msg = send_message.mutable_audio_track_previous();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Track Previous::SENDING MESSAGE:audio_track_previous()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Track Previous::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Track Previous::audio_track_previous() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(true, onPrev_);
@@ -469,46 +498,73 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     ASSERT_EQ(0, gResp_.str_value_.compare(""));
 
     //successful playback of a prompt
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["type"] = ipc::Service::AdkVariant::encode<std::string>("tone");
-        event_map["name"] = ipc::Service::AdkVariant::encode<std::string>("bluetooth.pairing_success");
-        arg_br = std::make_tuple("audio", "prompt_play", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+        prompt_play_msg->set_type("tone");
+        prompt_play_msg->set_name("bluetooth.pairing_success");
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(3000));
-    PromptController* pc = (PromptController*)ipc_service_->audio_manager_.GetPromptControllerObject();
-    ASSERT_EQ( pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
+    PromptController *pc = (PromptController *)ipc_service_->audio_manager_.GetPromptControllerObject();
+    ASSERT_EQ(pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
 
     //playback of a invalid prompt
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["type"] = ipc::Service::AdkVariant::encode<std::string>("tone");
-        event_map["name"] = ipc::Service::AdkVariant::encode<std::string>("bluetooth_pairing_error");
-        arg_br = std::make_tuple("audio", "prompt_play", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+        prompt_play_msg->set_type("tone");
+        prompt_play_msg->set_name("bluetooth_pairing_error");
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));
     ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_error"), error_code);
 
     //playback of two consecutive prompts
+    gResp_.flag_ = AMFlags::NONE;
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["type"] = ipc::Service::AdkVariant::encode<std::string>("tone");
-        event_map["name"] = ipc::Service::AdkVariant::encode<std::string>("bluetooth.pairing_success");
-        arg_br = std::make_tuple("audio", "prompt_play", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+        prompt_play_msg->set_type("tone");
+        prompt_play_msg->set_name("bluetooth.pairing_success");
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+        }
     }
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["type"] = ipc::Service::AdkVariant::encode<std::string>("tone");
-        event_map["name"] = ipc::Service::AdkVariant::encode<std::string>("bluetooth_pairing_fail");
-        arg_br = std::make_tuple("audio", "prompt_play", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+        prompt_play_msg->set_type("tone");
+        prompt_play_msg->set_name("bluetooth_pairing_fail");
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(3000));
     ASSERT_EQ(pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
@@ -516,22 +572,27 @@ TEST_F(AudioManagerTest, RunUnitTests) {
 
     //invalid prompt
     {
-        std::map<std::string, ipc::Service::AdkVariant> event_map;
-        std::tuple<std::string, std::string, std::map<std::string, ipc::Service::AdkVariant>> arg_br;
-        event_map["type"] = ipc::Service::AdkVariant::encode<std::string>("tone");
-        event_map["name"] = ipc::Service::AdkVariant::encode<std::string>("bluetooth_pairing_invalid");
-        arg_br = std::make_tuple("audio", "prompt_play", event_map);
-        ipc_service_->EmitMessageSignal(arg_br);
+        auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+        prompt_play_msg->set_type("tone");
+        prompt_play_msg->set_name("bluetooth_pairing_invalid");
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+        }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_invalid"), invalid_code);
-#endif
-    Shutdown();
 }
+#endif
 }  // namespace audiomanager
 }  // namespace adk
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

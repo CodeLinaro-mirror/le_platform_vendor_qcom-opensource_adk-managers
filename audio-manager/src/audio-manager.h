@@ -57,10 +57,10 @@ namespace audiomanager {
 
 class IAudioManager {
  public:
-    virtual void AddMessageListener(std::string cmd,
+    virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
         IController::message_handler handler) = 0;
 
-    virtual void SendMessageSignal(
+    virtual bool SendMessageSignal(
         const AdkMessage& payload) = 0;
 
     /// Any operation performed after Controller's Init() should always be async.
@@ -69,15 +69,15 @@ class IAudioManager {
 
 class AudioManager : public IAudioManager {
  public:
-  AudioManager();
-  ~AudioManager();
+    AudioManager();
+    ~AudioManager();
 
-  void AddMessageListener(std::string cmd,
-                          IController::message_handler handler) override;
+    void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
+        IController::message_handler handler) override;
 
-  void SendMessageSignal(const AdkMessage& payload) override;
+    bool SendMessageSignal(const AdkMessage& payload) override;
 
-  void* GetDBusConnection() override;
+    void* GetDBusConnection() override;
 
     void RunSender();
     bool RunReceiver();

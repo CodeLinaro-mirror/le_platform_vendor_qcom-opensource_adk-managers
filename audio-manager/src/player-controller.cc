@@ -47,17 +47,17 @@ PlayerController::PlayerController(
 void PlayerController::AddListeners() {
     // Add the Command and Status messages which are of interest to the
     // PlayerController with audio manager object
-    audio_manager_.AddMessageListener(COMMAND_TRACK_NEXT,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackNext,
         std::bind(&PlayerController::HandleAudioTrackNext, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_TRACK_PREV,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackPrevious,
         std::bind(&PlayerController::HandleAudioTrackPrev, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_TRACK_PLAY,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackPlay,
         std::bind(&PlayerController::HandleAudioTrackPlay, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_TRACK_PAUSE,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackPause,
         std::bind(&PlayerController::HandleAudioTrackPause, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_TRACK_STOP,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackStop,
         std::bind(&PlayerController::HandleAudioTrackStop, this, _1));
-    audio_manager_.AddMessageListener(COMMAND_TRACK_PLAYPAUSE,
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackPlayPauseToggle,
         std::bind(&PlayerController::HandleAudioTrackPlayPause, this, _1));
 }
 
@@ -377,7 +377,7 @@ void PlayerController::Init() {
 
         // Create listeners for the nameowner added method to look for new service
         // getting added to the bus
-        ret = sd_bus_add_match(sdbus_, &noc_slot_,
+        ret = sd_bus_add_match(sdbus_, NULL,
             "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/"
             "DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'",
             nameowner_changed_cb, this);
@@ -390,7 +390,7 @@ void PlayerController::Init() {
         rule = "type='signal',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
 
         // Add match for the property change sinal on the bus name to handle event changes
-        ret = sd_bus_add_match(sdbus_, &prop_changed_slot_, rule.c_str(), properties_changed_cb, this);
+        ret = sd_bus_add_match(sdbus_, NULL, rule.c_str(), properties_changed_cb, this);
         if (ret < 0) {
             ADK_LOG_ERROR("Failed to add match\n");
             break;
@@ -519,16 +519,6 @@ void PlayerController::Deinit() {
     ADK_LOG_DEBUG("PlayerController::Deinit()\n");
 
     player_list_.clear();
-
-    if (noc_slot_) {
-        sd_bus_slot_unref(noc_slot_);
-        noc_slot_ = NULL;
-    }
-
-    if (prop_changed_slot_) {
-        sd_bus_slot_unref(prop_changed_slot_);
-        prop_changed_slot_ = NULL;
-    }
 }
 
 PlayerController::~PlayerController() = default;
