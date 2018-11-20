@@ -73,6 +73,20 @@ bool adk::QCMAPControl::enableMobileap() {
   return result;
 }
 
+bool adk::QCMAPControl::setNATTypeToPortRestricted() {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::setNATTypeToPortRestricted()");
+
+  bool result =
+    data_->qcmap_client->SetNatType(QCMAP_MSGR_NAT_PORT_RESTRICTED_CONE_NAT_V01,
+                                    &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed setNatTYpe: %x", qmiErrNum);
+  }
+  return result;
+}
+
 bool adk::QCMAPControl::enableWlan(bool enable) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 

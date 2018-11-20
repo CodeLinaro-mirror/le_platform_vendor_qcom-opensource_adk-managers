@@ -270,7 +270,12 @@ bool WiFiControl::Init() {
   //  Enable QCMAP/MobileAP client first.
   if (!data_->qcmap_control->enableMobileap()) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP ENABLE FAILED - EXITING");
+    return false;
+  }
 
+  //  Set NAT type to restrict the port numbers configured by QCMAP
+  if (!data_->qcmap_control->setNATTypeToPortRestricted()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set NAT Type failed - EXITING");
     return false;
   }
 
