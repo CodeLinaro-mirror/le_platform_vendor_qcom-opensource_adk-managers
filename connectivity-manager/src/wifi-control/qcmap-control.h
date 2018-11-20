@@ -121,6 +121,12 @@ class QCMAPControl final {
      */
     bool getStationModeStatus();
 
+    /**
+     * @brief Set NAT type to restrict the port numbers.
+     * @returns true if type is set successfully, else returns false
+     */
+    bool setNATTypeToPortRestricted();
+
  private:
     /** Private data */
     struct Private;
