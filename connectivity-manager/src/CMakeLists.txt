@@ -56,6 +56,7 @@ target_link_libraries(
   ${CMAKE_THREAD_LIBS_INIT}
   libqcmap_client.so
   libqmi.so
+  libqmi_cci.so
   libnl-genl-3.so
   libnl-3.so
   ${ADK_IPC_LIBRARIES}

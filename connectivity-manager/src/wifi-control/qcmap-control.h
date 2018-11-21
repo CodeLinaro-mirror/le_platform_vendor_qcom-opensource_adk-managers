@@ -30,7 +30,23 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_QCMAP_CONTROL_H_
 #define CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_QCMAP_CONTROL_H_
 
+#include <data/QCMAP_Client.h>
+#include <qmi-framework/qmi_client.h>
+#include "connectivity-queue.h"
+
 #include <memory>
+
+template <typename T>
+struct CStyleCallback;
+
+template <typename R, typename... P>
+struct CStyleCallback<R(P...)> {
+    template <typename... Params>
+    static R cb(Params... params) {
+        return member_func(params...);
+    }
+    static std::function<R(P...)> member_func;
+};
 
 /**
  * @class QCMAPControl
@@ -40,7 +56,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace adk {
 class QCMAPControl final {
  public:
-    QCMAPControl();
+    QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
     ~QCMAPControl();
 
     /**
@@ -128,6 +144,18 @@ class QCMAPControl final {
     bool setNATTypeToPortRestricted();
 
  private:
+    /**
+     * @brief Registers for WLAN Indications from QCMAP control layers
+     */
+    void registerWlanInd(bool register_ind);
+
+    /** QCMAP Event handler callback
+     * @brief Event handler for QCMAP unsolicited events
+     */
+    void QCMAPEventHandler(qmi_client_type user_handle, unsigned int msg_id,
+                           void *ind_buf, unsigned int ind_buf_len,
+                           void *ind_cb_data);
+
     /** Private data */
     struct Private;
     std::unique_ptr<Private> data_;

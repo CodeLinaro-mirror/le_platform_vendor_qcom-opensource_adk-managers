@@ -213,7 +213,7 @@ WiFiControl::WiFiControl(
     AdkMessageService *connectivity_manager,
     std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
     : data_(new Private(connectivity_manager, queue)) {
-  data_->qcmap_control = std::unique_ptr<QCMAPControl>(new QCMAPControl());
+  data_->qcmap_control = std::unique_ptr<QCMAPControl>(new QCMAPControl(queue));
 
   ADK_LOG_DEBUG("WiFiControl::WiFiControl Started()");
 }
@@ -1006,6 +1006,26 @@ void WiFiControl::Private::WiFiControlRXThread() {
         } else {
           SendWiFiMLANStopOnboardingStatus(false);
         }
+      }
+      break;
+
+      // Wi-Fi STA connected event from QCMAP
+      case CONNECTIVITY_WIFI_EVENT_STA_CONNECTED:
+      {
+        ADK_LOG_DEBUG("Wi-Fi-Control::STA connected event");
+        std::string ssid;
+        GetSTAConnectionSSID(&ssid);
+        SendWiFiConnectStatus(true, ssid);
+      }
+      break;
+
+      // Wi-Fi STA Disconnected event from QCMAP
+      case CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED:
+      {
+        ADK_LOG_DEBUG("Wi-Fi-Control::STA disconnected event");
+        std::string ssid;
+        GetSTAConnectionSSID(&ssid);
+        SendWiFiConnectStatus(false, ssid);
       }
       break;
 
