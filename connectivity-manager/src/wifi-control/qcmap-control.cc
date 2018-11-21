@@ -29,30 +29,129 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "qcmap-control.h"
 #include <iostream>
-#include <boost/tokenizer.hpp>
-#include <data/QCMAP_Client.h>
+#include <functional>
+#include <arpa/inet.h>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
+template <typename R, typename... P>
+std::function<R(P...)> CStyleCallback<R(P...)>::member_func;
+
 struct adk::QCMAPControl::Private {
   // QCMAP Client object
   QCMAP_Client *qcmap_client;
+  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> wifi_control_queue;
 };
 
-void qcmapStatusCb(qmi_client_type /*user_handle*/, unsigned int /*msg_id*/,
-    void* /*ind_buf*/, unsigned int /*ind_buf_len*/, void* /*ind_cb_data*/) {
-}
-
-adk::QCMAPControl::QCMAPControl() : data_(new Private()) {
+adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+    : data_(new Private()) {
   ADK_LOG_DEBUG("QCMAPControl::QCMAPControl created()");
-  data_->qcmap_client = new QCMAP_Client(qcmapStatusCb);
+
+  CStyleCallback<void(qmi_client_type, unsigned int, void *,
+          unsigned int, void *)>::member_func =
+      std::bind(&adk::QCMAPControl::QCMAPEventHandler, this,
+              std::placeholders::_1, std::placeholders::_2,
+              std::placeholders::_3, std::placeholders::_4,
+              std::placeholders::_5);
+  void(*call_back)(qmi_client_type, unsigned int, void *, unsigned int, void *)
+      = static_cast<decltype(call_back)>(CStyleCallback<void(qmi_client_type,
+                      unsigned int, void *, unsigned int, void *)>::cb);
+
+  data_->qcmap_client = new QCMAP_Client(call_back);
+  data_->wifi_control_queue = queue;
+  registerWlanInd(true);
 }
 
 adk::QCMAPControl::~QCMAPControl() {
   ADK_LOG_DEBUG("QCMAPControl::QCMAPControl Ended()");
+  registerWlanInd(false);
   delete data_->qcmap_client;
+}
+
+void adk::QCMAPControl::registerWlanInd(bool register_ind) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+  bool result = data_->qcmap_client->RegisterForWLANStatusIND(&qmiErrNum,
+          register_ind);
+
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to register for WLAN Indications: %x",
+            qmiErrNum);
+  }
+}
+
+void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
+    unsigned int msg_id, void *ind_buf, unsigned int ind_buf_len,
+    void *ind_cb_data) {
+
+  qmi_client_error_type qmi_error;
+  ADK_LOG_DEBUG("QCMAPEventHandler: user_handle %d msg_id 0x%x ind_buf_len %d",
+         user_handle, msg_id, ind_buf_len);
+
+  switch (msg_id) {
+    // This case "QMI_QCMAP_MSGR_WLAN_STATUS_IND_V01" is not used at the moment
+    case QMI_QCMAP_MSGR_WLAN_STATUS_IND_V01:
+    {
+      ADK_LOG_DEBUG("QMI_QCMAP_MSGR_WLAN_STATUS_IND_V01");
+      qcmap_msgr_wlan_status_ind_msg_v01 ind_data;
+      qmi_error = qmi_client_message_decode(user_handle, QMI_IDL_INDICATION,
+                        msg_id, ind_buf, ind_buf_len, &ind_data,
+                        sizeof(qcmap_msgr_wlan_status_ind_msg_v01));
+      if (qmi_error != QMI_NO_ERR) {
+        ADK_LOG_ERROR("qmi_client_message_decode error %x", qmi_error);
+        break;
+      }
+
+      if (ind_data.wlan_status == QCMAP_MSGR_WLAN_ENABLED_V01) {
+        ADK_LOG_DEBUG("WLAN Enabled");
+      }
+      if (ind_data.wlan_status == QCMAP_MSGR_WLAN_DISABLED_V01) {
+        ADK_LOG_DEBUG("WLAN Disabled");
+      }
+
+      for (int i = 0; i < ind_data.wlan_state_len; i++) {
+        qcmap_msgr_wlan_iface_state_v01 wlan_state  = ind_data.wlan_state[i];
+        struct in_addr ip_addr;
+        ip_addr.s_addr = wlan_state.ip4_addr;
+        ADK_LOG_DEBUG("Iface Name %s IP Address %s Iface Type %d State %d",
+                wlan_state.wlan_iface_name, inet_ntoa(ip_addr),
+                wlan_state.wlan_iface_type, wlan_state.wlan_iface_state);
+      }
+      ADK_LOG_DEBUG("wlan_mode %d bridge_mode_valid %d bridge_mode %d",
+              ind_data.wlan_mode, ind_data.bridge_mode_valid, ind_data.bridge_mode);
+      break;
+    }
+    case QMI_QCMAP_MSGR_STATION_MODE_STATUS_IND_V01:
+    {
+      ADK_LOG_DEBUG("QMI_QCMAP_MSGR_STATION_MODE_STATUS_IND_V01");
+      qcmap_msgr_station_mode_status_ind_msg_v01 ind_data;
+      qmi_error = qmi_client_message_decode(user_handle, QMI_IDL_INDICATION,
+                        msg_id, ind_buf, ind_buf_len, &ind_data,
+                        sizeof(qcmap_msgr_station_mode_status_ind_msg_v01));
+      if (qmi_error != QMI_NO_ERR) {
+        ADK_LOG_ERROR("qmi_client_message_decode error %x", qmi_error);
+        break;
+      }
+
+      if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_CONNECTED_V01) {
+        ADK_LOG_DEBUG("Station mode Connected");
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_CONNECTED;
+        data_->wifi_control_queue->add(connectivity_command);
+      } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DISCONNECTED_V01) {
+        ADK_LOG_DEBUG("Station mode Disconnected");
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED;
+        data_->wifi_control_queue->add(connectivity_command);
+      } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_ASSOCIATION_FAIL_V01) {
+        ADK_LOG_DEBUG("Station mode Association Failed");
+      } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DHCP_IP_ASSIGNMENT_FAIL_V01) {
+        ADK_LOG_DEBUG("Station mode IP Assignment via DHCP Failed");
+      }
+      break;
+    }
+  }
 }
 
 bool adk::QCMAPControl::QCMAPControlStatus() {
