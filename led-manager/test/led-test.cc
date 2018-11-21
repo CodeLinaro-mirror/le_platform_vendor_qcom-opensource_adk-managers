@@ -607,6 +607,21 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   pat1->Stop();
   delete (pat1);
 
+#ifdef OUTPUT_FOR_LED_SIMULATOR
+    std::cout << "prep for led ring " << std::endl;
+    std::cout << std::hex;
+    for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+        for (int i=0; i < max_leds; i++) {
+            adk::led::RGB temp = leds[i]->transition_cols_[j];
+            std::cout << " #";
+            std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+            std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+            std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+        }
+        std::cout << std::endl;
+    }
+#endif
+
   /* Check that the first set of LED colours has the HEAD at the target-180 degrees
    * and that the last one has the head colour at target position.
    */
@@ -703,6 +718,93 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   }
   // check next one is background
   ASSERT_EQ(leds[check_idx]->transition_cols_[test_set_size].red_, col3.red_);
+}
+
+
+class ReverseDirectionTestsSet :
+    public ::testing::TestWithParam<float> {
+};
+
+TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
+  auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+  auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+  adk::led::ReverseDirectionLEDPattern* pat1;
+
+  adk::led::RGB col1(0xff, 0xff, 0xff);
+  adk::led::RGB col2(0xc8, 0, 0);
+  adk::led::RGB col3(0, 0, 0x44);
+
+  int max_leds = 10;  // The test assertions assume max_leds = 10
+  int target_angle = GetParam();
+
+  std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+  for (int i=0; i < max_leds; i++) {
+    leds[i] = std::make_shared<adk::led::testLED>();
+  }
+
+  // Create the LED list to run the 'reverse direction' pattern on
+  for (int i=0; i < max_leds; i++) {
+      ledgp1->AddLed(leds[i]);
+  }
+
+  pat1 = new adk::led::ReverseDirectionLEDPattern(col1, col2, col3,
+          0.1, 0.5, // head size, body size
+          1.0,  // revs per second
+          gp1);
+
+  pat1->Start(target_angle);
+  std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(1100));
+  pat1->Stop();
+  delete (pat1);
+
+
+#ifdef OUTPUT_FOR_LED_SIMULATOR
+    std::cout << "prep for led ring " << std::endl;
+    std::cout << std::hex;
+    for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+        for (int i=0; i < max_leds; i++) {
+            adk::led::RGB temp = leds[i]->transition_cols_[j];
+            std::cout << " #";
+            std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+            std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+            std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+        }
+        std::cout << std::endl;
+    }
+#endif
+
+
+  /* Check that the last set of LED colours has the HEAD at the target-180 degrees
+   * and that the first one has the head colour at target position.
+   */
+  int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
+  int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
+  int test_set_size = leds[0]->transition_cols_.size()-1;
+  expected_start_led_index %= max_leds;
+  expected_end_led_index %= max_leds;
+
+  // Start should be just head and body
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col1.red_);
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col2.red_);
+  // Penultimate line should have head and background
+  ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[test_set_size - 1].red_, col1.red_);
+  int tmp = expected_start_led_index + 1;
+  tmp = tmp % max_leds;
+  for (int i = 0; i < max_leds-1; i++) {
+      ASSERT_EQ(leds[tmp]->transition_cols_[test_set_size - 1].red_, col3.red_);
+      ++tmp;
+      if (tmp == max_leds) {
+          tmp= 0;
+      }
+  }
+
+  // Final should be just background
+  ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[test_set_size].red_, col3.red_);
+  for (int i =0; i< max_leds; i++) {
+      ASSERT_EQ(leds[i]->transition_cols_[test_set_size].red_, col3.red_);
+  }
 }
 
 TEST(BasicTypeTests, BasicTest1Pattern) {
@@ -1011,8 +1113,11 @@ TEST(ConfigTests, ConfirmDbLoadsCorrectly) {
     ASSERT_FALSE(NULL == led_config_.get());
 }
 
-const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.};
+const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
 INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
+
+const float rev_test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
+INSTANTIATE_TEST_CASE_P(ReverseDirectionTests, ReverseDirectionTestsSet, ::testing::ValuesIn(rev_test_dir_angles));
 
 int main(int argc, char **argv) {
     testing::InitGoogleTest(&argc, argv);

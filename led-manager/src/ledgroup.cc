@@ -179,7 +179,8 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   ADK_LOG_DEBUG("Set2Trails");
 
   int symmetry_index = scale_and_round(led_list_.size(), symmetry_pos);
-  ADK_LOG_DEBUG("Symmetry point = %d, led_list size= %d, body size %f, pos %f", symmetry_index, led_list_.size(), body_size, head1_pos);
+  ADK_LOG_DEBUG("Symmetry point = %d, led_list size= %d, body size %f, head pos %f symmetry_pos %f head_size %f",
+          symmetry_index, led_list_.size(), body_size, head1_pos, symmetry_pos, head_size);
 
   int head1_index = scale_and_round(led_list_.size(), head1_pos);
   int head_length = scale_and_round(led_list_.size(), head_size);
@@ -197,9 +198,6 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   RGB *col;
 
   head1_index %= led_list_.size();
-  if (head_length == 0) {
-    head_length = 1;
-  }
 
   ADK_LOG_DEBUG("Set head, pos %f, head_length = %d, body len %d", head1_pos, head_length, body_length);
 
@@ -208,15 +206,20 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   int tmp_count = 0;
   
   index = head1_index;
+  // If we have a head to draw, always plot it.
+  // Otherwise draw the body if the number of 'body' LEDs is at least 1
+  // Default is to set all LEDs to the background colour.
   if (head_length != 0 ) {
     col = &head_rgb;
-  } else if (body_length != 0 ) {
+  } else if ((body_length != 0) && (index != symmetry_index)) {
     col = &body_rgb;
     state = kPlotBody;
   } else {
     col = &back_rgb;
     state = kPlotBack;
   }
+
+  ADK_LOG_DEBUG("index = %d", index);
 
   do {
     led_list_[index]->Set(*col);
@@ -256,7 +259,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
         ADK_LOG_DEBUG("Head length reached");
 
         if (body_length) {
-	  ADK_LOG_DEBUG("Now use body colour, index %d", index);
+          ADK_LOG_DEBUG("Now use body colour, index %d", index);
           col = &body_rgb;
         } else {
           col = &back_rgb;

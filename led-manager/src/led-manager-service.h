@@ -93,6 +93,7 @@ class LedMgrService {
   void HandleStartPattern(const AdkMessage &command);
   void HandleStopPattern(const AdkMessage &command);
   void HandleDirectionPattern(const AdkMessage &command);
+  void HandleReverseDirectionPattern(const AdkMessage &command);
   void HandleIndicatePercentPattern(const AdkMessage &command);
   std::unique_ptr<LedManager> priv_;
 

@@ -66,6 +66,8 @@ LedMgrService::LedMgrService() : priv_(new LedManager()) {
                         &LedMgrService::HandleStopPattern);
   led_messages_.emplace(AdkMessage::kLedIndicateDirectionPattern,
                         &LedMgrService::HandleDirectionPattern);
+  led_messages_.emplace(AdkMessage::kLedReverseDirectionPattern,
+                        &LedMgrService::HandleReverseDirectionPattern);
   led_messages_.emplace(AdkMessage::kLedIndicatePercentPattern,
                         &LedMgrService::HandleIndicatePercentPattern);
 }
@@ -130,6 +132,18 @@ bool LedMgrService::Start() {
         }
       });
 }
+
+// Handler function for the "reverse_direction_pattern" IPC message
+void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
+    int pattern, direction;
+    direction = command.led_reverse_direction_pattern().direction();
+    pattern = command.led_reverse_direction_pattern().pattern();
+    if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+      priv_->led_config_->GetPattern(pattern).StartTarget(direction);
+    } else {
+    ADK_LOG_INFO("Start reverse direction pattern %d out of bounds", pattern);
+    }
+  }
 
 // Handler function for the "indicate_direction_pattern" IPC message
 void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {

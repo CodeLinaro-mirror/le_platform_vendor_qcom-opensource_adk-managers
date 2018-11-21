@@ -198,10 +198,10 @@ INSERT INTO "config_table" VALUES('ui.led.trail_pattern.3.group','0','0',25,0,0)
 
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.count','1','1',1,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.head_rgb','#00ffff','#808080',18,0,0);
-INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_rgb','#008080','#f08020',18,0,0);
-INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.background_rgb','#0000ff','#00ff00',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_rgb','#000080','#f08020',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.background_rgb','#000000','#00ff00',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.head_size','0.06','0.1',27,0,0);
-INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_size','0.2','0.3',28,0,0);
+INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_size','0.5','0.3',28,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.rps','-1.0','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.body_grows','0','1',24,0,0);
 INSERT INTO "config_table" VALUES('ui.led.direction_pattern.0.group','0','0',29,0,0);
@@ -214,8 +214,17 @@ INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.direction','1','1',1
 INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.final_rgb','#000000','0',18,0,0);
 INSERT INTO "config_table" VALUES('ui.led.percent_pattern.0.group','0','0',25,0,0);
 
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.count','1','1',1,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.head_rgb','#00ffff','#808080',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.body_rgb','#000080','#f08020',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.background_rgb','#000000','#00ff00',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.head_size','0.1','0.1',27,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.body_size','0.5','0.3',28,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.rps','1.0','1',24,0,0);
+INSERT INTO "config_table" VALUES('ui.led.reverse_direction_pattern.0.group','0','0',29,0,0);
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.count','12','1',1,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.count','13','1',1,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.0.type','trail','trail',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.0.index','0','0',31,0,0);
@@ -252,6 +261,9 @@ INSERT INTO "config_table" VALUES('ui.led.pattern.10.index','4','0',31,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.11.type','percent','percent',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.11.index','0','0',31,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.12.type','reverse','reverse',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.12.index','0','0',31,0,0);
 
 CREATE TABLE "database_meta_table" (
             "key"           TEXT,
