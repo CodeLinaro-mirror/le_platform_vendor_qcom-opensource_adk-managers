@@ -26,10 +26,11 @@ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
 OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/servicelistener.h>
+
 #include <memory>
 #include <string>
+#include <list>
+#include <adk/messages/messages.h>
 #ifndef DISPLAY_MANAGER_DISPLAY_BRIDGE_SRC_DISPLAY_BRIDGE_H_
 #define DISPLAY_MANAGER_DISPLAY_BRIDGE_SRC_DISPLAY_BRIDGE_H_
 
@@ -48,14 +49,14 @@ class DisplayBridge {
     * @brief Constructor for Display Bridge.
     * @param[in] ipc_stub_service Pointer to the Listener service.
     */
-  explicit DisplayBridge(adk::ipc::Listener* ipc_stub_service);
+  DisplayBridge();
   ~DisplayBridge();
 
   /**
     * @brief Start the Display Bridge
     * @returns True if the Display Bridge could successfully be started.
     */
-  bool Run();
+  bool Start();
   /**
     * @brief Set whether the display bridge should run as a CGI script or as a
    * standalone server.
@@ -84,7 +85,7 @@ class DisplayBridge {
   DisplayBridge& operator=(const DisplayBridge&) = delete;
 
  private:
-  struct Filter;
+  struct SubscriptionArgument;
   struct Private;
 
   std::unique_ptr<Private> self_; /*!< Private member data */
@@ -96,7 +97,9 @@ class DisplayBridge {
    * subscribe to from
     * @returns A list containing the filters to subscribe to.
     */
-  std::list<Filter> GetFilterfromQuery(const std::string& query_string);
+  std::list<SubscriptionArgument> GetSubscriptionsFromQuery(const std::string& query_string);
+
+  void HandleMessage(const adk::msg::AdkMessage& command);
 };
 }  // namespace display
 }  // namespace adk

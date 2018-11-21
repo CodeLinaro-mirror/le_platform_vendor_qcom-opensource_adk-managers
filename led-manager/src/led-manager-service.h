@@ -37,9 +37,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 
 #include <adk/config/config.h>
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/servicelistener.h>
+#include "adk/message-service/adk-message-service.h"
 
+using adk::msg::AdkMessageService;
+using adk::msg::AdkMessage;
 namespace adk {
 namespace led {
 
@@ -56,6 +57,7 @@ class LedManager {
   // configuration file
   std::unique_ptr<LedConfig>
       led_config_; /**< LED configuration used by LED Manager */
+  AdkMessageService message_service_;
 };
 
 /**
@@ -75,28 +77,26 @@ class LedManager {
  * running on the pattern's LED group.
   */
 
-class LedMgrService : public ipc::Listener {
+class LedMgrService {
  public:
   typedef std::shared_ptr<LedMgrService>
       Ptr;  //!< Needed by resolve_service_on_bus()
   LedMgrService();
   ~LedMgrService();
+  bool Start();
+
   void Stop();  //!< Stop the LED Manager service
 
  private:
-  // ADK LED namespace for IPC message
-  const std::string led_namespace = "led";
-  typedef void (adk::led::LedMgrService::*handler)(
-      const AdkMessageSignalPayload &command);
+  typedef void (adk::led::LedMgrService::*handler)(const AdkMessage &command);
   // From Listener
-  virtual bool StartSignalListeners();
-  void HandleStartPattern(const AdkMessageSignalPayload &command);
-  void HandleStopPattern(const AdkMessageSignalPayload &command);
-  void HandleDirectionPattern(const AdkMessageSignalPayload &command);
-  void HandleIndicatePercentPattern(const AdkMessageSignalPayload &command);
+  void HandleStartPattern(const AdkMessage &command);
+  void HandleStopPattern(const AdkMessage &command);
+  void HandleDirectionPattern(const AdkMessage &command);
+  void HandleIndicatePercentPattern(const AdkMessage &command);
   std::unique_ptr<LedManager> priv_;
 
-  std::map<std::string, handler> led_messages_;
+  std::map<AdkMessage::AdkMsgCase, handler> led_messages_;
 };
 }  // namespace led
 }  // namespace adk

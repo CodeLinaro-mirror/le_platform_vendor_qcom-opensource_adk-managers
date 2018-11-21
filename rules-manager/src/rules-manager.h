@@ -32,26 +32,38 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <map>
 #include <string>
 
-#include <adk/ipc/serviceemitter.h>
-#include <adk/ipc/servicelistener.h>
+#include <list>
+#include "adk/message-service/adk-message-service.h"
+#include "json-c/json.h"
+#include "rules-manager-config.h"
 
 namespace adk {
 namespace rules {
+using adk::msg::AdkMessage;
 
 class RulesManager {
  public:
-  RulesManager(ipc::Emitter* ipc_skeleton_service,
-               ipc::Listener* ipc_stub_service);
-  void RunEmitter();
-  bool RunListener();
+  RulesManager();
+  bool Start();
   void Stop();
   void SetDatabaseFile(std::string database_file);
   ~RulesManager();
 
  private:
+  struct ADK_Message_signal {
+    //  ADK_Message_signal(AdkMessage &adk_messsage, const std::list<Rule>
+    //  &rule_list)
+    //      : adk_messsage_(adk_messsage), rule_list_(rule_list) {}
+    AdkMessage adk_messsage_;
+    std::list<Rule> rule_list_;
+    bool stop_ = false;
+  };
   struct Private;
   std::unique_ptr<Private> self_;
-  void WorkerListenerThread();
+  void WorkerEmitterThread();
+  bool MatchMessage(const google::protobuf::Message *message,
+                    json_object *rule_object);
+  void StartEmitterThread();
 };
 }  // namespace rules
 }  // namespace adk

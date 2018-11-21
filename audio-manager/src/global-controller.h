@@ -38,9 +38,9 @@
 #define AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_
 
 #include <pulse/pulseaudio.h>
-
+#include <list>
 #ifdef HAVE_SYSTEMD
-#    include <systemd/sd-bus.h>
+#include <systemd/sd-bus.h>
 #endif
 
 #include "audio-manager.h"
@@ -64,7 +64,7 @@
 #    define GC_DBUS_PROP_VOLUME "Volume"
 #    define GC_DBUS_PROP_MUTE "Mute"
 #endif
-
+using adk::msg::AdkMessage;
 class SinkInfo {
  public:
     std::string sink_name_;
@@ -103,14 +103,11 @@ class GlobalController : public adk::audiomanager::IController {
     sd_bus_slot *slot_;
 #endif
 
-    void HandleAudioMuteSet(adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioMuteToggle(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioVolumeSet(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioVolumeUp(adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioVolumeDown(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
+  void HandleAudioMuteSet(const AdkMessage &command);
+  void HandleAudioMuteToggle(const AdkMessage &command);
+  void HandleAudioVolumeSet(const AdkMessage &command);
+  void HandleAudioVolumeUp(const AdkMessage &command);
+  void HandleAudioVolumeDown(const AdkMessage &command);
 
     std::list<std::string> global_cmd_list_;
 

@@ -30,9 +30,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_WIFI_CONTROL_H_
 #define CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_WIFI_CONTROL_H_
 
+#include "adk/message-service/adk-message-service.h"
 #include "connectivity-manager.h"
 #include "connectivity-queue.h"
 #include "wifi-scan.h"
+
+using adk::msg::AdkMessage;
+using adk::msg::AdkMessageService;
 
 #include <memory>
 
@@ -49,8 +53,9 @@ namespace wifi {
 class WiFiControl {
  public:
   WiFiControl();
-  WiFiControl(ConnectivityManager* connectivity_manager,
+  WiFiControl(AdkMessageService* message_service,
               std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
+
   ~WiFiControl();
 
   /**

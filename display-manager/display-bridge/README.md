@@ -1,16 +1,16 @@
 Display Bridge
 =============================
 
-The display bridge is a module that connects the qsap IPC with the web based display front end.
+The display bridge is a module that connects the ADK IPC with the web based display front end.
 
-Since the front end is written and run on a web browser, a module is required in order to translate the qsap IPC dbus messages to something that can be 
+Since the front end is written and run on a web browser, a module is required in order to translate the ADK IPC dbus messages to something that can be 
 displayed and used by the webpage
 
-The bridge subscribes to QsapStatus messages on the qsap IPC and will send the payload to the webpage in JSON format (since the webpage makes use of javascript)
+The bridge subscribes to AdkStatus messages on the ADK IPC and will send the payload to the webpage in JSON format (since the webpage makes use of javascript)
 The JSON contains 3 name/value pairs.
-* The namespace of the QsapStatus message
-* The name of the QsapStatus message
-* The payload of the QsapStatus message
+* The namespace of the AdkStatus message
+* The name of the AdkStatus message
+* The payload of the AdkStatus message
 
 The payload contains a nested JSON object containing a name/value pairs for each key/value pair in the payload.
 
@@ -22,11 +22,11 @@ Content-Type:
 text/event-stream
 
 event: dbus
-data: { "namespace":""display", "name":"volume", "payload":"{"mute":"true", "volume":"5"}"}
+data: { "group":"display", "name":"volume", "payload":"{"mute":"true", "volume":"5"}"}
 
 ```
 
-The configuration of which qsap IPC messages to subscribe to is sent using the http query string 
+The configuration of which ADK IPC messages to subscribe to is sent using the http query string 
 This is done as part of the javascript call to set up the SSE event source
 An example of the format is given below.
 display-engine.cgi?namespace1=name1;namespace2=name2
@@ -184,10 +184,10 @@ data: Display Bridge connected
 
 The log for the display-bridge.servce should be:
 ```
-Started QSAP Display IPC Bridge.
-Listener::LaunchQSAPConnection()
+Started ADK Display IPC Bridge.
+Listener::LaunchADKConnection()
 request_name_on_bus com.qualcomm.qti.adk1.displaybridge.client
-Started QSAP Display IPC Bridge.
+Started ADK Display IPC Bridge.
 Connection request from: 127.0.0.1
 RECEIVED:GET /?display=status HTTP/1.1
 Host: localhost:9010
@@ -197,9 +197,9 @@ Creating Handler for dbus-match-args:display : status
 ```
 Demo
 =============================
-A demo webpage has been made that interfaces with the Display Bridge to display simple song meta information recieved from the qsap IPC. 
+A demo webpage has been made that interfaces with the Display Bridge to display simple song meta infqormation recieved from the ADK IPC.
 
-The webpage can be found in qsap-data/display-manager
+The webpage can be found in adk-data/display-manager
 
 There are two methods for running the display-engine. It can either run as a CGI script on a webserver (lighttpd) or it can receive a TCP/IP connection. 
 In both configurations the display-engine utilises Server-Sent Events (SSE) to transmit data from the bridge to the webpage. 
@@ -207,7 +207,7 @@ In both configurations the display-engine utilises Server-Sent Events (SSE) to t
 
 Requirements
 -----------------------------
-* Up to date qsap-ipc including the python qsapipc-send tool for the demo.
+* Up to date adk-ipc including the python adk-ipc-send tool for the demo.
 
 Running as CGI
 -----------------------------
@@ -223,7 +223,7 @@ make
 ```
 * install lighttpd 
 * put your dbus-session address in /tmp/dbus-session (Create the file if it doesn't exist)
-* `git pull` the latest version of the qsap-data repo to get the display-manager folder
+* `git pull` the latest version of the adk-data repo to get the display-manager folder
 * modify the display-manager/lighttpd.conf file and make sure that the `server.document-root` variable points to the data/display-manager folder.
 * make a symbolic link in the display-manager folder to the CGI program in the modules folder. `modules/build/display-manager/display-bridge/display-bridge.cgi`
 * run the lighttpd webserver using the lighttpd.conf file - lighttpd -D -F lighttpd.conf
@@ -251,7 +251,7 @@ make
 * create a symbolic link to display-bridge.cgi but with the name display-bridge.server
 `ln -s display-bridge.cgi display-bridge.server`
     * This will configure the bridge to run as a server not as a CGI script.
-* `git pull` the latest version of the qsap-data repo to get the display-manager folder
+* `git pull` the latest version of the adk-data repo to get the display-manager folder
 * Open the index.html page in a browser directly. i.e "file:///local/mnt/workspace/LE.UM.1.3/qsap/modules/display-manager/display-manager/index.html"
 * Run the display-bridge through the display-bridge.server sybolic link.
 * make sure the "run as standalone TCP/IP server" radio button is selected. 

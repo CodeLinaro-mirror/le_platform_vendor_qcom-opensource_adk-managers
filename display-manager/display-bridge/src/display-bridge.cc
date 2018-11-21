@@ -28,8 +28,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "display-bridge.h"
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/servicelistener.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,50 +38,58 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <iostream>
 #include <list>
 #include <string>
+#include "adk/message-service/adk-message-service.h"
+#include "google/protobuf/util/json_util.h"
 #include "sse-server.h"
+
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
+#define ADK_LOG_LEVEL adk_log_level::INFO
+#include "adk/log.h"
+
 #define DEBUG
 
-using std::cerr;
-using std::endl;
 using adk::display::DisplayBridge;
 using adk::display::SSEServer;
+using adk::msg::AdkMessageService;
+using adk::msg::AdkMessage;
 
-struct DisplayBridge::Filter {
-  Filter(std::string new_namespace, std::string new_name)
-      : filter_namespace(new_namespace), filter_name(new_name) {}
-  std::string filter_namespace;
-  std::string filter_name;
+struct DisplayBridge::SubscriptionArgument {
+  enum SubscriptionType {Group = 0, MessageName = 1, Unknown = 2};
+  SubscriptionArgument(SubscriptionType subscription_type, std::string argument)
+      : subscription_type_(subscription_type), argument_(argument) {}
+  SubscriptionType subscription_type_;
+  std::string argument_;
 };
 
 struct DisplayBridge::Private {
-  Private() : run_as_cgi(false) {}
+  Private()
+      : run_as_cgi(false), message_service_(std::string("display_bridge")) {}
 
-  std::list<adk::ipc::Listener::DBusAdkMessageSignal::SubscriptionToken>
-      command_handler_token_list;
-  adk::ipc::Listener* ipc_stub_service_;
+  std::list<adk::msg::SubscriptionToken> command_handler_token_list;
+  AdkMessageService message_service_;
   SSEServer sse_server;
   bool run_as_cgi;
 };
 
-DisplayBridge::DisplayBridge(adk::ipc::Listener* ipc_stub_service)
-    : self_(new Private()) {
-  self_->ipc_stub_service_ = ipc_stub_service;
-}
+DisplayBridge::DisplayBridge() : self_(new Private()) {}
 
 DisplayBridge::~DisplayBridge() {
 #ifdef DEBUG
-  std::cout << "~DisplayBridge()" << std::endl;
+  ADK_LOG_INFO("~DisplayBridge()");
 #endif  // DEBUG
 }
-bool DisplayBridge::Run() {
+bool DisplayBridge::Start() {
   // Bind this class instance of Load Listeners and create the function callback
   // object
-  std::function<void(std::string)> f_ptr =
+  if (!self_->message_service_.Initialise()) {
+    return false;
+  }
+  std::function<void(std::string)> load_listener_callback =
       std::bind(&DisplayBridge::LoadListeners, this, std::placeholders::_1);
 
   // Set the callback that the SSEServer should use when it receives a new
   // connection
-  self_->sse_server.SetNewConnectionCallback(f_ptr);
+  self_->sse_server.SetNewConnectionCallback(load_listener_callback);
 
   if (!self_->sse_server.StartServer(self_->run_as_cgi)) {
     return false;
@@ -99,7 +105,7 @@ void DisplayBridge::SetRunAsCGI(bool run_as_cgi) {
 bool DisplayBridge::Stop() {
   if (self_->sse_server.StopServer()) {
 #ifdef DEBUG
-    std::cout << "sse_server stopped" << std::endl;
+    ADK_LOG_INFO("sse_server stopped");
 #endif  // DEBUG
     return true;
   }
@@ -110,88 +116,82 @@ void DisplayBridge::LoadListeners(const std::string& query_string) {
   // If there are any currently stored registered event handlers. Unregister
   // them.
   if (self_->command_handler_token_list.size() != 0) {
-    for (adk::ipc::Listener::DBusAdkMessageSignal::SubscriptionToken token :
-         self_->command_handler_token_list) {
-      self_->ipc_stub_service_->UnregisterMessageListener(token);
+    for (auto token : self_->command_handler_token_list) {
+      self_->message_service_.Unsubscribe(token);
     }
   }
   // Get a list of event namespace and name mappings from the input query string
-  std::list<Filter> filter_list = GetFilterfromQuery(query_string);
-
+  std::list<SubscriptionArgument> subscription_list = GetSubscriptionsFromQuery(query_string);
   // For each mapping create and store a handler.
-  for (const Filter& filter : filter_list) {
-    adk::ipc::Listener::DBusMatchRuleArgs match_arg_command0{
-        {0, filter.filter_namespace}, {1, filter.filter_name}};
-
+  for (const SubscriptionArgument& subscription_argument : subscription_list) {
+    adk::msg::SubscriptionToken token;
+    if (subscription_argument.subscription_type_ == DisplayBridge::SubscriptionArgument::Group) {
 #ifdef DEBUG
-    std::cerr << "Creating Handler for dbus-match-args:"
-              << filter.filter_namespace << " : " << filter.filter_name
-              << std::endl;
+      ADK_LOG_INFO("Display Manager: Subscribing to group: %s", subscription_argument.argument_.c_str());
 #endif  // DEBUG
-    // Register handler for the signals and matching arguments of interest.
-    auto command_handler_token =
-        self_->ipc_stub_service_->ListenMessageSignalWithArgs(
-            [this](adk::ipc::Listener::AdkMessageSignalPayload command) {
-              std::string namespace_ = std::get<0>(command);
-              std::string name_ = std::get<1>(command);
-              std::string payload_ = "";
-              std::string send_string;
-              auto payload_map = std::get<2>(command);
-              std::map<std::string, std::string> decoded_map;
-              std::map<std::string, core::dbus::types::Variant>::iterator
-                  incomming_map_iterator;
-              // Decode the incomming message and create a usable map
-              incomming_map_iterator = payload_map.begin();
-              while (incomming_map_iterator != payload_map.end()) {
-                decoded_map[incomming_map_iterator->first] =
-                    incomming_map_iterator->second.as<std::string>();
-                incomming_map_iterator++;
-              }
+      // Register handler for the group of interest.
+      self_->message_service_.Subscribe(
+          subscription_argument.argument_,
+          std::bind(&DisplayBridge::HandleMessage, this, std::placeholders::_1),
+          &token);
+      self_->command_handler_token_list.push_back(token);
+    }
 
-              std::map<std::string, std::string>::iterator it;
-              // create the JSON format of the payload
-              payload_ = "{";
-              it = decoded_map.begin();
-              if (it != decoded_map.end()) {
-                payload_ += "\"" + it->first + "\":\"" + it->second + "\"";
-                it++;
-                while (it != decoded_map.end()) {
-                  payload_ += ",\"" + it->first + "\":\"" + it->second + "\"";
-                  it++;
-                }
-              }
-              payload_ += "}";
-
-              send_string = "{ \"namespace\":\"" + namespace_ +
-                            "\", \"name\":\"" + name_ + "\", \"payload\":" +
-                            payload_ + "}\r\n\r\n";
-              // Send the event to the SSE server to handle
-              self_->sse_server.SendEvent(send_string, "dbus");
+    if (subscription_argument.subscription_type_ == DisplayBridge::SubscriptionArgument::MessageName) {
 #ifdef DEBUG
-              std::cerr << send_string << std::endl;
+      ADK_LOG_INFO("Display Manager: Subscribing to message: %s", subscription_argument.argument_.c_str());
 #endif  // DEBUG
-            },
-            match_arg_command0);
-    // Store the event handle so that it can be unregistered later.
-    self_->command_handler_token_list.push_back(command_handler_token);
+      // Find the message case from the string name
+      auto it = adk::msg::msg_name_to_oneof_id.find(subscription_argument.argument_);
+      if (it == adk::msg::msg_name_to_oneof_id.end()) {
+        ADK_LOG_ERROR("ERROR: Message not matched to one of id");
+        continue;
+      }
+      AdkMessage::AdkMsgCase msg_case = it->second;
+      // Register handler for the message of interest.
+      self_->message_service_.Subscribe(
+          msg_case,
+          std::bind(&DisplayBridge::HandleMessage, this, std::placeholders::_1),
+          &token);
+      // Store the event handle so that it can be unregistered later.
+      self_->command_handler_token_list.push_back(token);
+    }
   }
 }
 
-std::list<DisplayBridge::Filter> DisplayBridge::GetFilterfromQuery(
+void DisplayBridge::HandleMessage(const adk::msg::AdkMessage &command) {
+  std::string payload;
+  // create the JSON format of the payload
+  google::protobuf::util::JsonOptions json_options;
+  json_options.preserve_proto_field_names = true;
+  google::protobuf::util::MessageToJsonString(command, &payload, json_options);
+  std::string send_string = payload;
+  // Send the event to the SSE server to handle
+  self_->sse_server.SendEvent(send_string, "msg");
+}
+
+std::list<DisplayBridge::SubscriptionArgument> DisplayBridge::GetSubscriptionsFromQuery(
     const std::string& query_string) {
   std::istringstream iss(query_string);
-  std::list<Filter> return_list;
+  std::list<SubscriptionArgument> return_list;
 
   std::string token;
   // get each ';' seperated value
   while (!std::getline(iss, token, ';').fail()) {
     // find the key/value pairs either side of the '='
     size_t pos = token.find('=');
-    std::string ipc_namespace = (token.substr(0, pos));
-    std::string ipc_name = token.substr(pos + 1);
-
+    std::string subscription_type_string = (token.substr(0, pos));
+    std::string argument_string = token.substr(pos + 1);
+    DisplayBridge::SubscriptionArgument::SubscriptionType subscription_type;
+    if (subscription_type_string == "group") {
+      subscription_type = DisplayBridge::SubscriptionArgument::Group;
+    } else if (subscription_type_string == "name") {
+      subscription_type = DisplayBridge::SubscriptionArgument::MessageName;
+    } else {
+      subscription_type = DisplayBridge::SubscriptionArgument::Unknown;
+    }
     // push the Filter object unto the return list
-    return_list.push_back(Filter(ipc_namespace, ipc_name));
+    return_list.push_back(SubscriptionArgument(subscription_type, argument_string));
   }
   return return_list;
 }

@@ -68,7 +68,7 @@ class PromptController : public adk::audiomanager::IController {
  private:
     int exit_fd_;
     adk::audiomanager::IAudioManager &audio_manager_;
-    void HandleAudioPrompt(adk::ipc::Emitter::AdkMessageSignalPayload &command);
+    void HandleAudioPrompt(const AdkMessage &command);
     std::string dir_loc_;
     std::string formats[MAX_SUPPORTED_FORMATS] = {"wav", "ogg", "mp3"};
 };

@@ -43,7 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * on the ADK IPC bus.
  */
 namespace adk {
-class ConnectivityManager : public ipc::Emitter, public ipc::Listener {
+class ConnectivityManager {
  public:
   /** shared pointer for ADK IPC service */
   typedef std::shared_ptr<ConnectivityManager> Ptr;
@@ -51,7 +51,17 @@ class ConnectivityManager : public ipc::Emitter, public ipc::Listener {
   ConnectivityManager();
   virtual ~ConnectivityManager();
 
- private:
+  /**
+   * @brief start signal listener and emitter
+   * @returns status of starting the listener & emitter.
+   */
+  bool Start();
+
+  /**
+   * @brief stop signal listener and emitter
+   */
+  void Stop();
+
   /**
    * @brief ADK IPC signal listener.
    * @returns status of starting the listener.
@@ -64,6 +74,7 @@ class ConnectivityManager : public ipc::Emitter, public ipc::Listener {
    */
   virtual bool StartServerService();
 
+ private:
   /** Private data */
   struct Private;
   std::unique_ptr<Private> data_;

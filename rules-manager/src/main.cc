@@ -28,12 +28,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <adk/config/config.h>
-#include <adk/ipc/servicefactory.h>
+#include <adk/log.h>
 #include <unistd.h>
 #include <csignal>
 #include <iostream>
-#include "rules-manager-service.h"
+#include "rules-manager.h"
 
+using adk::rules::RulesManager;
 int main(int argc, char* argv[]) {
   bool fflag = false;
   std::string foptions;
@@ -51,34 +52,25 @@ int main(int argc, char* argv[]) {
   }
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
-    std::cout << "ERROR: Unable to create process signal mask" << std::endl;
+    ADK_LOG_ERROR("Unable to create process signal mask");
     std::exit(EXIT_FAILURE);
   }
   if (sigaddset(&signal_set, SIGINT) < 0) {
-    std::cout << "ERROR: Unable to add to process signal mask" << std::endl;
+    ADK_LOG_ERROR("Unable to add to process signal mask");
     std::exit(EXIT_FAILURE);
   }
   if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
-    std::cout << "ERROR: Unable to set process signal mask" << std::endl;
+    ADK_LOG_ERROR("ERROR: Unable to set process signal mask");
     std::exit(EXIT_FAILURE);
   }
   // Instantiate a RulesManagerService Passing a bus pointer wrapper to
   // access
   // DBus functionality for internal purposes.
-  auto rules_manager_service = adk::ipc::announce_service_on_bus_with_listener<
-      adk::ipc::Service, adk::rules::RulesManagerService>();
+  RulesManager rules_manager;
   if (fflag) {
-    rules_manager_service->SetDatabasefile(foptions);
+    rules_manager.SetDatabaseFile(foptions);
   }
-  // Run client DBus listener on its own thread
-  auto clientthread = std::thread{[rules_manager_service]() {
-    rules_manager_service->adk::ipc::Listener::LaunchConnection();
-  }};
-  // Run server DBus listener on its own thread
-  auto serverthread = std::thread{[rules_manager_service]() {
-    rules_manager_service->adk::ipc::Emitter::LaunchConnection();
-  }};
-
+  rules_manager.Start();
   bool success;
   // Main loop waiting for signals
   bool waiting_for_signals = true;
@@ -89,8 +81,7 @@ int main(int argc, char* argv[]) {
 
     // Check there was no error
     if (error) {
-      std::cout << "WARN: Error " << error
-                << " while waiting for process signals" << std::endl;
+      ADK_LOG_ERROR("%d while waiting for process signals", error);
       success = false;
       break;
     }
@@ -103,18 +94,13 @@ int main(int argc, char* argv[]) {
         break;
 
       default:
-        std::cout << "ERROR: Received unexpected process signal" << std::endl;
+        ADK_LOG_ERROR("Received unexpected process signal");
         waiting_for_signals = false;
         success = false;
         break;
     }
   }
 
-  rules_manager_service->Stop();
-  // auto hand = clientthread.native_handle();
-  // pthread_kill(hand, SIGTERM);
-  if (clientthread.joinable()) clientthread.join();
-  if (serverthread.joinable()) serverthread.join();
-
+  rules_manager.Stop();
   return 0;
 }

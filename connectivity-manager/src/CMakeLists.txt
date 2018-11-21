@@ -2,10 +2,14 @@ cmake_minimum_required(VERSION 3.1)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
+include(FindProtobuf)
+find_package(Protobuf REQUIRED)
 
 pkg_check_modules(DBUSCPP dbus-cpp)
 pkg_check_modules(DBUS REQUIRED dbus-1)
 pkg_check_modules(PROCESS_CPP process-cpp)
+pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
+pkg_check_modules(ADK_MESSAGES adk-messages REQUIRED)
 
 option(WITH_CONNECTIVITY_MANAGER_BT_CONTROL "Enable BT-control in Connectivity Manager" OFF)
 
@@ -58,6 +62,9 @@ target_link_libraries(
   ${ADK_CONFIG_LIBRARIES}
   ${DBUSCPP_LIBRARIES}
   ${PROCESS_CPP_LIBRARIES}
+  ${PROTOBUF_LIBRARY}
+  ${ADK_MESSAGES_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
 )
 
 target_include_directories (
@@ -66,6 +73,10 @@ target_include_directories (
   ${ADK_IPC_INCLUDE_DIRS}
   ${ADK_CONFIG_INCLUDE_DIRS}
   ${DBUSCPP_INCLUDE_DIRS}
+  ${ADK_MESSAGE_SERVICE_DIRS}
+  ${ADK_MESSAGES_DIRS}
+  ${PROTOBUF_DIRS}
+
   ./
 )
 

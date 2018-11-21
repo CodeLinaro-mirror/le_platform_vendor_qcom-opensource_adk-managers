@@ -83,18 +83,12 @@ class PlayerController : public adk::audiomanager::IController {
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
-    void HandleAudioTrackNext(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioTrackPrev(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioTrackPlay(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioTrackPause(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioTrackStop(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
-    void HandleAudioTrackPlayPause(
-        adk::ipc::Emitter::AdkMessageSignalPayload &command);
+    void HandleAudioTrackNext(const AdkMessage &command);
+    void HandleAudioTrackPrev(const AdkMessage &command);
+    void HandleAudioTrackPlay(const AdkMessage &command);
+    void HandleAudioTrackPause(const AdkMessage &command);
+    void HandleAudioTrackStop(const AdkMessage &command);
+    void HandleAudioTrackPlayPause(const AdkMessage &command);
 
     void TrackNext();
     void TrackPrevious();

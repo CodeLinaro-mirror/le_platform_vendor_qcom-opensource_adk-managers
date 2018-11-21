@@ -30,9 +30,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <gtest/gtest.h>
 #include <chrono>
 #include <iostream>
+#include <memory>
+#include <adk/message-service/adk-message-service.h>
+using adk::msg::AdkMessageService;
+
+AdkMessageService* message_service_ptr = new AdkMessageService("adk_test");
 
 int main(int argc, char **argv) {
-    testing::InitGoogleTest(&argc, argv);
-
-   return RUN_ALL_TESTS();
+  testing::InitGoogleTest(&argc, argv);
+  message_service_ptr->Initialise();
+  return RUN_ALL_TESTS();
 }

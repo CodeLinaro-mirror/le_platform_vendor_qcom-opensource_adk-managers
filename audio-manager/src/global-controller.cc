@@ -174,58 +174,36 @@ void GlobalController::AddSender() {
     PARun();
 }
 
-void GlobalController::HandleAudioMuteSet(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    auto name_value_map = std::get<2>(command);
-    bool mute = false;
-
-    if (name_value_map.find("mute") != name_value_map.end()) {
-        mute = name_value_map.at("mute").as<bool>();
-        ADK_LOG_DEBUG("Received Set Mute with: %d\n", mute);
-        AudioMuteSet(mute);
-    }
+void GlobalController::HandleAudioMuteSet(const AdkMessage &command) {
+  bool mute = command.audio_mute_set().mute();
+  ADK_LOG_DEBUG("Received Set Mute with: %d\n", mute);
+  AudioMuteSet(mute);
 }
 
-void GlobalController::HandleAudioMuteToggle(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    ADK_LOG_DEBUG("Received Mute Toggle\n");
-    AudioMuteToggle();
+void GlobalController::HandleAudioMuteToggle(const AdkMessage &command) {
+  ADK_LOG_DEBUG("Received Mute Toggle\n");
+  AudioMuteToggle();
 }
 
-void GlobalController::HandleAudioVolumeSet(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    auto name_value_map = std::get<2>(command);
-    double value;
+void GlobalController::HandleAudioVolumeSet(const AdkMessage &command) {
+  double value = command.audio_volume_set().value();
 
-    if (name_value_map.find("value") != name_value_map.end()) {
-        value = name_value_map.at("value").as<double>();
-        ADK_LOG_DEBUG("Received Set volume with: %lf\n", value);
-        AudioVolumeSet(value);
-    }
+  ADK_LOG_DEBUG("Received Set volume with: %lf\n", value);
+  AudioVolumeSet(value);
 }
 
-void GlobalController::HandleAudioVolumeUp(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    auto name_value_map = std::get<2>(command);
-    double step;
+void GlobalController::HandleAudioVolumeUp(const AdkMessage &command) {
+  double step = command.audio_volume_up().step();
 
-    if (name_value_map.find("step") != name_value_map.end()) {
-        step = name_value_map.at("step").as<double>();
-        ADK_LOG_DEBUG("Received Volume Up with step: %lf\n", step);
-        AudioVolumeUp(step);
-    }
+  ADK_LOG_DEBUG("Received Volume Up with step: %lf\n", step);
+  AudioVolumeUp(step);
 }
 
-void GlobalController::HandleAudioVolumeDown(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
-    auto name_value_map = std::get<2>(command);
-    double step;
+void GlobalController::HandleAudioVolumeDown(const AdkMessage &command) {
+  double step = command.audio_volume_down().step();
 
-    if (name_value_map.find("step") != name_value_map.end()) {
-        step = name_value_map.at("step").as<double>();
-        ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
-        AudioVolumeDown(step);
-    }
+  ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
+  AudioVolumeDown(step);
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
@@ -337,16 +315,11 @@ void GlobalController::AudioVolumeDown(double step) {
 }
 
 void GlobalController::UpdateVolumeChange(double volume) {
-    //  sink_volume_ = volume;
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_br;
+  AdkMessage send_message;
+  auto volume_change_message = send_message.mutable_audio_volume_updated();
+  volume_change_message->set_volume(volume);
 
-    default_sink_.volume_ = volume;
-    event_map["volume"] = adk::ipc::Service::AdkVariant::encode<double>(volume);
-    arg_br = std::make_tuple(AM_IPC_NAMESPACE, STATUS_VOLUME_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_br);
+  audio_manager_.SendMessageSignal(send_message);
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
@@ -357,16 +330,11 @@ void GlobalController::UpdateVolumeChange(double volume) {
 }
 
 void GlobalController::UpdateMuteChange(bool mute) {
-    //  sink_mute_status_ = mute;
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_br;
+  AdkMessage send_message;
+  auto volume_change_message = send_message.mutable_audio_mute_updated();
+  volume_change_message->set_mute(mute);
 
-    default_sink_.mute_ = mute;
-    event_map["mute"] = adk::ipc::Service::AdkVariant::encode<bool>(mute);
-    arg_br = std::make_tuple(AM_IPC_NAMESPACE, STATUS_MUTE_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_br);
+  audio_manager_.SendMessageSignal(send_message);
 
 #ifdef HAVE_SYSTEMD
     if (dbus_conn_) {

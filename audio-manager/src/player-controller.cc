@@ -28,7 +28,6 @@
  */
 
 #include "player-controller.h"
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 
 #include <stdlib.h>
@@ -39,130 +38,6 @@
 using namespace std::placeholders;
 
 #define MPRIS_NAME "org.mpris.MediaPlayer2"
-
-#ifdef DEBUG
-int is_bus_type_container(char c) {
-    static const char valid[] = {SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_VARIANT,
-        SD_BUS_TYPE_STRUCT, SD_BUS_TYPE_DICT_ENTRY};
-
-    return !!memchr(valid, c, sizeof(valid));
-}
-
-static int print_message(sd_bus_message *m) {
-    int r;
-    unsigned count = 0;
-    for (;;) {
-        const char *contents = NULL;
-        char type;
-        union {
-            uint8_t u8;
-            uint16_t u16;
-            int16_t s16;
-            uint32_t u32;
-            int32_t s32;
-            uint64_t u64;
-            int64_t s64;
-            double d64;
-            const char *string;
-            int i;
-        } basic_data;
-
-        r = sd_bus_message_peek_type(m, &type, &contents);
-        if (r < 0)
-            return r;
-        if (r == 0)
-            return 1;
-
-        if (is_bus_type_container(type) > 0) {
-            r = sd_bus_message_enter_container(m, type, contents);
-            if (r < 0)
-                return r;
-
-            if (type == SD_BUS_TYPE_ARRAY) {
-                unsigned n = 0;
-                /* count array entries */
-                for (;;) {
-                    r = sd_bus_message_skip(m, contents);
-                    if (r < 0)
-                        return r;
-                    if (r == 0)
-                        break;
-                    n++;
-                }
-                r = sd_bus_message_rewind(m, 0);
-                if (r < 0)
-                    return r;
-
-                count = n;
-                ADK_LOG_DEBUG(" %u", n);
-
-            } else if (type == SD_BUS_TYPE_VARIANT) {
-                ADK_LOG_DEBUG(" %s", contents);
-            }
-
-            r = format_message(m);
-            if (r < 0)
-                return r;
-
-            r = sd_bus_message_exit_container(m);
-            if (r < 0)
-                return r;
-            continue;
-        }
-
-        r = sd_bus_message_read_basic(m, type, &basic_data);
-        if (r < 0)
-            return r;
-
-        ADK_LOG_DEBUG(" ");
-
-        switch (type) {
-            case SD_BUS_TYPE_BYTE:
-                ADK_LOG_DEBUG("%hhu", basic_data.u8);
-                break;
-            case SD_BUS_TYPE_BOOLEAN:
-                ADK_LOG_DEBUG("%d", basic_data.i);
-                break;
-            case SD_BUS_TYPE_INT16:
-                ADK_LOG_DEBUG("%hd", basic_data.s16);
-                break;
-            case SD_BUS_TYPE_UINT16:
-                ADK_LOG_DEBUG("%hu", basic_data.u16);
-                break;
-            case SD_BUS_TYPE_INT32:
-                ADK_LOG_DEBUG("%d", basic_data.s32);
-                break;
-            case SD_BUS_TYPE_UINT32:
-                ADK_LOG_DEBUG("%u", basic_data.u32);
-                break;
-            case SD_BUS_TYPE_INT64:
-                ADK_LOG_DEBUG("%ld", basic_data.s64);
-                break;
-            case SD_BUS_TYPE_UINT64:
-                ADK_LOG_DEBUG("%lu", basic_data.u64);
-                break;
-            case SD_BUS_TYPE_DOUBLE:
-                ADK_LOG_DEBUG("%lf", basic_data.d64);
-                break;
-            case SD_BUS_TYPE_STRING:
-            case SD_BUS_TYPE_OBJECT_PATH:
-            case SD_BUS_TYPE_SIGNATURE: {
-                const char *b = NULL;
-                b = basic_data.string;
-                if (!b)
-                    return -1;
-                ADK_LOG_DEBUG("\" %s \"", b);
-                break;
-            }
-            case SD_BUS_TYPE_UNIX_FD:
-                ADK_LOG_DEBUG("%d", basic_data.i);
-                break;
-            default:
-                ADK_LOG_DEBUG("Unknown basic type.\n");
-        }
-    }
-}
-#endif  // DEBUG
 
 PlayerController::PlayerController(
     adk::audiomanager::IAudioManager &audio_manager)
@@ -189,38 +64,32 @@ void PlayerController::AddListeners() {
 void PlayerController::AddSender() {
 }
 
-void PlayerController::HandleAudioTrackNext(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackNext(const adk::msg::AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackNext\n");
     TrackNext();
 }
 
-void PlayerController::HandleAudioTrackPrev(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPrev(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPrev\n");
     TrackPrevious();
 }
 
-void PlayerController::HandleAudioTrackPlay(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPlay(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPlay\n");
     TrackPlay();
 }
 
-void PlayerController::HandleAudioTrackPause(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPause(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPause\n");
     TrackPause();
 }
 
-void PlayerController::HandleAudioTrackStop(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackStop(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackStop\n");
     TrackStop();
 }
 
-void PlayerController::HandleAudioTrackPlayPause(
-    adk::ipc::Emitter::AdkMessageSignalPayload &command) {
+void PlayerController::HandleAudioTrackPlayPause(const AdkMessage &command) {
     ADK_LOG_DEBUG("HandleAudioTrackPlayPause\n");
     TrackPlayToggle();
 }
@@ -308,38 +177,25 @@ void PlayerController::TrackPlayToggle() {
 }
 
 void PlayerController::UpdateTrackPlayStatus(const char *status) {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
-    event_map["status"] = adk::ipc::Service::AdkVariant::encode<std::string>(status);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_STATUS_UPDATE, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_status_update();
+    mutable_message->set_status(status);
+    audio_manager_.SendMessageSignal(message);
 }
 
 void PlayerController::UpdateTrackMetadataChange() {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
-    event_map["player"] = adk::ipc::Service::AdkVariant::encode<std::string>(active_player_);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_METADATA_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_metadata_updated();
+    mutable_message->set_player(active_player_);
+    audio_manager_.SendMessageSignal(message);
 }
 
 void PlayerController::UpdatePlayerChange(std::string player_name) {
-    std::map<std::string, adk::ipc::Service::AdkVariant> event_map;
-    std::tuple<std::string, std::string,
-        std::map<std::string, adk::ipc::Service::AdkVariant>>
-        arg_sig;
-
     active_player_ = player_name;
-
-    event_map["name"] = adk::ipc::Service::AdkVariant::encode<std::string>(player_name);
-    arg_sig = std::make_tuple(AM_IPC_NAMESPACE, STATUS_PLAYER_UPDATED, event_map);
-    audio_manager_.SendMessageSignal(arg_sig);
+    AdkMessage message;
+    auto mutable_message = message.mutable_audio_player_updated();
+    mutable_message->set_name(player_name);
+    audio_manager_.SendMessageSignal(message);
 }
 
 int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
