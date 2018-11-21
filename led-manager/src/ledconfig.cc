@@ -76,7 +76,8 @@ static const std::unordered_map<std::string, int> pattern_type_string_to_case{
     {"trail", LedConfig::trail},
     {"direction", LedConfig::direction},
     {"reverse", LedConfig::reverse},
-    {"percent", LedConfig::percent}};
+    {"percent", LedConfig::percent},
+    {"wave", LedConfig::wave}};
 
 std::shared_ptr<LedPattern>
 LedConfig::CreateBasicPattern(std::unique_ptr<Config> &led_config,
@@ -433,6 +434,64 @@ LedConfig::CreatePercentPattern(std::unique_ptr<Config> &led_config,
   }
 }
 
+std::shared_ptr<LedPattern>
+LedConfig::CreateWavePattern(std::unique_ptr<Config> &led_config,
+                              int pattern_index) {
+  bool success;
+  std::string col;
+  double peak_space, rps, initial_angle;
+  int timeout, group;
+
+  // Load in the RGB values for "on" and "off". If the RGB values do
+  // not exist in the database, or they are invalid, and the LEDs
+  // in the Basic Pattern group are RGB LEDs, then the default i
+  // on means 'white', #FFFFFF and off means 'black', #000000
+  led_config->Read(&col, pattern_index, keys::kWavePattern,
+                                 keys::kFirstRgb) &&
+                ValidateRGB(col);
+  RGB first_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+  led_config->Read(&col, pattern_index, keys::kWavePattern,
+                                 keys::kSecondRgb) &&
+                ValidateRGB(col);
+  RGB second_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+           std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+  led_config->Read(&col, pattern_index, keys::kWavePattern,
+                                 keys::kFinalRgb) &&
+                ValidateRGB(col);
+  RGB final_rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+               std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+
+  // Now read in the mandatory configuration keys for this pattern
+  success = led_config->Read(&peak_space, pattern_index, keys::kWavePattern,
+                             keys::kPeakSpacing) &&
+            led_config->Read(&rps, pattern_index, keys::kWavePattern,
+                             keys::kRps) &&
+            led_config->Read(&initial_angle, pattern_index, keys::kWavePattern,
+                             keys::kInitialAngle)  &&
+             led_config->Read(&timeout, pattern_index, keys::kWavePattern,
+                              keys::kTimeout)  &&
+             led_config->Read(&group, pattern_index, keys::kWavePattern,
+                              keys::kPatternGroup);
+  if (success) {
+    std::shared_ptr<LedPattern> qpattern;
+    ADK_LOG_INFO("Interference LED pattern %d with wavelength %l speed %l angle %d group %d",
+                 pattern_index, peak_space, rps, initial_angle, group);
+     qpattern = std::make_shared<WaveLEDPattern>(
+        first_rgb, second_rgb, final_rgb, peak_space, rps, initial_angle, timeout,
+        function_list_[group]);
+    return qpattern;
+  } else {
+    ADK_LOG_INFO("Could not create wave pattern %d, missing key.",
+                 pattern_index);
+    return nullptr;
+  }
+}
+
+
 std::unique_ptr<LedConfig> LedConfig::Create() {
   ADK_LOG_INFO("Loading LED config database from %s", LED_CONFIG_FILENAME);
   std::unique_ptr<Config> led_config =
@@ -616,6 +675,10 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
       case LedConfig::percent:
         new_LedConfig->pattern_list_.push_back(std::move(
             new_LedConfig->CreatePercentPattern(led_config, map_index)));
+        break;
+      case LedConfig::wave:
+        new_LedConfig->pattern_list_.push_back(std::move(
+            new_LedConfig->CreateWavePattern(led_config, map_index)));
         break;
       default:
         ADK_LOG_INFO("Unknown pattern type, %s", map_type.c_str());

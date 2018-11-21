@@ -1113,6 +1113,156 @@ TEST(ConfigTests, ConfirmDbLoadsCorrectly) {
     ASSERT_FALSE(NULL == led_config_.get());
 }
 
+TEST(WavePatternTests, WavePattern1Peak) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::WaveLEDPattern* pat1;
+
+    adk::led::RGB col1(0x00, 0x00, 0x00);
+    adk::led::RGB col2(0xff, 0xff, 0xff);
+    adk::led::RGB col3(0x80, 0xc0, 0x40);
+
+    int max_leds = 16;
+
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::WaveLEDPattern(col1, col2, col3,
+            1.0, 0,  // peak_dist, speed in rps
+            0,  // initial offset
+            0, // timeout
+            gp1);
+
+    pat1->Start();
+    std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(200));
+    pat1->Stop();
+    delete (pat1);
+
+
+#ifdef OUTPUT_FOR_LED_SIMULATOR
+       std::cout << "prep for led ring " << std::endl;
+       std::cout << std::hex;
+       for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+           std::cout << "\"";
+           for (int i=0; i < max_leds; i++) {
+               adk::led::RGB temp = leds[i]->transition_cols_[j];
+               std::cout << " #";
+               std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+           }
+           std::cout << "\"," << std::endl;
+       }
+#endif
+
+    /* Test assertions...
+     * Ensure that each transition row is the same, since "speed" is 0
+     * Ensure that the first colour entry is col1, and that the middle is col2
+     */
+   int mid = max_leds/2;
+   int last_row = leds[0]->transition_times_.size()-1;
+
+   // Start should have col1 at LED0 pos and col2 and middle LED pos
+   ASSERT_EQ(leds[0]->transition_cols_[0].red_, col2.red_);
+   ASSERT_EQ(leds[mid]->transition_cols_[0].red_, col1.red_);
+   ASSERT_EQ(leds[0]->transition_cols_[0].green_, col2.green_);
+   ASSERT_EQ(leds[mid]->transition_cols_[0].green_, col1.green_);
+   ASSERT_EQ(leds[0]->transition_cols_[0].blue_, col2.blue_);
+   ASSERT_EQ(leds[mid]->transition_cols_[0].blue_, col1.blue_);
+   // check that a later LED colour is the same as the first
+   ASSERT_EQ(leds[0]->transition_cols_[0].red_, leds[0]->transition_cols_[last_row].red_);
+   ASSERT_EQ(leds[0]->transition_cols_[0].green_, leds[0]->transition_cols_[last_row].green_);
+   ASSERT_EQ(leds[0]->transition_cols_[0].blue_, leds[0]->transition_cols_[last_row].blue_);
+}
+
+TEST(WavePatternTests, WavePattern2Peaks) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::WaveLEDPattern* pat1;
+
+    adk::led::RGB col1(0x00, 0x00, 0x00);
+    adk::led::RGB col2(0xff, 0xff, 0xff);
+    adk::led::RGB col3(0x80, 0xc0, 0x40);
+
+    int max_leds = 16;
+
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::WaveLEDPattern(col1, col2, col3,
+            0.5, 0,  // peak_dist, speed in rps
+            0,  // initial offset
+            0, // timeout
+            gp1);
+
+    pat1->Start();
+    std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(200));
+    pat1->Stop();
+    delete (pat1);
+
+
+#ifdef OUTPUT_FOR_LED_SIMULATOR
+       std::cout << "prep for led ring " << std::endl;
+       std::cout << std::hex;
+       for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+           std::cout << "\"";
+           for (int i=0; i < max_leds; i++) {
+               adk::led::RGB temp = leds[i]->transition_cols_[j];
+               std::cout << " #";
+               std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+           }
+           std::cout << "\"," << std::endl;
+       }
+#endif
+
+   // 2 peaks, so check quarter points
+    int mid = max_leds/2;
+    int quarter = max_leds/4;
+
+    // Check start and quarter points - Note that due to sine rounding
+    // we check that the values in the LED are close to the ranges, not
+    // an exact match
+    ASSERT_GE(leds[0]->transition_cols_[0].red_, col2.red_ - 1);
+    ASSERT_LE(leds[0]->transition_cols_[0].red_, col2.red_ + 1);
+    ASSERT_GE(leds[quarter]->transition_cols_[0].red_, col1.red_ -1);
+    ASSERT_LE(leds[quarter]->transition_cols_[0].red_, col1.red_ +1);
+    ASSERT_GE(leds[0]->transition_cols_[0].green_, col2.green_ -1);
+    ASSERT_LE(leds[0]->transition_cols_[0].green_, col2.green_ +1);
+    ASSERT_GE(leds[quarter]->transition_cols_[0].green_, col1.green_ - 1);
+    ASSERT_LE(leds[quarter]->transition_cols_[0].green_, col1.green_ + 1);
+    ASSERT_GE(leds[0]->transition_cols_[0].blue_, col2.blue_ - 1);
+    ASSERT_LE(leds[0]->transition_cols_[0].blue_, col2.blue_ + 1);
+    ASSERT_GE(leds[quarter]->transition_cols_[0].blue_, col1.blue_ - 1);
+    ASSERT_LE(leds[quarter]->transition_cols_[0].blue_, col1.blue_ + 1);
+    // Check middlie
+    ASSERT_GE(leds[mid]->transition_cols_[0].red_, col2.red_ - 1);
+    ASSERT_LE(leds[mid]->transition_cols_[0].red_, col2.red_ + 1);
+    ASSERT_GE(leds[mid]->transition_cols_[0].green_, col2.green_ - 1);
+    ASSERT_LE(leds[mid]->transition_cols_[0].green_, col2.green_ + 1);
+    ASSERT_GE(leds[mid]->transition_cols_[0].blue_, col2.blue_ - 1);
+    ASSERT_LE(leds[mid]->transition_cols_[0].blue_, col2.blue_ + 2);
+}
+
 const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
 INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
 

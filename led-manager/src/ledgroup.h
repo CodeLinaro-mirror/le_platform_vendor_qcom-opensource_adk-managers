@@ -120,9 +120,24 @@ class LedGroup {
           double head_pos, double symmetry_pos,
           float head_size, float body_size) const;
 
+
+  /**
+   * \fn SetWave
+   * \brief Draw a pattern based on a sine wave
+   * \param first The first color to use in the patten
+   * \param second The second color to use in the pattern
+   * \param offset The angle between 0 and 360 to start the interference at
+   * \param peak_distance The distance between peaks (0.0 to 1.0)
+  **/
+
+  void SetWave(RGB first, RGB second,
+          double offset, double peak_distance);
+
  private:
   std::vector<std::shared_ptr<BaseLED>>
       led_list_;
+  const int kDegreesInACircle = 360;
+  const int kDegreesInASemiCircle = 180;
 };
 
 }  // namespace led

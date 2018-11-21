@@ -564,6 +564,51 @@ class PercentLEDPattern : public LedPattern {
   std::condition_variable pattern_condition_var_;
 };
 
+class WaveLEDPattern : public LedPattern {
+ public:
+  /** @fn WaveLEDPattern, pattern is sinusoidal
+   *  @brief Creates a WaveLED pattern
+   *  @param first_rgb First RGB value
+   *  @param second_rgb Second RGB value
+   *  @param final_rgb RGB value after the pattern has finished
+   *  @param peak_spacing 0.0 to 1.0; Spacing between peaks
+   *  @param rps speed to move the pattern along, in revs per second
+   *  @param initial_angle Angle 0 to 360 from where to start the trail
+   *  @param timeout_ms Number of milliseconds to display the pattern for
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
+                  double peak_spacing, double rps, int initial_angle,
+                  int timeout_ms,
+                  std::shared_ptr<AppFunctionInterface> group);
+  ~WaveLEDPattern();
+
+  void Start() ; //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const int kUpdateRate = (50);  // milliseconds between LED pattern updates
+  const int kUpdateRateReciprocal =
+      (1000 / kUpdateRate);  // milliseconds between LED pattern updates
+  RGB first_rgb_;
+  RGB second_rgb_;
+  RGB final_rgb_;
+  int initial_angle_;
+  int timeout_ms_;
+  double rps_;
+  double peak_spacing_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+
 /**
   * @class AppFunctionInterface
   *
