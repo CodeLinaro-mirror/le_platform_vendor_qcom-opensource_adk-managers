@@ -47,7 +47,7 @@ done
 # Location of wpa_supplicant conf file
 file="/etc/misc/wifi/wpa_supplicant.conf"
 
-hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
+#hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
 local key_mgmt
 local psk
 
@@ -61,10 +61,11 @@ fi
 # Location of temp wpa_supplicant conf file
 cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
+	update_config=1
 	network={
 		scan_ssid=1
 		key_mgmt=$key_mgmt
-		ssid=$hexSsid
+		ssid="$ssid"
 		${psk:+psk=$psk}
 	}
 	EOF

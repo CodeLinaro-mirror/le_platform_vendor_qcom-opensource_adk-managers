@@ -36,9 +36,7 @@ namespace adk {
 namespace audiomanager {
 
 AudioManagerService::AudioManagerService()
-    : Emitter("com.qualcomm.qti.adk1.audiomanager.server"),
-    Listener("com.qualcomm.qti.adk1.audiomanager.client"),
-    audio_manager_(*this, *this), running_(false) {
+    : Emitter("com.qualcomm.qti.adk1.audiomanager.server"), Listener("com.qualcomm.qti.adk1.audiomanager.client"), audio_manager_(*this, *this), running_(false) {
 }
 
 bool AudioManagerService::StartServerService() {

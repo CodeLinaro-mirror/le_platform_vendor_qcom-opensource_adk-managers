@@ -45,9 +45,9 @@
 #include <thread>
 #include <tuple>
 
+#include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
-#include "adk/log.h"
 #include "prompt-controller.h"
 
 using namespace std::placeholders;
@@ -201,21 +201,20 @@ void PromptController::PromptSearchHandler(std::string voice_prompt_search, std:
 }
 
 void PromptController::AddListeners() {
-    audio_manager_.AddMessageListener("prompt_play",
+    audio_manager_.AddMessageListener(AdkMessage::kAudioPromptPlay,
         std::bind(&PromptController::HandleAudioPrompt, this, _1));
 }
 
 void PromptController::HandleAudioPrompt(const adk::msg::AdkMessage &command) {
     if (command.audio_prompt_play().has_name() && command.audio_prompt_play().has_type()) {
-      std::string arg_name = command.audio_prompt_play().name();
-      std::string type_name = command.audio_prompt_play().type();
-      std::thread th(&PromptController::PromptSearchHandler, this, arg_name, type_name);
-      if (th.joinable()) {
-          th.detach();
-      }
-    }
-    else {
-      ADK_LOG_ERROR("Audio Prompt Play does not contain play and name fields");
+        std::string arg_name = command.audio_prompt_play().name();
+        std::string type_name = command.audio_prompt_play().type();
+        std::thread th(&PromptController::PromptSearchHandler, this, arg_name, type_name);
+        if (th.joinable()) {
+            th.detach();
+        }
+    } else {
+        ADK_LOG_ERROR("Audio Prompt Play does not contain play and name fields");
     }
 }
 

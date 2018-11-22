@@ -158,7 +158,9 @@ class WiFiControl::Private {
       std::string *passphrase);
 
   //  STA mode connect with AP
-  bool STAConnectWithAP(const std::string &ssid, const std::string &password);
+  bool STAConnectWithAP(const std::string &ssid,
+                        const std::string &password,
+                        bool  connect_with_wps_router);
 
   //  Send MLAN Onboarding start status
   void SendWiFiMLANStartOnboardingStatus(const bool status,
@@ -404,26 +406,16 @@ void WiFiControl::Private::WiFiControlRXThread() {
         SetWiFiEnableState(true);
         SendWiFiEnableStatus(true);
 
-        bool connected = false;
-
-        //  Wait for the STA connection to AP
-        if (WaitForConnectionToAP()) {
+        //  Wait for the STA connection to AP when Wi-Fi is enabled
+        if (onboarded && WaitForConnectionToAP()) {
           ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi STA mode connect success");
-          connected = true;
-        } else {
-          //  Initiate a connection to homeAP if it was connected before
-          if (STAConnectWithHomeAP()) {
-            connected = true;
-          }
-        }
-
-        //  Get the current AP SSID if connected
-        if (connected) {
           std::string ssid;
           GetSTAConnectionSSID(&ssid);
           SendWiFiConnectStatus(true, ssid);
+        } else {
+          //  Initiate a connection to homeAP if it was connected before
+          STAConnectWithHomeAP();
         }
-
       }
       break;
 
@@ -518,7 +510,8 @@ void WiFiControl::Private::WiFiControlRXThread() {
       {
         std::string ssid;
         std::string passphrase;
-        bool homeAP;
+        bool homeAP = false;
+        bool wps = false;
 
         //  Should allow connect only if Wi-Fi is enabled
         if (!wifi_enabled) {
@@ -527,33 +520,48 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
-        //  Get the SSID and password from the input ADK-IPC message
-        if (!STAConnectGetCommonParams(received_command.payload_adk_ipc, &ssid,
-                                       &passphrase)) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
-          SendWiFiConnectStatus(false, ssid);
-          break;
+        //  Check if wps flag key exists
+        if (!received_command.payload_adk_ipc.connectivity_wifi_connect()
+                 .has_wps()) {
+          ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect no wps");
+        } else {
+          wps = received_command.payload_adk_ipc.connectivity_wifi_connect().wps();
+        }
+
+        //  SSID and password must be there in the input ADK-IPC message
+        //  if we're not trying to connect with a WPS enabled router
+        if (!wps) {
+          //  Get the SSID and password from the input ADK-IPC message
+          if (!STAConnectGetCommonParams(received_command.payload_adk_ipc, &ssid,
+                                         &passphrase)) {
+            ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
+            SendWiFiConnectStatus(false, ssid);
+            break;
+          }
         }
 
         //  Check if homeAP flag key exists
         if (!received_command.payload_adk_ipc.connectivity_wifi_connect()
                  .has_homeap()) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no homeAP");
-          SendWiFiConnectStatus(false, ssid);
-          break;
+          ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect no has_homeap");
+        } else {
+          homeAP = received_command.payload_adk_ipc.connectivity_wifi_connect().homeap();
         }
-        homeAP = received_command.payload_adk_ipc.connectivity_wifi_connect().homeap();
 
-        if (STAConnectWithAP(ssid, passphrase) && homeAP) {
+        if (STAConnectWithAP(ssid, passphrase, wps)) {
           //  The connection to AP successful, so take a backup of this
-          //  wpa_supplicant.conf file if it's a homeAP
-          ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
-          SetWiFiSTAhomeAPConnected(true);
-          if (!BackupHomeAPWPASupplicantConf()) {
-            ADK_LOG_ERROR("Wi-Fi-Control::backup wpa_supplicant conf failed");
+          //  wpa_supplicant.conf file if it's the homeAP as it's required
+          //  to revert to home-AP if a new connection fails later
+          if (homeAP) {
+            ADK_LOG_DEBUG("Wi-Fi-Control::backup wpa_supplicant conf for homeAP");
+            SetWiFiSTAhomeAPConnected(true);
+            if (!BackupHomeAPWPASupplicantConf()) {
+              ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
+            }
           }
         } else {
-          //  Initiate a connection to homeAP if it was connected before
+          //  New connection failed, initiate a connection to homeAP
+          //  if it was connected before
           STAConnectWithHomeAP();
         }
       }
@@ -683,7 +691,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         //  Connect with the input AP
-        if (STAConnectWithAP(ssid, passphrase)) {
+        if (STAConnectWithAP(ssid, passphrase, false)) {
           SendWiFiMLANStartOnboardingStatus(true, ssid);
         } else {
           //  Connection failed
@@ -857,7 +865,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
         }
 
         //  Connect with the input AP
-        if (STAConnectWithAP(ssid, passphrase)) {
+        if (STAConnectWithAP(ssid, passphrase, false)) {
           //  Onboarding of surround completed -
           // the surround is connected with MLAN AP
           SetWiFiOnboardState(true);
@@ -2139,16 +2147,21 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
 
 //  STA connect with AP
 bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
-                                            const std::string &password) {
-  ADK_LOG_DEBUG("Connectivity-Manager::STA connect AP: %s, password: %s",
-                ssid.c_str(), password.c_str());
+                                            const std::string &password,
+                                            bool  connect_with_wps_router) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s, wps: %d",
+                 ssid.c_str(), password.c_str(), connect_with_wps_router);
+  std::string cmd;
 
 #define ADD_QUOTE "\""
-  std::string cmd;
+
+  // Update the wpa_supplicant conf file only if there's a valid SSID
+  // The user maynot provide the SSID always, for example when trying to
+  // connect with a WPS enabled router. In this case the wpa_supplicant.conf
+  // need not be modified.
   std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
   std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
 
-  //  Update the wpa_supplicant conf file with the input
   cmd.append("adk_wifi_wpa_supplicant_update");
   cmd.append(" ").append("-s");
   cmd.append(" ").append(my_ssid);
@@ -2158,7 +2171,7 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
   }
 
   if (!ExecuteSystem(cmd.c_str())) {
-    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
     return false;
   }
   cmd.clear();
@@ -2172,10 +2185,24 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
     return false;
   }
 
+  // Invoke wpa_cli command to connect to a WPS enabled router
+  if (connect_with_wps_router) {
+    cmd.append("wpa_cli");
+    cmd.append(" ").append("wps_pbc");
+
+    if (!ExecuteSystem(cmd.c_str())) {
+      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+      return false;
+    }
+    cmd.clear();
+  }
+
   //  Wait for the STA connection to AP
   if (WaitForConnectionToAP()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect success");
-    SendWiFiConnectStatus(true, ssid);
+    std::string ssid_read;
+    GetSTAConnectionSSID(&ssid_read);
+    SendWiFiConnectStatus(true, ssid_read);
     return true;
   }
   ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect failed");
@@ -2208,11 +2235,11 @@ bool WiFiControl::Private::STAConnectGetCommonParams(AdkMessage input_data,
 
 //  Get the current SSID in STA connection by reading the wpa_supplicant.conf
 //  file
+//  Get the current SSID in STA connection by reading wpa_supplicant.conf file
 bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
-  std::regex reg_exp("^ssid=(.*)");
-  std::smatch reg_exp_match;
-  std::string ssid_hex;
-  std::string ssid_ascii;
+  std::regex   reg_exp("^\\s*ssid=\"(.*)\"");
+  std::smatch  reg_exp_match;
+  std::string  ssid_read = "";
 
   assert(ssid_ptr != nullptr);
 
@@ -2222,23 +2249,21 @@ bool WiFiControl::Private::GetSTAConnectionSSID(std::string *ssid_ptr) {
   std::string input_line;
 
   if (wpa_file) {
-    while (std::getline(wpa_file, input_line)) {
-      //  Search for the "ssid=" in the line read
-      if (std::regex_search(input_line, reg_exp_match, reg_exp)) {
-        ssid_hex = reg_exp_match[1];
-        wpa_file.close();
+    while(std::getline(wpa_file, input_line)) {
+      //  Search for the "ssid="xxx" in the line read
+      if (std::regex_match(input_line,
+                        reg_exp_match,
+                        reg_exp)) {
+        ssid_read = reg_exp_match[1];
 
-        //  Convert SSID in hex-string into ascii format
-        for (int index = 0; index < ssid_hex.length(); index += 2) {
-          std::string hex_byte = ssid_hex.substr(index, 2);
-          char ascii_char = (char)(int)strtol(hex_byte.c_str(), nullptr, 16);
-          ssid_ascii.push_back(ascii_char);
+        if (!ssid_read.empty()) {
+          ADK_LOG_DEBUG("Wi-Fi-Control::ssid read: %s", ssid_read.c_str());
+
+          //  Return the SSID read
+          *ssid_ptr = ssid_read.c_str();
+          wpa_file.close();
+          return true;
         }
-        ADK_LOG_DEBUG("Wi-Fi Control::SSID read: %s", ssid_ascii.c_str());
-
-        //  Return the SSID in ascii format
-        *ssid_ptr = ssid_ascii;
-        return true;
       }
     }
     wpa_file.close();

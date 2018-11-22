@@ -15,7 +15,6 @@ add_executable (
   src/main.cc
   src/button-config.cc
   src/button-manager.cc
-  src/button-manager-service.cc
 )
 
 target_link_libraries (
@@ -24,6 +23,10 @@ target_link_libraries (
   ${DBUSCPP_LIBRARIES}
   ${ADK_IPC_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
+  ${ADK_MESSAGES_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
+  ${PROTOBUF_LIBRARY}
+
 )
 
 target_include_directories (

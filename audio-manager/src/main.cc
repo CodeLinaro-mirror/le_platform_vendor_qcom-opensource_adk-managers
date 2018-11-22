@@ -30,8 +30,6 @@
 #include <unistd.h>
 #include <csignal>
 #include <iostream>
-
-#include <adk/ipc/servicefactory.h>
 #include "adk/log.h"
 #include "audio-manager.h"
 
@@ -52,9 +50,9 @@ int main(int argc, char* argv[]) {
         std::exit(EXIT_FAILURE);
     }
 
-  // Create the Audio manager object and start the service
-  AudioManager audio_manager;
-  audio_manager.Start();
+    // Create the Audio manager object and start the service
+    AudioManager audio_manager;
+    audio_manager.Start();
 
     bool success;
     // Main loop waiting for signals
@@ -86,7 +84,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-  // Stop the service and cleanup
-  audio_manager.Stop();
-  return 0;
+    // Stop the service and cleanup
+    audio_manager.Stop();
+    return 0;
 }

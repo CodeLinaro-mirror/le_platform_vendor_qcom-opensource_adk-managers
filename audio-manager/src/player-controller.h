@@ -46,20 +46,6 @@
 
 #include "audio-manager.h"
 
-// Command Signals
-
-#define COMMAND_TRACK_NEXT "track_next"
-#define COMMAND_TRACK_PREV "track_prev"
-
-#define COMMAND_TRACK_PLAY "track_play"
-#define COMMAND_TRACK_PAUSE "track_pause"
-#define COMMAND_TRACK_STOP "track_stop"
-#define COMMAND_TRACK_PLAYPAUSE "track_playpause"
-
-#define STATUS_PLAYER_UPDATED "player_updated"
-#define STATUS_PLAYER_STATUS_UPDATE "player_status_update"
-#define STATUS_PLAYER_METADATA_UPDATED "player_metadata_updated"
-
 enum class PlayerStatus {
     STOPPED,
     PAUSED,
@@ -103,7 +89,6 @@ class PlayerController : public adk::audiomanager::IController {
 
     // sdbus specific members
     sd_bus *sdbus_ = NULL;
-    sd_bus_slot *noc_slot_ = NULL, *prop_changed_slot_ = NULL;
 
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);

@@ -34,9 +34,8 @@ add_library(audio-manager-lib
 target_link_libraries(
   audio-manager-lib
   ${CMAKE_THREAD_LIBS_INIT}
-  ${ADK_IPC_LIBRARIES}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
-  ${DBUSCPP_LIBRARIES}
   ${PULSE_LIBRARIES}
   ${SYSTEMD_LIBRARIES}
   ${ADK_MEDIAPLAYER_LIBRARIES}
@@ -50,7 +49,6 @@ add_executable(
 target_include_directories(
   audio-manager-lib PUBLIC
   ${PROJECT_SOURCE_DIR}/src
-  ${ADK_IPC_INCLUDE_DIRS}
   ${ADK_CONFIG_INCLUDE_DIRS}
   ${DBUSCPP_INCLUDE_DIRS}
   ${PULSE_INCLUDE_DIRS}
@@ -60,12 +58,12 @@ target_include_directories(
 
 target_include_directories(
   ${PROJECT_NAME} PUBLIC
-  ${DBUSCPP_INCLUDE_DIRS}
   ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
 )
 
 target_link_libraries(
   ${PROJECT_NAME}
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
   audio-manager-lib
   gtest_main
   ${ADK_MEDIAPLAYER_LIBRARIES}

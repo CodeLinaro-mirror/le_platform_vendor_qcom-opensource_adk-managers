@@ -49,7 +49,6 @@ const uint64_t stop_code = 7ULL;
 
 class PromptController : public adk::audiomanager::IController {
  public:
-
     PromptController(adk::audiomanager::IAudioManager &audio_manager);
 
     ~PromptController();
