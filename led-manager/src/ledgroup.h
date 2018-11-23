@@ -120,7 +120,6 @@ class LedGroup {
           double head_pos, double symmetry_pos,
           float head_size, float body_size) const;
 
-
   /**
    * \fn SetWave
    * \brief Draw a pattern based on a sine wave
@@ -132,6 +131,21 @@ class LedGroup {
 
   void SetWave(RGB first, RGB second,
           double offset, double peak_distance);
+
+  /**
+   * \fn SetQuad
+   * \brief Draw a 4-way symmetrical pattern; note if head_size
+   *        is > 0.25 then the whole LED Ring will be the head color.
+   *        If head_pos > 0.25 then only LEDs below 0.25 will be used.
+   * \param first The first color to use in the patten
+   * \param second The second color to use in the pattern
+   * \param back The background color to use in the pattern
+   * \param head_pos The position to start drawing head from
+   * \param head_size The size (0.0 to 0.25) of the head
+  **/
+
+  void SetQuad(RGB first, RGB second, RGB back,
+          double head_pos, double head_size, double offset);
 
  private:
   std::vector<std::shared_ptr<BaseLED>>

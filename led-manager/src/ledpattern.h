@@ -609,6 +609,55 @@ class WaveLEDPattern : public LedPattern {
 };
 
 
+class QuadLEDPattern : public LedPattern {
+ public:
+  /** @fn QuadLEDPattern,
+   *  @brief Creates a Quad LED pattern
+   *         Pattern starts off all LEDs 'background'
+   *         Then the 'head' appears, pulling the tail behind it.
+   *         The head will disappear into the outside, leaving only body colour.
+   *         Then the direction reverses and the head reappears.
+   *         As the head consumes the body, the background colour is left behind.
+   *         TODO: After the first full sequence
+   *         Pattern is symmetrical about both axes.
+   *  @param first_rgb First RGB value; the head, in effect
+   *  @param second_rgb Second RGB value; the body
+   *  @param back_rgb RGB of LEDs not in sausage (initial)
+   *  @param rps speed to move the pattern along, in revs per second
+   *  @param second_offset Degrees offset between the first and second stage of the animation
+   *  @param repetitions Number of times to run the pattern
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
+                  double head_size, int second_offset,
+                  double rps,
+                  int repetitions,
+                  std::shared_ptr<AppFunctionInterface> group);
+  ~QuadLEDPattern();
+
+  void Start() ; //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const double kQuadReturnPoint = 0.25;
+  RGB first_rgb_;
+  RGB second_rgb_;
+  RGB back_rgb_;
+  double head_size_;
+  int second_offset_;
+  double rps_;
+  int repetitions_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
 /**
   * @class AppFunctionInterface
   *

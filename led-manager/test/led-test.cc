@@ -1263,6 +1263,59 @@ TEST(WavePatternTests, WavePattern2Peaks) {
     ASSERT_LE(leds[mid]->transition_cols_[0].blue_, col2.blue_ + 2);
 }
 
+
+TEST(QuadPatternTests, QuadPattern1) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::QuadLEDPattern* pat1;
+
+    adk::led::RGB col1(0x80, 0xc0, 0x40);
+    adk::led::RGB col2(0xff, 0xff, 0xff);
+    adk::led::RGB col3(0x00, 0x00, 0x00);
+
+    int max_leds = 16;
+
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::QuadLEDPattern(col1, col2, col3,
+            0.1, // head size
+            30, // second offset
+            1.0,  // speed in rps
+            2, // repeats
+            gp1);
+
+    pat1->Start();
+    std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(2000));
+    pat1->Stop();
+    delete (pat1);
+
+
+#if 1 //def OUTPUT_FOR_LED_SIMULATOR
+       std::cout << "prep for led ring " << std::endl;
+       std::cout << std::hex;
+       for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+           std::cout << "\"";
+           for (int i=0; i < max_leds; i++) {
+               adk::led::RGB temp = leds[i]->transition_cols_[j];
+               std::cout << " #";
+               std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+           }
+           std::cout << "\"," << std::endl;
+       }
+#endif
+}
 const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
 INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
 

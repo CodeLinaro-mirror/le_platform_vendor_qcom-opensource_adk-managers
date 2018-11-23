@@ -79,7 +79,7 @@ class LedConfig {
    */
   int GetPatternCount() const { return pattern_list_.size(); }
 
-  enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction, reverse, percent, wave };
+  enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction, reverse, percent, wave, quad };
 
  private:
   static const unsigned int max_num_leds = 64;
@@ -138,6 +138,14 @@ class LedConfig {
     */
   std::shared_ptr<LedPattern>
   CreateWavePattern(std::unique_ptr<Config> &led_config,
+                         int pattern_index);
+  /** @fn CreateQuadPattern
+    *  @brief Read in config data for a Quad pattern
+    *  @param pattern_index Index of the Quad to read in
+    *  @returns a pointer to a LedPattern or nullptr
+    */
+  std::shared_ptr<LedPattern>
+  CreateQuadPattern(std::unique_ptr<Config> &led_config,
                          int pattern_index);
   /** @fn LedConfig
      *  @brief Private constructor; public access if via Create()
