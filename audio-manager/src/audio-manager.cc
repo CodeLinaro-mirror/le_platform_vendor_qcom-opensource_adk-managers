@@ -155,6 +155,8 @@ void AudioManager::Start() {
         ADK_LOG_ERROR("Unable to load database\n");
     }
 
+    priv_->message_service_.Initialise();
+
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
@@ -166,7 +168,6 @@ void AudioManager::Start() {
     priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
 #endif
 
-    priv_->message_service_.Initialise();
     RunReceiver();
     RunSender();
 }
