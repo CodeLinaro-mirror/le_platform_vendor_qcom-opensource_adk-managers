@@ -55,6 +55,8 @@ namespace adk {
 namespace audiomanager {
 
 #define AM_IPC_NAMESPACE "audio"
+#define AUDIOMANAGER_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager"
+#define AUDIOMANAGER_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager"
 
 struct PlayerChanged {
     char player_name[256];

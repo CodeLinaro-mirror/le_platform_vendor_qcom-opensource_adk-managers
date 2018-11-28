@@ -1,5 +1,4 @@
 cmake_minimum_required(VERSION 3.0)
-
 project(audio-manager)
 
 set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
@@ -31,6 +30,10 @@ set(COMMON_SOURCES
   src/main.cc
   src/audio-manager.cc
   src/global-controller.cc
+  src/effect-controller.cc
+  src/effect-controller-bassboost.cc
+  src/effect-controller-equalizer.cc
+  src/effect-controller-presetreverb.cc
 )
 
 if(UNIT_TESTS_ENABLED)
@@ -72,6 +75,7 @@ target_link_libraries (
   ${SYSTEMD_LIBRARIES}
   ${ADK_MEDIAPLAYER_LIBRARIES}
   ${ADK_MESSAGE_SERVICE_LIBRARIES}
+  paqtieffect
 )
 
 target_include_directories(

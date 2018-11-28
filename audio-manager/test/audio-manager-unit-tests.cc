@@ -48,6 +48,7 @@
 #    include <adk/mediaplayer.h>
 #    include "player-controller.h"
 #    include "prompt-controller.h"
+#    include "effect-controller.h"
 #endif
 
 namespace adk {
@@ -60,7 +61,9 @@ enum class AMFlags {
     PLAYER_UPDATED,
     PLAYER_STATUS_UPDATED,
     METADATA_UPDATED,
-    MIC_MUTE_UPDATE
+    MIC_MUTE_UPDATE,
+    EQUALIZER_PRESET_UPDATED,
+    REVERB_PRESET_UPDATED
 };
 
 class AMResponse {
@@ -131,13 +134,26 @@ class MockAudioManagerService {
     }
 
     void HandleAudioPlayerStateUpdate(const AdkMessage &command) {
-        std::string player_status = command.audio_player_status_update().status();
-        ADK_LOG_DEBUG("player status update with: %s\n", player_status.c_str());
+      std::string player_status = command.audio_player_status_update().status();
+      ADK_LOG_DEBUG("player status update with: %s\n", player_status.c_str());
 
-        gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
-        gResp_.str_value_ = player_status;
+      gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
+      gResp_.str_value_ = player_status;
     }
+    void HandleAudioEqualizerPresetUpdated(const AdkMessage &command) {
+        int32_t preset = command.audio_equalizer_preset_updated().preset();
+        ADK_LOG_DEBUG("Equalzer Preset update with: %d\n", preset);
 
+        gResp_.flag_ = AMFlags::EQUALIZER_PRESET_UPDATED;
+        gResp_.value_ = preset;
+    }
+    void HandleAudioReverbPresetUpdated(const AdkMessage &command) {
+        int32_t preset = command.audio_reverb_preset_updated().preset();
+        ADK_LOG_DEBUG("Reverb Preset update with: %d\n", preset);
+
+        gResp_.flag_ = AMFlags::REVERB_PRESET_UPDATED;
+        gResp_.value_ = preset;
+    }
     void HandleAudioMicMuteUpdated(const AdkMessage &command) {
         bool mic_mute = command.audio_mic_mute_updated().mute();
         ADK_LOG_DEBUG("Mute update with: %d\n", mic_mute);
@@ -145,20 +161,37 @@ class MockAudioManagerService {
         gResp_.flag_ = AMFlags::MIC_MUTE_UPDATE;
         gResp_.value_ = mic_mute;
     }
-
+  
     virtual bool StartSignalListeners() {
-        audio_manager_.AddMessageListener(AdkMessage::kAudioMuteUpdated,
-            std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this, _1));
-        audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeUpdated,
-            std::bind(&MockAudioManagerService::HandleAudioVolumeUpdated, this, _1));
-        audio_manager_.AddMessageListener(AdkMessage::kAudioPlayerUpdated,
-            std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this, _1));
-        audio_manager_.AddMessageListener(AdkMessage::kAudioPlayerStatusUpdate,
-            std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate, this, _1));
-        audio_manager_.AddMessageListener(AdkMessage::kAudioMicMuteUpdated,
-            std::bind(&MockAudioManagerService::HandleAudioMicMuteUpdated, this, _1));
-
-        return true;
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioMuteUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this,
+                    _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioVolumeUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioVolumeUpdated, this,
+                    _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioPlayerUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this,
+                    _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioPlayerStatusUpdate,
+          std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate,
+                    this, _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioEqualizerPresetUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioEqualizerPresetUpdated,
+                    this, _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioReverbPresetUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioReverbPresetUpdated,
+                    this, _1));
+      audio_manager_.AddMessageListener(
+          AdkMessage::kAudioMicMuteUpdated,
+          std::bind(&MockAudioManagerService::HandleAudioMicMuteUpdated, this,
+                    _1));
+      return true;
     }
 
     bool running_;
@@ -993,6 +1026,465 @@ TEST_F(AudioManagerTest, AvrcpControllerTest) {
     PrintMetadata(metadata_new);
     ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
 }
+#endif
+
+#if WITH_SYSTEMD
+
+class EffectControllerTest : public AudioManagerTest {
+ public:
+  sd_bus_message *m = NULL;
+  sd_bus *bus = NULL;
+  const char *read_msg;
+
+ protected:
+  virtual void SetUp() {
+    int r = sd_bus_open_user(&bus);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d EffectControllerTest::%s Failed", __LINE__,
+                    __func__);
+      return;
+    }
+  }
+
+  virtual void TearDown() { sd_bus_flush_close_unref(bus); }
+};
+
+TEST_F(EffectControllerTest, Signals) {
+  int read_preset;
+  AdkMessage send_message;
+  config_ = adk::config::Config::Create(CONFIG_FILENAME);
+  //  equalizer_next_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto equalizer_preset_next_msg =
+        send_message.mutable_audio_equalizer_preset_next();
+    config_->Read(&read_preset, keq_cur_preset);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:equalizer_preset_next_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("equalizer_next_preset_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::EQUALIZER_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(read_preset + 1, gResp_.value_);
+
+  // equilizer_prev_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto equalizer_preset_prev_msg =
+        send_message.mutable_audio_equalizer_preset_prev();
+    config_->Read(&read_preset, keq_cur_preset);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:equalizer_preset_prev_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("equalizer_preset_prev_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::EQUALIZER_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(read_preset - 1, gResp_.value_);
+  // equilizer_set_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto equalizer_preset_set_msg =
+        send_message.mutable_audio_equalizer_preset_set();
+    equalizer_preset_set_msg->set_preset(4);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:equalizer_preset_set_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("equalizer_preset_set_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::EQUALIZER_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(4, gResp_.value_);
+
+  //  presetreverb_next_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto reverb_preset_next_msg =
+        send_message.mutable_audio_reverb_preset_next();
+    config_->Read(&read_preset, kpr_cur_preset);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:reverb_preset_next_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("reverb_next_preset_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::REVERB_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(read_preset + 1, gResp_.value_);
+
+  // presetreverb_prev_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto reverb_preset_prev_msg =
+        send_message.mutable_audio_reverb_preset_prev();
+    config_->Read(&read_preset, kpr_cur_preset);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:reverb_preset_prev_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("reverb_preset_prev_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::REVERB_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(read_preset - 1, gResp_.value_);
+
+  // presetreverb_set_preset
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto reverb_preset_set_msg =
+        send_message.mutable_audio_reverb_preset_set();
+    reverb_preset_set_msg->set_preset(4);
+    config_->Read(&read_preset, kpr_cur_preset);
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("SENDING MESSAGE:reverb_preset_set_msg");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("reverb_preset_set_msg() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  //ASSERT_EQ(AMFlags::REVERB_PRESET_UPDATED, gResp_.flag_);
+  ASSERT_EQ(4, gResp_.value_);
+
+  ADK_LOG_DEBUG("Line %d ", __LINE__);
+}
+
+// Bassboost Tests
+TEST_F(EffectControllerTest, Bassboost_Introspect) {
+  int r = sd_bus_call_method(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, BASSBOOST_DBUS_OBJ_PATH,
+      "org.freedesktop.DBus.Introspectable", "Introspect", NULL, &m, NULL);
+  EXPECT_GT(r, 0);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Bassboost_PropertyGetRange) {
+  int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                              "Range", NULL, &m, "aq");
+
+  EXPECT_GT(r, -1);
+  char Min[], Max[];
+  uint16_t min, max;
+  r = sd_bus_message_read(m, "a{sv}", 2, &Min, &min, &Max, &max);
+  EXPECT_GT(r, -1);
+
+  std::unique_ptr<adk::config::Config> config_ =
+      adk::config::Config::Create(CONFIG_FILENAME);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(1, min);
+  ASSERT_EQ(999, max);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Bassboost_PropertyStrength) {
+  int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                              "Strength", NULL, "q", 137);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                          "Strength", NULL, &m, "q");
+  EXPECT_GT(r, -1);
+  int strength;
+  r = sd_bus_message_read(m, "q", &strength);
+  EXPECT_GT(r, -1);
+
+  ASSERT_EQ(strength, 137);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Bassboost_PropertyEnabled) {
+  int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                              "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int get_enable;
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  int set_enabled = get_enable ? 0 : 1;
+
+  ADK_LOG_DEBUG("Line %d Bassboost_PropertySetEnabled::%s %s", __LINE__,
+                __func__, set_enabled ? "True" : "False");
+
+  // set enabled true
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                          "Enabled", NULL, "b", set_enabled);
+
+  EXPECT_GT(r, -1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  ASSERT_EQ(set_enabled, get_enable);
+
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Bassboost_MethodEnable) {
+  int r = sd_bus_call_method(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                             BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                             "Enable", NULL, &m, "b", 123);
+  EXPECT_GT(r, -1);
+  ADK_LOG_DEBUG("Line %d  ", __LINE__);
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int enable;
+  r = sd_bus_message_read(m, "b", &enable);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(1, enable);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          BASSBOOST_DBUS_OBJ_PATH, BASSBOOST_DBUS_IF_NAME,
+                          "Strength", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int strength;
+  r = sd_bus_message_read(m, "s", &strength);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(strength, 123);
+  sd_bus_message_unref(m);
+}
+
+// Equalizer Tests
+TEST_F(EffectControllerTest, Equalizer_Introspect) {
+  /* Issue the method call and store the respons message in m */
+  int r = sd_bus_call_method(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, EQUALIZER_DBUS_OBJ_PATH,
+      "org.freedesktop.DBus.Introspectable", "Introspect", NULL, &m, NULL);
+  EXPECT_GT(r, 0);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Equalizer_PropertyGetPresets) {
+  int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                              "Presets", NULL, &m, "as");
+
+  EXPECT_GT(r, -1);
+  r = sd_bus_message_enter_container(m, 'a', "s");
+  EXPECT_GT(r, -1);
+  std::vector<std::string> presets = {
+      "Normal",     "Classical", "Dance", "Flat", "Folk", "HeavyMetal",
+      "Fx-Booster", "HipHop",    "Jazz",  "Pop",  "Rock", "Last"};
+  char *preset;
+  int i = 11;
+  while (r > 0) {
+    r = sd_bus_message_read_basic(m, 's', &preset);
+    EXPECT_GT(r, -1);
+    if (i > -1) ASSERT_EQ(preset, presets[i--]);
+    preset = "";
+  }
+
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Equalizer_PropertyCurrPreset) {
+  int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                              "CurrentPreset", NULL, "s", "HipHop");
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                          "CurrentPreset", NULL, &m, "s");
+  EXPECT_GT(r, -1);
+  char *preset;
+  r = sd_bus_message_read(m, "s", &preset);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(strcmp(preset, "HipHop"), 0);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Equalizer_PropertyEnabled) {
+  int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                              EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                              "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int get_enable;
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  int set_enabled = get_enable ? 0 : 1;
+
+  ADK_LOG_DEBUG("Line %d Equalizer_PropertySetEnabled::%s %s", __LINE__,
+                __func__, set_enabled ? "True" : "False");
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                          "Enabled", NULL, "b", set_enabled);
+
+  EXPECT_GT(r, -1);
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  ASSERT_EQ(set_enabled, get_enable);
+
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Equalizer_MethodEnable) {
+  int r = sd_bus_call_method(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                             EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                             "Enable", NULL, &m, "s", "Normal");
+  EXPECT_GT(r, -1);
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int enable;
+  r = sd_bus_message_read(m, "b", &enable);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(1, enable);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                          "CurrentPreset", NULL, &m, "s");
+  char *preset;
+  r = sd_bus_message_read(m, "s", &preset);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(strcmp("Normal", preset), 0);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, Equalizer_MethodSetCustomProperty) {
+  int r = sd_bus_call_method(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                             EQUALIZER_DBUS_OBJ_PATH, EQUALIZER_DBUS_IF_NAME,
+                             "SetCustomProperty", NULL, &m, "an", 5, 1000, 1000,
+                             -1000, 1500, -1500);
+  EXPECT_GT(r, -1);
+  std::string bands = "";
+  std::unique_ptr<adk::config::Config> config_ =
+      adk::config::Config::Create(CONFIG_FILENAME);
+  config_->Read(&bands, keq_bands);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(bands, ",1000,1000,-1000,1500,-1500");
+  sd_bus_message_unref(m);
+}
+
+// PresetReverb
+
+TEST_F(EffectControllerTest, PresetReverb_PropertyGetPresets) {
+  int r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, PRESETREVERB_DBUS_OBJ_PATH,
+      PRESETREVERB_DBUS_IF_NAME, "Presets", NULL, &m, "as");
+
+  EXPECT_GT(r, -1);
+  r = sd_bus_message_enter_container(m, 'a', "s");
+  EXPECT_GT(r, -1);
+  std::vector<std::string> presets = {"None",      "SmallRoom",  "MediumRoom",
+                                      "LargeRoom", "MediumHall", "LargeHall",
+                                      "Plate",     "Last"};
+  char *preset;
+  int i = 7;
+  while (r > 0) {
+    r = sd_bus_message_read_basic(m, 's', &preset);
+    EXPECT_GT(r, -1);
+    if (i > -1) ASSERT_EQ(preset, presets[i--]);
+    preset = "";
+  }
+
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, PresetReverb_PropertyCurrPreset) {
+  int r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, PRESETREVERB_DBUS_OBJ_PATH,
+      PRESETREVERB_DBUS_IF_NAME, "CurrentPreset", NULL, "s", "LargeRoom");
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          PRESETREVERB_DBUS_OBJ_PATH, PRESETREVERB_DBUS_IF_NAME,
+                          "CurrentPreset", NULL, &m, "s");
+  EXPECT_GT(r, -1);
+  char *preset;
+  r = sd_bus_message_read(m, "s", &preset);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(strcmp(preset, "LargeRoom"), 0);
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, PresetReverb_PropertyEnabled) {
+  int r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, PRESETREVERB_DBUS_OBJ_PATH,
+      PRESETREVERB_DBUS_IF_NAME, "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int get_enable;
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  int set_enabled = get_enable ? 0 : 1;
+
+  ADK_LOG_DEBUG("Line %d Equalizer_PropertySetEnabled::%s %s", __LINE__,
+                __func__, set_enabled ? "True" : "False");
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          PRESETREVERB_DBUS_OBJ_PATH, PRESETREVERB_DBUS_IF_NAME,
+                          "Enabled", NULL, "b", set_enabled);
+
+  EXPECT_GT(r, -1);
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          PRESETREVERB_DBUS_OBJ_PATH, PRESETREVERB_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "b", &get_enable);
+  EXPECT_GT(r, -1);
+
+  ASSERT_EQ(set_enabled, get_enable);
+
+  sd_bus_message_unref(m);
+}
+TEST_F(EffectControllerTest, PresetReverb_MethodEnable) {
+  int r = sd_bus_call_method(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, PRESETREVERB_DBUS_OBJ_PATH,
+      PRESETREVERB_DBUS_IF_NAME, "Enable", NULL, &m, "s", "None");
+  EXPECT_GT(r, -1);
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          PRESETREVERB_DBUS_OBJ_PATH, PRESETREVERB_DBUS_IF_NAME,
+                          "Enabled", NULL, &m, "b");
+  EXPECT_GT(r, -1);
+  int enable;
+  r = sd_bus_message_read(m, "b", &enable);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(1, enable);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          PRESETREVERB_DBUS_OBJ_PATH, PRESETREVERB_DBUS_IF_NAME,
+                          "CurrentPreset", NULL, &m, "s");
+  EXPECT_GT(r, -1);
+  char *preset;
+  r = sd_bus_message_read(m, "s", &preset);
+  EXPECT_GT(r, -1);
+  ASSERT_EQ(strcmp("None", preset), 0);
+  sd_bus_message_unref(m);
+}
+
 #endif
 
 }  // namespace audiomanager
