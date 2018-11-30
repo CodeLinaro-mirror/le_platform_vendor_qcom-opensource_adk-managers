@@ -58,9 +58,12 @@ else
 	psk="$(convPassphraseToPsk "$ssid" "$key")"
 fi
 
-# Location of temp wpa_supplicant conf file
+# Update wpa_supplicant conf file in the temp location
+# Add the input SSID and password
+if [ "$ssid" != "" ]; then
 cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
+	p2p_disabled=1
 	update_config=1
 	network={
 		scan_ssid=1
@@ -69,5 +72,20 @@ cat > /data/wpa_supplicant.conf.tmp <<-EOF
 		${psk:+psk=$psk}
 	}
 	EOF
-	cp /data/wpa_supplicant.conf.tmp "$file"
+else
+# No valid SSID, so comment out the entries to avoid connecting to open networks
+cat > /data/wpa_supplicant.conf.tmp <<-EOF
+	ctrl_interface=/var/run/wpa_supplicant
+	p2p_disabled=1
+	update_config=1
+	network={
+		#scan_ssid=1
+		#key_mgmt
+		#ssid
+	}
+	EOF
+fi
+
+# Now copy the temp file to the correct location
+cp /data/wpa_supplicant.conf.tmp "$file"
 

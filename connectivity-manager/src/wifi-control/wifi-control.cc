@@ -206,6 +206,10 @@ class WiFiControl::Private {
 
   //  Get Wi-Fi MLAN lead/slave state from connectivity.states db file
   bool GetWiFiMLANLeadState(bool *lead);
+
+  //  Update wpa_supplicant conf file
+  bool UpdateWPASupplicantConfFile(const std::string &ssid,
+                                   const std::string &password);
 };
 
 //  Wi-Fi Control service
@@ -270,12 +274,7 @@ bool WiFiControl::Init() {
   //  Enable QCMAP/MobileAP client first.
   if (!data_->qcmap_control->enableMobileap()) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP ENABLE FAILED - EXITING");
-    return false;
-  }
 
-  //  Set NAT type to restrict the port numbers configured by QCMAP
-  if (!data_->qcmap_control->setNATTypeToPortRestricted()) {
-    ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set NAT Type failed - EXITING");
     return false;
   }
 
@@ -462,6 +461,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
           ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard-AP+STA mode successful");
         } else {
           ADK_LOG_ERROR("Wi-Fi-Control::Set Onboard-AP+STA mode failed");
+          SendWiFiOnboardingStatus(false);
+          break;
+        }
+
+        //  Remove wpa_supplicant entries so that STA mode will not get
+        //  connected when the device is going to be onboarded with another AP
+        if (!UpdateWPASupplicantConfFile("","")) {
+          ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed");
           SendWiFiOnboardingStatus(false);
           break;
         }
@@ -2176,30 +2183,13 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
                                             bool  connect_with_wps_router) {
   ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s, wps: %d",
                  ssid.c_str(), password.c_str(), connect_with_wps_router);
-  std::string cmd;
 
-#define ADD_QUOTE "\""
-
-  // Update the wpa_supplicant conf file only if there's a valid SSID
-  // The user maynot provide the SSID always, for example when trying to
-  // connect with a WPS enabled router. In this case the wpa_supplicant.conf
-  // need not be modified.
-  std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
-  std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
-
-  cmd.append("adk_wifi_wpa_supplicant_update");
-  cmd.append(" ").append("-s");
-  cmd.append(" ").append(my_ssid);
-  if (!password.empty()) {
-    cmd.append(" ").append("-p");
-    cmd.append(" ").append(my_password);
-  }
-
-  if (!ExecuteSystem(cmd.c_str())) {
-    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+  // Update the wpa_supplicant conf file with the input ssid and password
+  if (!UpdateWPASupplicantConfFile(ssid, password)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed");
+    SendWiFiConnectStatus(false, ssid);
     return false;
   }
-  cmd.clear();
 
   //  Now activate WPA supplicant
   if (qcmap_control->activateSupplicantConfig()) {
@@ -2212,6 +2202,7 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
 
   // Invoke wpa_cli command to connect to a WPS enabled router
   if (connect_with_wps_router) {
+    std::string cmd;
     cmd.append("wpa_cli");
     cmd.append(" ").append("wps_pbc");
 
@@ -2320,6 +2311,35 @@ bool WiFiControl::Private::ActivateWiFi() {
     return false;
   }
 
+  return true;
+}
+
+//  Update wpa_supplicant.conf file
+bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
+                                                       const std::string &password) {
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s",
+                 ssid.c_str(), password.c_str());
+
+  std::string cmd;
+
+#define ADD_QUOTE "\""
+
+  std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
+  std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
+
+  cmd.append("adk_wifi_wpa_supplicant_update");
+  cmd.append(" ").append("-s");
+  cmd.append(" ").append(my_ssid);
+  if (!password.empty()) {
+    cmd.append(" ").append("-p");
+    cmd.append(" ").append(my_password);
+  }
+
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+    return false;
+  }
   return true;
 }
 

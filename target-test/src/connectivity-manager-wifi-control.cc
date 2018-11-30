@@ -158,7 +158,7 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiScan"
          << endl;
 
-    sleep(5);
+    sleep(10);
 
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
@@ -546,6 +546,7 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiMlanOnboardingStart"
          << endl;
 
+    sleep(10);
     AdkMessage message;
     auto wifi_message = message.mutable_connectivity_wifi_mlanonboardingstart();
     wifi_message->set_ssid(kSurroundOnboardAPSSID);
@@ -718,12 +719,12 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanstopped().status()) << "WARNING: WiFi Mlan stop failed";
   }
 
-
   //  Test23: Connectivity Manager::Wi-Fi WPS connect
   //  Aim:  Verify Wi-Fi can be connected in STA mode to WPS enabled AP (home-AP).
   //  Pass criteria: Wi-Fi gets successfully to home-AP
   TEST_F(AdkWiFiTests, WifiConnectWPS) {
     adk::msg::SubscriptionToken subscription_token;
+
     message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
                                  [this](AdkMessage received_command) {
                                    message_queue_.add(received_command);
@@ -735,8 +736,9 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiConnectWPS"
          << endl;
 
+    sleep(10);
     cout << "**** Enable WPS in the router *********" << endl;
-    sleep(5);
+    sleep(10);
 
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
@@ -805,7 +807,7 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiEnableAfterWPS"
          << endl;
 
-    sleep(5);
+    sleep(10);
     AdkMessage message;
     message.mutable_connectivity_wifi_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
