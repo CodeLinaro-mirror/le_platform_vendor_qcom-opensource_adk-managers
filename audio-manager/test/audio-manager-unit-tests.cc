@@ -66,26 +66,26 @@ namespace adk {
 namespace audiomanager {
 
 enum class AMFlags {
-    NONE,
-    MUTE_UPDATE,
-    VOLUME_UPDATE,
-    PLAYER_UPDATED,
-    PLAYER_STATUS_UPDATED,
-    METADATA_UPDATED,
-    MIC_MUTE_UPDATE,
-    EQUALIZER_PRESET_UPDATED,
-    REVERB_PRESET_UPDATED
+  NONE,
+  MUTE_UPDATE,
+  VOLUME_UPDATE,
+  PLAYER_UPDATED,
+  PLAYER_STATUS_UPDATED,
+  METADATA_UPDATED,
+  MIC_MUTE_UPDATE,
+  EQUALIZER_PRESET_UPDATED,
+  REVERB_PRESET_UPDATED
 };
 
 class AMResponse {
  public:
-    AMFlags flag_;
-    double value_;
-    std::string str_value_;
+  AMFlags flag_;
+  double value_;
+  std::string str_value_;
 };
 
 static constexpr unsigned int IpcSignalHash(const char *s, int off = 0) {
-    return !s[off] ? 5381 : (IpcSignalHash(s, off + 1) * 33) ^ s[off];
+  return !s[off] ? 5381 : (IpcSignalHash(s, off + 1) * 33) ^ s[off];
 }
 
 AMResponse gResp_;
@@ -94,13 +94,12 @@ using namespace std::placeholders;
 
 class MockAudioManagerService {
  public:
-    MockAudioManagerService()
-        : audio_manager_(), running_(false) {}
+  MockAudioManagerService() : audio_manager_(), running_(false) {}
 
-    void Start() {
-        audio_manager_.Start();
-        StartSignalListeners();
-    }
+  void Start() {
+    audio_manager_.Start();
+    StartSignalListeners();
+  }
 
     void Stop() {
         ADK_LOG_INFO(LOGTAG "inside stop\n");
@@ -108,59 +107,56 @@ class MockAudioManagerService {
         running_ = false;
     }
 
-    bool IsRunning() {
-        return running_;
-    }
+  bool IsRunning() { return running_; }
 
-    AudioManager audio_manager_;
-    std::string cVal;
+  AudioManager audio_manager_;
+  std::string cVal;
 
  private:
-    void HandleMessages(const AdkMessage &command) {
-    }
+  void HandleMessages(const AdkMessage &command) {}
 
     void HandleAudioMuteUpdated(const AdkMessage &command) {
         bool mute = command.audio_mute_updated().mute();
         ADK_LOG_DEBUG(LOGTAG "Mute update with: %d\n", mute);
 
-        gResp_.flag_ = AMFlags::MUTE_UPDATE;
-        gResp_.value_ = mute;
-    }
+    gResp_.flag_ = AMFlags::MUTE_UPDATE;
+    gResp_.value_ = mute;
+  }
 
-    void HandleAudioVolumeUpdated(const AdkMessage &command) {
-        double volume = command.audio_volume_updated().volume();
+  void HandleAudioVolumeUpdated(const AdkMessage &command) {
+    double volume = command.audio_volume_updated().volume();
 
         ADK_LOG_DEBUG(LOGTAG "Volume update with: %lf\n", volume);
 
-        gResp_.flag_ = AMFlags::VOLUME_UPDATE;
-        gResp_.value_ = volume;
-    }
+    gResp_.flag_ = AMFlags::VOLUME_UPDATE;
+    gResp_.value_ = volume;
+  }
 
     void HandleAudioPlayerUpdated(const AdkMessage &command) {
         std::string player_name = command.audio_player_updated().player_name();
         ADK_LOG_DEBUG(LOGTAG "player update with: %s\n", player_name.c_str());
 
-        gResp_.flag_ = AMFlags::PLAYER_UPDATED;
-        gResp_.str_value_ = player_name;
-    }
+    gResp_.flag_ = AMFlags::PLAYER_UPDATED;
+    gResp_.str_value_ = player_name;
+  }
 
     void HandleAudioPlayerStateUpdate(const AdkMessage &command) {
         std::string player_status = command.audio_player_status_update().status();
         ADK_LOG_DEBUG(LOGTAG "player status update with: %s\n", player_status.c_str());
 
-      gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
-      gResp_.str_value_ = player_status;
-    }
-    void HandleAudioEqualizerPresetUpdated(const AdkMessage &command) {
-        int32_t preset = command.audio_equalizer_preset_updated().preset();
-        ADK_LOG_DEBUG("Equalzer Preset update with: %d\n", preset);
+    gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
+    gResp_.str_value_ = player_status;
+  }
+  void HandleAudioEqualizerPresetUpdated(const AdkMessage &command) {
+    int32_t preset = command.audio_equalizer_preset_updated().preset();
+    ADK_LOG_DEBUG("Equalzer Preset update with: %d\n", preset);
 
-        gResp_.flag_ = AMFlags::EQUALIZER_PRESET_UPDATED;
-        gResp_.value_ = preset;
-    }
-    void HandleAudioReverbPresetUpdated(const AdkMessage &command) {
-        int32_t preset = command.audio_reverb_preset_updated().preset();
-        ADK_LOG_DEBUG("Reverb Preset update with: %d\n", preset);
+    gResp_.flag_ = AMFlags::EQUALIZER_PRESET_UPDATED;
+    gResp_.value_ = preset;
+  }
+  void HandleAudioReverbPresetUpdated(const AdkMessage &command) {
+    int32_t preset = command.audio_reverb_preset_updated().preset();
+    ADK_LOG_DEBUG("Reverb Preset update with: %d\n", preset);
 
         gResp_.flag_ = AMFlags::REVERB_PRESET_UPDATED;
         gResp_.value_ = preset;
@@ -169,71 +165,68 @@ class MockAudioManagerService {
         bool mic_mute = command.audio_mic_mute_updated().mute();
         ADK_LOG_DEBUG(LOGTAG "Mute update with: %d\n", mic_mute);
 
-        gResp_.flag_ = AMFlags::MIC_MUTE_UPDATE;
-        gResp_.value_ = mic_mute;
-    }
-  
-    virtual bool StartSignalListeners() {
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioMuteUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this,
-                    _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioVolumeUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioVolumeUpdated, this,
-                    _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioPlayerUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this,
-                    _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioPlayerStatusUpdate,
-          std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate,
-                    this, _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioEqualizerPresetUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioEqualizerPresetUpdated,
-                    this, _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioReverbPresetUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioReverbPresetUpdated,
-                    this, _1));
-      audio_manager_.AddMessageListener(
-          AdkMessage::kAudioMicMuteUpdated,
-          std::bind(&MockAudioManagerService::HandleAudioMicMuteUpdated, this,
-                    _1));
-      return true;
-    }
+    gResp_.flag_ = AMFlags::MIC_MUTE_UPDATE;
+    gResp_.value_ = mic_mute;
+  }
 
-    bool running_;
+  virtual bool StartSignalListeners() {
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioMuteUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this, _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioVolumeUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioVolumeUpdated, this,
+                  _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioPlayerUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this,
+                  _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioPlayerStatusUpdate,
+        std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate, this,
+                  _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioEqualizerPresetUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioEqualizerPresetUpdated,
+                  this, _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioReverbPresetUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioReverbPresetUpdated,
+                  this, _1));
+    audio_manager_.AddMessageListener(
+        AdkMessage::kAudioMicMuteUpdated,
+        std::bind(&MockAudioManagerService::HandleAudioMicMuteUpdated, this,
+                  _1));
+    return true;
+  }
+
+  bool running_;
 
  public:
-    typedef std::shared_ptr<MockAudioManagerService> Ptr;
+  typedef std::shared_ptr<MockAudioManagerService> Ptr;
 };
 
 static const char *state_enum_to_string(adk::MediaPlayer::State state) {
-    switch (state) {
-        case adk::MediaPlayer::State::Playing:
-            return "Playing";
+  switch (state) {
+    case adk::MediaPlayer::State::Playing:
+      return "Playing";
 
-        case adk::MediaPlayer::State::Paused:
-            return "Paused";
+    case adk::MediaPlayer::State::Paused:
+      return "Paused";
 
-        case adk::MediaPlayer::State::Stopped:
-            return "Stopped";
-    }
+    case adk::MediaPlayer::State::Stopped:
+      return "Stopped";
+  }
 }
 
 class AudioManagerTest : public ::testing::Test {
  public:
-    AudioManagerTest() {
-        ipc_service_ = std::make_shared<MockAudioManagerService>();
-        ipc_service_->Start();
-    }
+  AudioManagerTest() {
+    ipc_service_ = std::make_shared<MockAudioManagerService>();
+    ipc_service_->Start();
+  }
 
-    ~AudioManagerTest() {
-        ipc_service_->Stop();
-    }
+  ~AudioManagerTest() { ipc_service_->Stop(); }
 
     virtual void SetUp() {
         /*
@@ -292,17 +285,23 @@ class AudioManagerTest : public ::testing::Test {
                   << std::endl;
     }
 
-    bool IsMetadataEqual(std::map<MediaPlayer::Tag, std::string> meta1, std::map<MediaPlayer::Tag, std::string> meta2) {
-        if (meta1[MediaPlayer::Tag::Album].compare(meta2[MediaPlayer::Tag::Album]) != 0
-            || meta1[MediaPlayer::Tag::Artist].compare(meta2[MediaPlayer::Tag::Artist]) != 0
-            || meta1[MediaPlayer::Tag::Genre].compare(meta2[MediaPlayer::Tag::Genre]) != 0
-            || meta1[MediaPlayer::Tag::Title].compare(meta2[MediaPlayer::Tag::Title]) != 0
-            || meta1[MediaPlayer::Tag::Duration].compare(meta2[MediaPlayer::Tag::Duration]) != 0) {
-            return false;
-        } else {
-            return true;
-        }
+  bool IsMetadataEqual(std::map<MediaPlayer::Tag, std::string> meta1,
+                       std::map<MediaPlayer::Tag, std::string> meta2) {
+    if (meta1[MediaPlayer::Tag::Album].compare(
+            meta2[MediaPlayer::Tag::Album]) != 0 ||
+        meta1[MediaPlayer::Tag::Artist].compare(
+            meta2[MediaPlayer::Tag::Artist]) != 0 ||
+        meta1[MediaPlayer::Tag::Genre].compare(
+            meta2[MediaPlayer::Tag::Genre]) != 0 ||
+        meta1[MediaPlayer::Tag::Title].compare(
+            meta2[MediaPlayer::Tag::Title]) != 0 ||
+        meta1[MediaPlayer::Tag::Duration].compare(
+            meta2[MediaPlayer::Tag::Duration]) != 0) {
+      return false;
+    } else {
+      return true;
     }
+  }
 
     /*void ProcessRequest() {
         ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -347,15 +346,15 @@ class AudioManagerTest : public ::testing::Test {
     }*/
 #endif
 
-    void NoneEventHandler(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-        none_handler_ = true;
-    }
+  void NoneEventHandler(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    none_handler_ = true;
+  }
 
-    void NoneEventHandler1(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-        none_handler_1_ = true;
-    }
+  void NoneEventHandler1(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    none_handler_1_ = true;
+  }
 
-    bool none_handler_ = false, none_handler_1_ = false;
+  bool none_handler_ = false, none_handler_1_ = false;
 
     MockAudioManagerService::Ptr ipc_service_;
 
@@ -829,10 +828,6 @@ TEST_F(AudioManagerTest, RunUnitTests) {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(true, onPrev_);
-
-    // Release the media player instance and check the current player instance
-    gResp_.flag_ = AMFlags::NONE;
-    player_.reset(nullptr);
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_EQ(0, gResp_.str_value_.compare(""));
 
@@ -1037,83 +1032,790 @@ TEST_F(AudioManagerTest, AvrcpControllerTest) {
     std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
     ASSERT_NE(adk::MediaPlayer::State::Playing, player->GetState());
 
-    //Test PlayPause
-    std::cout << "testing PlayPause........" << std::endl;
-    auto state = player->GetState();
-    pid = fork();
-    if (pid == -1) {
-        std::cout << "can't fork, error occured" << std::endl;
-        exit(EXIT_FAILURE);
-    } else if (pid == 0) {
-        std::cout << "child process send PlayPause " << getpid() << std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
-            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
-        exit(EXIT_SUCCESS);
-    }
-    std::cout << "wait for playback status property update.." << std::endl;
-    std::this_thread::sleep_for(std::chrono::seconds(3));
-    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
-    ASSERT_NE(state, player->GetState());
+  {
+    auto none_event_handler =
+        std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler), this,
+                  std::placeholders::_1);
+    int none_event_key = ipc_service_->audio_manager_.RegisterEvent(
+        IAudioManager::Event::None, none_event_handler);
 
-    state = player->GetState();
-    pid = fork();
-    if (pid == -1) {
-        std::cout << "can't fork, error occured" << std::endl;
-        exit(EXIT_FAILURE);
-    } else if (pid == 0) {
-        std::cout << "child process send PlayPause " << getpid() << std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(1));
+    ipc_service_->audio_manager_.UnRegisterEvent(none_event_key);
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_FALSE(none_handler_);
 
-        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
-            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
-        exit(EXIT_SUCCESS);
-    }
-    std::cout << "wait for playback status property update.." << std::endl;
-    std::this_thread::sleep_for(std::chrono::seconds(3));
-    std::cout << "Playback State:" << state_enum_to_string(player->GetState()) << std::endl;
-    ASSERT_NE(state, player->GetState());
+  config_ = adk::config::Config::Create(CONFIG_FILENAME);
 
-    //Test Next
-    std::cout << "testing next........" << std::endl;
-    auto metadata_current = player->GetMetadata();
-    PrintMetadata(metadata_current);
-    pid = fork();
-    if (pid == -1) {
-        std::cout << "can't fork, error occured" << std::endl;
-        exit(EXIT_FAILURE);
-    } else if (pid == 0) {
-        std::cout << "child process send Next " << getpid() << std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
-            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Next", NULL);
-        exit(EXIT_SUCCESS);
-    }
-    std::cout << "wait for metadata update.." << std::endl;
-    std::this_thread::sleep_for(std::chrono::seconds(3));
-    auto metadata_new = player->GetMetadata();
-    PrintMetadata(metadata_new);
-    ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
+  /// Unit test for prompt location.
+  {
+    std::string prompt_location;
+    config_->Read(&prompt_location, kPromptLocation);
+    ASSERT_EQ(0, prompt_location.compare("/usr/share/sounds/vipertooth/"));
+  }
 
-    //Test Previous
-    std::cout << "testing Previous........" << std::endl;
-    metadata_current = player->GetMetadata();
-    pid = fork();
-    if (pid == -1) {
-        std::cout << "can't fork, error occured" << std::endl;
-        exit(EXIT_FAILURE);
-    } else if (pid == 0) {
-        std::cout << "child process send Previous " << getpid() << std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply", "--type=method_call",
-            "--dest=org.mpris.MediaPlayer2.am_a2dp_sink", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Previous", NULL);
-        exit(EXIT_SUCCESS);
+  /// Unit test for supported file formats list in prompt controller.
+  {
+    int max_supported_formats;
+    config_->Read(&max_supported_formats, kFormatCount);
+    ASSERT_EQ(3, max_supported_formats);
+
+    std::list<std::string> formats;
+    std::string file_format;
+    for (int i = 0; i < max_supported_formats; i++) {
+      config_->Read(&file_format, i, kFormat, kExtn);
+      formats.push_back(file_format);
     }
     std::cout << "wait for metadata update.." << std::endl;
     std::this_thread::sleep_for(std::chrono::seconds(3));
     metadata_new = player->GetMetadata();
     PrintMetadata(metadata_new);
     ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
+}
+#endif
+
+#if WITH_SYSTEMD
+
+class EffectControllerTest : public AudioManagerTest {
+ public:
+  sd_bus_message *m = NULL;
+  sd_bus *bus = NULL;
+  const char *read_msg;
+
+    ASSERT_EQ(0, (formats.front()).compare("wav"));
+    formats.pop_front();
+    ASSERT_EQ(0, (formats.front()).compare("ogg"));
+    formats.pop_front();
+    ASSERT_EQ(0, (formats.front()).compare("mp3"));
+    formats.pop_front();
+  }
+
+  /// Mic Mute Toggle.
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto mic_mute_toggle_msg = send_message.mutable_audio_mic_mute_toggle();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mic_mute_toggle()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "Mic Mute Toggle::audio_mic_mute_toggle() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::MIC_MUTE_UPDATE, gResp_.flag_);
+  bool mic_mute = gResp_.value_;
+
+  /// Mic Mute Set.
+  gResp_.flag_ = AMFlags::NONE;
+  // Set Mute state to opposite of current
+  {
+    auto mic_mute_set_msg = send_message.mutable_audio_mic_mute_set();
+    mic_mute_set_msg->set_mute(!mic_mute);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "Mic Mute Set::audio_mic_mute_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::MIC_MUTE_UPDATE, gResp_.flag_);
+  ASSERT_EQ(!mic_mute, gResp_.value_);
+
+  /// Set the same value again, no update is expected
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto mic_mute_set_msg = send_message.mutable_audio_mic_mute_set();
+    mic_mute_set_msg->set_mute(!mic_mute);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "Mic Mute Set::audio_mic_mute_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
+
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto mute_toggle_msg = send_message.mutable_audio_mute_toggle();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mute_toggle()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Mute Toggle::audio_mute_toggle() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::MUTE_UPDATE, gResp_.flag_);
+  bool mute = gResp_.value_;
+
+  gResp_.flag_ = AMFlags::NONE;
+  // Set Mute state to opposite of current
+  {
+    auto mute_set_msg = send_message.mutable_audio_mute_set();
+    mute_set_msg->set_mute(!mute);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::MUTE_UPDATE, gResp_.flag_);
+  ASSERT_EQ(!mute, gResp_.value_);
+
+  // Set the same value again, no update is expected
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto mute_set_msg = send_message.mutable_audio_mute_set();
+    mute_set_msg->set_mute(!mute);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
+
+  // read mute status from database after setting it.
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto mute_set_msg = send_message.mutable_audio_mute_set();
+    mute_set_msg->set_mute(false);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  mute = gResp_.value_;
+  bool db_mute;
+  config_->Read(&db_mute, kMute);
+  ASSERT_EQ(mute, db_mute);
+
+  // Valid volume values
+  {
+    auto volume_set_msg = send_message.mutable_audio_volume_set();
+    volume_set_msg->set_value(0.5);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  double volume = gResp_.value_;
+  ASSERT_EQ(0, round(volume * 100 - 50));
+
+  // valid volume values
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_up_msg = send_message.mutable_audio_volume_up();
+    volume_up_msg->set_step(0.1);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  ASSERT_EQ(0, round(gResp_.value_ * 100 - 60));
+
+  // valid volume values
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_down_msg = send_message.mutable_audio_volume_down();
+    volume_down_msg->set_step(0.1);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  ASSERT_EQ(0, round(gResp_.value_ * 100 - 50));
+
+  // out of bound volume more than 100%
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_set_msg = send_message.mutable_audio_volume_set();
+    volume_set_msg->set_value(10.5);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  ASSERT_EQ(100, round(gResp_.value_ * 100));
+
+  // Step after max: should not exceed max vol
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_up_msg = send_message.mutable_audio_volume_up();
+    volume_up_msg->set_step(0.5);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
+
+  // out of bound volume negative
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_set_msg = send_message.mutable_audio_volume_set();
+    volume_set_msg->set_value(-0.5);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  ASSERT_EQ(0, round(gResp_.value_ * 100));
+
+  // Step down after min
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_down_msg = send_message.mutable_audio_volume_down();
+    volume_down_msg->set_step(0.5);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
+
+  // read volume from database after setting it.
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto volume_set_msg = send_message.mutable_audio_volume_set();
+    volume_set_msg->set_value(0.4);
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(AMFlags::VOLUME_UPDATE, gResp_.flag_);
+  volume = gResp_.value_;
+  double db_volume;
+  config_->Read(&db_volume, kVolume);
+  ASSERT_EQ(round(volume), round(db_volume));
+
+#ifdef WITH_SYSTEMD
+  // Start Media player instance using adk-mediaplayer-lib and check if it's
+  // notified
+  gResp_.flag_ = AMFlags::NONE;
+  player_ = adk::MediaPlayer::Create(std::string{"am-unittest"});
+  player_->SetSource(
+      "file:///usr/share/adk-mediaplayer-lib/media/"
+      "Pierce_Murphy_-_05_-_Hey_Mercy.ogg");
+
+  player_->Play();
+  std::this_thread::sleep_for(std::chrono::milliseconds(5000));
+  ASSERT_EQ(1, (gResp_.str_value_.length() > 0));
+
+  // Issue pause command and check the player status
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto track_pause_msg = send_message.mutable_audio_track_pause();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Track Pause::SENDING MESSAGE:audio_track_pause()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Track Pause::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Track Pause::audio_track_pause() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(adk::MediaPlayer::State::Paused, player_->GetState());
+
+  // Issue playpause toggle command and check player status
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto track_play_pause_toggle_msg =
+        send_message.mutable_audio_track_play_pause_toggle();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG(
+          "Track Play Pause Toggle::SENDING "
+          "MESSAGE:audio_track_play_pause_toggle()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Track Play Pause Toggle::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "Track Play Pause Toggle::audio_track_play_pause_toggle() message "
+          "not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(adk::MediaPlayer::State::Playing, player_->GetState());
+
+  // Issue stop command and check player status
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto track_stop_msg = send_message.mutable_audio_track_stop();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Track Stop::SENDING MESSAGE:audio_track_stop()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Track Stop::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Track Stop::audio_track_stop() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(adk::MediaPlayer::State::Stopped, player_->GetState());
+
+  // Issue play command and check for the status update
+  gResp_.flag_ = AMFlags::NONE;
+  player_->Play();
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(0, gResp_.str_value_.compare("Playing"));
+
+  // Issue Stop on player and check the status update
+  gResp_.flag_ = AMFlags::NONE;
+  player_->Stop();
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(0, gResp_.str_value_.compare("Stopped"));
+
+  auto onNext = std::bind(std::mem_fn(&AudioManagerTest::OnNext), this);
+  auto onPrevious = std::bind(std::mem_fn(&AudioManagerTest::OnPrevious), this);
+  player_->SetNextCb(onNext);
+  player_->SetPreviousCb(onPrevious);
+
+  // Issue Next command and check player callback status variable
+  onNext_ = false;
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto track_next_msg = send_message.mutable_audio_track_next();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Track Next::SENDING MESSAGE:audio_track_next()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Track Next::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Track Next::audio_track_next() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(true, onNext_);
+
+  // Issue Prev command and check player callback status variable
+  onPrev_ = false;
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto track_previous_msg = send_message.mutable_audio_track_previous();
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Track Previous::SENDING MESSAGE:audio_track_previous()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Track Previous::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "Track Previous::audio_track_previous() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(true, onPrev_);
+
+  // Release the media player instance and check the current player instance
+  gResp_.flag_ = AMFlags::NONE;
+  player_.reset(nullptr);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  ASSERT_EQ(0, gResp_.str_value_.compare(""));
+
+  // successful playback of a prompt
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+    prompt_play_msg->set_type("tone");
+    prompt_play_msg->set_name("bluetooth.pairing_success");
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+
+  PromptController *pc =
+      (PromptController *)
+          ipc_service_->audio_manager_.GetPromptControllerObject();
+  ASSERT_EQ(pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
+
+  // playback of a invalid prompt
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+    prompt_play_msg->set_type("tone");
+    prompt_play_msg->set_name("bluetooth_pairing_error");
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+  ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_error"), error_code);
+
+  // playback of two consecutive prompts
+  gResp_.flag_ = AMFlags::NONE;
+  {
+    auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+    prompt_play_msg->set_type("tone");
+    prompt_play_msg->set_name("bluetooth.pairing_success");
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+    }
+  }
+  {
+    auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+    prompt_play_msg->set_type("tone");
+    prompt_play_msg->set_name("bluetooth_pairing_fail");
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+  ASSERT_EQ(pc->exit_map_.at("bluetooth.pairing_success"), pass_code);
+  ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_fail"), pass_code);
+
+  // invalid prompt
+  {
+    auto prompt_play_msg = send_message.mutable_audio_prompt_play();
+    prompt_play_msg->set_type("tone");
+    prompt_play_msg->set_name("bluetooth_pairing_invalid");
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+      if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+        ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  ASSERT_EQ(pc->exit_map_.at("bluetooth_pairing_invalid"), invalid_code);
+#endif
+}
+
+#ifdef WITH_SYSTEMD
+TEST_F(AudioManagerTest, AvrcpControllerTest) {
+  auto pc = (PlayerController *)
+                ipc_service_->audio_manager_.GetPlayerControllerObject();
+  auto player = (adk::MediaPlayer *)pc->GetPlayerObject();
+  pid_t pid;
+
+  std::cout << "AvrcpControllerTest" << std::endl;
+
+  if (adk::MediaPlayer::State::Playing == player->GetState()) {
+    std::cout << "Pause the player first........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+      std::cout << "can't fork, error occured" << std::endl;
+      exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+      // pid == 0 means child process created
+      // getpid() returns process id of calling process
+      std::cout << "child process send pause " << getpid() << std::endl;
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+
+      // sudo dbus-send --session --type=method_call
+      // --dest=org.mpris.MediaPlayer2.am_a2dp_sink /org/mpris/MediaPlayer2
+      // org.mpris.MediaPlayer2.Player.Play
+      execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+            "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+            "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause",
+            NULL);
+      exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+              << std::endl;
+  }
+
+  // Test play
+  std::cout << "testing play........" << std::endl;
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    // pid == 0 means child process created
+    // getpid() returns process id of calling process
+    std::cout << "child process send play " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // sudo dbus-send --session --type=method_call
+    // --dest=org.mpris.MediaPlayer2.am_a2dp_sink /org/mpris/MediaPlayer2
+    // org.mpris.MediaPlayer2.Player.Play
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_EQ(adk::MediaPlayer::State::Playing, player->GetState());
+
+  // Test Pause
+  std::cout << "testing pause........" << std::endl;
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send pause " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause",
+          NULL);
+    exit(0);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_EQ(MediaPlayer::State::Paused, player->GetState());
+
+  // Test Stop
+  std::cout << "testing stop........" << std::endl;
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send play first before sending stop "
+              << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_EQ(adk::MediaPlayer::State::Playing, player->GetState());
+
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    // pid == 0 means child process created
+    // getpid() returns process id of calling process
+    std::cout << "child process send stop " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Stop",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_NE(adk::MediaPlayer::State::Playing, player->GetState());
+
+  // Test PlayPause
+  std::cout << "testing PlayPause........" << std::endl;
+  auto state = player->GetState();
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send PlayPause " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_NE(state, player->GetState());
+
+  state = player->GetState();
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send PlayPause " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for playback status property update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  std::cout << "Playback State:" << state_enum_to_string(player->GetState())
+            << std::endl;
+  ASSERT_NE(state, player->GetState());
+
+  // Test Next
+  std::cout << "testing next........" << std::endl;
+  auto metadata_current = player->GetMetadata();
+  PrintMetadata(metadata_current);
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send Next " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Next",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for metadata update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  auto metadata_new = player->GetMetadata();
+  PrintMetadata(metadata_new);
+  ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
+
+  // Test Previous
+  std::cout << "testing Previous........" << std::endl;
+  metadata_current = player->GetMetadata();
+  pid = fork();
+  if (pid == -1) {
+    std::cout << "can't fork, error occured" << std::endl;
+    exit(EXIT_FAILURE);
+  } else if (pid == 0) {
+    std::cout << "child process send Previous " << getpid() << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    execl("/usr/bin/dbus-send", "dbus-send", "--session", "--print-reply",
+          "--type=method_call", "--dest=org.mpris.MediaPlayer2.am_a2dp_sink",
+          "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Previous",
+          NULL);
+    exit(EXIT_SUCCESS);
+  }
+  std::cout << "wait for metadata update.." << std::endl;
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  metadata_new = player->GetMetadata();
+  PrintMetadata(metadata_new);
+  ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
 }
 
 TEST_F(AudioManagerTest, AvrcpTargetTest_PlaybackControl) {
@@ -1605,8 +2307,7 @@ TEST_F(EffectControllerTest, Signals) {
   // presetreverb_set_preset
   gResp_.flag_ = AMFlags::NONE;
   {
-    auto reverb_preset_set_msg =
-        send_message.mutable_audio_reverb_preset_set();
+    auto reverb_preset_set_msg = send_message.mutable_audio_reverb_preset_set();
     reverb_preset_set_msg->set_preset(4);
     config_->Read(&read_preset, kpr_cur_preset);
     if (send_message.IsInitialized()) {
@@ -1619,7 +2320,7 @@ TEST_F(EffectControllerTest, Signals) {
     }
   }
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  //ASSERT_EQ(AMFlags::REVERB_PRESET_UPDATED, gResp_.flag_);
+  // ASSERT_EQ(AMFlags::REVERB_PRESET_UPDATED, gResp_.flag_);
   ASSERT_EQ(4, gResp_.value_);
 
   ADK_LOG_DEBUG("Line %d ", __LINE__);
@@ -1754,7 +2455,7 @@ TEST_F(EffectControllerTest, Equalizer_PropertyGetPresets) {
     r = sd_bus_message_read_basic(m, 's', &preset);
     EXPECT_GT(r, -1);
     if (i > -1) ASSERT_EQ(preset, presets[i--]);
-    // preset = "";
+    preset = "";
   }
 
   sd_bus_message_unref(m);
@@ -1938,6 +2639,2907 @@ TEST_F(EffectControllerTest, PresetReverb_MethodEnable) {
   EXPECT_GT(r, -1);
   ASSERT_EQ(strcmp("None", preset), 0);
   sd_bus_message_unref(m);
+}
+
+// virtualx soundx unit tests
+
+class VirtualxSoundxTest : public AudioManagerTest {
+ public:
+  sd_bus_message *m = NULL;
+  sd_bus *bus = NULL;
+  const char *read_msg;
+
+ protected:
+  virtual void SetUp() {
+    int r = sd_bus_open_user(&bus);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d VirtualxSoundxTest::%s Failed", __LINE__,
+                    __func__);
+      return;
+    }
+  }
+
+  virtual void TearDown() { sd_bus_flush_close_unref(bus); }
+};
+
+TEST_F(VirtualxSoundxTest, RunSoundxTest) {
+  int r = -1;
+  uint32_t min_uint32_t, max_uint32_t;
+  double min_double, max_double;
+  char *s1, *s2;
+  std::unique_ptr<adk::config::Config> config_ =
+      adk::config::Config::Create(CONFIG_FILENAME);
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Enabled", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Enabled", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int enabled;
+  r = sd_bus_message_read(m, "b", &enabled);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(enabled, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Discard", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Discard", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int discard;
+  r = sd_bus_message_read(m, "b", &discard);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(discard, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightDiscard", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightDiscard", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int heightdiscard;
+  r = sd_bus_message_read(m, "b", &heightdiscard);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightdiscard, 1);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "InModeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(5, max_uint32_t);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME, "InMode", NULL, "u", 5);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "InMode", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t inmode;
+  r = sd_bus_message_read(m, "u", &inmode);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(inmode, 5);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutModeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(4, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutMode", NULL, "u", 4);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutMode", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t outmode;
+  r = sd_bus_message_read(m, "u", &outmode);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(outmode, 4);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "InGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.003906250, min_double);
+  EXPECT_EQ(1.000000000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "InGain", NULL, "d", 1.000000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "InGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double ingain;
+  r = sd_bus_message_read(m, "d", &ingain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(ingain, 1.000000000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.062500000, min_double);
+  EXPECT_EQ(4.00000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutGain", NULL, "d", 4.00000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "OutGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double outgain;
+  r = sd_bus_message_read(m, "d", &outgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(outgain, 4.00000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "DownMixCoEffRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.062500000, min_double);
+  EXPECT_EQ(2.00000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "DownMixCoEff", NULL, "d", 2.00000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "DownMixCoEff", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double downmixcoeff;
+  r = sd_bus_message_read(m, "d", &downmixcoeff);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(downmixcoeff, 2.00000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheightenable;
+  r = sd_bus_message_read(m, "b", &virtualheightenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheightenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightDecorrEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightDecorrEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheightdecorrenable;
+  r = sd_bus_message_read(m, "b", &virtualheightdecorrenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheightdecorrenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightElevfltEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "VirtualHeightElevfltEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheightelevfltenable;
+  r = sd_bus_message_read(m, "b", &virtualheightelevfltenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheightelevfltenable, 1);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "VirtualHeightSurroundEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "VirtualHeightSurroundEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheightsurroundenable;
+  r = sd_bus_message_read(m, "b", &virtualheightsurroundenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheightsurroundenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightToneAdjust", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightToneAdjust", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheighttoneadjust;
+  r = sd_bus_message_read(m, "b", &virtualheighttoneadjust);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheighttoneadjust, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightUpmixEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "VirtualHeightUpmixEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int virtualheightupmixenable;
+  r = sd_bus_message_read(m, "b", &virtualheightupmixenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(virtualheightupmixenable, 1);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixDelayRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(1024, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixDelay", NULL, "u", 1024);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixDelay", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t heightupmixdelay;
+  r = sd_bus_message_read(m, "u", &heightupmixdelay);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightupmixdelay, 1024);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixHpbEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixHpbEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int heightupmixhpbenable;
+  r = sd_bus_message_read(m, "b", &heightupmixhpbenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightupmixhpbenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "HeightUpmixHpbPanRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixHpbPan", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixHpbPan", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double heightupmixhpbpan;
+  r = sd_bus_message_read(m, "d", &heightupmixhpbpan);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightupmixhpbpan, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "HeightUpmixQclsCutGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "HeightUpmixQclsCutGain", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixQclsCutGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double heightupmixqclscutgain;
+  r = sd_bus_message_read(m, "d", &heightupmixqclscutgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightupmixqclscutgain, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "HeightUpmixQclsBoostGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(4.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "HeightUpmixQclsBoostGain", NULL, "d", 4.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "HeightUpmixQclsBoostGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double heightupmixqclsboostgain;
+  r = sd_bus_message_read(m, "d", &heightupmixqclsboostgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(heightupmixqclsboostgain, 4.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCentFrntMixRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCentFrntMix", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCentFrntMix", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizcentfrntmix;
+  r = sd_bus_message_read(m, "d", &tshd2horizcentfrntmix);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizcentfrntmix, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurLevelRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurLevel", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurLevel", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizsurlevel;
+  r = sd_bus_message_read(m, "d", &tshd2horizsurlevel);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurlevel, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizPercurSelEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizPercurSelEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizpercurselenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizpercurselenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizpercurselenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFtrTbhdxEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFtrTbhdxEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizftrtbhdxenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizftrtbhdxenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizftrtbhdxenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFtrTbhdxProcMode", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFtrTbhdxProcMode", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizftrtbhdxprocmode;
+  r = sd_bus_message_read(m, "b", &tshd2horizftrtbhdxprocmode);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizftrtbhdxprocmode, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxSpkSzRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_uint32_t);
+  EXPECT_EQ(12, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxSpkSz", NULL, "u", 12);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxSpkSz", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizfrttbhdxspksz;
+  r = sd_bus_message_read(m, "u", &tshd2horizfrttbhdxspksz);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxspksz, 12);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxDynmsRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxDynms", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxDynms", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizfrttbhdxdynms;
+  r = sd_bus_message_read(m, "d", &tshd2horizfrttbhdxdynms);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxdynms, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxHpEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxHpEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizfrttbhdxhpenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizfrttbhdxhpenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxhpenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxHpOrderRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(1, min_uint32_t);
+  EXPECT_EQ(8, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxHpOrder", NULL, "u", 8);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxHpOrder", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizfrttbhdxhporder;
+  r = sd_bus_message_read(m, "u", &tshd2horizfrttbhdxhporder);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxhporder, 8);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizfrttbhdxbass;
+  r = sd_bus_message_read(m, "d", &tshd2horizfrttbhdxbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxbass, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtTbhdxExtraBassRange", NULL,
+      &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxExtraBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtTbhdxExtraBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizfrttbhdxextrabass;
+  r = sd_bus_message_read(m, "d", &tshd2horizfrttbhdxextrabass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrttbhdxextrabass, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizctrtbhdxenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizctrtbhdxenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxSpkSzRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_uint32_t);
+  EXPECT_EQ(12, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxSpkSz", NULL, "u", 12);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxSpkSz", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizctrtbhdxspksz;
+  r = sd_bus_message_read(m, "u", &tshd2horizctrtbhdxspksz);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxspksz, 12);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxDynmsRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxDynms", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxDynms", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizctrtbhdxdynms;
+  r = sd_bus_message_read(m, "d", &tshd2horizctrtbhdxdynms);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxdynms, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxHpEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxHpEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizctrtbhdxhpenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizctrtbhdxhpenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxhpenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxHpOrderRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(1, min_uint32_t);
+  EXPECT_EQ(8, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxHpOrder", NULL, "u", 8);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxHpOrder", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizctrtbhdxhporder;
+  r = sd_bus_message_read(m, "u", &tshd2horizctrtbhdxhporder);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxhporder, 8);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizctrtbhdxbass;
+  r = sd_bus_message_read(m, "d", &tshd2horizctrtbhdxbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxbass, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrTbhdxExtraBassRange", NULL,
+      &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxExtraBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizCtrTbhdxExtraBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizctrtbhdxextrabass;
+  r = sd_bus_message_read(m, "d", &tshd2horizctrtbhdxextrabass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrtbhdxextrabass, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurtbhdxenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurtbhdxenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxenable, 1);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxProcMode", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxProcMode", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurtbhdxprocmode;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurtbhdxprocmode);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxprocmode, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxSpkSzRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(12, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxSpkSz", NULL, "u", 12);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxSpkSz", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizsurtbhdxspksz;
+  r = sd_bus_message_read(m, "u", &tshd2horizsurtbhdxspksz);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxspksz, 12);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxDynmsRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxDynms", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxDynms", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizsurtbhdxdynms;
+  r = sd_bus_message_read(m, "d", &tshd2horizsurtbhdxdynms);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxdynms, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxHpEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxHpEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurtbhdxhpenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurtbhdxhpenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxhpenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxHpOrderRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(1, min_uint32_t);
+  EXPECT_EQ(8, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxHpOrder", NULL, "u", 8);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxHpOrder", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizsurtbhdxhporder;
+  r = sd_bus_message_read(m, "u", &tshd2horizsurtbhdxhporder);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxhporder, 8);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizsurtbhdxbass;
+  r = sd_bus_message_read(m, "d", &tshd2horizsurtbhdxbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxbass, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurTbhdxExtraBassRange", NULL,
+      &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxExtraBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurTbhdxExtraBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizsurtbhdxextrabass;
+  r = sd_bus_message_read(m, "d", &tshd2horizsurtbhdxextrabass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurtbhdxextrabass, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizLfeTbhdxProcMode", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxProcMode", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizlfetbhdxprocmode;
+  r = sd_bus_message_read(m, "b", &tshd2horizlfetbhdxprocmode);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizlfetbhdxprocmode, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxSpkSzRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(12, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizLfeTbhdxSpkSz", NULL, "u", 12);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizLfeTbhdxSpkSz", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizlfetbhdxspksz;
+  r = sd_bus_message_read(m, "u", &tshd2horizlfetbhdxspksz);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizlfetbhdxspksz, 12);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizLfeTbhdxBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizlfetbhdxbass;
+  r = sd_bus_message_read(m, "d", &tshd2horizlfetbhdxbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizlfetbhdxbass, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.250000, min_double);
+  EXPECT_EQ(4.000000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizLfeTbhdxGain", NULL, "d", 4.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizLfeTbhdxGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizlfetbhdxgain;
+  r = sd_bus_message_read(m, "d", &tshd2horizlfetbhdxgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizlfetbhdxgain, 4.000000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtDefEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtDefEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizfrtdefenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizfrtdefenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrtdefenable, 1);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtDefRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtDef", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtDef", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizfrtdef;
+  r = sd_bus_message_read(m, "d", &tshd2horizfrtdef);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrtdef, 1.0000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurDefEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurDefEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurdefenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurdefenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurdefenable, 1);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurDefRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.000000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurDef", NULL, "d", 1.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurDef", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizsurdef;
+  r = sd_bus_message_read(m, "d", &tshd2horizsurdef);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurdef, 1.000000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrDefEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrDefEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizctrdefenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizctrdefenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrdefenable, 1);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrDefRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.000000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrDef", NULL, "d", 1.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizCtrDef", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizctrdef;
+  r = sd_bus_message_read(m, "d", &tshd2horizctrdef);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizctrdef, 1.000000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizDialogCEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizDialogCEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizdialogcenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizdialogcenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizdialogcenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizDialogCRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.000000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizDialogC", NULL, "d", 1.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizDialogC", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double tshd2horizdialogc;
+  r = sd_bus_message_read(m, "d", &tshd2horizdialogc);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizdialogc, 1.000000);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtShpfEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtShpfEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizfrtshpfenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizfrtshpfenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrtshpfenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizFrtShpfFreqRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(10, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtShpfFreq", NULL, "u", 10);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizFrtShpfFreq", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizfrtshpffreq;
+  r = sd_bus_message_read(m, "u", &tshd2horizfrtshpffreq);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizfrtshpffreq, 10);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurShpfEnable", NULL, "b", 1);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurShpfEnable", NULL, &m, "b");
+  ASSERT_GT(r, -1);
+  int tshd2horizsurshpfenable;
+  r = sd_bus_message_read(m, "b", &tshd2horizsurshpfenable);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurshpfenable, 1);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "Tshd2HorizSurShpfFreqRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0, min_uint32_t);
+  EXPECT_EQ(10, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurShpfFreq", NULL, "u", 10);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "Tshd2HorizSurShpfFreq", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t tshd2horizsurshpffreq;
+  r = sd_bus_message_read(m, "u", &tshd2horizsurshpffreq);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(tshd2horizsurshpffreq, 10);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppFrtSpacehpfFreqRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(80.0000, min_double);
+  EXPECT_EQ(1200.000000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtSpacehpfFreq",
+                          NULL, "d", 1200.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtSpacehpfFreq", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appfrtspacehpffreq;
+  r = sd_bus_message_read(m, "d", &appfrtspacehpffreq);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appfrtspacehpffreq, 1200.000000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppSurSpacehpfFreqRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(80.0000, min_double);
+  EXPECT_EQ(1200.000000, max_double);
+
+  r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurSpacehpfFreq",
+                          NULL, "d", 1200.000000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurSpacehpfFreq", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsurspacehpffreq;
+  r = sd_bus_message_read(m, "d", &appsurspacehpffreq);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsurspacehpffreq, 1200.000000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppFrtTbhdxSpkSizeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(40, min_uint32_t);
+  EXPECT_EQ(600, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxSpkSize", NULL, "u", 600);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxSpkSize", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t appfrttbhdxspksize;
+  r = sd_bus_message_read(m, "u", &appfrttbhdxspksize);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appfrttbhdxspksize, 600);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxGain", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appfrttbhdxgain;
+  r = sd_bus_message_read(m, "d", &appfrttbhdxgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appfrttbhdxgain, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxHprRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxHpr", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxHpr", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appfrttbhdxhpr;
+  r = sd_bus_message_read(m, "d", &appfrttbhdxhpr);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appfrttbhdxhpr, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppFrtTbhdxExtBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxExtBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppFrtTbhdxExtBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appfrttbhdxextbass;
+  r = sd_bus_message_read(m, "d", &appfrttbhdxextbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appfrttbhdxextbass, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppCtrTbhdxSpkSizeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(40, min_uint32_t);
+  EXPECT_EQ(600, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxSpkSize", NULL, "u", 600);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxSpkSize", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t appctrtbhdxspksize;
+  r = sd_bus_message_read(m, "u", &appctrtbhdxspksize);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appctrtbhdxspksize, 600);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxGain", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appctrtbhdxgain;
+  r = sd_bus_message_read(m, "d", &appctrtbhdxgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appctrtbhdxgain, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxHprRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxHpr", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxHpr", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appctrtbhdxhpr;
+  r = sd_bus_message_read(m, "d", &appctrtbhdxhpr);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appctrtbhdxhpr, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppCtrTbhdxExtBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxExtBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppCtrTbhdxExtBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appctrtbhdxextbass;
+  r = sd_bus_message_read(m, "d", &appctrtbhdxextbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appctrtbhdxextbass, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppSurTbhdxSpkSizeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(40, min_uint32_t);
+  EXPECT_EQ(600, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxSpkSize", NULL, "u", 600);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxSpkSize", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t appsurtbhdxspksize;
+  r = sd_bus_message_read(m, "u", &appsurtbhdxspksize);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsurtbhdxspksize, 600);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxGain", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsurtbhdxgain;
+  r = sd_bus_message_read(m, "d", &appsurtbhdxgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsurtbhdxgain, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxHprRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxHpr", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxHpr", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsurtbhdxhpr;
+  r = sd_bus_message_read(m, "d", &appsurtbhdxhpr);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsurtbhdxhpr, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppSurTbhdxExtBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxExtBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSurTbhdxExtBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsurtbhdxextbass;
+  r = sd_bus_message_read(m, "d", &appsurtbhdxextbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsurtbhdxextbass, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppSubTbhdxSpkSizeRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min_uint32_t, s2, "u",
+                          &max_uint32_t);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(40, min_uint32_t);
+  EXPECT_EQ(600, max_uint32_t);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxSpkSize", NULL, "u", 600);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxSpkSize", NULL, &m, "u");
+  ASSERT_GT(r, -1);
+  uint32_t appsubtbhdxspksize;
+  r = sd_bus_message_read(m, "u", &appsubtbhdxspksize);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsubtbhdxspksize, 600);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxGainRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0010, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxGain", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxGain", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsubtbhdxgain;
+  r = sd_bus_message_read(m, "d", &appsubtbhdxgain);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsubtbhdxgain, 1.0000);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxHprRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxHpr", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxHpr", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsubtbhdxhpr;
+  r = sd_bus_message_read(m, "d", &appsubtbhdxhpr);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsubtbhdxhpr, 1.0000);
+
+  r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                          VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+                          VIRTUALX_SOUNDX_DBUS_IF_NAME,
+                          "AppSubTbhdxExtBassRange", NULL, &m, "a{sv}");
+
+  ASSERT_GT(r, -1);
+
+  r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min_double, s2, "d",
+                          &max_double);
+  ASSERT_GT(r, -1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(0.0000, min_double);
+  EXPECT_EQ(1.0000, max_double);
+
+  r = sd_bus_set_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxExtBass", NULL, "d", 1.0000);
+
+  EXPECT_GT(r, 0);
+
+  r = sd_bus_get_property(
+      bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
+      VIRTUALX_SOUNDX_DBUS_IF_NAME, "AppSubTbhdxExtBass", NULL, &m, "d");
+  ASSERT_GT(r, -1);
+  double appsubtbhdxextbass;
+  r = sd_bus_message_read(m, "d", &appsubtbhdxextbass);
+  ASSERT_GT(r, -1);
+
+  EXPECT_EQ(appsubtbhdxextbass, 1.0000);
+  sd_bus_message_unref(m);
+}
+
+// virtualx Mcdynamics unit test
+class VirtualxMCDynamicsTest : public AudioManagerTest {
+ public:
+  sd_bus_message *m = NULL;
+  sd_bus *bus = NULL;
+  const char *read_msg;
+
+ protected:
+  virtual void SetUp() {
+    int r = sd_bus_open_user(&bus);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d VirtualxMCDynamicsTest::%s Failed", __LINE__,
+                    __func__);
+      return;
+    }
+  }
+
+  virtual void TearDown() { sd_bus_flush_close_unref(bus); }
+};
+TEST_F(VirtualxMCDynamicsTest, MCDynamics_PropertyEnabled) {
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "Enabled", NULL, "b", 1);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "Enabled", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    int enabled;
+    r = sd_bus_message_read(m, "b", &enabled);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(enabled, 1);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlIoModeRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(5, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlIoMode", NULL, "u", 5);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlIoMode", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhliomode;
+    r = sd_bus_message_read(m, "u", &mbhliomode);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhliomode, 5);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVolEnable", NULL, "b", 1);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVolEnable", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    int mbhlmvolenable;
+    r = sd_bus_message_read(m, "b", &mbhlmvolenable);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmvolenable, 1);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlMVolStepRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(100, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVol", NULL, "u", 100);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVol", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlmvol;
+    r = sd_bus_message_read(m, "u", &mbhlmvol);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmvol, 100);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVolMute", NULL, "b", 1);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMVolMute", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    int mbhlmvolmute;
+    r = sd_bus_message_read(m, "b", &mbhlmvolmute);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmvolmute, 1);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlEnable", NULL, "b", 1);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlEnable", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    int mbhlenable;
+    r = sd_bus_message_read(m, "b", &mbhlenable);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlenable, 1);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlOutputGainRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.0000, min);
+    EXPECT_EQ(1.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlOutputGain", NULL, "d", 1.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlOutputGain", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhloutputgain;
+    r = sd_bus_message_read(m, "d", &mbhloutputgain);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhloutputgain, 1.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlAntiClipRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.0000, min);
+    EXPECT_EQ(1.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlAntiClip", NULL, "d", 1.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlAntiClip", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlanticlip;
+    r = sd_bus_message_read(m, "d", &mbhlanticlip);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlanticlip, 1.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlCompAttacksRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(100, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlCompAttacks", NULL, "u", 100);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlCompAttacks", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlcompattacks;
+    r = sd_bus_message_read(m, "u", &mbhlcompattacks);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlcompattacks, 100);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlLowCompDecayRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(100, min);
+    EXPECT_EQ(2000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlLowCompDecay", NULL, "u", 2000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlLowCompDecay", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhllowcompdecay;
+    r = sd_bus_message_read(m, "u", &mbhllowcompdecay);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhllowcompdecay, 2000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlMidCompDecayRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(100, min);
+    EXPECT_EQ(2000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMidCompDecay", NULL, "u", 2000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMidCompDecay", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlmidcompdecay;
+    r = sd_bus_message_read(m, "u", &mbhlmidcompdecay);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmidcompdecay, 2000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlHighCompDecayRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(100, min);
+    EXPECT_EQ(2000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlHighCompDecay", NULL, "u", 2000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlHighCompDecay", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlhighcompdecay;
+    r = sd_bus_message_read(m, "u", &mbhlhighcompdecay);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlhighcompdecay, 2000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlCompRatioRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(1.0000, min);
+    EXPECT_EQ(20.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlCompRatio", NULL, "d", 20.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlCompRatio", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlcompratio;
+    r = sd_bus_message_read(m, "d", &mbhlcompratio);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlcompratio, 20.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlModeRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(3, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMode", NULL, "u", 3);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMode", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlmode;
+    r = sd_bus_message_read(m, "u", &mbhlmode);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmode, 3);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlBoostRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.00025, min);
+    EXPECT_EQ(4000.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlBoost", NULL, "d", 4000.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlBoost", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlboost;
+    r = sd_bus_message_read(m, "d", &mbhlboost);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlboost, 4000.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlLowCrossRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(16, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlLowCross", NULL, "u", 16);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlLowCross", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhllowcross;
+    r = sd_bus_message_read(m, "u", &mbhllowcross);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhllowcross, 16);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlMidCrossRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    uint32_t min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "u", &min, s2, "u", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0, min);
+    EXPECT_EQ(9, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMidCross", NULL, "u", 9);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMidCross", NULL, &m, "u");
+    ASSERT_GT(r, -1);
+    uint32_t mbhlmidcross;
+    r = sd_bus_message_read(m, "u", &mbhlmidcross);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmidcross, 9);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlLowCompThreshRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.000065, min);
+    EXPECT_EQ(1.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlLowCompThresh", NULL, "d", 1.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlLowCompThresh", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhllowcompthresh;
+    r = sd_bus_message_read(m, "d", &mbhllowcompthresh);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhllowcompthresh, 1.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlMidCompThreshRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.000065, min);
+    EXPECT_EQ(1.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlMidCompThresh", NULL, "d", 1.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlMidCompThresh", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlmidcompthresh;
+    r = sd_bus_message_read(m, "d", &mbhlmidcompthresh);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlmidcompthresh, 1.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlHighCompThreshRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(0.000065, min);
+    EXPECT_EQ(1.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlHighCompThresh", NULL, "d", 1.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlHighCompThresh", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlhighcompthresh;
+    r = sd_bus_message_read(m, "d", &mbhlhighcompthresh);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlhighcompthresh, 1.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlCompMakeUpGainRange", NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(1.0000, min);
+    EXPECT_EQ(8.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                                VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                                "MbhlCompMakeUpGain", NULL, "d", 8.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "MbhlCompMakeUpGain", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double mbhlcompmakeupgain;
+    r = sd_bus_message_read(m, "d", &mbhlcompmakeupgain);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(mbhlcompmakeupgain, 8.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "SoundXAppFrtMcdynLowCrossRange",
+        NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(40.0000, min);
+    EXPECT_EQ(600.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "SoundXAppFrtMcdynLowCross", NULL,
+        "d", 600.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                            "SoundXAppFrtMcdynLowCross", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double soundxappfrtmcdynlowcross;
+    r = sd_bus_message_read(m, "d", &soundxappfrtmcdynlowcross);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(soundxappfrtmcdynlowcross, 600.0000);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_get_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "SoundXAppFrtMcdynMidCrossRange",
+        NULL, &m, "a{sv}");
+
+    ASSERT_GT(r, -1);
+
+    char *s1, *s2;
+    double min, max;
+    r = sd_bus_message_read(m, "a{sv}", 2, s1, "d", &min, s2, "d", &max);
+    ASSERT_GT(r, -1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(800.0000, min);
+    EXPECT_EQ(10000.0000, max);
+    sd_bus_message_unref(m);
+  }
+
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+        VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, "SoundXAppFrtMcdynMidCross", NULL,
+        "d", 10000.0000);
+
+    ASSERT_GT(r, -1);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
+                            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
+                            "SoundXAppFrtMcdynMidCross", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double soundxappfrtmcdynmidcross;
+    r = sd_bus_message_read(m, "d", &soundxappfrtmcdynmidcross);
+    EXPECT_GT(r, -1);
+
+    EXPECT_EQ(soundxappfrtmcdynmidcross, 10000.0000);
+    sd_bus_message_unref(m);
+  }
 }
 class DapTest : public AudioManagerTest {
  public:
@@ -3286,6 +6888,6 @@ TEST_F(TrumpetTest, RunTrumpetTest) {
 }  // namespace adk
 
 int main(int argc, char **argv) {
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
 }
