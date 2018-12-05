@@ -36,6 +36,7 @@
 #    include <systemd/sd-bus.h>
 #    include "player-controller.h"
 #    include "prompt-controller.h"
+#    include "device-controller.h"
 #endif
 
 #include <adk/config/config.h>
@@ -58,6 +59,7 @@ struct AudioManager::Private {
 #ifdef HAVE_SYSTEMD
         , player_controller_(impl)
         , prompt_controller_(impl)
+        , device_controller_(impl)
 #endif
     {
         config_ = adk::config::Config::Create(CONFIG_FILENAME);
@@ -72,6 +74,7 @@ struct AudioManager::Private {
 #ifdef HAVE_SYSTEMD
     PlayerController player_controller_;
     PromptController prompt_controller_;
+    DeviceController device_controller_;
 
     std::thread dbus_thread_;
     sd_bus* dbus_conn_;
@@ -138,6 +141,7 @@ void AudioManager::Stop() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Deinit();
     priv_->prompt_controller_.Deinit();
+    priv_->device_controller_.Deinit();
 
     eventfd_write(priv_->stop_fd_, 1ULL);
     priv_->stop_fd_ = -1;
@@ -160,6 +164,7 @@ void AudioManager::Start() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
+    priv_->device_controller_.Init();
 #endif
 
     priv_->global_controller_.Init();
@@ -270,6 +275,7 @@ bool AudioManager::RunReceiver() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddListeners();
     priv_->prompt_controller_.AddListeners();
+    priv_->device_controller_.AddListeners();
 #endif
     return true;
 }
@@ -280,6 +286,7 @@ void AudioManager::RunSender() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddSender();
     priv_->prompt_controller_.AddSender();
+    priv_->device_controller_.AddSender();
 #endif
 }
 

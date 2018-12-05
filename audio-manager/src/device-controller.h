@@ -1,0 +1,140 @@
+/*
+ * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *     * Redistributions of source code must retain the above copyright
+ *       notice, this list of conditions and the following disclaimer.
+ *     * Redistributions in binary form must reproduce the above
+ *       copyright notice, this list of conditions and the following
+ *       disclaimer in the documentation and/or other materials provided
+ *       with the distribution.
+ *     * Neither the name of The Linux Foundation nor the names of its
+ *       contributors may be used to endorse or promote products derived
+ *       from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+/*************************************************************
+ *  @file    device-controller.h
+ *  @brief   brief description
+ *
+ *  DESCRIPTION
+ *    description
+ ***************************************************************/
+#ifndef AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
+#define AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
+
+#include <pulse/pulseaudio.h>
+#include <list>
+#include "adk/mediaplayer.h"
+#include "audio-manager.h"
+#include "device-arm-loopback.h"
+#include "device-ioevents-handler.h"
+
+enum class BtMode {
+    SPLIT = 0,
+    NON_SPLIT,
+};
+
+enum class LoopbackMode {
+    ARM = 0,
+    DSP,
+};
+
+class DeviceController : public adk::audiomanager::IController {
+ public:
+    DeviceController(adk::audiomanager::IAudioManager &audio_manager);
+    ~DeviceController();
+
+    virtual void AddListeners();
+    virtual void AddSender();
+    virtual void Init();
+    virtual void Deinit();
+
+    pa_context *GetPAContext();
+
+    std::list<std::string> &GetSupportedSources();
+    std::list<std::string> &GetSupportedSinks();
+    std::string GetSelectedSource();
+    std::list<std::string> &GetSelectedSinks();
+    std::string GetBluetoothSourceDevice();
+
+    void UpdateSource(std::string src_name);
+    void UpdateSinks(std::list<std::string> &snk_names);
+
+    std::unique_ptr<adk::MediaPlayer> AcquirePlayer();
+    void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
+
+ private:
+    adk::audiomanager::IAudioManager &audio_manager_;
+    IOEventsHandler io_event_handler_;
+
+    LoopbackMode active_mode_;
+    //DSPLoopback dsp_loopback_;
+    ARMLoopback arm_loopback_;
+
+    //PulseClient pulse_client_;
+
+#ifdef HAVE_SYSTEMD
+    sd_bus *dbus_conn_;
+    sd_bus_slot *slot_;
+#endif
+    uint32_t sources_cnt_;
+    uint32_t sinks_cnt_;
+    std::list<std::string> sources_;
+    std::list<std::string> sinks_;
+
+    std::string selected_source_;
+    std::list<std::string> selected_sinks_;
+
+    std::unique_ptr<adk::MediaPlayer> player_;
+
+    std::string bt_src_name_;
+    uint32_t bt_src_id_ = PA_INVALID_INDEX;
+
+    //Static Configurations
+    BtMode bt_mode_;
+    bool isDtsDolby_;
+
+    //Runtime Configurations
+    bool isAllplay_;
+
+    /// Pulse audio specific members
+    pa_threaded_mainloop *mainloop_ = NULL;
+    pa_mainloop_api *mainloop_api_ = NULL;
+    pa_context *context_ = NULL;
+
+    bool bPAReady_ = false;
+    int default_sink_id = 0;
+
+    bool PAInit();
+    void PAQuit(int ret = 0);
+    int PARun();
+
+    LoopbackMode PredictForSource(std::string src_name);
+    LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
+
+    void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index);
+    void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
+
+    // These are members so they have access to private members
+    static void context_state_callback(pa_context *c, void *userdata);
+    static void pa_simple_cb(pa_context *c, int success, void *userdata);
+    static void pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t t, uint32_t idx, void *userdata);
+    static void pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
+};
+
+#endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

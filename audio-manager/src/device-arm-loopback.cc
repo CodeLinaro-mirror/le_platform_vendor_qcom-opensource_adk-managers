@@ -1,0 +1,94 @@
+/*
+ * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *     * Redistributions of source code must retain the above copyright
+ *       notice, this list of conditions and the following disclaimer.
+ *     * Redistributions in binary form must reproduce the above
+ *       copyright notice, this list of conditions and the following
+ *       disclaimer in the documentation and/or other materials provided
+ *       with the distribution.
+ *     * Neither the name of The Linux Foundation nor the names of its
+ *       contributors may be used to endorse or promote products derived
+ *       from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "device-arm-loopback.h"
+#include "adk/log.h"
+#include "device-controller.h"
+
+ARMLoopback::ARMLoopback(
+    DeviceController &device_controller)
+    : device_controller_(device_controller) {
+}
+
+ARMLoopback::~ARMLoopback() {
+    TeardownLoopback();
+}
+
+void ARMLoopback::CreateLoopback() {
+    if (loopback_id_ != PA_INVALID_INDEX) {
+        // There is a existing ARM loopback which first needs to the removed
+        pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
+        // TODO: Should we wait for successful unloading ???
+    }
+
+    // Set the Source Device port to selected src incase of linein/hdmi/spdif
+    // if the source is BT, it has to be setup upon availability of the bt source device
+
+    std::string src = device_controller_.GetSelectedSource();
+    if (src != "bluetooth") {
+        // Set the qahw source device active port to the selected port
+        pa_context_set_source_port_by_name(device_controller_.GetPAContext(), "regular0", src.c_str(), simple_cb, NULL);
+        // TODO: need to wait for set port cb
+        // Create a Loopback module from Selected Source to the default sink
+        pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular0", load_module_cb, this);
+    } else if (src == "bluetooth") {
+        // Get the Bluetooth Source Device and create a loopback
+        std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
+        if (!(pa_bt_dev_name == "")) {
+            std::string arg_src = "source=" + pa_bt_dev_name;
+            pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
+        }
+    }
+}
+
+void ARMLoopback::TeardownLoopback() {
+    if (loopback_id_ != PA_INVALID_INDEX) {
+        // There is a existing ARM loopback which first needs to the removed
+        pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
+        // TODO: Should we wait for successful unloading ???
+    }
+}
+
+void ARMLoopback::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
+    ARMLoopback *alb = static_cast<ARMLoopback *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO("Loopback Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        return;
+    }
+    alb->loopback_id_ = idx;
+    ADK_LOG_INFO("Loopback Module load Successfull with ID %u\n", idx);
+}
+
+void ARMLoopback::simple_cb(pa_context *c, int success, void *userdata) {
+    if (success) {
+        ADK_LOG_INFO("%s Success\n", __func__);
+    } else {
+        ADK_LOG_INFO("%s Failure\n", __func__);
+    }
+}

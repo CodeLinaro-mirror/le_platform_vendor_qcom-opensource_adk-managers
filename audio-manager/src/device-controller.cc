@@ -1,0 +1,370 @@
+/*
+ * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *     * Redistributions of source code must retain the above copyright
+ *       notice, this list of conditions and the following disclaimer.
+ *     * Redistributions in binary form must reproduce the above
+ *       copyright notice, this list of conditions and the following
+ *       disclaimer in the documentation and/or other materials provided
+ *       with the distribution.
+ *     * Neither the name of The Linux Foundation nor the names of its
+ *       contributors may be used to endorse or promote products derived
+ *       from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "device-controller.h"
+#include "adk/log.h"
+#include "device-ioevents-handler.h"
+
+#include <condition_variable>
+#include <regex>
+#include <tuple>
+
+DeviceController::DeviceController(
+    adk::audiomanager::IAudioManager &audio_manager)
+    : audio_manager_(audio_manager)
+    , io_event_handler_(audio_manager, *this)
+    , arm_loopback_(*this) {
+}
+
+void DeviceController::Init() {
+    io_event_handler_.Init();
+
+    // Get the Supported Sources and Sinks from the DB as per OEM configuration
+    // The List can also be populated from PA's supported ports/Sources names
+    sources_cnt_ = 4;
+    sinks_cnt_ = 2;
+    sources_.push_back("none");
+    sources_.push_back("hdmi-in");
+    sources_.push_back("spdif-in");
+    sources_.push_back("linein");
+    sources_.push_back("bluetooth");
+
+    sinks_.push_back("speaker");
+    sinks_.push_back("bluetooth");
+    isAllplay_ = true;
+    selected_source_ = "none";
+    selected_sinks_.push_back("speaker");
+    io_event_handler_.SourceUpdated();
+    io_event_handler_.SinksUpdated();
+
+    if (!PAInit())
+        PAQuit();
+    PARun();
+}
+
+void DeviceController::Deinit() {
+    PAQuit();
+}
+
+void DeviceController::AddListeners() {
+    // Add the Command and Status messages which are of interest to the
+    // DeviceController with audio manager object
+    io_event_handler_.AddIPCListeners();
+}
+
+void DeviceController::AddSender() {
+}
+
+std::list<std::string> &DeviceController::GetSupportedSources() {
+    return sources_;
+}
+
+std::list<std::string> &DeviceController::GetSupportedSinks() {
+    return sinks_;
+}
+
+std::string DeviceController::GetSelectedSource() {
+    return selected_source_;
+}
+
+std::list<std::string> &DeviceController::GetSelectedSinks() {
+    return selected_sinks_;
+}
+
+std::string DeviceController::GetBluetoothSourceDevice() {
+    if (bt_src_id_ != PA_INVALID_INDEX)
+        return bt_src_name_;
+    return "";
+}
+
+void DeviceController::UpdateSource(std::string src_name) {
+    LoopbackMode mode = LoopbackMode::DSP;
+    //Predict the Mode for current Sink configuration + selected source
+    if ((LoopbackMode::ARM == PredictForSource(src_name)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
+        mode = LoopbackMode::ARM;
+    }
+
+    selected_source_ = src_name;
+
+    switch (mode) {
+        case LoopbackMode::ARM: {
+            //dsp_loopback_.TeardownLoopback();
+            arm_loopback_.CreateLoopback();
+        } break;
+        case LoopbackMode::DSP: {
+            arm_loopback_.TeardownLoopback();
+            //dsp_loopback_.CreateLoopback();
+        } break;
+    }
+    active_mode_ = mode;
+    io_event_handler_.SourceUpdated();
+}
+
+void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
+    LoopbackMode mode = LoopbackMode::DSP;
+    //Predict the Mode for current Sink configuration + selected source
+    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(snk_names))) {
+        mode = LoopbackMode::ARM;
+    }
+
+    selected_sinks_ = snk_names;
+
+    // Set the Sink Hierarchy to cater other system application
+    //UpdateSinkHierarchy();
+
+    switch (mode) {
+        case LoopbackMode::ARM: {
+            //dsp_loopback_.TeardownLoopback();
+            arm_loopback_.CreateLoopback();
+        } break;
+        case LoopbackMode::DSP: {
+            arm_loopback_.TeardownLoopback();
+            //dsp_loopback_.CreateLoopback();
+        } break;
+    }
+    active_mode_ = mode;
+    io_event_handler_.SinksUpdated();
+}
+
+LoopbackMode DeviceController::PredictForSource(std::string src_name) {
+    if (isAllplay_)
+        return LoopbackMode::ARM;
+    if (src_name == "hdmi-in" || src_name == "spdif-in") {
+        if (isDtsDolby_) {
+            return LoopbackMode::ARM;
+        }
+    }
+    if (src_name == "bluetooth") {
+        switch (bt_mode_) {
+            case BtMode::SPLIT:
+                return LoopbackMode::DSP;
+                break;
+            case BtMode::NON_SPLIT:
+                return LoopbackMode::ARM;
+                break;
+        }
+    }
+    return LoopbackMode::DSP;
+}
+
+LoopbackMode DeviceController::PredictForSinks(std::list<std::string> &snk_names) {
+    if (isAllplay_)
+        return LoopbackMode::ARM;
+    auto it = snk_names.begin();
+    if (snk_names.size() == 1) {
+        if (*it == "speaker") {
+            return LoopbackMode::DSP;
+        }
+    }
+    it = std::find(snk_names.begin(), snk_names.end(), "bluetooth");
+    if (it != snk_names.end()) {
+        switch (bt_mode_) {
+            case BtMode::SPLIT:
+                return LoopbackMode::DSP;
+                break;
+            case BtMode::NON_SPLIT:
+                return LoopbackMode::ARM;
+                break;
+        }
+    }
+    return LoopbackMode::DSP;
+}
+
+void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index) {
+    // Update the name and index of the new BT Source
+    bt_src_name_ = bt_src_name;
+    bt_src_id_ = index;
+
+    // Check if the current source is BT or there's a auto source option set then create a loopback for the Added Device
+    if (selected_source_ == "bluetooth" && active_mode_ == LoopbackMode::ARM) {
+        arm_loopback_.CreateLoopback();
+    }
+}
+
+void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index) {
+    // Update the name and index of the new BT Source
+    bt_src_name_ = "";
+    bt_src_id_ = PA_INVALID_INDEX;
+
+    // Check if the current source is BT or there's a auto source option set then create a loopback for the Added Device
+    if (selected_source_ == "bluetooth" && active_mode_ == LoopbackMode::ARM) {
+        arm_loopback_.TeardownLoopback();
+    }
+}
+
+pa_context *DeviceController::GetPAContext() {
+    if (bPAReady_) {
+        return context_;
+    }
+    return NULL;
+}
+
+void DeviceController::context_state_callback(pa_context *c, void *userdata) {
+    assert(c && userdata);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    pa_operation *o;
+
+    switch (pa_context_get_state(c)) {
+        case PA_CONTEXT_CONNECTING:
+        case PA_CONTEXT_AUTHORIZING:
+        case PA_CONTEXT_SETTING_NAME:
+            break;
+
+        case PA_CONTEXT_READY:
+            ADK_LOG_INFO("PulseAudio connection established\n");
+            dc->bPAReady_ = true;
+            pa_operation_unref(pa_context_subscribe(dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
+            pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb, userdata);
+            break;
+
+        case PA_CONTEXT_TERMINATED:
+            dc->PAQuit(0);
+            ADK_LOG_INFO("PulseAudio connection terminated\n");
+            break;
+
+        case PA_CONTEXT_FAILED:
+            ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
+            dc->PAQuit(1);
+            break;
+    }
+}
+
+bool DeviceController::PAInit() {
+    mainloop_ = pa_threaded_mainloop_new();
+
+    if (!mainloop_) {
+        ADK_LOG_ERROR("%s pa_mainloop_new() failed\n", __func__);
+        return false;
+    }
+
+    mainloop_api_ = pa_threaded_mainloop_get_api(mainloop_);
+    context_ = pa_context_new(mainloop_api_, "AM-DeviceController");
+    if (!context_) {
+        ADK_LOG_ERROR("%s pa_context_new() failed\n", __func__);
+        return false;
+    }
+
+    pa_context_set_state_callback(context_, context_state_callback, this);
+    if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
+        ADK_LOG_ERROR("%s pa_context_connect() failed: %s\n", __func__, pa_strerror(pa_context_errno(context_)));
+        return false;
+    }
+    return true;
+}
+
+void DeviceController::PAQuit(int ret) {
+    if (context_) {
+        pa_context_unref(context_);
+        context_ = NULL;
+    }
+
+    if (mainloop_) {
+        pa_threaded_mainloop_stop(mainloop_);
+        pa_threaded_mainloop_free(mainloop_);
+        mainloop_ = NULL;
+    }
+}
+
+int DeviceController::PARun() {
+    int ret = 1;
+
+    ret = pa_threaded_mainloop_start(mainloop_);
+    if (ret < 0)
+        ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
+
+    return ret;
+}
+
+void DeviceController::pa_simple_cb(pa_context *c, int success, void *userdata) {
+    if (success) {
+        ADK_LOG_INFO("%s Success\n", __func__);
+    } else {
+        ADK_LOG_INFO("%s Failure\n", __func__);
+    }
+}
+
+void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    std::string src_name = si->name;
+
+    if ((src_name.find("bluez_source") >= 0) && (src_name.find("monitor") == std::string::npos)) {
+        // BT source device is Added/Connected
+        dc->BluetoothSourceDeviceAdded(src_name, si->index);
+    }
+}
+
+void DeviceController::pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t type, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+    unsigned evt_type = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
+
+    switch (facility) {
+        case PA_SUBSCRIPTION_EVENT_SINK: {
+        } break;
+        case PA_SUBSCRIPTION_EVENT_SOURCE: {
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    // Get the new source's information
+                    pa_operation_unref(pa_context_get_source_info_by_index(dc->context_, idx, pa_src_new_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    if (dc->bt_src_id_ == idx) {
+                        dc->BluetoothSourceDeviceRemoved(dc->bt_src_name_, idx);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        } break;
+        case PA_SUBSCRIPTION_EVENT_SINK_INPUT: {
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    break;
+                default:
+                    break;
+            }
+        } break;
+        default:
+            // Got event we aren't expecting.
+            break;
+    }
+}
+
+DeviceController::~DeviceController() = default;
