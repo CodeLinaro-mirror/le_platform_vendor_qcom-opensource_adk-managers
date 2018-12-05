@@ -99,10 +99,16 @@ class ButtonConfig {
   std::string GetButtonName(const KeyCombo& key_combo) const;
 
   /**
-   * @brief Get the path to the device to read input events from.
-   * @returns Path to input event device.
+   * @brief Get the number of devices to read input events from.
+   * @returns Number of input event devices.
    */
-  std::string GetInputDevicePath() const;
+  unsigned int GetInputDeviceCount() const;
+
+  /**
+   * @brief Get the paths to the devices to read input events from.
+   * @returns Paths to input event devices.
+   */
+  std::set<std::string> GetInputDevicePaths() const;
 
  private:
   struct Private;
