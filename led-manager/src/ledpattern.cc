@@ -856,6 +856,143 @@ void WaveLEDPattern::ThreadFn() {
   }
 }
 
+// Implementation for Quad Indication patterns
+QuadLEDPattern::~QuadLEDPattern() {}
+
+QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
+        double head_size, int second_offset,
+        double rps,
+        int repetitions,
+        std::shared_ptr<AppFunctionInterface> group)
+    : first_rgb_(first_rgb), second_rgb_(second_rgb), back_rgb_(back_rgb),
+      head_size_(head_size), second_offset_(second_offset),
+      rps_ (rps),
+      repetitions_(repetitions),
+      thread_started_(false), LedPattern(group) {
+  // Initialise the thread state variables including the flag to stop
+  // the LED pattern thread.
+  thread_started_ = false;
+  stop_thread_ = false;
+  if (second_offset_ < 0) {
+      second_offset_ = 0;
+  } else if (second_offset_ > 360) {
+      second_offset_ = 360;
+  }
+  if (repetitions_ < 0) {
+      repetitions_ = 0;
+  }
+  if (head_size_ > 1.0) {
+      head_size_ = 1.0;
+  } else if (head_size_ < 0.0 ) {
+      head_size_ = 0.0;
+  }
+}
+
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void QuadLEDPattern::Start(void) {
+    if (thread_started_) {
+      Stop();
+    }
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&QuadLEDPattern::ThreadFn, this);
+
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+void QuadLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+void QuadLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+      thread_started_ = false;
+    return;
+  }
+  double vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
+  int offset = 0;
+
+  bool toggle = false;
+  int loops = repetitions_;
+
+  // animation consists of 2 lots of 2 steps.
+  // First, the head starts at pos 0, and moves to 0.25 (ie, 1 quarter circle)
+  // Once at 0.25, the direction is reversed and the head moves back to 0.
+  // After completing 1 "there and back" animation, the starting point is
+  // changed from "offset 0" in the LED group to the variable offset as
+  // supplied when the pattern was created. The control of these 2 offsets
+  // is handled with the "toggle" flag.
+  //
+  // The LED group should set LEDs from 0.25 to head to back_rgb
+  // Then from head to head - head_length to head_rgb
+  // Then set the rest until 0 to body_rgb.
+
+  int animation_sm = 0; // 0 = moving to target, 1 = moving back to origin
+  double head_pos = 0.0;
+  int frame_wait = 0;  // Used to pause the animation
+
+  while (!stop_thread_) {
+    group()->GetLedGroup()->SetQuad(first_rgb_, second_rgb_, back_rgb_,
+            head_pos, head_size_, offset / 360.0);
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds)kUpdateRate);
+      // stop_thread can be set by the interrupting thread
+    }
+
+    if (frame_wait == 0) {
+        head_pos += vel;
+        // Move in one direction until the head is near the end but
+        // not out of sight then change direction and repeat.
+        // Check 1: Have we moved "there"?
+        if (head_pos >= kQuadReturnPoint) {
+            head_pos = kQuadReturnPoint;
+            vel = -vel;
+            // Set the animation pause duration
+            frame_wait = (head_size_ * 1000.0) / kUpdateRate;
+        } else if (head_pos < 0.0) {  // Check 2, have we moved "back"?
+            head_pos = 0.0;
+            vel = -vel;
+            // Set the animation pause duration
+            frame_wait = (head_size_ * 1000.0) / kUpdateRate;
+            --loops;
+            // We have completed a "there-and-back" phase, now toggle
+            // between the two offsets which define where "LED 0" is.
+            if (toggle) {
+                offset = second_offset_;
+            } else {
+                offset = 0;
+            }
+            toggle = !toggle;
+        }
+    } else {
+        // Do nothing; this pauses the animation.
+        --frame_wait;
+    }
+
+    // Now check if we have completed all the repetitions as long as we
+    // are not in infinite loop mode.
+    if (repetitions_ && (loops == 0)) {
+      stop_thread_ = true;
+      group()->GetLedGroup()->SetQuad(first_rgb_, second_rgb_, back_rgb_,
+              0.0, head_size_, offset);
+    }
+  }
+}
 
 AppFunctionInterface::~AppFunctionInterface() {}
 

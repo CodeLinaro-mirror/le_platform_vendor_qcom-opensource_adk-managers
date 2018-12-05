@@ -313,5 +313,49 @@ void LedGroup::SetWave(RGB first, RGB second,
     }
 }
 
+// Set the LEDs in the group to a "quad" pattern so called because the
+// first/second and back colours are set the same in each quadrant.
+void LedGroup::SetQuad(RGB first, RGB second, RGB back,
+        double head_pos, double head_size, double offset) {
+
+  clip(&offset);
+  clip(&head_pos);
+  clip(&head_pos);
+
+  int offs = offset * led_list_.size();
+
+  int head_index = scale_and_round(led_list_.size(), head_pos);
+  head_index = head_index % led_list_.size();
+  int head_length = scale_and_round(led_list_.size(), head_size);
+  int body_index = head_index - head_length;
+
+  int max = led_list_.size() - 1;
+  int half = led_list_.size() / 2;
+
+  RGB col(0,0,0);
+
+  // Draw a quarter but replicate the design accross both symmetries
+  // For each LED[i], also draw LED[(max-i)]
+  // and LED[max/2 -i] and LED[max/2 + i]
+  for (int i = 0; i < led_list_.size() / 4; ++i) {
+      if (i >= head_index ) {
+           col = back;
+      } else if (i >= body_index) {
+          col = second;
+      } else {
+          col = first;
+      }
+
+      int i1 = i + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (max- i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (led_list_.size()/2 - 1 - i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (led_list_.size()/2 + i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+    }
+}
+
 }  // namespace led
 }  // namespace adk
