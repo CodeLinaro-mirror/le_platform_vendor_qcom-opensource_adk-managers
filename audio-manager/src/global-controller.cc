@@ -33,6 +33,8 @@
 #include <condition_variable>
 #include <regex>
 #include <tuple>
+#include <fstream>
+#include <cstdlib>
 
 using namespace std::placeholders;
 
@@ -116,7 +118,52 @@ int GlobalController::property_set_mute(
 }
 #endif
 
+int GlobalController::FileWrite(std::string filename, std::string data) {
+    std::ofstream fout(filename.c_str());
+    if(!fout)
+        return -1;
+
+    fout << data;
+    fout.close();
+
+    return 1;
+}
+
+std::string GlobalController::FileRead(std::string filename) {
+    std::string buffer;
+    std::ifstream fin(filename.c_str());
+    if (!fin)
+        return buffer;
+
+    fin >> buffer;
+    fin.close();
+    return buffer;
+}
+
+void GlobalController::GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value) {
+    /// Create gpio for Mic Mute.
+    int res = FileWrite("/sys/class/gpio/export", std::to_string(gpio_num));
+    if (res < 0)
+        ADK_LOG_ERROR("Unable to open export file\n");
+
+    // Set GPIO Direction.
+    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/direction", dir);
+    if (res < 0)
+        ADK_LOG_ERROR("Unable to open gpio direction file\n");
+
+    // Set GPIO Edge.
+    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/edge", edge);
+    if (res < 0)
+        ADK_LOG_ERROR("Unable to open gpio edge file\n");
+
+    // Set GPIO Value.
+    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/value", value);
+    if (res < 0)
+        ADK_LOG_ERROR("Unable to open gpio value file\n");
+}
+
 void GlobalController::Init() {
+    /// Load database vlaues.
     if (audio_manager_.Load(kVolume, &db_volume_)) {
         db_volume_ = (db_volume_ < 0.0) ? 0.0 : (db_volume_ > 1.0) ? 1.0 : db_volume_;
         ADK_LOG_INFO("Initial Volume: %lf\n", db_volume_);
@@ -131,6 +178,22 @@ void GlobalController::Init() {
         ADK_LOG_INFO("Unable to load initial mute from database\n");
         db_mute_ = false;
     }
+
+    if (audio_manager_.Load(kMicMute, &db_mic_mute_))
+        ADK_LOG_INFO("Initial Mic Mute: %d\n", db_mic_mute_);
+    else {
+        ADK_LOG_INFO("Unable to load initial mic mute from database\n");
+        db_mic_mute_ = false;
+    }
+
+    if (audio_manager_.Load(kMicMuteGPIO, &db_mic_mute_gpio_)) {
+        ADK_LOG_INFO("Mic Mute GPIO value: %d\n", db_mic_mute_gpio_);
+    } else {
+        ADK_LOG_INFO("Unable to load mic mute gpio value from database\n");
+        db_mic_mute_gpio_ = 79;
+    }
+
+    GPIOInit(db_mic_mute_gpio_, "out", "none", (db_mic_mute_ == true) ? "0" : "1");
 
     if (!PAInit())
         PAQuit();
@@ -182,6 +245,10 @@ void GlobalController::AddListeners() {
         std::bind(&GlobalController::HandleAudioVolumeUp, this, _1));
     audio_manager_.AddMessageListener(AdkMessage::kAudioVolumeDown,
         std::bind(&GlobalController::HandleAudioVolumeDown, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioMicMuteSet,
+        std::bind(&GlobalController::HandleAudioMicMuteSet, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioMicMuteToggle,
+        std::bind(&GlobalController::HandleAudioMicMuteToggle, this, _1));
 }
 
 void GlobalController::AddSender() {
@@ -218,6 +285,17 @@ void GlobalController::HandleAudioVolumeDown(const AdkMessage &command) {
 
     ADK_LOG_DEBUG("Received Volume Down with step: %lf\n", step);
     AudioVolumeDown(step);
+}
+
+void GlobalController::HandleAudioMicMuteSet(const AdkMessage &command) {
+    bool mute = command.audio_mic_mute_set().mute();
+    ADK_LOG_DEBUG("Received Set Mic Mute with: %d\n", mute);
+    AudioMicMuteSet(mute);
+}
+
+void GlobalController::HandleAudioMicMuteToggle(const AdkMessage &command) {
+    ADK_LOG_DEBUG("Received Mic Mute Toggle\n");
+    AudioMicMuteToggle();
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
@@ -328,6 +406,33 @@ void GlobalController::AudioVolumeDown(double step) {
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
+void GlobalController::AudioMicMuteSet(bool mic_mute) {
+    ADK_LOG_DEBUG("AudioMicMuteSet: %d\n", mic_mute);
+
+    // Set GPIO Value.
+    int res = FileWrite("/sys/class/gpio/gpio" + std::to_string(db_mic_mute_gpio_) + "/value", (mic_mute == true) ? "0" : "1");
+    if (res < 0)
+        ADK_LOG_ERROR("Unable to open gpio value file\n");
+    else
+        UpdateMicMuteChange(mic_mute);
+}
+
+void GlobalController::AudioMicMuteToggle() {
+    ADK_LOG_DEBUG("AudioMicMuteToggle\n");
+
+    std::string mute_value = FileRead("/sys/class/gpio/gpio" + std::to_string(db_mic_mute_gpio_) + "/value");
+    if (mute_value.empty())
+        ADK_LOG_ERROR("Unable to open gpio value file\n");
+    else {
+        // Set GPIO Value.
+        int res = FileWrite("/sys/class/gpio/gpio" + std::to_string(db_mic_mute_gpio_) + "/value", (mute_value == "1") ? "0" : "1");
+        if (res < 0)
+            ADK_LOG_ERROR("Unable to open gpio value file\n");
+        else
+            UpdateMicMuteChange((mute_value == "1") ? true : false);
+    }
+}
+
 void GlobalController::UpdateVolumeChange(double volume) {
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_volume_updated();
@@ -370,6 +475,23 @@ void GlobalController::UpdateMuteChange(bool mute) {
             GC_DBUS_IF_NAME, "Mute", NULL);
     }
 #endif
+}
+
+void GlobalController::UpdateMicMuteChange(bool mic_mute) {
+    if (db_mic_mute_ != mic_mute) {
+        AdkMessage send_message;
+        auto mic_mute_change_message = send_message.mutable_audio_mic_mute_updated();
+        mic_mute_change_message->set_mute(mic_mute);
+
+        audio_manager_.SendMessageSignal(send_message);
+
+        db_mic_mute_ = mic_mute;
+
+        if (audio_manager_.Save(kMicMute, db_mic_mute_))
+            ADK_LOG_INFO("Update mic mute status in database: %d\n", db_mic_mute_);
+        else
+            ADK_LOG_INFO("Unable to save mic mute status to database\n");
+    }
 }
 
 void GlobalController::simple_callback(pa_context *c, int success,

@@ -59,7 +59,8 @@ enum class AMFlags {
     VOLUME_UPDATE,
     PLAYER_UPDATED,
     PLAYER_STATUS_UPDATED,
-    METADATA_UPDATED
+    METADATA_UPDATED,
+    MIC_MUTE_UPDATE
 };
 
 class AMResponse {
@@ -137,6 +138,14 @@ class MockAudioManagerService {
         gResp_.str_value_ = player_status;
     }
 
+    void HandleAudioMicMuteUpdated(const AdkMessage &command) {
+        bool mic_mute = command.audio_mic_mute_updated().mute();
+        ADK_LOG_DEBUG("Mute update with: %d\n", mic_mute);
+
+        gResp_.flag_ = AMFlags::MIC_MUTE_UPDATE;
+        gResp_.value_ = mic_mute;
+    }
+
     virtual bool StartSignalListeners() {
         audio_manager_.AddMessageListener(AdkMessage::kAudioMuteUpdated,
             std::bind(&MockAudioManagerService::HandleAudioMuteUpdated, this, _1));
@@ -146,6 +155,8 @@ class MockAudioManagerService {
             std::bind(&MockAudioManagerService::HandleAudioPlayerUpdated, this, _1));
         audio_manager_.AddMessageListener(AdkMessage::kAudioPlayerStatusUpdate,
             std::bind(&MockAudioManagerService::HandleAudioPlayerStateUpdate, this, _1));
+        audio_manager_.AddMessageListener(AdkMessage::kAudioMicMuteUpdated,
+            std::bind(&MockAudioManagerService::HandleAudioMicMuteUpdated, this, _1));
 
         return true;
     }
@@ -221,6 +232,62 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         ASSERT_EQ(0, (formats.front()).compare("mp3"));
         formats.pop_front();
     }
+
+    ///Mic Mute Toggle.
+    gResp_.flag_ = AMFlags::NONE;
+    {
+        auto mic_mute_toggle_msg = send_message.mutable_audio_mic_mute_toggle();
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mic_mute_toggle()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mic Mute Toggle::audio_mic_mute_toggle() message not Initialised");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    ASSERT_EQ(AMFlags::MIC_MUTE_UPDATE, gResp_.flag_);
+    bool mic_mute = gResp_.value_;
+
+    ///Mic Mute Set.
+    gResp_.flag_ = AMFlags::NONE;
+    // Set Mute state to opposite of current
+    {
+        auto mic_mute_set_msg = send_message.mutable_audio_mic_mute_set();
+        mic_mute_set_msg->set_mute(!mic_mute);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mic Mute Set::audio_mic_mute_set() message not Initialised");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    ASSERT_EQ(AMFlags::MIC_MUTE_UPDATE, gResp_.flag_);
+    ASSERT_EQ(!mic_mute, gResp_.value_);
+
+    ///Set the same value again, no update is expected
+    gResp_.flag_ = AMFlags::NONE;
+    {
+        auto mic_mute_set_msg = send_message.mutable_audio_mic_mute_set();
+        mic_mute_set_msg->set_mute(!mic_mute);
+        //  Creation of mutable object initializes the AdkMessage obejct
+        if (send_message.IsInitialized()) {
+            ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+            if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
+                ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+            }
+        } else {
+            ADK_LOG_ERROR("Mic Mute Set::audio_mic_mute_set() message not Initialised");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    ASSERT_EQ(AMFlags::NONE, gResp_.flag_);
 
     gResp_.flag_ = AMFlags::NONE;
     {

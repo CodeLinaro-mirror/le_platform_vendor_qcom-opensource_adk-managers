@@ -55,6 +55,8 @@ using adk::msg::AdkMessage;
 
 const char kVolume[] = "audio.manager.volume";
 const char kMute[] = "audio.manager.mute";
+const char kMicMute[] = "audio.manager.mic_mute";
+const char kMicMuteGPIO[] = "audio.manager.mic_mute_gpio";
 
 class SinkInfo {
  public:
@@ -99,9 +101,13 @@ class GlobalController : public adk::audiomanager::IController {
     void HandleAudioVolumeSet(const AdkMessage &command);
     void HandleAudioVolumeUp(const AdkMessage &command);
     void HandleAudioVolumeDown(const AdkMessage &command);
+    void HandleAudioMicMuteSet(const AdkMessage &command);
+    void HandleAudioMicMuteToggle(const AdkMessage &command);
 
     double db_volume_;
     bool db_mute_;
+    bool db_mic_mute_;
+    int db_mic_mute_gpio_;
 
     std::list<std::string> global_cmd_list_;
 
@@ -110,9 +116,12 @@ class GlobalController : public adk::audiomanager::IController {
     void AudioVolumeSet(double volume);
     void AudioVolumeUp(double step);
     void AudioVolumeDown(double step);
+    void AudioMicMuteSet(bool mute);
+    void AudioMicMuteToggle();
 
     void UpdateVolumeChange(double volume);
     void UpdateMuteChange(bool mute);
+    void UpdateMicMuteChange(bool mute);
     void UpdateDefaultSinkInfo(std::string sink_name);
 
 #ifdef HAVE_SYSTEMD
@@ -152,6 +161,9 @@ class GlobalController : public adk::audiomanager::IController {
     static void simple_callback(pa_context *c, int success, void *userdata);
     static void set_def_sink_info_callback(pa_context *c, const pa_sink_info *i,
         int eol, void *userdata);
+    static void GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value);
+    static int FileWrite(std::string filename, std::string data);
+    static std::string FileRead(std::string filename);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_

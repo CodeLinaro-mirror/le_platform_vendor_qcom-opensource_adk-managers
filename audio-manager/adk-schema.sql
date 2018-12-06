@@ -74,3 +74,9 @@ INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'
 INSERT INTO config_table VALUES ("audio.manager.file.format.0.extn","wav","wav",6,0,0);
 INSERT INTO config_table VALUES ("audio.manager.file.format.1.extn","ogg","ogg",6,0,0);
 INSERT INTO config_table VALUES ("audio.manager.file.format.2.extn","mp3","mp3",6,0,0);
+
+INSERT INTO meta_table(value_type, value_constraints, description) VALUES ("int",'{"range":[{"min":0,"max":120}]}',"MicMute GPIO");
+INSERT INTO config_table VALUES ("audio.manager.mic_mute_gpio", 79, 79, 7, 0, 0);
+
+INSERT INTO meta_table(value_type, value_constraints, description) VALUES ("bool", NULL, "MicMute");
+INSERT INTO config_table VALUES ("audio.manager.mic_mute", 0, 0, 8, 0, 0);
