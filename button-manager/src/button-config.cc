@@ -30,12 +30,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "button-config.h"
 
 #include <chrono>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <string>
-#include <iostream>
 
 #include "adk/config/config.h"
+#include "adk/log.h"
 #include "config-keys.h"
 
 namespace adk {
@@ -52,7 +53,8 @@ struct ButtonConfig::Private {
   std::map<ButtonId, string> ipc_button_names_;
   std::chrono::milliseconds long_press_duration_;
   std::chrono::milliseconds very_long_press_duration_;
-  std::string input_device_path_;
+  std::set<std::string> input_device_paths_;
+  int input_device_count_;
 };
 
 // Template function to read a config item of type T and return its value,
@@ -86,18 +88,22 @@ ButtonConfig::ButtonConfig() : self_(new Private()) {}
 ButtonConfig::~ButtonConfig() {}
 
 void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
-    std::unique_ptr<Config> config =
-        adk::config::Config::Create(database_file);
-    if (config == nullptr) {
-	    std::cerr << "Button Manager::Failed to open db file " << database_file << std::endl;
-        return;
-    }
+  std::unique_ptr<Config> config = adk::config::Config::Create(database_file);
+  if (config == nullptr) {
+    ADK_LOG_ERROR("Button Manager::Failed to open db file %s\n",
+                  database_file.c_str());
+    return;
+  }
 
-    // We cannot set a default for the InputPath as it depends on the platform
-  if (!config->Read(&self_->input_device_path_, keys::kInputDevicePath)) {
-      self_->input_device_path_ = "";
-      std::cerr << "Button Manager::No input path specified in" << database_file << std::endl;
-      return;
+  auto count = ReadWithDefault<int>(0, *config, keys::kInputDevicesCount);
+  // Loop over each input device
+  for (int i = 0; i < count; i++) {
+    // Read logical button ID for mapping, if it exists add name to names table
+    std::string path;
+    if (config->Read(&path, i, keys::kInputDevices,
+                     keys::kInputDevicesSubPath)) {
+      self_->input_device_paths_.insert(path);
+    }
   }
 
   self_->long_press_duration_ = std::chrono::milliseconds(
@@ -106,7 +112,7 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
       ReadWithDefault<int>(3000, *config, keys::kVeryLongPressDuration));
 
   // Read number of entries in combinations table
-  auto count = ReadWithDefault<int>(0, *config, keys::kCombinationsCount);
+  count = ReadWithDefault<int>(0, *config, keys::kCombinationsCount);
   // Loop over each combination
   for (int i = 0; i < count; i++) {
     KeyCombo key_combo;
@@ -118,7 +124,7 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
       // Read key code, only add to combo if entry exists in config
       int key;
       if (config->Read(&key, i, keys::kCombinations,
-                      keys::kCombinationsSubKey + std::to_string(j)) &&
+                       keys::kCombinationsSubKey + std::to_string(j)) &&
           key > 0) {
         key_combo.insert(key);
       }
@@ -128,7 +134,7 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
     if (key_combo.size() > 0) {
       int button_id;
       if (config->Read(&button_id, i, keys::kCombinations,
-                      keys::kCombinationsLogicalButton)) {
+                       keys::kCombinationsLogicalButton)) {
         self_->logical_button_map_[key_combo] = button_id;
       }
     }
@@ -141,7 +147,7 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
     // Read logical button ID for mapping, if it exists add name to names table
     int button_id;
     if (config->Read(&button_id, i, keys::kMappings,
-                    keys::kMappingsSubButtonID)) {
+                     keys::kMappingsSubButtonID)) {
       self_->ipc_button_names_[button_id] =
           ReadWithDefault<string>(std::to_string(button_id), *config, i,
                                   keys::kMappings, keys::kMappingsSubIPCName);
@@ -193,8 +199,12 @@ string ButtonConfig::GetButtonName(const KeyCombo& key_combo) const {
   return "";
 }
 
-std::string ButtonConfig::GetInputDevicePath() const {
-    return self_->input_device_path_;
+unsigned int ButtonConfig::GetInputDeviceCount() const {
+  return self_->input_device_paths_.size();
+}
+
+std::set<std::string> ButtonConfig::GetInputDevicePaths() const {
+  return self_->input_device_paths_;
 }
 
 }  // namespace button

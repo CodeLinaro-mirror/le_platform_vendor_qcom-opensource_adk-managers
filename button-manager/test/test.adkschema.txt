@@ -35,7 +35,8 @@ INSERT INTO database_meta_table(key,value) VALUES ("database_version","1.0");
 -- General --
 --   For misc global settings.
 
-INSERT INTO config_table VALUES ("ui.button.input_device_path","/dev/input/event2","/dev/input/event2",1,0,0);
+INSERT INTO config_table VALUES ("ui.button.input_devices.count",1,1,1,0,0);
+INSERT INTO config_table VALUES ("ui.button.input_devices.0.path","/dev/input/event2","/dev/input/event2",1,0,0);
 INSERT INTO config_table VALUES ("ui.button.long_press_duration",1000,1000,1,0,0);
 INSERT INTO config_table VALUES ("ui.button.very_long_press_duration",3000,3000,1,0,0);
 

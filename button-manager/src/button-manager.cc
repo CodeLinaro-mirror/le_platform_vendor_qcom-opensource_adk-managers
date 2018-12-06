@@ -43,8 +43,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "button-config.h"
 #include "file-system-interface.h"
 
-using adk::msg::AdkMessageService;
 using adk::msg::AdkMessage;
+using adk::msg::AdkMessageService;
 
 namespace adk {
 namespace button {
@@ -86,7 +86,7 @@ class ButtonManager::Private {
   std::thread event_handler_thread_;
   bool running_;
   int self_pipe_[posix::kPipeSize];
-  int input_device_;
+  std::vector<int> input_devices_;
 
  private:
   void ProcessInput(const struct input_event& event);
@@ -123,26 +123,31 @@ bool ButtonManager::Run() {
     return false;
   }
 
-  if (self_->button_config_.GetInputDevicePath() == "")  {
-      ADK_LOG_ERROR("ButtonManager misconfigured; no input path");
-      return FALSE;
+  // Open input devices
+  for (auto& path : self_->button_config_.GetInputDevicePaths()) {
+    int input_device = self_->file_system_->Open(path, O_RDONLY);
+    if (input_device < 0) {
+      ADK_LOG_WARNING("Unable to open configured input device \"%s\".",
+                      path.c_str());
+      continue;
+    }
+    self_->input_devices_.push_back(input_device);
   }
 
-  // Open input device
-  self_->input_device_ = self_->file_system_->Open(
-      self_->button_config_.GetInputDevicePath(), O_RDONLY);
-  if (self_->input_device_ < 0) {
-    ADK_LOG_WARNING("Unable to open configured input device \"%s\".",
-                    self_->button_config_.GetInputDevicePath().c_str());
+  // Check if we actually have any input devices to monitor
+  if (self_->input_devices_.empty()) {
+    ADK_LOG_ERROR("ButtonManager misconfigured; no input device paths");
     return false;
   }
 
   // Set up a self-pipe to allow exiting of the event handler poll() loop
   if (self_->file_system_->Pipe(self_->self_pipe_, O_NONBLOCK) < 0) {
     ADK_LOG_ERROR("Error opening self-pipe");
-    if (self_->file_system_->Close(self_->input_device_) < 0) {
-      ADK_LOG_ERROR("Error closing input device file descriptor: %d",
-                    self_->input_device_);
+    for (auto& input_device : self_->input_devices_) {
+      if (self_->file_system_->Close(input_device) < 0) {
+        ADK_LOG_ERROR("Error closing input device file descriptor: %d",
+                      input_device);
+      }
     }
     return false;
   }
@@ -164,16 +169,20 @@ bool ButtonManager::Run() {
 // Stop() is called). Provides the core functionality of the button manager.
 void ButtonManager::Private::EventHandler() {
   // Set up read file descriptors for poll()
-  enum { kPollSelfPipe = 0, kPollInputDevice, kPollNumFds };
-  struct pollfd poll_fds[kPollNumFds] = {
-      {self_pipe_[posix::kPipeReadFd], POLLIN, 0}, {input_device_, POLLIN, 0},
-  };
+  enum { kPollSelfPipe = 0, kPollInputDevicesBase };
+  const unsigned int num_poll_fds =
+      kPollInputDevicesBase + input_devices_.size();
+  struct pollfd poll_fds[num_poll_fds];
+  poll_fds[kPollSelfPipe] = {self_pipe_[posix::kPipeReadFd], POLLIN, 0};
+  for (int i = 0; i < input_devices_.size(); i++) {
+    poll_fds[kPollInputDevicesBase + i] = {input_devices_[i], POLLIN, 0};
+  }
 
   // Start event reading poll() loop
   struct input_event event;
   while (running_) {
     // Block until poll() detects activity on a file descriptor
-    if (file_system_->Poll(poll_fds, kPollNumFds, -1) <= 0) {
+    if (file_system_->Poll(poll_fds, num_poll_fds, -1) <= 0) {
       // Error - probably a signal interrupt so break out
       ADK_LOG_WARNING("poll failed errno = %d", errno);
       break;
@@ -195,29 +204,41 @@ void ButtonManager::Private::EventHandler() {
       break;
     }
 
-    // Check if it was triggered by an error on the input device
-    if (!(poll_fds[kPollInputDevice].revents & POLLIN)) {
-      ADK_LOG_ERROR("poll error on input device: %d",
-                    poll_fds[kPollInputDevice].revents);
+    // Otherwise, poll() must have detected an event from an input device
+    bool error = false;
+    for (int i = 0; i < input_devices_.size(); i++) {
+      if (poll_fds[kPollInputDevicesBase + i].revents & POLLIN) {
+        if (file_system_->Read(input_devices_[i], &event, sizeof(event)) ==
+            sizeof(event)) {
+          // Process the input event
+          ProcessInput(event);
+        } else {
+          ADK_LOG_ERROR("Error reading input device %d file descriptor: %d", i,
+                        input_devices_[i]);
+          error = true;
+          break;
+        }
+      }
+
+      // Check if it was triggered by an error on this input device
+      if (poll_fds[kPollInputDevicesBase + i].revents & ~POLLIN) {
+        ADK_LOG_ERROR("poll error on input device %d: %d", i,
+                      poll_fds[kPollInputDevicesBase + i].revents);
+        error = true;
+        break;
+      }
+    }
+    if (error) {
       break;
     }
-
-    // Otherwise, poll() must have detected an event from the input device
-    if (file_system_->Read(input_device_, &event, sizeof(event)) !=
-        sizeof(event)) {
-      ADK_LOG_ERROR("Error reading input device file descriptor: %d",
-                    input_device_);
-      break;
-    }
-
-    // Process the input event
-    ProcessInput(event);
   }
 
   // Clean up, close input device file descriptor
-  if (file_system_->Close(input_device_) < 0) {
-    ADK_LOG_ERROR("Error closing file descriptor: %d", input_device_);
-    exit(EXIT_FAILURE);
+  for (auto& input_device : input_devices_) {
+    if (file_system_->Close(input_device) < 0) {
+      ADK_LOG_ERROR("Error closing file descriptor: %d", input_device);
+      exit(EXIT_FAILURE);
+    }
   }
 
   // Close both ends of self-pipe
