@@ -74,6 +74,9 @@ const char *kMLANAPSSID = "QSAP-MLAN-AP-SN-1234567890";
 //  MLAN AP password - This needs to changed for the device under test
 const char *kMLANAPPassword = "1233456789";
 
+//  Time to wait for all the messages from the previous test to get completed
+const int kTestCompleteTimeout = 20;
+
 // ***************************** End of test environment constants **********
 extern AdkMessageService* message_service_ptr;
 
@@ -114,6 +117,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test2: Connectivity Manager::Wi-Fi onboarding
@@ -139,6 +145,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi failed to onboard";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -157,8 +166,6 @@ class AdkWiFiTests : public ::testing::Test {
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiScan"
          << endl;
-
-    sleep(10);
 
     AdkMessage message;
     message.mutable_connectivity_wifi_scan();
@@ -180,6 +187,9 @@ class AdkWiFiTests : public ::testing::Test {
       }
     }
     EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -188,12 +198,20 @@ class AdkWiFiTests : public ::testing::Test {
   //  Pass criteria: Wi-Fi gets successfully to home-AP
   TEST_F(AdkWiFiTests, WifiConnect) {
     adk::msg::SubscriptionToken subscription_token;
+    adk::msg::SubscriptionToken subscription_token2;
     message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
                                  [this](AdkMessage received_command) {
                                    message_queue_.add(received_command);
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnecting,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token2);
+    handler_id_list.push_back(subscription_token2);
 
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiConnect"
@@ -208,10 +226,17 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_TRUE(message_service_ptr->Send(message));
 
     AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnecting, received_message.adk_msg_case());
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connecting().ssid()) << "WARNING: Unexpected Wi-Fi SSID in connecting";
+
+
+    received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
     EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
 
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test5: Connectivity Manager::Wi-Fi scan after connect
@@ -247,6 +272,9 @@ class AdkWiFiTests : public ::testing::Test {
       }
     }
     EXPECT_EQ(true, ssid_flag) << "Expected HomeAP SSID not found in scan list after WiFi connect";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test6: Connectivity Manager::Wi-Fi complete onboarding
@@ -272,6 +300,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarded, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarded().status()) << "WARNING: WiFi failed to complete onboarding";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test7: Connectivity Manager::Wi-Fi scan after onboarded
@@ -307,6 +338,9 @@ class AdkWiFiTests : public ::testing::Test {
       }
     }
     EXPECT_EQ(true, ssid_flag) << "WARNING: Expected HomeAP SSID not found in scan list after WiFi Onboarded";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);;
   }
 
   //  Test8: Connectivity Manager::Wi-Fi connect when onboarded
@@ -314,12 +348,20 @@ class AdkWiFiTests : public ::testing::Test {
   //  Pass criteria: Wi-Fi connected successfully
   TEST_F(AdkWiFiTests, WifiReConnectAfterOnboarded) {
     adk::msg::SubscriptionToken subscription_token;
+    adk::msg::SubscriptionToken subscription_token2;
     message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
                                  [this](AdkMessage received_command) {
                                    message_queue_.add(received_command);
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnecting,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token2);
+    handler_id_list.push_back(subscription_token2);
 
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiReConnectAfterOnboarded"
@@ -334,9 +376,16 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_TRUE(message_service_ptr->Send(message));
 
     AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnecting, received_message.adk_msg_case());
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connecting().ssid()) << "WARNING: Unexpected Wi-Fi SSID in connecting";
+
+    received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to reconnect after onboarded";
     EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test9: Connectivity Manager::Wi-Fi connect with wrong password
@@ -365,6 +414,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi connected with wrong password";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -392,6 +444,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test11: Connectivity Manager::Wi-Fi onboarding when Wi-Fi is disabled
@@ -417,6 +472,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
     EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi completed onboarding when wifi disabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);;
   }
 
 
@@ -443,6 +501,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiScanresults, received_message.adk_msg_case());
     EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_scanresults().status()) << "WARNING: WiFi scan successed when wifi is disabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test13: Connectivity Manager::Wi-Fi connect when disabled
@@ -472,6 +533,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("fail"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi connected when disabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test14: Connectivity Manager::Wi-Fi enable after disable
@@ -497,6 +561,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled from disable state";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -505,12 +572,21 @@ class AdkWiFiTests : public ::testing::Test {
   //  Pass criteria: Wi-Fi connect successfully
   TEST_F(AdkWiFiTests, WifiConnectAfterEnabled) {
     adk::msg::SubscriptionToken subscription_token;
+    adk::msg::SubscriptionToken subscription_token2;
+
     message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
                                  [this](AdkMessage received_command) {
                                    message_queue_.add(received_command);
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
+
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnecting,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token2);
+    handler_id_list.push_back(subscription_token2);
 
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiConnectAfterEnabled"
@@ -525,9 +601,16 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_TRUE(message_service_ptr->Send(message));
 
     AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnecting, received_message.adk_msg_case());
+    EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connecting().ssid()) << "WARNING: Unexpected Wi-Fi SSID in connecting";
+
+    received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
     EXPECT_EQ(std::string(kHomeAPSSID), received_message.connectivity_wifi_connected().ssid()) << "WARNING: Unexpected Wi-Fi SSID";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test16: Connectivity Manager::Wi-Fi MLAN Onboarding Start command
@@ -546,7 +629,6 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiMlanOnboardingStart"
          << endl;
 
-    sleep(10);
     AdkMessage message;
     auto wifi_message = message.mutable_connectivity_wifi_mlanonboardingstart();
     wifi_message->set_ssid(kSurroundOnboardAPSSID);
@@ -556,6 +638,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiMlanonboardingstarted, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanonboardingstarted().status()) << "WARNING: Mlan WiFi Onboarding failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test17: Connectivity Manager::Wi-Fi disable when onboarding started
@@ -581,6 +666,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled after MLAN onbarding started";
+
+    //  Wait for all messages of the test to get completed
+    sleep(20);
   }
 
   //  Test18: Connectivity Manager::Wi-Fi enable after Mlan Onboarding onboarding started
@@ -606,6 +694,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_enabled().status()) << "WARNING: WiFi failed to enabled after MLAN onboarding started";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test19: Connectivity Manager::Wi-Fi MLAN start lead
@@ -634,6 +725,9 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanleadstarted().status()) << "WARNING: Mlan Lead Start failed";
     EXPECT_EQ(std::string(kMLANAPSSID), received_message.connectivity_wifi_mlanleadstarted().ssid()) << "WARNING: Mlan Lead Start SSID match failed";
     EXPECT_EQ(std::string(kMLANAPPassword), received_message.connectivity_wifi_mlanleadstarted().password()) << "WARNING: Mlan Lead Start Password match failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test20: Connectivity Manager::Wi-Fi MLAN AP get credentials
@@ -662,6 +756,9 @@ class AdkWiFiTests : public ::testing::Test {
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanapgetcredentialsstatus().status()) << "WARNING: MLAN AP get credentials failed";
     EXPECT_EQ(std::string(kMLANAPSSID), received_message.connectivity_wifi_mlanapgetcredentialsstatus().ssid()) << "WARNING: MLAN AP get credentials SSID match failed";
     EXPECT_EQ(std::string(kMLANAPPassword), received_message.connectivity_wifi_mlanapgetcredentialsstatus().password()) << "WARNING: MLAN AP get credentials Password match failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -691,6 +788,9 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiMlanslavestarted, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanslavestarted().status()) << "WARNING: WiFi Mlan Slave start failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test22: Connectivity Manager::Wi-Fi MLAN AP stop
@@ -717,13 +817,48 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiMlanstopped, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_mlanstopped().status()) << "WARNING: WiFi Mlan stop failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
-  //  Test23: Connectivity Manager::Wi-Fi WPS connect
+
+  //  Tes23: Connectivity Manager::Wi-Fi onboarding again
+  //  Aim:  Verify if Wi-Fi onboarding can be started again
+  //  Pass criteria: Wi-Fi onboarding started successfully
+  TEST_F(AdkWiFiTests, WifiReOnBoard) {
+    adk::msg::SubscriptionToken subscription_token;
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiOnboarding,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token);
+    handler_id_list.push_back(subscription_token);
+
+    cout << endl << test_num++
+         << ". adk-test::connectivity-manager::wifi-control::WifiReOnBoard"
+         << endl;
+
+    AdkMessage message;
+    message.mutable_connectivity_wifi_onboard();
+    EXPECT_TRUE(message_service_ptr->Send(message));
+
+    AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiOnboarding, received_message.adk_msg_case());
+    EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_onboarding().status()) << "WARNING: WiFi failed to onboard";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
+  }
+
+
+  //  Test24: Connectivity Manager::Wi-Fi WPS connect
   //  Aim:  Verify Wi-Fi can be connected in STA mode to WPS enabled AP (home-AP).
   //  Pass criteria: Wi-Fi gets successfully to home-AP
   TEST_F(AdkWiFiTests, WifiConnectWPS) {
     adk::msg::SubscriptionToken subscription_token;
+
+    adk::msg::SubscriptionToken subscription_token2;
 
     message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnected,
                                  [this](AdkMessage received_command) {
@@ -732,21 +867,32 @@ class AdkWiFiTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityWifiConnecting,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token2);
+    handler_id_list.push_back(subscription_token2);
+
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiConnectWPS"
          << endl;
 
-    sleep(10);
     cout << "**** Enable WPS in the router *********" << endl;
     sleep(10);
 
     AdkMessage message;
     auto wifi_connect_message = message.mutable_connectivity_wifi_connect();
     wifi_connect_message->set_wps(true);
+    wifi_connect_message->set_homeap(true);
 
     EXPECT_TRUE(message_service_ptr->Send(message));
 
     AdkMessage received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityWifiConnecting, received_message.adk_msg_case());
+    EXPECT_EQ(std::string(""), received_message.connectivity_wifi_connecting().ssid()) << "WARNING: Unexpected Wi-Fi SSID in WPS connecting";
+
+    received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_connected().status()) << "WARNING: WiFi failed to connect";
 
@@ -761,9 +907,12 @@ class AdkWiFiTests : public ::testing::Test {
         EXPECT_EQ(1, 0);
       }
     }
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
-  //  Test24: Connectivity Manager::Wi-Fi disable after connecting to WPS router
+  //  Test25: Connectivity Manager::Wi-Fi disable after connecting to WPS router
   //  Aim:  Verify Wi-Fi can be disabled
   //  Pass criteria: Wi-Fi disabled successfully
   TEST_F(AdkWiFiTests, WifiDisableAfterWPSConnect) {
@@ -779,7 +928,6 @@ class AdkWiFiTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::wifi-control::WifiDisableAfterWPSConnect"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_wifi_disable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -787,10 +935,13 @@ class AdkWiFiTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityWifiDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_wifi_disabled().status()) << "WARNING: WiFi failed to disabled";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
-  //  Test25: Connectivity Manager::Wi-Fi enable after a disable
+  //  Test26: Connectivity Manager::Wi-Fi enable after a disable
   //  Aim:  Verify if Wi-Fi gets auto connected to previous enabled WPS router
   //  Pass criteria: Wi-Fi gets enabled successfully
   TEST_F(AdkWiFiTests, WifiEnableAfterWPS) {
@@ -806,8 +957,6 @@ class AdkWiFiTests : public ::testing::Test {
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::wifi-control::WifiEnableAfterWPS"
          << endl;
-
-    sleep(10);
     AdkMessage message;
     message.mutable_connectivity_wifi_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -825,4 +974,7 @@ class AdkWiFiTests : public ::testing::Test {
         EXPECT_EQ(1, 0);
       }
     }
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }

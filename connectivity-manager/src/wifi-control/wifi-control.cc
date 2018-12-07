@@ -130,6 +130,9 @@ class WiFiControl::Private {
   //  Send Wi-Fi connect status in ADK-IPC bus
   void SendWiFiConnectStatus(const bool status, const std::string &ssid);
 
+  //  Send Wi-Fi connecting status in ADK-IPC bus
+  void SendWiFiConnectingStatus(const std::string &ssid);
+
   //  Send Wi-Fi onboarding status in ADK-IPC bus
   void SendWiFiOnboardingStatus(const bool status);
 
@@ -479,6 +482,10 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         //  New onboarding command received - update the state
         SetWiFiOnboardState(false);
+
+        // Set the flag that home-AP as not connected as the user is going
+        // to onboard with another home-AP
+        SetWiFiSTAhomeAPConnected(false);
 
         //  Send the response
         SendWiFiOnboardingStatus(true);
@@ -1765,6 +1772,28 @@ void WiFiControl::Private::SendWiFiConnectStatus(const bool status,
   }
 }
 
+//  Send Wi-Fi connecting status
+void WiFiControl::Private::SendWiFiConnectingStatus(const std::string &ssid) {
+  AdkMessage send_message;
+  auto connecting_msg = send_message.mutable_connectivity_wifi_connecting();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendWiFiConnectingStatus() ssid: %s", ssid.c_str());
+
+  if (!ssid.empty()) {
+    connecting_msg->set_ssid(ssid);
+  }
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_connecting()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_connecting() message not Initialised");
+  }
+}
+
 //  Send Wi-Fi MLAN Start onboarding status
 void WiFiControl::Private::SendWiFiMLANStartOnboardingStatus(
     const bool status, const std::string &ssid) {
@@ -2097,6 +2126,9 @@ bool WiFiControl::Private::WaitForConnectionToAP() {
 
   std::string ssid;
   GetSTAConnectionSSID(&ssid);
+
+  //  Send connecting ADK-IPC message
+  SendWiFiConnectingStatus(ssid);
 
   //  Wait for sta_connect_timeout_sec for
   //  the STA to connect with the new AP
