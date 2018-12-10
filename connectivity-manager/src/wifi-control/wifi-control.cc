@@ -281,6 +281,12 @@ bool WiFiControl::Init() {
     return false;
   }
 
+  //  Set NAT type to restrict the port numbers configured by QCMAP
+  if (!data_->qcmap_control->setNATTypeToPortRestricted()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set NAT Type failed - EXITING");
+    return false;
+  }
+
   //  Set the state of Wi-Fi after a device/application reset
   //  TO-DO: this needs rework when moved to a network state machine
 
