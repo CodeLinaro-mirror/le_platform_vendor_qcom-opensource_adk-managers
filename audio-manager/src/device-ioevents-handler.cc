@@ -1,0 +1,268 @@
+/*
+ * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *     * Redistributions of source code must retain the above copyright
+ *       notice, this list of conditions and the following disclaimer.
+ *     * Redistributions in binary form must reproduce the above
+ *       copyright notice, this list of conditions and the following
+ *       disclaimer in the documentation and/or other materials provided
+ *       with the distribution.
+ *     * Neither the name of The Linux Foundation nor the names of its
+ *       contributors may be used to endorse or promote products derived
+ *       from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "adk/log.h"
+#include "device-controller.h"
+
+#include <condition_variable>
+#include <regex>
+#include <tuple>
+
+using namespace std::placeholders;
+
+#ifdef HAVE_SYSTEMD
+#    define DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/device_controller"
+#    define DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager.device_controller"
+#    define DBUS_PROP_CURRENT_SOURCE "CurrentSource"
+#    define DBUS_PROP_CURRENT_SINK "CurrentSinks"
+#    define DBUS_PROP_AVAILABLE_SOURCE "AvailableSources"
+#    define DBUS_PROP_AVAILABLE_SINK "AvailableSinks"
+
+IOEventsHandler::IOEventsHandler(
+    adk::audiomanager::IAudioManager &audio_manager, DeviceController &device_controller)
+    : audio_manager_(audio_manager)
+    , device_controller_(device_controller) {
+}
+
+int IOEventsHandler::property_get_available_sources(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+    if (r < 0)
+        return r;
+    std::list<std::string> &sources = io_evt->device_controller_.GetSupportedSources();
+
+    for (auto it = sources.begin(); it != sources.end(); it++) {
+        r = sd_bus_message_append_basic(reply, 's', ((*it).c_str()));
+        if (r < 0)
+            return r;
+    }
+
+    r = sd_bus_message_close_container(reply);
+    return r;
+}
+
+int IOEventsHandler::property_get_available_sinks(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+    if (r < 0)
+        return r;
+    std::list<std::string> &sinks = io_evt->device_controller_.GetSupportedSinks();
+
+    for (auto it = sinks.begin(); it != sinks.end(); it++) {
+        r = sd_bus_message_append_basic(reply, 's', ((*it).c_str()));
+        if (r < 0)
+            return r;
+    }
+
+    r = sd_bus_message_close_container(reply);
+    return r;
+}
+
+int IOEventsHandler::property_get_selected_sinks(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+    if (r < 0)
+        return r;
+    std::list<std::string> &sinks = io_evt->device_controller_.GetSelectedSinks();
+
+    for (auto it = sinks.begin(); it != sinks.end(); it++) {
+        r = sd_bus_message_append_basic(reply, 's', ((*it).c_str()));
+        if (r < 0)
+            return r;
+    }
+
+    r = sd_bus_message_close_container(reply);
+    return r;
+}
+
+int IOEventsHandler::property_get_selected_source(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    return sd_bus_message_append(reply, "s", io_evt->device_controller_.GetSelectedSource().c_str());
+    ;
+}
+
+int IOEventsHandler::property_set_source(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *value;
+
+    int r = sd_bus_message_read(reply, "s", &value);
+    if (r < 0) {
+        ADK_LOG_ERROR("SD_BUS message reading failed\n");
+        return r;
+    }
+    io_evt->device_controller_.UpdateSource(value);
+    return 1;
+}
+
+int IOEventsHandler::property_set_sinks(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    std::list<std::string> snk_names;
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+    if (r < 0)
+        return r;
+
+    unsigned int cnt = 0;
+    for (;;) {
+        const char *contents = NULL;
+        r = sd_bus_message_skip(reply, contents);
+        if (r < 0)
+            return r;
+        if (r == 0)
+            break;
+        cnt++;
+    }
+
+    r = sd_bus_message_rewind(reply, 0);
+
+    for (int j = 0; j < cnt; j++) {
+        const char *sink_set;
+        r = sd_bus_message_read(reply, "s", &sink_set);
+        if (r < 0) {
+            ADK_LOG_ERROR("SD_BUS message reading failed\n");
+        }
+        snk_names.push_back(sink_set);
+    }
+    io_evt->device_controller_.UpdateSinks(snk_names);
+
+    return 1;
+}
+#endif
+
+void IOEventsHandler::SourceUpdated() {
+#ifdef HAVE_SYSTEMD
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SOURCE, NULL);
+    }
+#endif
+}
+
+void IOEventsHandler::SinksUpdated() {
+#ifdef HAVE_SYSTEMD
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SINK, NULL);
+    }
+#endif
+}
+
+void IOEventsHandler::HandleSourceSet(const adk::msg::AdkMessage &command) {
+    if (command.audio_source_set().has_name()) {
+        auto src_name = command.audio_source_set().name();
+        std::list<std::string> &src_list = device_controller_.GetSupportedSources();
+
+        for (auto it = src_list.begin(); it != src_list.end(); it++) {
+            if (*it == src_name) {
+                device_controller_.UpdateSource(src_name);
+                return;
+            }
+        }
+    } else {
+        ADK_LOG_ERROR("Audio Set Source does not contain name fields");
+    }
+}
+
+void IOEventsHandler::HandleSourcePrev(const adk::msg::AdkMessage &command) {
+    std::string src_name = device_controller_.GetSelectedSource();
+    std::list<std::string> &src_list = device_controller_.GetSupportedSources();
+
+    for (auto it = src_list.begin(); it != src_list.end(); it++) {
+        if (*it == src_name) {
+            if (it == src_list.begin()) {
+                it = src_list.end();
+            }
+            device_controller_.UpdateSource(*(--it));
+        }
+    }
+}
+
+void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
+    std::string src_name = device_controller_.GetSelectedSource();
+    std::list<std::string> &src_list = device_controller_.GetSupportedSources();
+
+    for (auto it = src_list.begin(); it != src_list.end(); it++) {
+        if (*it == src_name) {
+            it++;
+            if (it == src_list.end()) {
+                it = src_list.begin();
+            }
+            device_controller_.UpdateSource(*it);
+        }
+    }
+}
+
+void IOEventsHandler::Init() {
+    device_controller_.GetSupportedSources();
+#ifdef HAVE_SYSTEMD
+    dbus_conn_ = (sd_bus *)audio_manager_.GetDBusConnection();
+
+    // The vtable implements the com.qualcomm.qti.adk.audiomanager.loopback-controller interface
+    static const sd_bus_vtable dbus_vtable[] = {
+        SD_BUS_VTABLE_START(0),
+        SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SINK, "as", IOEventsHandler::property_get_selected_sinks, IOEventsHandler::property_set_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+        SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SINK, "as", IOEventsHandler::property_get_available_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+        SD_BUS_VTABLE_END};
+
+    if (dbus_conn_) {
+        int r = sd_bus_add_object_vtable(dbus_conn_,
+            NULL,
+            DBUS_OBJ_PATH,  // object path
+            DBUS_IF_NAME,   // interface name
+            dbus_vtable,
+            this);
+        if (r < 0) {
+            ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+        }
+    }
+#endif
+}
+
+void IOEventsHandler::AddIPCListeners() {
+    audio_manager_.AddMessageListener(AdkMessage::kAudioSourceSet, std::bind(&IOEventsHandler::HandleSourceSet, this, std::placeholders::_1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioSourceNext, std::bind(&IOEventsHandler::HandleSourceNext, this, std::placeholders::_1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioSourcePrev, std::bind(&IOEventsHandler::HandleSourcePrev, this, std::placeholders::_1));
+}
+
+IOEventsHandler::~IOEventsHandler() = default;
