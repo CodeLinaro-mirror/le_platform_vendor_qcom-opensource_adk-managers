@@ -66,6 +66,9 @@ namespace ipc = adk::ipc;
 const char *kPeerBTDeviceAddress = "peer_bt_address";
 const char *kPeerBTDeviceName = "peer_bt_name";
 
+//  Time to wait for all the messages from the previous test to get completed
+const int kTestCompleteTimeout = 20;
+
 // ***************************** End of test environment constants **********
 
 extern int test_num;
@@ -112,6 +115,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtState, received_message.adk_msg_case());
     EXPECT_EQ(std::string("enabled"), received_message.connectivity_bt_state().status()) << "WARNING: BT get state failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT disable
@@ -137,6 +143,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_disabled().status()) << "WARNING: BT disable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT get state after BT disable
@@ -162,6 +171,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtState, received_message.adk_msg_case());
     EXPECT_EQ(std::string("disabled"), received_message.connectivity_bt_state().status()) << "WARNING: BT get state after BT disable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT disable when already disabled
@@ -187,6 +199,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_disabled().status()) << "WARNING: BT disable when disabled failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT enable
@@ -212,6 +227,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_enabled().status()) << "WARNING: BT enable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT disable
@@ -237,6 +255,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_disabled().status()) << "WARNING: BT disable again failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT enable again
@@ -262,6 +283,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_enabled().status()) << "WARNING: BT reenable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT clear paired list
@@ -287,6 +311,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtClearpairedliststatus, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_clearpairedliststatus().status()) << "WARNING: BT clear pair list failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT scan
@@ -324,6 +351,9 @@ class AdkBTTests : public ::testing::Test {
       }
     }
     EXPECT_TRUE(BT_DEVICE_FOUND) << "WARNING: BT scan failed, device not found";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT Pair
@@ -342,8 +372,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTPair"
          << endl;
 
-    sleep(5);
-
     AdkMessage message;
     auto bt_pair = message.mutable_connectivity_bt_pair();
     bt_pair->set_address(kPeerBTDeviceAddress);
@@ -354,6 +382,9 @@ class AdkBTTests : public ::testing::Test {
     EXPECT_EQ(AdkMessage::kConnectivityBtPaired, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_paired().address()) << "WARNING: BT pair failed";
     std::cout << "Paired Address" << received_message.connectivity_bt_paired().address() << endl;
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::get paired list
@@ -372,7 +403,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTGetPairedList"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_getpairedlist();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -390,6 +420,9 @@ class AdkBTTests : public ::testing::Test {
       }
     }
     EXPECT_TRUE(PAIR_ADDRESS) << "Expected BT address not found in pair list";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -418,7 +451,6 @@ class AdkBTTests : public ::testing::Test {
                                  &subscription_token1);
     handler_id_list.push_back(subscription_token1);
 
-    sleep(10);
     AdkMessage message;
     auto bt_connect = message.mutable_connectivity_bt_connect();
     bt_connect->set_address(kPeerBTDeviceAddress);
@@ -442,8 +474,10 @@ class AdkBTTests : public ::testing::Test {
       EXPECT_EQ(AdkMessage::kConnectivityBtConnected, received_message.adk_msg_case());
       EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_connected().address()) << "WARNING: BT connect failed";
     }
-  }
 
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
+  }
 
   //  Test: Connectivity Manager::BT Disconnect
   //  Aim:  Verify BT disconnect
@@ -461,8 +495,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTDisconnect"
          << endl;
 
-    sleep(5);
-
     AdkMessage message;
     auto bt_disconnect = message.mutable_connectivity_bt_disconnect();
     bt_disconnect->set_address(kPeerBTDeviceAddress);
@@ -471,6 +503,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisconnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_disconnected().address()) << "WARNING: BT disconnect failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT Connect again to last connected device
@@ -497,7 +532,7 @@ class AdkBTTests : public ::testing::Test {
                                  },
                                  &subscription_token1);
     handler_id_list.push_back(subscription_token1);
-    sleep(10);
+
     AdkMessage message;
     auto bt_connect = message.mutable_connectivity_bt_connect();
 
@@ -520,6 +555,9 @@ class AdkBTTests : public ::testing::Test {
       EXPECT_EQ(AdkMessage::kConnectivityBtConnected, received_message.adk_msg_case());
       EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_connected().address()) << "WARNING: BT connect with last device failed";
     }
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT Disconnect with last connected device
@@ -538,8 +576,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTDisconnectWithLastDevice"
          << endl;
 
-    sleep(5);
-
     AdkMessage message;
     auto bt_disconnect = message.mutable_connectivity_bt_disconnect();
 
@@ -549,6 +585,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisconnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_disconnected().address()) << "WARNING: BT disconnect with last connected device failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT ReConnect again
@@ -575,7 +614,6 @@ class AdkBTTests : public ::testing::Test {
                                  },
                                  &subscription_token1);
     handler_id_list.push_back(subscription_token1);
-    sleep(10);
     AdkMessage message;
     auto bt_connect = message.mutable_connectivity_bt_connect();
     bt_connect->set_address(kPeerBTDeviceAddress);
@@ -597,6 +635,9 @@ class AdkBTTests : public ::testing::Test {
       EXPECT_EQ(AdkMessage::kConnectivityBtConnected, received_message.adk_msg_case());
       EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_connected().address()) << "WARNING: BT reconnect failed";
     }
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT unpair
@@ -615,8 +656,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTUnpair"
          << endl;
 
-    sleep(5);
-
     AdkMessage message;
     auto bt_unpair = message.mutable_connectivity_bt_unpair();
     bt_unpair->set_address(kPeerBTDeviceAddress);
@@ -625,6 +664,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtUnpaired, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_unpaired().address()) << "WARNING: BT unpair failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT scan
@@ -662,6 +704,9 @@ class AdkBTTests : public ::testing::Test {
       }
     }
     EXPECT_TRUE(BT_DEVICE_FOUND) << "WARNING: BT rescan failed, device not found";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT Pair
@@ -680,8 +725,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTRePair"
          << endl;
 
-    sleep(5);
-
     AdkMessage message;
     auto bt_pair = message.mutable_connectivity_bt_pair();
     bt_pair->set_address(kPeerBTDeviceAddress);
@@ -691,6 +734,9 @@ class AdkBTTests : public ::testing::Test {
     EXPECT_EQ(AdkMessage::kConnectivityBtPaired, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_paired().address()) << "WARNING: BT repair failed";
     std::cout << "Paired Address" << received_message.connectivity_bt_paired().address() << endl;
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT Connect
@@ -717,7 +763,7 @@ class AdkBTTests : public ::testing::Test {
                                  },
                                  &subscription_token1);
     handler_id_list.push_back(subscription_token1);
-    sleep(5);
+
     AdkMessage message;
     auto bt_connect = message.mutable_connectivity_bt_connect();
     bt_connect->set_address(kPeerBTDeviceAddress);
@@ -739,6 +785,9 @@ class AdkBTTests : public ::testing::Test {
       EXPECT_EQ(AdkMessage::kConnectivityBtConnected, received_message.adk_msg_case());
       EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_connected().address()) << "WARNING: BT connect after pair failed";
     }
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT disabled after connect
@@ -757,7 +806,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTDisableAfterConnect"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_disable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -765,6 +813,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_disabled().status()) << "WARNING: BT disable after connect failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::AdkBTAutoConnect
@@ -772,6 +823,7 @@ class AdkBTTests : public ::testing::Test {
   //  Pass criteria: BT connected automatically with the paired device when enabled
   TEST_F(AdkBTTests, BTAutoConnect) {
     adk::msg::SubscriptionToken subscription_token;
+    adk::msg::SubscriptionToken subscription_token2;
     message_service_ptr->Subscribe(AdkMessage::kConnectivityBtConnected,
                                  [this](AdkMessage received_command) {
                                    message_queue_.add(received_command);
@@ -779,18 +831,34 @@ class AdkBTTests : public ::testing::Test {
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
 
+    message_service_ptr->Subscribe(AdkMessage::kConnectivityBtDiscoverable,
+                                 [this](AdkMessage received_command) {
+                                   message_queue_.add(received_command);
+                                 },
+                                 &subscription_token2);
+    handler_id_list.push_back(subscription_token2);
+
     cout << endl << test_num++
          << ". adk-test::connectivity-manager::bt-control::BTAutoConnect"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
 
-    AdkMessage received_message = message_queue_.remove();
+    AdkMessage received_message;
+
+    //  The device will come out of discoverable mode after the timeout
+    received_message = message_queue_.remove();
+    EXPECT_EQ(AdkMessage::kConnectivityBtDiscoverable, received_message.adk_msg_case());
+
+    //  Should get connected automatically with the peer device
+    received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtConnected, received_message.adk_msg_case());
     EXPECT_EQ(std::string(kPeerBTDeviceAddress), received_message.connectivity_bt_connected().address()) << "WARNING: BT autoconnect failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
 
@@ -805,10 +873,6 @@ class AdkBTTests : public ::testing::Test {
                                  },
                                  &subscription_token);
     handler_id_list.push_back(subscription_token);
-
-    cout << endl << test_num++
-         << ". adk-test::connectivity-manager::bt-control::BTReScanAfterConnect"
-         << endl;
 
     AdkMessage message;
     message.mutable_connectivity_bt_scanstart();
@@ -829,6 +893,10 @@ class AdkBTTests : public ::testing::Test {
       }
     }
     EXPECT_TRUE(BT_DEVICE_FOUND) << "WARNING: BT scan after connect failed, device not found";
+
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::AdkBTEnableWhenEnabled
@@ -847,7 +915,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTEnableWhenEnable"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -855,6 +922,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_enabled().status()) << "WARNING: BT enable when enable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT disable again
@@ -873,7 +943,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTDisableAgain"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_disable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -881,6 +950,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDisabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_disabled().status()) << "WARNING: BT disable before pair list failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BTEnableAgain
@@ -899,7 +971,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTEnableAgain"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_enable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -907,8 +978,10 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtEnabled, received_message.adk_msg_case());
     EXPECT_EQ(std::string("success"), received_message.connectivity_bt_enabled().status()) << "WARNING: BT enable failed";
-  }
 
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
+  }
 
   //  Test: Connectivity Manager::BT exit discoverable mode
   //  Aim:  Verify BT can be exited from discoverable mode after enable
@@ -926,7 +999,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTExitDiscoverable"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     message.mutable_connectivity_bt_exitdiscoverable();
     EXPECT_TRUE(message_service_ptr->Send(message));
@@ -934,6 +1006,9 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDiscoverable, received_message.adk_msg_case());
     EXPECT_EQ(std::string("false"), received_message.connectivity_bt_discoverable().status()) << "WARNING: BT exit discoverable failed";
+
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
   }
 
   //  Test: Connectivity Manager::BT set discoverable
@@ -952,7 +1027,6 @@ class AdkBTTests : public ::testing::Test {
          << ". adk-test::connectivity-manager::bt-control::BTDiscoverable"
          << endl;
 
-    sleep(5);
     AdkMessage message;
     auto discoverable_msg = message.mutable_connectivity_bt_setdiscoverable();
     discoverable_msg->set_timeout(20);
@@ -961,6 +1035,8 @@ class AdkBTTests : public ::testing::Test {
     AdkMessage received_message = message_queue_.remove();
     EXPECT_EQ(AdkMessage::kConnectivityBtDiscoverable, received_message.adk_msg_case());
     EXPECT_EQ(std::string("true"), received_message.connectivity_bt_discoverable().status()) << "WARNING: BT discoverable failed";
-  }
 
+    //  Wait for all messages of the test to get completed
+    sleep(kTestCompleteTimeout);
+  }
 

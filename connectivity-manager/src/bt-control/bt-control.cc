@@ -934,12 +934,24 @@ void BTControl::Private::BTControlRXThread() {
         }
         device_params->name = name;
 
-        //  Auto connect with a already paired device
-        if (auto_connect && device_params->paired) {
-          ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
-                        address.c_str());
-          //  Connect the BT device
-          device_params->device_interface->Connect();
+        //  Auto connect with a paired device if
+        //  it was the last connected device
+        if (auto_connect && device_params->paired &&
+            !device_params->connected) {
+
+          std::string peer_address;
+          //  Read the last connected peer device address from the config database
+          //  and try connecting to it
+          if (BTGetLastConnectedPeerDevice(&peer_address)) {
+            if (peer_address.compare(address) == 0) {
+              ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
+                            address.c_str());
+
+              //  Connect with the last connected BT device
+              device_params->device_interface->Connect();
+              break;
+            }
+          }
         }
 
         //  Send the interface added as scan result if asked to discover the peer
