@@ -123,7 +123,7 @@ class MockAudioManagerService {
     }
 
     void HandleAudioPlayerUpdated(const AdkMessage &command) {
-        std::string player_name = command.audio_player_updated().name();
+        std::string player_name = command.audio_player_updated().player_name();
         ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
 
         gResp_.flag_ = AMFlags::PLAYER_UPDATED;

@@ -75,8 +75,8 @@ class PlayerController : public adk::audiomanager::IController {
 
  private:
     std::string active_player_;
-    std::vector<std::string> player_list_;
     std::unique_ptr<adk::MediaPlayer> player_;
+    std::map<std::string, std::string> player_list_;
 
     adk::audiomanager::IAudioManager &audio_manager_;
 

@@ -38,6 +38,7 @@
 using namespace std::placeholders;
 
 #define MPRIS_NAME "org.mpris.MediaPlayer2"
+#define MPRIS_PLAYER_NAME_POS_START 23
 
 const char *BLUEZ_ADAPTER1_INTF = "org.bluez.Adapter1";
 const char *BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
@@ -204,17 +205,21 @@ void PlayerController::UpdateTrackPlayStatus(const char *status) {
 }
 
 void PlayerController::UpdateTrackMetadataChange() {
+    const auto &iter = player_list_.find(active_player_);
     AdkMessage message;
     auto mutable_message = message.mutable_audio_player_metadata_updated();
     mutable_message->set_player(active_player_);
+    mutable_message->set_player_name((iter != player_list_.end()) ? iter->second : "");
     audio_manager_.SendMessageSignal(message);
 }
 
 void PlayerController::UpdatePlayerChange(std::string player_name) {
+    const auto &iter = player_list_.find(player_name);
     active_player_ = player_name;
     AdkMessage message;
     auto mutable_message = message.mutable_audio_player_updated();
-    mutable_message->set_name(player_name);
+    mutable_message->set_unique_name(player_name);
+    mutable_message->set_player_name((iter != player_list_.end()) ? iter->second : "");
     audio_manager_.SendMessageSignal(message);
 }
 
@@ -263,8 +268,6 @@ int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_b
         if (strcmp(playback_status, "Playing") == 0) {
             pc->UpdatePlayerChange(unique_name);
         }
-
-        pc->player_list_.push_back(unique_name);
     } while (false);
     return ret;
 }
@@ -326,7 +329,7 @@ int PlayerController::AddPlayerToList(std::string player_name, bool async) {
                     UpdatePlayerChange(unique_name);
                 }
 
-                player_list_.push_back(unique_name);
+                player_list_[unique_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length()-MPRIS_PLAYER_NAME_POS_START);
             }
         }
     } while (0);
@@ -338,7 +341,7 @@ int PlayerController::AddPlayerToList(std::string player_name, bool async) {
 }
 
 int PlayerController::RemovePlayerFromList(std::string unique_name) {
-    const auto &iter = std::find(std::begin(player_list_), std::end(player_list_), unique_name);
+    const auto &iter = player_list_.find(unique_name);
     if (iter != std::end(player_list_)) {
         player_list_.erase(iter);
         if (active_player_.compare(unique_name) == 0) {
@@ -429,24 +432,23 @@ void PlayerController::Init() {
             break;
         }
 
+        std::string rule;
+        rule = "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'";
+
         // Create listeners for the nameowner added method to look for new service
         // getting added to the bus
-        ret = sd_bus_add_match(sdbus_, NULL,
-            "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/"
-            "DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'",
-            nameowner_changed_cb, this);
+        ret = sd_bus_add_match(sdbus_, NULL, rule.c_str(), nameowner_changed_cb, this);
         if (ret < 0) {
-            ADK_LOG_ERROR("Failed to add match for nameownerchange\n");
+            ADK_LOG_ERROR("Failed to add match for NameOwnerChanged\n");
             break;
         }
 
-        std::string rule;
         rule = "type='signal',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
 
         // Add match for the property change sinal on the bus name to handle event changes
         ret = sd_bus_add_match(sdbus_, NULL, rule.c_str(), properties_changed_cb, this);
         if (ret < 0) {
-            ADK_LOG_ERROR("Failed to add match for property changed\n");
+            ADK_LOG_ERROR("Failed to add match for PropertiesChanged\n");
             break;
         }
     } while (0);
@@ -468,7 +470,9 @@ int PlayerController::nameowner_changed_cb(sd_bus_message *m, void *userdata,
     if (mpris_name.compare(0, 22, refname) == 0) {
         if (strlen(new_name)) {
             ADK_LOG_INFO("MPRIS player service %s Added\n", name);
+            std::string player_name = name;
             // Add the service to the player list
+            pc->player_list_[new_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length()-MPRIS_PLAYER_NAME_POS_START);
             pc->AddPlayerToList(mpris_name, true);
         } else {
             ADK_LOG_INFO("MPRIS player service %s Removed\n", name);
@@ -485,14 +489,6 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
     const char *name = sd_bus_message_get_sender(m);
 
     std::string unique_name(name);
-
-    const auto &iter = std::find(std::begin(pc->player_list_), std::end(pc->player_list_), unique_name);
-
-    if (iter == std::end(pc->player_list_)) {
-        ADK_LOG_INFO("Added Player to list %s\n", name);
-        // Add the player to the player list
-        pc->player_list_.push_back(unique_name);
-    }
 
     ADK_LOG_NOTICE("!!!Property Changed for dbus_name = %s member = %s\n",
         sd_bus_message_get_sender(m), sd_bus_message_get_member(m));
@@ -540,8 +536,8 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         ADK_LOG_DEBUG("State: %s\n", contents);
 
-                        if (strcmp(contents, "Playing") == 0) {
-                            pc->UpdatePlayerChange(std::string(sd_bus_message_get_sender(m)));
+                        if ((strcmp(contents, "Playing") == 0) && (pc->active_player_ != unique_name)) {
+                            pc->UpdatePlayerChange(unique_name);
                         }
 
                         r = sd_bus_message_exit_container(m);
@@ -553,7 +549,7 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
                     } else if (name.compare("Metadata") == 0) {
                         ADK_LOG_DEBUG("Got Metadata Property: %s\n", contents);
 
-                        if (pc->active_player_.compare(name) == 0)
+                        if (pc->active_player_.compare(unique_name) == 0)
                             pc->UpdateTrackMetadataChange();
                     }
                     // Skip Processing of the rest of the containers data of variant
