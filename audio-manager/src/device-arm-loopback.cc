@@ -34,45 +34,121 @@
 ARMLoopback::ARMLoopback(
     DeviceController &device_controller)
     : device_controller_(device_controller) {
+    sd_bus_open_system(&bus);
 }
 
 ARMLoopback::~ARMLoopback() {
     TeardownLoopback();
+    sd_bus_unref(bus);
 }
 
-void ARMLoopback::CreateLoopback() {
-    if (loopback_id_ != PA_INVALID_INDEX) {
-        // There is a existing ARM loopback which first needs to the removed
-        pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
-        // TODO: Should we wait for successful unloading ???
-    }
+void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
+    int r;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *m = NULL;
+    TeardownLoopback();
 
     // Set the Source Device port to selected src incase of linein/hdmi/spdif
     // if the source is BT, it has to be setup upon availability of the bt source device
 
-    std::string src = device_controller_.GetSelectedSource();
-    if (src != "bluetooth") {
+    if (src_name == "linein") {
         // Set the qahw source device active port to the selected port
-        pa_context_set_source_port_by_name(device_controller_.GetPAContext(), "regular0", src.c_str(), simple_cb, NULL);
+        pa_context_set_source_port_by_name(device_controller_.GetPAContext(), "regular0", src_name.c_str(), simple_cb, NULL);
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
         pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular0", load_module_cb, this);
-    } else if (src == "bluetooth") {
+    } else if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!(pa_bt_dev_name == "")) {
             std::string arg_src = "source=" + pa_bt_dev_name;
             pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
         }
+    } else if (src_name == "hdmi-in") {
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to connect to system bus\n");
+        } else {
+            r = sd_bus_call_method(bus,
+                "org.freedesktop.systemd1",
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+                "StartUnit",
+                &error,
+                &m,
+                "ss",
+                "hdmi-player.service",
+                "replace");
+            if (r < 0) {
+                ADK_LOG_INFO("Failed to issue method call\n");
+            }
+        }
+    } else if (src_name == "spdif-in") {
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to connect to system bus\n");
+        } else {
+            r = sd_bus_call_method(bus,
+                "org.freedesktop.systemd1",
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+                "StartUnit",
+                &error,
+                &m,
+                "ss",
+                "spdif-player.service",
+                "replace");
+            if (r < 0) {
+                ADK_LOG_INFO("Failed to issue method call\n");
+            }
+        }
     }
+    sd_bus_error_free(&error);
+    if (m != NULL)
+        sd_bus_message_unref(m);
 }
 
 void ARMLoopback::TeardownLoopback() {
+    int r;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *m = NULL;
+
     if (loopback_id_ != PA_INVALID_INDEX) {
         // There is a existing ARM loopback which first needs to the removed
         pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
         // TODO: Should we wait for successful unloading ???
     }
+    std::string src = device_controller_.GetSelectedSource();
+    if (src == "hdmi-in") {
+        r = sd_bus_call_method(bus,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StopUnit",
+            &error,
+            &m,
+            "ss",
+            "hdmi-player.service",
+            "replace");
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to issue method call StopUnit\n");
+        }
+    } else if (src == "spdif-in") {
+        r = sd_bus_call_method(bus,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StopUnit",
+            &error,
+            &m,
+            "ss",
+            "spdif-player.service",
+            "replace");
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to issue method call StopUnit\n");
+        }
+    }
+    sd_bus_error_free(&error);
+    if (m != NULL)
+        sd_bus_message_unref(m);
 }
 
 void ARMLoopback::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
