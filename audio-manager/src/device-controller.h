@@ -108,6 +108,7 @@ class DeviceController : public adk::audiomanager::IController {
     //Static Configurations
     BtMode bt_mode_;
     bool isDtsDolby_;
+    bool is_auto_switch_;
 
     //Runtime Configurations
     bool isAllplay_;

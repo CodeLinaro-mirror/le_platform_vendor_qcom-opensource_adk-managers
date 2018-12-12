@@ -38,6 +38,9 @@
 #define AUDIOMANAGER_SRC_DEVICE_ARMLOOPBACK_H_
 
 #include <pulse/pulseaudio.h>
+#include <systemd/sd-bus.h>
+#include <list>
+#include <string>
 
 class DeviceController;
 
@@ -45,12 +48,13 @@ class ARMLoopback {
  public:
     ARMLoopback(DeviceController &device_controller);
     ~ARMLoopback();
-    void CreateLoopback();
+    void CreateLoopback(std::string src, std::list<std::string> &snk_names);
     void TeardownLoopback();
 
  private:
     DeviceController &device_controller_;
     int loopback_id_ = PA_INVALID_INDEX;
+    sd_bus *bus = NULL;
 
     static void simple_cb(pa_context *c, int success, void *userdata);
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);

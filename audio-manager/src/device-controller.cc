@@ -58,6 +58,7 @@ void DeviceController::Init() {
     sinks_.push_back("speaker");
     sinks_.push_back("bluetooth");
     isAllplay_ = true;
+    is_auto_switch_ = true;
     selected_source_ = "none";
     selected_sinks_.push_back("speaker");
     io_event_handler_.SourceUpdated();
@@ -105,17 +106,20 @@ std::string DeviceController::GetBluetoothSourceDevice() {
 
 void DeviceController::UpdateSource(std::string src_name) {
     LoopbackMode mode = LoopbackMode::DSP;
+    //check is the current src is same as previous src
+    if (src_name == GetSelectedSource()) {
+        ADK_LOG_INFO("trying to set same source\n");
+        return;
+    }
     //Predict the Mode for current Sink configuration + selected source
     if ((LoopbackMode::ARM == PredictForSource(src_name)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
         mode = LoopbackMode::ARM;
     }
 
-    selected_source_ = src_name;
-
     switch (mode) {
         case LoopbackMode::ARM: {
             //dsp_loopback_.TeardownLoopback();
-            arm_loopback_.CreateLoopback();
+            arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
         } break;
         case LoopbackMode::DSP: {
             arm_loopback_.TeardownLoopback();
@@ -123,6 +127,7 @@ void DeviceController::UpdateSource(std::string src_name) {
         } break;
     }
     active_mode_ = mode;
+    selected_source_ = src_name;
     io_event_handler_.SourceUpdated();
 }
 
@@ -141,11 +146,11 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     switch (mode) {
         case LoopbackMode::ARM: {
             //dsp_loopback_.TeardownLoopback();
-            arm_loopback_.CreateLoopback();
+            arm_loopback_.CreateLoopback(GetSelectedSource(), snk_names);
         } break;
         case LoopbackMode::DSP: {
             arm_loopback_.TeardownLoopback();
-            //dsp_loopback_.CreateLoopback();
+            //dsp_loopback_.CreateLoopback(src_name);
         } break;
     }
     active_mode_ = mode;
@@ -202,8 +207,8 @@ void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name, uint3
     bt_src_id_ = index;
 
     // Check if the current source is BT or there's a auto source option set then create a loopback for the Added Device
-    if (selected_source_ == "bluetooth" && active_mode_ == LoopbackMode::ARM) {
-        arm_loopback_.CreateLoopback();
+    if ((selected_source_ == "bluetooth" || is_auto_switch_) && active_mode_ == LoopbackMode::ARM) {
+        arm_loopback_.CreateLoopback(GetSelectedSource(), GetSelectedSinks());
     }
 }
 
