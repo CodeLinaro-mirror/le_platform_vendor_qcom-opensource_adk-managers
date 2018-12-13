@@ -12,8 +12,8 @@ set(CONFIG_BUTTON_DB "adk.button.db" CACHE STRING "Path to the button-manager co
 set(CONFIG_LED_DB "adk.led.db" CACHE STRING "Path to the led-manager config database")
 
 # Compilation options
-set(CMAKE_CXX_STANDARD 11)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wl,--no-as-needed -lpthread")
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wl,--no-as-needed -lpthread -lrt -pthread")
 
 include(GNUInstallDirs)
 include(FindProtobuf)

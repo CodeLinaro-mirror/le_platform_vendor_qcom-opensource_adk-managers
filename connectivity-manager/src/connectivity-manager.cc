@@ -32,6 +32,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "wifi-control/wifi-control.h"
 #include "bt-control/bt-control.h"
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+#include "zigbee-control/zigbee-control.h"
+#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
+
 #include <iostream>
 #include <string>
 
@@ -63,6 +67,10 @@ struct adk::ConnectivityManager::Private {
   //  Wi-Fi control object
   std::unique_ptr<adk::connectivity::wifi::WiFiControl> wifi_control;
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+  std::unique_ptr<adk::connectivity::ZigbeeControl> zigbee_control;
+#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
+
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   // Connectivity command queue to BT listening thread.
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> bt_control_queue;
@@ -85,7 +93,16 @@ bool adk::ConnectivityManager::Start()
 }
 
 //  TO-DO: stop signal listener and emitter
-void adk::ConnectivityManager::Stop() {}
+void adk::ConnectivityManager::Stop() {
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+
+  if (data_->zigbee_control->Stop())
+  {
+   ADK_LOG_INFO("zigbee_control.Stop() SUCCESS");
+  }
+#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
+
+}
 
 adk::ConnectivityManager::ConnectivityManager() : data_(new Private()) {}
 
@@ -109,6 +126,16 @@ bool adk::ConnectivityManager::StartServerService() {
     ADK_LOG_ERROR("Wi-Fi-Control::init failed");
     return false;
   }
+
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+  data_->zigbee_control = std::unique_ptr<adk::connectivity::ZigbeeControl>(
+        new adk::connectivity::ZigbeeControl(&data_->proto_service_));
+
+  if (!data_->zigbee_control->Initialise()) {
+    ADK_LOG_ERROR("ZigbeeControl::init failed");
+    return false;
+  }
+#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
 
