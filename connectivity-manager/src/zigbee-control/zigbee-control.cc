@@ -65,49 +65,6 @@ bool ZigbeeControl::Initialise() {
         return false;
     }
     if (self_->zigbee_config_.zigbee_enabled()) {
-        ADK_LOG_INFO("Subscribing to adk message handlers");
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeAllowDeviceJoining,
-            std::bind(&ZigbeeControl::HandleAllowDeviceJoining, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeDisable,
-            std::bind(&ZigbeeControl::HandleDisable, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeEnable,
-            std::bind(&ZigbeeControl::HandleEnable, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeFormNetwork,
-            std::bind(&ZigbeeControl::HandleFormNetwork, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeJoinNetwork,
-            std::bind(&ZigbeeControl::HandleJoinNetwork, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceName,
-            std::bind(&ZigbeeControl::HandleSetDeviceName, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeGetCoordinatorStatus,
-            std::bind(&ZigbeeControl::HandleGetCoordinatorStatus, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeRequestDeviceList,
-            std::bind(&ZigbeeControl::HandleRequestDeviceList, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetGroupOnOffState,
-            std::bind(&ZigbeeControl::HandleSetGroupOnOffState, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceOnOffState,
-            std::bind(&ZigbeeControl::HandleSetDeviceOnOffState, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeIncreaseTemperature,
-            std::bind(&ZigbeeControl::HandleIncreaseTemperature, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeDecreaseTemperature,
-            std::bind(&ZigbeeControl::HandleDecreaseTemperature, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeGetAdapterState,
-            std::bind(&ZigbeeControl::HandleGetAdapterState, this, std::placeholders::_1));
-
-        self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceTemperature,
-            std::bind(&ZigbeeControl::HandleSetDeviceTemperature, this, std::placeholders::_1));
-
         self_->qapi_control_ = QapiControl::Create();
         if (self_->qapi_control_ == nullptr) {
             ADK_LOG_ERROR("Unable to create Qapi Control Object");
@@ -118,21 +75,70 @@ bool ZigbeeControl::Initialise() {
             ADK_LOG_ERROR("Unable to Set Qapi Control Callback");
             return false;
         }
-        AdkMessage message;
-        auto enabled_msg = message.mutable_connectivity_zigbee_enabled();
-        enabled_msg->set_status(true);
-        if (!self_->message_service_->Send(message)) {
-            ADK_LOG_ERROR("Adk Message Send Failed");
+        ADK_LOG_INFO("Subscribing to adk message handlers");
+        if (self_->message_service_ != nullptr) {
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeAllowDeviceJoining,
+                std::bind(&ZigbeeControl::HandleAllowDeviceJoining, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeDisable,
+                std::bind(&ZigbeeControl::HandleDisable, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeEnable,
+                std::bind(&ZigbeeControl::HandleEnable, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeFormNetwork,
+                std::bind(&ZigbeeControl::HandleFormNetwork, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeJoinNetwork,
+                std::bind(&ZigbeeControl::HandleJoinNetwork, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceName,
+                std::bind(&ZigbeeControl::HandleSetDeviceName, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeGetCoordinatorStatus,
+                std::bind(&ZigbeeControl::HandleGetCoordinatorStatus, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeRequestDeviceList,
+                std::bind(&ZigbeeControl::HandleRequestDeviceList, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetGroupOnOffState,
+                std::bind(&ZigbeeControl::HandleSetGroupOnOffState, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceOnOffState,
+                std::bind(&ZigbeeControl::HandleSetDeviceOnOffState, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeIncreaseTemperature,
+                std::bind(&ZigbeeControl::HandleIncreaseTemperature, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeDecreaseTemperature,
+                std::bind(&ZigbeeControl::HandleDecreaseTemperature, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeGetAdapterState,
+                std::bind(&ZigbeeControl::HandleGetAdapterState, this, std::placeholders::_1));
+
+            self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeSetDeviceTemperature,
+                std::bind(&ZigbeeControl::HandleSetDeviceTemperature, this, std::placeholders::_1));
+
+            AdkMessage message;
+            auto enabled_msg = message.mutable_connectivity_zigbee_enabled();
+            enabled_msg->set_status(true);
+            if (!self_->message_service_->Send(message)) {
+                ADK_LOG_ERROR("Adk Message Send Failed");
+            }
+            is_zigbee_enabled = true;
+        } else {
+            ADK_LOG_ERROR("Message service not initialised");
             return false;
         }
-        is_zigbee_enabled = true;
     } else {
-        AdkMessage message;
-        auto enabled_msg = message.mutable_connectivity_zigbee_disabled();
-        enabled_msg->set_status(true);
-        if (!self_->message_service_->Send(message)) {
-            ADK_LOG_ERROR("Adk Message Send Failed");
-            return false;
+        if (self_->message_service_ != nullptr) {
+            AdkMessage message;
+            auto enabled_msg = message.mutable_connectivity_zigbee_disabled();
+            enabled_msg->set_status(true);
+            if (!self_->message_service_->Send(message)) {
+                ADK_LOG_ERROR("Adk Message Send Failed");
+                return false;
+            }
         }
         is_zigbee_enabled = false;
     }
@@ -140,6 +146,10 @@ bool ZigbeeControl::Initialise() {
 }
 
 bool ZigbeeControl::Stop() {
+    if (self_->qapi_control_ == nullptr) {
+        ADK_LOG_ERROR("QAPI control not initialised");
+        return true;
+    }
     return self_->qapi_control_->Stop();
 }
 
@@ -206,8 +216,12 @@ void ZigbeeControl::HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data
             ADK_LOG_INFO("Device Already exists as ID : %ld", device_iterator->device_identifier);
             device_exists = true;
             if (device_iterator->sdStatus != APP_ZB_ServiceDiscoveryStatus_Completed) {
-                if (self_->qapi_control_->SendActiveEpReq(device_announcement_data->network_address_) == QAPI_OK) {
-                    device_iterator->sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+                if (self_->qapi_control_ != nullptr) {
+                    if (self_->qapi_control_->SendActiveEpReq(device_announcement_data->network_address_) == QAPI_OK) {
+                        device_iterator->sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+                    }
+                } else {
+                    ADK_LOG_ERROR("QAPI control not initialised");
                 }
             }
             if (SendDeviceList()) {
@@ -222,8 +236,12 @@ void ZigbeeControl::HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data
         device.address_.ExtendedAddress = device_announcement_data->extended_address_;
         device.address_.ShortAddress = device_announcement_data->network_address_;
         device.device_identifier = GetNextDevNum();
-        if (self_->qapi_control_->SendActiveEpReq(device_announcement_data->network_address_) == QAPI_OK) {
-            device.sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+        if (self_->qapi_control_ != nullptr) {
+            if (self_->qapi_control_->SendActiveEpReq(device_announcement_data->network_address_) == QAPI_OK) {
+                device.sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+            }
+        } else {
+            ADK_LOG_ERROR("QAPI control not initialised");
         }
         self_->device_list.push_back(device);
     }
@@ -250,10 +268,14 @@ void ZigbeeControl::HandleQapiActiveEndpointResponse(QapiCallbackData *callback_
             ADK_LOG_INFO("Device Endpoint Count %d", device_iterator->endpoint_count_);
             int idx = 0;
             // For each endpoint send out simple discovery request
-            for (auto endpoint : response_data->ActiveEPList) {
-                device_iterator->endpoint_info_[idx].epAddr = endpoint;
-                ++idx;
-                self_->qapi_control_->SendSimpleDescReq(response_data->network_address_, endpoint);
+            if (self_->qapi_control_ != nullptr) {
+                for (auto endpoint : response_data->ActiveEPList) {
+                    device_iterator->endpoint_info_[idx].epAddr = endpoint;
+                    ++idx;
+                    self_->qapi_control_->SendSimpleDescReq(response_data->network_address_, endpoint);
+                }
+            } else {
+                ADK_LOG_ERROR("QAPI control not initialised");
             }
         }
     }
@@ -288,8 +310,12 @@ void ZigbeeControl::HandleQapiSimpleDescriptorResponse(QapiCallbackData *callbac
             DiscoverDeviceEndpointClusters(device_iterator);
             device_iterator->sdStatus = APP_ZB_ServiceDiscoveryStatus_Completed;
             if (device_iterator->Supports_grouping()) {
-                if (self_->qapi_control_->AddToGroup(*device_iterator, 1, "all", 0) != QAPI_OK) {
-                    ADK_LOG_ERROR("AddToGroup failed");
+                if (self_->qapi_control_ != nullptr) {
+                    if (self_->qapi_control_->AddToGroup(*device_iterator, 1, "all", 0) != QAPI_OK) {
+                        ADK_LOG_ERROR("AddToGroup failed");
+                    }
+                } else {
+                    ADK_LOG_ERROR("QAPI control not initialised");
                 }
             }
             if (SendDeviceList()) {
@@ -430,16 +456,24 @@ void ZigbeeControl::HandleAllowDeviceJoining(const msg::AdkMessage &message) {
     if (duration > UINT8_MAX) {
         duration = UINT8_MAX;
     }
-    self_->qapi_control_->AllowDeviceJoining((uint8_t)duration);
+    if (self_->qapi_control_ != nullptr) {
+        self_->qapi_control_->AllowDeviceJoining((uint8_t)duration);
+    } else {
+        ADK_LOG_ERROR("QAPI control not initialised");
+    }
 }
 
 void ZigbeeControl::HandleDisable(const msg::AdkMessage &message) {
     AdkMessage reply_message;
     auto disabled_reply = reply_message.mutable_connectivity_zigbee_disabled();
     if (is_zigbee_enabled) {
-        if (!self_->qapi_control_->Stop()) {
-            ADK_LOG_ERROR("Could not stop qapi zigbee");
-            disabled_reply->set_status(false);
+        if (self_->qapi_control_ != nullptr) {
+            if (!self_->qapi_control_->Stop()) {
+                ADK_LOG_ERROR("Could not stop qapi zigbee");
+                disabled_reply->set_status(false);
+            }
+        } else {
+            ADK_LOG_ERROR("QAPI control not initialised");
         }
         disabled_reply->set_status((true));
 
@@ -454,12 +488,16 @@ void ZigbeeControl::HandleEnable(const msg::AdkMessage &message) {
     AdkMessage reply_message;
     auto enabled_reply = reply_message.mutable_connectivity_zigbee_enabled();
     if (!is_zigbee_enabled) {
-        if (!self_->qapi_control_->Initialise()) {
-            ADK_LOG_ERROR("Could not Initialise Zigbee");
+        if (self_->qapi_control_ != nullptr) {
+            if (!self_->qapi_control_->Initialise()) {
+                ADK_LOG_ERROR("Could not Initialise Zigbee");
+                enabled_reply->set_status(false);
+            }
+            enabled_reply->set_status(true);
+        } else {
+            ADK_LOG_ERROR("QAPI control not initialised");
             enabled_reply->set_status(false);
         }
-        enabled_reply->set_status(true);
-
     } else {
         ADK_LOG_INFO("Zigbee is already Enabled");
         enabled_reply->set_status(true);
@@ -469,9 +507,16 @@ void ZigbeeControl::HandleEnable(const msg::AdkMessage &message) {
 
 void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &message) {
     ADK_LOG_INFO("Received Form Network Command");
-
-    if (!self_->qapi_control_->FormNetwork(self_->zigbee_config_.channel_mask())) {
-        ADK_LOG_ERROR("Could not For Network");
+    bool network_formed = false;
+    if (self_->qapi_control_ != nullptr) {
+        if (self_->qapi_control_->FormNetwork(self_->zigbee_config_.channel_mask())) {
+            network_formed = true;
+        }
+    } else {
+        ADK_LOG_ERROR("QAPI control not initialised");
+    }
+    if (!network_formed) {
+        ADK_LOG_ERROR("Could not form network");
         AdkMessage send_message;
         auto error_message = send_message.mutable_connectivity_zigbee_error();
         error_message->set_status("Unable to form network");
@@ -507,8 +552,12 @@ void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
                 for (auto it = group_map_.begin(); it != group_map_.end(); it++) {
                     if (name.find(it->first) != std::string::npos) {
                         group_exists = true;
-                        if (self_->qapi_control_->AddToGroup(*device_iterator, it->second, it->first.c_str(), 0) != QAPI_OK) {
-                            ADK_LOG_ERROR("AddToGroup failed");
+                        if (self_->qapi_control_ != nullptr) {
+                            if (self_->qapi_control_->AddToGroup(*device_iterator, it->second, it->first.c_str(), 0) != QAPI_OK) {
+                                ADK_LOG_ERROR("AddToGroup failed");
+                            }
+                        } else {
+                            ADK_LOG_ERROR("QAPI control not initialised");
                         }
                     }
                 }
@@ -519,8 +568,12 @@ void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
                     group_name.erase(remove_if(group_name.begin(), group_name.end(), [](char c) { return isdigit(c); }), group_name.end());
                     ADK_LOG_INFO("Creating new group with name: %s", group_name.c_str());
                     uint16_t group_id = GetNextGroupId();
-                    if (self_->qapi_control_->AddToGroup(*device_iterator, group_id, group_name, 0) != QAPI_OK) {
-                        ADK_LOG_ERROR("AddToGroup failed");
+                    if (self_->qapi_control_ != nullptr) {
+                        if (self_->qapi_control_->AddToGroup(*device_iterator, group_id, group_name, 0) != QAPI_OK) {
+                            ADK_LOG_ERROR("AddToGroup failed");
+                        }
+                    } else {
+                        ADK_LOG_ERROR("QAPI control not initialised");
                     }
                     group_map_.insert(std::map<std::string, uint16_t>::value_type(group_name, group_id));
                 }
@@ -573,16 +626,20 @@ void ZigbeeControl::HandleSetGroupOnOffState(const msg::AdkMessage &message) {
     bool state = message.connectivity_zigbee_set_group_on_off_state().state();
     auto it = group_map_.find(group_name);
     if (it != group_map_.end()) {
-        if (!self_->qapi_control_->SetGroupOnOffState(it->second, state)) {
-            ADK_LOG_ERROR("Failed to send group on off command");
-        } else {
-            AdkMessage send_message;
-            auto group_send_message = send_message.mutable_connectivity_zigbee_group_on_off_state_changed();
-            group_send_message->set_group(group_name);
-            group_send_message->set_state(state);
-            if (!self_->message_service_->Send(send_message)) {
-                ADK_LOG_ERROR("Failed to send Adk Message");
+        if (self_->qapi_control_ != nullptr) {
+            if (!self_->qapi_control_->SetGroupOnOffState(it->second, state)) {
+                ADK_LOG_ERROR("Failed to send group on off command");
+            } else {
+                AdkMessage send_message;
+                auto group_send_message = send_message.mutable_connectivity_zigbee_group_on_off_state_changed();
+                group_send_message->set_group(group_name);
+                group_send_message->set_state(state);
+                if (!self_->message_service_->Send(send_message)) {
+                    ADK_LOG_ERROR("Failed to send Adk Message");
+                }
             }
+        } else {
+            ADK_LOG_ERROR("QAPI control not initialised");
         }
 
     } else {
@@ -600,8 +657,12 @@ void ZigbeeControl::HandleSetDeviceOnOffState(const msg::AdkMessage &message) {
         for (auto zigbee_device : self_->device_list) {
             if (zigbee_device.name_ == name) {
                 if (zigbee_device.Supports_on_off()) {
-                    if (!self_->qapi_control_->SetDeviceOnOffState(zigbee_device, state)) {
-                        ADK_LOG_ERROR("SetDeviceOnOffState(): FAILED");
+                    if (self_->qapi_control_ != nullptr) {
+                        if (!self_->qapi_control_->SetDeviceOnOffState(zigbee_device, state)) {
+                            ADK_LOG_ERROR("SetDeviceOnOffState(): FAILED");
+                        }
+                    } else {
+                        ADK_LOG_ERROR("QAPI control not initialised");
                     }
                 } else {
                     ADK_LOG_ERROR("Device id: %ld does not support on off cluster", zigbee_device.device_identifier);
@@ -629,10 +690,14 @@ void ZigbeeControl::HandleSetDeviceTemperature(const msg::AdkMessage &message) {
     for (auto zigbee_device : self_->device_list) {
         if (zigbee_device.name_ == name) {
             if (zigbee_device.Supports_thermostat()) {
-                if (!self_->qapi_control_->SetDeviceTemperature(zigbee_device, casted_change)) {
-                    ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
+                if (self_->qapi_control_ != nullptr) {
+                    if (!self_->qapi_control_->SetDeviceTemperature(zigbee_device, casted_change)) {
+                        ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
+                    } else {
+                        last_temperature_change = casted_change;
+                    }
                 } else {
-                    last_temperature_change = casted_change;
+                    ADK_LOG_ERROR("QAPI control not initialised");
                 }
 
             } else {
@@ -651,8 +716,12 @@ void ZigbeeControl::HandleIncreaseTemperature(const msg::AdkMessage &message) {
             if (zigbee_device.Supports_thermostat()) {
                 heating_ = true;
                 int8_t heat_temperature = self_->zigbee_config_.temperature_step();
-                if (!self_->qapi_control_->ChangeDeviceTemperature(zigbee_device, heat_temperature)) {
-                    ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
+                if (self_->qapi_control_ != nullptr) {
+                    if (!self_->qapi_control_->ChangeDeviceTemperature(zigbee_device, heat_temperature)) {
+                        ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
+                    }
+                } else {
+                    ADK_LOG_ERROR("QAPI control not initialised");
                 }
             } else {
                 ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
@@ -662,22 +731,26 @@ void ZigbeeControl::HandleIncreaseTemperature(const msg::AdkMessage &message) {
 }
 
 void ZigbeeControl::HandleDecreaseTemperature(const msg::AdkMessage &message) {
-  ADK_LOG_INFO("Received decrease temperature Command()");
-  std::string name = message.connectivity_zigbee_decrease_temperature().name();
+    ADK_LOG_INFO("Received decrease temperature Command()");
+    std::string name = message.connectivity_zigbee_decrease_temperature().name();
 
-  for (auto zigbee_device : self_->device_list) {
-      if (zigbee_device.name_ == name) {
-          if (zigbee_device.Supports_thermostat()) {
-              heating_ = false;
-              int8_t cool_temperature = (0-self_->zigbee_config_.temperature_step());
-              if (!self_->qapi_control_->ChangeDeviceTemperature(zigbee_device, cool_temperature)) {
-                  ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
-              }
-          } else {
-              ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
-          }
-      }
-  }
+    for (auto zigbee_device : self_->device_list) {
+        if (zigbee_device.name_ == name) {
+            if (zigbee_device.Supports_thermostat()) {
+                heating_ = false;
+                int8_t cool_temperature = (0 - self_->zigbee_config_.temperature_step());
+                if (self_->qapi_control_ != nullptr) {
+                    if (!self_->qapi_control_->ChangeDeviceTemperature(zigbee_device, cool_temperature)) {
+                        ADK_LOG_ERROR("SetDeviceTemperatureChange(): FAILED");
+                    }
+                } else {
+                    ADK_LOG_ERROR("QAPI control not initialised");
+                }
+            } else {
+                ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
+            }
+        }
+    }
 }
 
 void ZigbeeControl::HandleGetAdapterState(const msg::AdkMessage &message) {
