@@ -65,16 +65,21 @@ bool ZigbeeControl::Initialise() {
         return false;
     }
     if (self_->zigbee_config_.zigbee_enabled()) {
-        self_->qapi_control_ = QapiControl::Create();
+        self_->qapi_control_ = QapiControl::Create(self_->zigbee_config_.persistent_data_available(), self_->zigbee_config_.persistent_data_file_path());
         if (self_->qapi_control_ == nullptr) {
             ADK_LOG_ERROR("Unable to create Qapi Control Object");
             return false;
         }
-
+        if (self_->zigbee_config_.persistent_data_available()) {
+            if (!self_->zigbee_config_.GetGroups(&group_map_)) {
+                ADK_LOG_ERROR("Could not get group map");
+            }
+        }
         if (!self_->qapi_control_->SetCallback(std::bind(&ZigbeeControl::QapiCallbackHandler, this, std::placeholders::_1, std::placeholders::_2))) {
             ADK_LOG_ERROR("Unable to Set Qapi Control Callback");
             return false;
         }
+
         ADK_LOG_INFO("Subscribing to adk message handlers");
         if (self_->message_service_ != nullptr) {
             self_->message_service_->Subscribe(adk::msg::AdkMessage::kConnectivityZigbeeAllowDeviceJoining,
@@ -126,6 +131,16 @@ bool ZigbeeControl::Initialise() {
                 ADK_LOG_ERROR("Adk Message Send Failed");
             }
             is_zigbee_enabled = true;
+
+            if (self_->zigbee_config_.persistent_data_available()) {
+                std::list<DeviceConfig> device_map;
+                if (!self_->zigbee_config_.GetDevices(&device_map)) {
+                    ADK_LOG_ERROR("Could not get group map");
+                } else {
+                    RediscoverDeviceAttributes(device_map);
+                }
+            }
+
         } else {
             ADK_LOG_ERROR("Message service not initialised");
             return false;
@@ -164,6 +179,10 @@ void ZigbeeControl::QapiCallbackHandler(CallbackType callback_type, QapiCallback
             HandleQapiFormed(callback_data);
             break;
         }
+        case CallbackType::kQapiJoinResponse: {
+            HandleQapiJoin(callback_data);
+            break;
+        }
         case CallbackType::kQapiDeviceAnnouncement: {
             HandleQapiDeviceAnnouncement(callback_data);
             break;
@@ -189,6 +208,10 @@ void ZigbeeControl::QapiCallbackHandler(CallbackType callback_type, QapiCallback
             HandleQapiTemperatureChangeResponse(callback_data);
             break;
         }
+        case CallbackType::kQapiPersistentDataNotify: {
+            HandleQapiPersistentDataNotify(callback_data);
+            break;
+        }
         default:
             break;
     }
@@ -201,6 +224,14 @@ void ZigbeeControl::HandleQapiFormed(QapiCallbackData *callback_data) {
     auto formed_net = message.mutable_connectivity_zigbee_network_formed();
     formed_net->set_status(formed_data->status_);
     self_->message_service_->Send(message);
+}
+
+void ZigbeeControl::HandleQapiJoin(QapiCallbackData *callback_data) {
+    if (self_->zigbee_config_.persistent_data_available()) {
+        if (!self_->zigbee_config_.GetGroups(&group_map_)) {
+            ADK_LOG_ERROR("Could not get group map");
+        }
+    }
 }
 
 void ZigbeeControl::HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data) {
@@ -250,6 +281,8 @@ void ZigbeeControl::HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data
     } else {
         ADK_LOG_ERROR("Device List Sent FAILED");
     }
+    self_->zigbee_config_.SaveDevices(self_->device_list);
+    self_->zigbee_config_.SaveGroups(group_map_);
 }
 
 void ZigbeeControl::HandleQapiActiveEndpointResponse(QapiCallbackData *callback_data) {
@@ -364,6 +397,21 @@ void ZigbeeControl::HandleQapiTemperatureChangeResponse(QapiCallbackData *callba
         ADK_LOG_ERROR("Failed to send Adk Message");
     }
 }
+
+void ZigbeeControl::HandleQapiPersistentDataNotify(QapiCallbackData *callback_data) {
+    QapiPersistentDataNotify *persistent_data_notify_data = dynamic_cast<QapiPersistentDataNotify *>(callback_data);
+
+    if (!self_->zigbee_config_.setPersistent_data_available(persistent_data_notify_data->persist_data_available_)) {
+        ADK_LOG_ERROR("Coult not set persistent data config flag");
+    }
+    if (!self_->zigbee_config_.SaveGroups(group_map_)) {
+        ADK_LOG_ERROR("Coult not save groups");
+    }
+
+    if (!self_->zigbee_config_.SaveDevices(self_->device_list)) {
+        ADK_LOG_ERROR("Coult not save devices");
+    }
+}
 bool ZigbeeControl::DiscoverDeviceEndpointClusters(std::list<ZigbeeDevice>::iterator zigbee_device) {
     for (uint8_t endpoint_idx = 0; endpoint_idx < zigbee_device->endpoint_count_; endpoint_idx++) {
         for (uint8_t cluster_idx = 0; cluster_idx < zigbee_device->endpoint_info_[endpoint_idx].inClusterCnt; cluster_idx++) {
@@ -422,6 +470,54 @@ uint16_t ZigbeeControl::GetNextGroupId() {
 
     ++group_id_count_;
     return retVal;
+}
+
+bool ZigbeeControl::RediscoverDeviceAttributes(std::list<DeviceConfig> device_config_list) {
+    for (auto device : device_config_list) {
+        std::string device_name = device.name;
+        uint16_t device_short_address = device.short_address;
+        uint64_t device_long_address = device.long_address;
+
+        bool device_exists = false;
+        std::list<ZigbeeDevice>::iterator device_iterator;
+        for (device_iterator = self_->device_list.begin(); device_iterator != self_->device_list.end(); device_iterator++) {
+            if (device_iterator->address_.ShortAddress == device_short_address) {
+                ADK_LOG_INFO("Device Already exists as ID : %ld", device_iterator->device_identifier);
+                device_exists = true;
+                if (device_iterator->sdStatus != APP_ZB_ServiceDiscoveryStatus_Completed) {
+                    if (self_->qapi_control_ != nullptr) {
+                        if (self_->qapi_control_->SendActiveEpReq(device_short_address) == QAPI_OK) {
+                            device_iterator->sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+                        }
+                    } else {
+                        ADK_LOG_ERROR("QAPI control not initialised");
+                    }
+                }
+                if (SendDeviceList()) {
+                    ADK_LOG_INFO("Device List Sent Success");
+                }
+                break;
+            }
+        }
+
+        if (!device_exists) {
+            // If device does not exist, Add a device to the device_list
+            ZigbeeDevice device;
+            device.name_ = device_name;
+            device.address_.ExtendedAddress = device_long_address;
+            device.address_.ShortAddress = device_short_address;
+            device.device_identifier = GetNextDevNum();
+            if (self_->qapi_control_ != nullptr) {
+                if (self_->qapi_control_->SendActiveEpReq(device_short_address) == QAPI_OK) {
+                    device.sdStatus = APP_ZB_ServiceDiscoveryStatus_WaitingForActiveEPRsp;
+                }
+            } else {
+                ADK_LOG_ERROR("QAPI control not initialised");
+            }
+            self_->device_list.push_back(device);
+        }
+    }
+    return true;
 }
 
 bool ZigbeeControl::SendDeviceList() {
@@ -511,6 +607,11 @@ void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &message) {
     if (self_->qapi_control_ != nullptr) {
         if (self_->qapi_control_->FormNetwork(self_->zigbee_config_.channel_mask())) {
             network_formed = true;
+            ADK_LOG_INFO("Getting Groups");
+
+            if (!self_->zigbee_config_.GetGroups(&group_map_)) {
+                ADK_LOG_ERROR("Failed to get groups");
+            }
         }
     } else {
         ADK_LOG_ERROR("QAPI control not initialised");
@@ -527,6 +628,11 @@ void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &message) {
 }
 
 void ZigbeeControl::HandleJoinNetwork(const msg::AdkMessage &message) {
+    ADK_LOG_INFO("Getting Groups");
+
+    if (!self_->zigbee_config_.GetGroups(&group_map_)) {
+        ADK_LOG_ERROR("Failed to get groups");
+    }
 }
 
 void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
@@ -585,6 +691,8 @@ void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
             if (!SendDeviceList()) {
                 ADK_LOG_ERROR("Failed to send device list");
             }
+            self_->zigbee_config_.SaveDevices(self_->device_list);
+            self_->zigbee_config_.SaveGroups(group_map_);
         }
     }
     if (!device_id_found) {
