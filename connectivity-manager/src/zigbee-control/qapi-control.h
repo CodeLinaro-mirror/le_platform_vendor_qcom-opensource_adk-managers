@@ -137,8 +137,9 @@ enum CallbackType {
     kQapiSimpleDescriptorResponse,
     kQapiOnOffResponse,
     kQapiTemperatureSetResponse,
-    kQapiTemperatureChangeResponse
-
+    kQapiTemperatureChangeResponse,
+    kQapiPersistentDataNotify,
+    kQapiJoinResponse
 };
 
 class QapiCallbackData {
@@ -228,6 +229,16 @@ class QapiTemperatureChangeResponse : public QapiCallbackData {
     bool status_;
 };
 
+class QapiPersistentDataNotify : public QapiCallbackData {
+ public:
+    bool persist_data_available_;
+};
+
+class QapiJoinResponse : public QapiCallbackData {
+ public:
+    bool status_;
+};
+
 typedef enum {
     APP_ZB_Client_Cluster_Basic,
     APP_ZB_Client_Cluster_Identify,
@@ -295,14 +306,19 @@ static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
     const qapi_ZB_CL_Event_Data_t *pEvtData,
     uint32_t cbParam);
 
+static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t CB_Param);
+
 typedef std::function<void(CallbackType, QapiCallbackData *)> QapiCallback;
 
 class QapiControl {
  public:
-    static std::shared_ptr<QapiControl> Create();
+    static std::shared_ptr<QapiControl> Create(bool use_persist, const std::string &persist_path);
     bool Initialise();
     bool SetCallback(const QapiCallback &callback);
     bool FormNetwork(uint32_t channel_mask);
+    bool RestorePersistentData();
+    bool SetPersistFilePath(const std::string &file_path);
+
     bool AllowDeviceJoining(uint8_t duration);
     bool SetDeviceOnOffState(const ZigbeeDevice &zigbee_device, bool state);
     bool SetGroupOnOffState(const uint16_t &group_id, bool state);
@@ -325,6 +341,7 @@ class QapiControl {
     qapi_ZB_Cluster_t clientClusterHandles_[APP_ZB_Client_Cluster_Count]; /* Local client cluster handles */
     qapi_ZB_Cluster_t serverClusterHandles_[APP_ZB_Server_Cluster_Count]; /* Local server cluster handles */
     uint8_t zcl_sequence_number_ = 0;
+    uint32_t persist_handle_;
 
     qbool_t SetupEndpoint(void);
     uint8_t GetNextSeqNum(void);

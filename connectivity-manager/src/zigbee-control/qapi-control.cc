@@ -9,6 +9,7 @@ extern "C" {
 }
 
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <random>
 
@@ -91,13 +92,18 @@ void QSServerEventCb(uint32_t eventId, void *param) {
 }
 static std::shared_ptr<QapiControl> qapi_control_context;
 static WriteAttType last_attribute_write;
+static std::string persist_file_path_;
+static bool use_persist_;
 
-std::shared_ptr<QapiControl> QapiControl::Create() {
+std::shared_ptr<QapiControl> QapiControl::Create(bool use_persist, const std::string &persist_path) {
     std::shared_ptr<QapiControl> factory_qapi_control(new QapiControl());
+
     // If the initialisation failed then return a nullptr object.
     if (!factory_qapi_control->SetupIotdConnection()) {
         return {};
     }
+    use_persist_ = use_persist;
+    persist_file_path_ = persist_path;
     if (!factory_qapi_control->Initialise()) {
         return {};
     }
@@ -117,14 +123,28 @@ static void ZB_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_Event_t *ZB_Ev
             qapi_control_context->qapi_callback_(CallbackType::kQapiFormed, &formed_data);
             break;
         }
-        case QAPI_ZB_EVENT_TYPE_JOIN_CONFIRM_E:
-
+        case QAPI_ZB_EVENT_TYPE_JOIN_CONFIRM_E: {
+            ADK_LOG_INFO("Join confirm:");
+            ADK_LOG_INFO("  Status:  %d", ZB_Event->Event_Data.Join_Confirm.Status);
+            ADK_LOG_INFO("  Channel: %d", ZB_Event->Event_Data.Join_Confirm.ActiveChannel);
+            bool status = (ZB_Event->Event_Data.Form_Confirm.Status == 0) ? true : false;
+            QapiJoinResponse join_data;
+            join_data.type = CallbackType::kQapiJoinResponse;
+            join_data.status_ = ZB_Event->Event_Data.Join_Confirm.Status;
+            qapi_control_context->qapi_callback_(CallbackType::kQapiJoinResponse, &join_data);
             break;
-
-        case QAPI_ZB_EVENT_TYPE_RECONNECT_CONFIRM_E:
-
+        }
+        case QAPI_ZB_EVENT_TYPE_RECONNECT_CONFIRM_E: {
+            ADK_LOG_INFO("Reconnect confirm:");
+            ADK_LOG_INFO("  Status:  %d", ZB_Event->Event_Data.Reconnect_Confirm.Status);
+            ADK_LOG_INFO("  Channel: %d", ZB_Event->Event_Data.Reconnect_Confirm.NwkAddress);
+            bool status = (ZB_Event->Event_Data.Reconnect_Confirm.Status == 0) ? true : false;
+            QapiJoinResponse join_data;
+            join_data.type = CallbackType::kQapiJoinResponse;
+            join_data.status_ = ZB_Event->Event_Data.Reconnect_Confirm.Status;
+            qapi_control_context->qapi_callback_(CallbackType::kQapiJoinResponse, &join_data);
             break;
-
+        }
         case QAPI_ZB_EVENT_TYPE_LEAVE_CONFIRM_E:
 
             break;
@@ -296,7 +316,6 @@ bool QapiControl::Initialise() {
         ADK_LOG_ERROR("qapi_ZB_ZDP_Register_Callback != QAPI_OK");
         return false;
     }
-
     ADK_LOG_INFO("Setting Trust center key requirement disable.");
     uint8_t AttrIndex = 1;
     uint16_t AttrLength = 1;
@@ -310,6 +329,15 @@ bool QapiControl::Initialise() {
     }
     if (SetupEndpoint() != QAPI_OK) {
         ADK_LOG_ERROR("Unable to setup Endpoints");
+        return false;
+    }
+    if (use_persist_) {
+        if (!RestorePersistentData()) {
+            ADK_LOG_ERROR("Could not restore data");
+        }
+    }
+    if (qapi_ZB_Register_Persist_Notify_CB(zigbee_handle_, ZB_Persist_Notify_CB, persist_handle_) != QAPI_OK) {
+        ADK_LOG_ERROR("Unable to register persistent notify callback");
         return false;
     }
 
@@ -617,6 +645,66 @@ bool QapiControl::FormNetwork(uint32_t channel_mask) {
     return true;
 }
 
+bool QapiControl::RestorePersistentData() {
+    std::ifstream file_size_check;
+    uint32_t file_size;
+    file_size_check.open(persist_file_path_, std::ios::binary | std::ios::ate);
+    if (!file_size_check.is_open()) {
+        ADK_LOG_ERROR("Could not get file size");
+        return false;
+    }
+
+    file_size = file_size_check.tellg();
+    if (file_size == 0) {
+        ADK_LOG_ERROR("Persist data file size is zero");
+        return false;
+    }
+    ADK_LOG_INFO("persist data file size %d", file_size);
+
+    file_size_check.close();
+
+    std::ifstream persist_data_in_file;
+    persist_data_in_file.open(persist_file_path_, std::ios::in | std::ios::binary);
+    if (!persist_data_in_file.is_open()) {
+        ADK_LOG_ERROR("Could open persist data file for reading");
+        return false;
+    }
+    ADK_LOG_INFO("persist data file is open");
+    uint8_t *in_data;
+    try {
+        in_data = new uint8_t[file_size];
+    } catch (std::bad_alloc) {
+        ADK_LOG_ERROR("Could not allocate memory for persistent storage");
+        persist_data_in_file.close();
+        return false;
+    }
+    ADK_LOG_INFO("allocated persist data read memory");
+
+    persist_data_in_file.read((char *)in_data, file_size);
+    persist_data_in_file.close();
+    if (in_data == nullptr) {
+        ADK_LOG_ERROR("Fail in persist data file read ");
+        return false;
+    }
+    auto res = qapi_ZB_Restore_Persistent_Data(zigbee_handle_, in_data, file_size);
+    if (QAPI_OK != res) {
+        ADK_LOG_ERROR("Unable to restore persistent data ERROR: %d", res);
+        delete[] in_data;
+        return false;
+    }
+    ADK_LOG_INFO("Restore persistent data success");
+    delete[] in_data;
+    return true;
+}
+
+bool QapiControl::SetPersistFilePath(const std::string &file_path) {
+    if (file_path.length() == 0) {
+        return false;
+    }
+    persist_file_path_ = file_path;
+    return true;
+}
+
 bool QapiControl::AllowDeviceJoining(uint8_t duration) {
     auto Result = qapi_ZB_Permit_Join(zigbee_handle_, duration);
     if (Result == QAPI_OK) {
@@ -843,6 +931,53 @@ static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
         }
     }
 }
+
+static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t CB_Param) {
+    ADK_LOG_INFO("ZB_Persist_Notify_CB");
+    qapi_Status_t Result;
+    uint32_t data_length_available;
+    uint8_t *persist_data;
+
+    if (ZB_Handle == nullptr) {
+        ADK_LOG_ERROR("Persist notify zigbee handle was null");
+        return;
+    }
+    data_length_available = 0;
+    Result = qapi_ZB_Get_Persistent_Data(ZB_Handle, NULL, &data_length_available);
+    ADK_LOG_INFO("data length available: %d", data_length_available);
+
+    if ((data_length_available > 0)) {
+        ADK_LOG_INFO("Result : %d", Result);
+        persist_data = new uint8_t[data_length_available];
+        if (persist_data != NULL) {
+            uint32_t persist_length = data_length_available;
+            auto Result_2 = qapi_ZB_Get_Persistent_Data(ZB_Handle, persist_data, &persist_length);
+            if (Result_2 != QAPI_OK) {
+                ADK_LOG_ERROR("Unable to get Persistent Data, Result: %d", Result_2);
+            }
+            ADK_LOG_INFO("qapi_ZB_Get_Persistent_Data Success");
+            ADK_LOG_INFO("data length: %d", persist_length);
+            std::ofstream persist_data_file;
+            persist_data_file.open(persist_file_path_, std::ios::binary);
+            if (persist_data_file.is_open()) {
+                persist_data_file.write((char *)persist_data, persist_length);
+                ADK_LOG_INFO("persist data write success");
+                persist_data_file.close();
+                QapiPersistentDataNotify notify_data;
+                notify_data.type = CallbackType::kQapiPersistentDataNotify;
+                notify_data.persist_data_available_ = true;
+                qapi_control_context->qapi_callback_(CallbackType::kQapiPersistentDataNotify, &notify_data);
+            } else {
+                ADK_LOG_ERROR("Unable to open persistent data file for write");
+            }
+
+        } else {
+            ADK_LOG_ERROR("Could not allocate persist data memory");
+        }
+        delete[] persist_data;
+    }
+}
+
 static void ZCL_Identify_Server_CB(qapi_ZB_Handle_t zbHandle,
     qapi_ZB_Cluster_t pCluster,
     qapi_ZB_CL_Identify_Server_Event_Data_t *pEvtData,

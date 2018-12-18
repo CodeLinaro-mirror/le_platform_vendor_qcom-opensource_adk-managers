@@ -31,12 +31,20 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <adk/config/config.h>
 #include <memory>
 #include <string>
+#include <map>
 #include "qapi-control.h"
 /** @brief adk namespace*/
 namespace adk {
 
 /** @brief Namespace for the Connectivity Manager*/
 namespace connectivity {
+
+struct DeviceConfig{
+  std::string name;
+  uint16_t short_address;
+  uint64_t long_address;
+};
+
 
 class ZigbeeConfig {
  public:
@@ -51,13 +59,27 @@ class ZigbeeConfig {
 
     int8_t temperature_step() const;
 
+    bool persistent_data_available() const;
+    bool setPersistent_data_available(bool persistent_data_available);
+
+    std::string persistent_data_file_path() const;
+    bool SaveDevices(std::list<ZigbeeDevice> device_list);
+    bool GetDevices(std::list<DeviceConfig>* device_list);
+    bool SaveGroups(std::map<std::string, uint16_t> group_map);
+    bool GetGroups(std::map<std::string, uint16_t>* group_map);
+
 private:
     uint32_t channel_mask_;
     bool zigbee_enabled_;
     int8_t temperature_step_;
+    bool persistent_data_available_;
+    std::string persistent_data_file_path_;
+
     const char* database_name_ = CONFIG_PATH_CONNECTIVITY_ZIGBEE;
     const int32_t kDefaultChannelMask = 0x07FFF800;
     const int8_t kDefaultTemperatureStep = 50;
+    const std::string kDefaultPersistFilePath = "/data/zigbee_persist.bin";
+
     std::unique_ptr<adk::config::Config> config_;
 };
 }  // namespace connectivity
