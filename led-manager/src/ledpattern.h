@@ -397,6 +397,8 @@ class TrailLEDPattern : public LedPattern {
   *second (update rate is 50ms)
   * ui.led.direction_pattern.\<Pattern Num>.group = \<Functional group this
   *pattern belongs to>\n
+  * ui.led.direction_pattern.offset_angle = Angle adjustment between physical
+  *PCB "0 degrees"
   *
   * If any of the configuration parameters are not given in the file then
   * the pattern will not be defined. There are no defaults.
@@ -412,6 +414,7 @@ class DirectionLEDPattern : public LedPattern {
   DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                       float head_size, float body_size,
                       bool body_grows, float rps,
+                      int offset_angle,
                       std::shared_ptr<AppFunctionInterface> group);
   ~DirectionLEDPattern();
 
@@ -427,6 +430,7 @@ class DirectionLEDPattern : public LedPattern {
   RGB body_rgb_;
   RGB back_rgb_;
   unsigned int target_angle_;
+  int offset_angle_;
   float rps_;
   float head_size_;
   float body_size_;
@@ -472,6 +476,8 @@ class DirectionLEDPattern : public LedPattern {
   *  second (update rate is 50ms)
   * ui.led.reverse_direction_pattern.\<Pattern Num>.group = \<Functional group this
   *  pattern belongs to>\n
+  * ui.led.direction_pattern.offset_angle = Angle adjustment between physical
+  *PCB "0 degrees"
   *
   * If any of the configuration parameters are not given in the file then
   * the pattern will not be defined. There are no defaults.
@@ -487,6 +493,7 @@ class ReverseDirectionLEDPattern : public LedPattern {
   ReverseDirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                       float head_size, float body_size,
                       float rps,
+                      int offset_angle,
                       std::shared_ptr<AppFunctionInterface> group);
   ~ReverseDirectionLEDPattern();
 
@@ -502,6 +509,7 @@ class ReverseDirectionLEDPattern : public LedPattern {
   RGB body_rgb_;
   RGB back_rgb_;
   unsigned int target_angle_;
+  int offset_angle_;
   float rps_;
   float head_size_;
   float body_size_;

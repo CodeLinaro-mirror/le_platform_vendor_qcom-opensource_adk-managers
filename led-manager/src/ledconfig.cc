@@ -268,7 +268,7 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
                                   int pattern_index) {
   std::string col;
   double head_size, body_size, rps;
-  int group;
+  int group, offset_angle = 0;
   bool grows;
   bool success;
   success = led_config->Read(&col, pattern_index, keys::kDirectionPattern,
@@ -302,12 +302,17 @@ LedConfig::CreateDirectionPattern(std::unique_ptr<Config> &led_config,
                              keys::kRps) &&
             led_config->Read(&group, pattern_index, keys::kDirectionPattern,
                              keys::kPatternGroup);
+  // Read optional parameters
+  led_config->Read(&offset_angle, pattern_index, keys::kDirectionPattern,
+                   keys::kOffsetAngle);
+
   if (success) {
-    ADK_LOG_INFO("Direction Pattern %d: Head %f, Body %f, grows %d, rps %f, group %d",
-                 pattern_index, head_size, body_size, grows, rps, group);
+    ADK_LOG_INFO("Direction Pattern %d: Head %f, Body %f, grows %d, rps %f, offset %d, group %d",
+                 pattern_index, head_size, body_size, grows, rps, offset_angle, group);
     std::shared_ptr<LedPattern> qpattern =
         std::make_shared<DirectionLEDPattern>(
-            rgb1, rgb2, rgb3, head_size, body_size, grows, rps, function_list_[group]);
+            rgb1, rgb2, rgb3, head_size, body_size, grows, rps,
+            offset_angle, function_list_[group]);
     return qpattern;
 
   } else {
@@ -322,7 +327,7 @@ LedConfig::CreateReverseDirectionPattern(std::unique_ptr<Config> &led_config,
                                   int pattern_index) {
   std::string col;
   double head_size, body_size, rps;
-  int group;
+  int group, offset_angle = 0;
   bool success;
   success = led_config->Read(&col, pattern_index, keys::kReverseDirectionPattern,
                              keys::kHeadRgb) &&
@@ -365,12 +370,15 @@ LedConfig::CreateReverseDirectionPattern(std::unique_ptr<Config> &led_config,
                              keys::kRps) &&
             led_config->Read(&group, pattern_index, keys::kReverseDirectionPattern,
                              keys::kPatternGroup);
+  // Read optional parameters
+  led_config->Read(&offset_angle, pattern_index, keys::kReverseDirectionPattern,
+                   keys::kOffsetAngle);
   if (success) {
-    ADK_LOG_INFO("Reverse Pattern %d: Head %f, Body %f, rps %f, group %d",
-                 pattern_index, head_size, body_size, rps, group);
+    ADK_LOG_INFO("Reverse Pattern %d: Head %f, Body %f, rps %f, offset %d, group %d",
+                 pattern_index, head_size, body_size, rps, offset_angle, group);
     std::shared_ptr<LedPattern> qpattern =
         std::make_shared<ReverseDirectionLEDPattern>(
-            rgb1, rgb2, rgb3, head_size, body_size, rps, function_list_[group]);
+            rgb1, rgb2, rgb3, head_size, body_size, rps, offset_angle, function_list_[group]);
     return qpattern;
 
   } else {

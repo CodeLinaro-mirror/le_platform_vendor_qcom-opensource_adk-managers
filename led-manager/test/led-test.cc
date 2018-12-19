@@ -546,7 +546,8 @@ TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 0.0,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,    // revs per second
+          0,      // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -598,7 +599,8 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 1.0,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,   // revs per second
+          0,     // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -673,7 +675,8 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 0.2,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,    // revs per second
+          0,      // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -750,7 +753,8 @@ TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
 
   pat1 = new adk::led::ReverseDirectionLEDPattern(col1, col2, col3,
           0.1, 0.5, // head size, body size
-          1.0,  // revs per second
+          1.0,      // revs per second
+          0,        // offset angle
           gp1);
 
   pat1->Start(target_angle);
