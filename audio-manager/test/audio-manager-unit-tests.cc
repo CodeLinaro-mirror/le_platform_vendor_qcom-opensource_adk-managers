@@ -992,8 +992,6 @@ TEST_F(AudioManagerTest, AvrcpControllerTest) {
     metadata_new = player->GetMetadata();
     PrintMetadata(metadata_new);
     ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
-
-    std::cout << "all test case executed..." << std::endl;
 }
 #endif
 

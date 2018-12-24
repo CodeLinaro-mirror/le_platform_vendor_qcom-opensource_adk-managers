@@ -753,11 +753,6 @@ void PlayerController::BluezInterfaceUpdated() {
 
         std::map<adk::MediaPlayer::Tag, std::string> metadata;
         player_->SetMetadata(metadata);
-        adk::MediaPlayer::Result result = player_->Stop();
-        if (adk::MediaPlayer::Result::Failure == result) {
-            ADK_LOG_ERROR(
-                "Stop status updated failed");
-        }
     }
     ADK_LOG_DEBUG("Available path: %s intf: %s", object_path_.c_str(), player_intf_.c_str());
 }
@@ -1484,11 +1479,11 @@ int PlayerController::bluez_properties_changed_cb(sd_bus_message *m, void *userd
                                     break;
                                 }
 
-                                ADK_LOG_INFO("Track Duration : %u\n", duration);
+                                ADK_LOG_INFO("Track Duration : %zu\n", duration);
 
-                                duration *= (uint32_t)1000;  //milli to micro seconds
+                                int64_t tmp = ((int64_t)duration) * 1000000;  //milli to nano seconds
 
-                                pc->metadata_[adk::MediaPlayer::Tag::Duration] = std::to_string(duration);
+                                pc->metadata_[adk::MediaPlayer::Tag::Duration] = std::to_string(tmp);
 
                                 ADK_LOG_DEBUG("Track Duration in str: %s\n", (pc->metadata_[adk::MediaPlayer::Tag::Duration]).c_str());
 
@@ -1921,12 +1916,12 @@ int PlayerController::bluez_mp1_intf_properties_cb(sd_bus_message *m,
                             break;
                         }
 
-                        ADK_LOG_INFO("Track Duration : %u\n", duration);
+                        ADK_LOG_INFO("Track Duration : %zu\n", duration);
 
-                        duration *= (uint32_t)1000;  //milli to micro seconds
+                        int64_t tmp = ((int64_t)duration) * 1000000;  //milli to nano seconds
 
                         pc->metadata_[adk::MediaPlayer::Tag::Duration] =
-                            std::to_string(duration);
+                            std::to_string(tmp);
 
                         ADK_LOG_DEBUG("Track Duration in str: %s\n",
                             (pc->metadata_[adk::MediaPlayer::Tag::Duration]).c_str());
