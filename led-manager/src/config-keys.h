@@ -163,6 +163,36 @@ const char *kTimeout = "timeout";
  */
 const char *kDirection = "direction";
 
+/** @brief Number of Reverse Direction Patterns to configure */
+const char *kReverseDirectionPatternCount = "ui.led.reverse_direction_pattern.count";
+/** @brief Key prefix for Reverse Directional Pattern configuration. The directional
+ * pattern has
+ * the same configuration as the Direction pattern, except there is no body_grows
+*/
+const char *kReverseDirectionPattern = "ui.led.reverse_direction_pattern";
+
+/** @brief Number of Wave Patterns to configure */
+const char *kWavePatternCount = "ui.led.wave_pattern.count";
+/** @brief Key prefix for Wave Pattern configuration. */
+const char *kWavePattern = "ui.led.wave_pattern";
+/** @brief 0.0 to 1.0, spacing between peaks in LED wave pattern. */
+const char *kPeakSpacing = "peak_spacing";
+
+/** @brief Number of Quad Patterns to configure */
+const char *kQuadPatternCount = "ui.led.quad_pattern.count";
+/** @brief Key prefix for Quad Pattern configuration. The quad
+ * pattern has the following configuration parameters:
+ * first_rgb, second_rgb, background_rgb
+ * head_size, 0.0 to 1.0
+ * rps : speed in revolutions per second
+ * second_offset :Degrees between first and second stage of animation
+ * repeat : Number of times to run the back-and-forth animation
+ *
+*/
+const char *kQuadPattern = "ui.led.quad_pattern";
+
+/** @brief Second offset for quad pattern animation */
+const char *kSecondOffset = "second_offset";
 
 }  // namespace keys
 /**  @} adk_config_def*/

@@ -51,18 +51,25 @@ class RulesManager {
 
  private:
   struct ADK_Message_signal {
-    //  ADK_Message_signal(AdkMessage &adk_messsage, const std::list<Rule>
-    //  &rule_list)
-    //      : adk_messsage_(adk_messsage), rule_list_(rule_list) {}
     AdkMessage adk_messsage_;
     std::list<Rule> rule_list_;
     bool stop_ = false;
   };
   struct Private;
   std::unique_ptr<Private> self_;
+  const char *kVolume = "volume";
+  const char *kDirection = "angle";
+  const int kMaxVolumePercent = 100;
+  const int kMinVolumePercent = 0;
+  const int kMaxAngle = 359;
+  const int kMinAngle = 0;
+
   void WorkerEmitterThread();
   bool MatchMessage(const google::protobuf::Message *message,
                     json_object *rule_object);
+  std::string VolumeRuleMessage(const google::protobuf::Message *message, Rule rule);
+  std::string DirectionRuleMessage(const google::protobuf::Message *message, Rule rule);
+  bool GeneralRuleMessage(const google::protobuf::Message *message, Rule rule);
   void StartEmitterThread();
 };
 }  // namespace rules

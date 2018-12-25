@@ -130,6 +130,9 @@ class WiFiControl::Private {
   //  Send Wi-Fi connect status in ADK-IPC bus
   void SendWiFiConnectStatus(const bool status, const std::string &ssid);
 
+  //  Send Wi-Fi connecting status in ADK-IPC bus
+  void SendWiFiConnectingStatus(const std::string &ssid);
+
   //  Send Wi-Fi onboarding status in ADK-IPC bus
   void SendWiFiOnboardingStatus(const bool status);
 
@@ -206,6 +209,10 @@ class WiFiControl::Private {
 
   //  Get Wi-Fi MLAN lead/slave state from connectivity.states db file
   bool GetWiFiMLANLeadState(bool *lead);
+
+  //  Update wpa_supplicant conf file
+  bool UpdateWPASupplicantConfFile(const std::string &ssid,
+                                   const std::string &password);
 };
 
 //  Wi-Fi Control service
@@ -270,6 +277,12 @@ bool WiFiControl::Init() {
   //  Enable QCMAP/MobileAP client first.
   if (!data_->qcmap_control->enableMobileap()) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP ENABLE FAILED - EXITING");
+    return false;
+  }
+
+  //  Set NAT type to restrict the port numbers configured by QCMAP
+  if (!data_->qcmap_control->setNATTypeToPortRestricted()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set NAT Type failed - EXITING");
     return false;
   }
 
@@ -413,10 +426,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         //  Wait for the STA connection to AP when Wi-Fi is enabled
         if (onboarded && WaitForConnectionToAP()) {
-          ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi STA mode connect success");
-          std::string ssid;
-          GetSTAConnectionSSID(&ssid);
-          SendWiFiConnectStatus(true, ssid);
+          ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi STA mode connected after enable");
         } else {
           //  Initiate a connection to homeAP if it was connected before
           STAConnectWithHomeAP();
@@ -466,6 +476,14 @@ void WiFiControl::Private::WiFiControlRXThread() {
           break;
         }
 
+        //  Remove wpa_supplicant entries so that STA mode will not get
+        //  connected when the device is going to be onboarded with another AP
+        if (!UpdateWPASupplicantConfFile("","")) {
+          ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed");
+          SendWiFiOnboardingStatus(false);
+          break;
+        }
+
         //  Wi-Fi modes changed, activate Wi-Fi to get it effective
         if (!ActivateWiFi()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
@@ -475,6 +493,10 @@ void WiFiControl::Private::WiFiControlRXThread() {
 
         //  New onboarding command received - update the state
         SetWiFiOnboardState(false);
+
+        // Set the flag that home-AP as not connected as the user is going
+        // to onboard with another home-AP
+        SetWiFiSTAhomeAPConnected(false);
 
         //  Send the response
         SendWiFiOnboardingStatus(true);
@@ -1761,6 +1783,28 @@ void WiFiControl::Private::SendWiFiConnectStatus(const bool status,
   }
 }
 
+//  Send Wi-Fi connecting status
+void WiFiControl::Private::SendWiFiConnectingStatus(const std::string &ssid) {
+  AdkMessage send_message;
+  auto connecting_msg = send_message.mutable_connectivity_wifi_connecting();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendWiFiConnectingStatus() ssid: %s", ssid.c_str());
+
+  if (!ssid.empty()) {
+    connecting_msg->set_ssid(ssid);
+  }
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_connecting()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_connecting() message not Initialised");
+  }
+}
+
 //  Send Wi-Fi MLAN Start onboarding status
 void WiFiControl::Private::SendWiFiMLANStartOnboardingStatus(
     const bool status, const std::string &ssid) {
@@ -2083,22 +2127,52 @@ void WiFiControl::Private::SendWiFiScanResults(
 //  Wait for connecting to AP
 bool WiFiControl::Private::WaitForConnectionToAP() {
   int count;
+  bool ret = false;
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::WaitForConnectionToAP()");
+
+  // wifi-control is polling for the STA mode to be connected/disconnected, so
+  // disable QCMAP connect events during this window
+  qcmap_control->enableQCMAPConnectEvents(false);
+
+  std::string ssid;
+  GetSTAConnectionSSID(&ssid);
+
+  //  Send connecting ADK-IPC message
+  SendWiFiConnectingStatus(ssid);
+
   //  Wait for sta_connect_timeout_sec for
   //  the STA to connect with the new AP
   for (count = 0; count < sta_connect_timeout_sec; count++) {
     //  Verify if the STA is connected or not
     if (qcmap_control->getStationModeStatus()) {
       ADK_LOG_DEBUG("Wi-Fi-Control::WaitForConnectionToAP():connect success");
-      return true;
+
+      //  Read the SSID again in case it gets updated after a WPS connection
+      GetSTAConnectionSSID(&ssid);
+
+      // Send connected success ADK-IPC message
+      SendWiFiConnectStatus(true, ssid);
+
+      ret = true;
+      break;
     } else {
       ADK_LOG_DEBUG("Wi-Fi-Control::WaitForConnectionToAP():wait: %d", count);
     }
     sleep(1);
   }
 
-  ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect not success even after: %d sec",
-                sta_connect_timeout_sec);
-  return false;
+  if (!ret) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect not success even after: %d sec",
+                  sta_connect_timeout_sec);
+    // Send connected failed ADK-IPC message
+    SendWiFiConnectStatus(false, ssid);
+  }
+
+  //  Enable forwarding the QCMAP connect events now
+  qcmap_control->enableQCMAPConnectEvents(true);
+
+  return ret;
 }
 
 //  Take a backup of the home AP wpa_supplicant conf file
@@ -2138,6 +2212,8 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
   GetWiFiSTAhomeAPAutoConnect(&home_ap_auto_connect);
   GetWiFiSTAhomeAPConnected(&sta_connected);
 
+  bool all_fine = true;
+
   //  If the STA mode was connected to homeAP before,
   //  then try to restore connection with the homeAP
   if (sta_connected && home_ap_auto_connect) {
@@ -2145,29 +2221,34 @@ bool WiFiControl::Private::STAConnectWithHomeAP() {
 
     if (!RestoreHomeAPWPASupplicantConf()) {
       ADK_LOG_ERROR("Wi-Fi-Control::Restore home-AP wpa_suppplicant failed");
-      return false;
-    }
-
-    if (qcmap_control->activateSupplicantConfig()) {
-      ADK_LOG_DEBUG("Wi-Fi-Control::activate supplicant success");
-    } else {
-      ADK_LOG_ERROR("Wi-Fi-Control::activate supplicant failed");
-      return false;
-    }
-
-    if (WaitForConnectionToAP()) {
-      ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect success");
-      std::string ssid;
-
-      GetSTAConnectionSSID(&ssid);
-      SendWiFiConnectStatus(true, ssid);
-      return true;
-    } else {
-      return false;
+      all_fine = false;
     }
   } else {
-    return false;
+    ADK_LOG_DEBUG("Wi-Fi-Control::Not connected to home-AP before");
+    all_fine = false;
   }
+
+  // wifi-control is polling for the STA mode to be connected/disconnected, so
+  // disable QCMAP connect events during this window
+  qcmap_control->enableQCMAPConnectEvents(false);
+
+  if (all_fine && qcmap_control->activateSupplicantConfig()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::activate supplicant success");
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::activate supplicant failed");
+    all_fine = false;
+  }
+
+  if (all_fine && WaitForConnectionToAP()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect success");
+  } else {
+    all_fine = false;
+    ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect failed");
+  }
+
+  //  Enable forwarding the QCMAP connect events now
+  qcmap_control->enableQCMAPConnectEvents(true);
+  return all_fine;
 }
 
 //  STA connect with AP
@@ -2176,63 +2257,50 @@ bool WiFiControl::Private::STAConnectWithAP(const std::string &ssid,
                                             bool  connect_with_wps_router) {
   ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s, wps: %d",
                  ssid.c_str(), password.c_str(), connect_with_wps_router);
-  std::string cmd;
 
-#define ADD_QUOTE "\""
+  bool all_fine = true;
 
-  // Update the wpa_supplicant conf file only if there's a valid SSID
-  // The user maynot provide the SSID always, for example when trying to
-  // connect with a WPS enabled router. In this case the wpa_supplicant.conf
-  // need not be modified.
-  std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
-  std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
-
-  cmd.append("adk_wifi_wpa_supplicant_update");
-  cmd.append(" ").append("-s");
-  cmd.append(" ").append(my_ssid);
-  if (!password.empty()) {
-    cmd.append(" ").append("-p");
-    cmd.append(" ").append(my_password);
+  // Update the wpa_supplicant conf file with the input ssid and password
+  if (!UpdateWPASupplicantConfFile(ssid, password)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed");
+    all_fine = false;
   }
-
-  if (!ExecuteSystem(cmd.c_str())) {
-    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
-    return false;
-  }
-  cmd.clear();
+  // wifi-control is polling for the STA mode to be connected/disconnected, so
+  // disable QCMAP connect events during this window
+  qcmap_control->enableQCMAPConnectEvents(false);
 
   //  Now activate WPA supplicant
-  if (qcmap_control->activateSupplicantConfig()) {
+  if (all_fine && qcmap_control->activateSupplicantConfig()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi activate supplicant success");
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate supplicant failed");
-    SendWiFiConnectStatus(false, ssid);
-    return false;
+    all_fine = false;
   }
 
   // Invoke wpa_cli command to connect to a WPS enabled router
-  if (connect_with_wps_router) {
+  if (all_fine && connect_with_wps_router) {
+    std::string cmd;
     cmd.append("wpa_cli");
     cmd.append(" ").append("wps_pbc");
 
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
-      return false;
+      all_fine = false;
     }
     cmd.clear();
   }
 
   //  Wait for the STA connection to AP
-  if (WaitForConnectionToAP()) {
+  if (all_fine && WaitForConnectionToAP()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi connect success");
-    std::string ssid_read;
-    GetSTAConnectionSSID(&ssid_read);
-    SendWiFiConnectStatus(true, ssid_read);
-    return true;
+  } else {
+    all_fine = false;
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect failed");
   }
-  ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect failed");
-  SendWiFiConnectStatus(false, ssid);
-  return false;
+
+  //  Enable forwarding the QCMAP connect events now
+  qcmap_control->enableQCMAPConnectEvents(true);
+  return all_fine;
 }
 
 //  Extract STA connect common parameters from input string
@@ -2320,6 +2388,35 @@ bool WiFiControl::Private::ActivateWiFi() {
     return false;
   }
 
+  return true;
+}
+
+//  Update wpa_supplicant.conf file
+bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
+                                                       const std::string &password) {
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s",
+                 ssid.c_str(), password.c_str());
+
+  std::string cmd;
+
+#define ADD_QUOTE "\""
+
+  std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
+  std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
+
+  cmd.append("adk_wifi_wpa_supplicant_update");
+  cmd.append(" ").append("-s");
+  cmd.append(" ").append(my_ssid);
+  if (!password.empty()) {
+    cmd.append(" ").append("-p");
+    cmd.append(" ").append(my_password);
+  }
+
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+    return false;
+  }
   return true;
 }
 

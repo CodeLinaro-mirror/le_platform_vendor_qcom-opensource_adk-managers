@@ -26,42 +26,39 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+#ifndef CONNECTIVITY_MANAGER_SRC_ZIGBEE_CONTROL_CONFIG_KEYS_H_
+#define CONNECTIVITY_MANAGER_SRC_ZIGBEE_CONTROL_CONFIG_KEYS_H_
+/** @file
+  * @brief Config definition file
+  * @details This file contains the configuration keys for the application*/
 
-#include <iostream>
-#include <tuple>
-
-#include "audio-manager-service.h"
-
+/** @brief adk namespace*/
 namespace adk {
-namespace audiomanager {
 
-AudioManagerService::AudioManagerService()
-    : Emitter("com.qualcomm.qti.adk1.audiomanager.server"), Listener("com.qualcomm.qti.adk1.audiomanager.client"), audio_manager_(*this, *this), running_(false) {
-}
+/** @brief Namespace for the Connectivity Manager*/
+namespace connectivity {
 
-bool AudioManagerService::StartServerService() {
-    audio_manager_.RunSender();
-    return true;
-}
+/** @addtogroup adk_config_def
+  * @{ */
 
-void AudioManagerService::Start() {
-    audio_manager_.Start();
-    running_ = true;
-}
+/** @brief Configuration keys for the Connectivity Manager*/
+namespace keys {
 
-void AudioManagerService::Stop() {
-    audio_manager_.Stop();
-    running_ = false;
-}
+/** @brief Configuration keys for zigbee*/
+namespace zigbee {
 
-bool AudioManagerService::IsRunning() {
-    return running_;
-}
+/** @brief Enable Zigbee*/
+const char* kZigbeeEnable = "connectivity.zigbee.enable";
 
-bool AudioManagerService::StartSignalListeners() {
-    audio_manager_.RunReceiver();
-    return true;
-}
+/** @brief 32 bit channel mask for which channels to form network on*/
+const char* kZigbeeChannelmask = "connectivity.zigbee.channelmask";
 
-}  // namespace audiomanager
+/** @brief Temperature step in 0.1c for increase and decrease temperature messages*/
+const char* kZigbeeTemperatureStep = "connectivity.zigbee.temperature_step";
+
+}  // namespace zigbee
+/**  @} adk_config_def*/
+}  // namespace keys
+}  // namespace connectivity
 }  // namespace adk
+#endif  // CONNECTIVITY_MANAGER_SRC_ZIGBEE_CONTROL_CONFIG_KEYS_H_

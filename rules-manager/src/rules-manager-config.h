@@ -47,6 +47,7 @@ class Rule {
  public:
   json_object* match_json;
   std::string output_proto_text;
+  enum Rules_Type {GENERAL,VOLUME,DIRECTION} rule_type;
 };
 
 /**
@@ -78,10 +79,7 @@ class RulesObject {
 
  public:
   std::list<SignalFilter> signal_filter_list_;
-  // std::map<Input_message, Output_message> rule_list;
- private:
-  const int kMaxRuleCount_ = 100;
-  const int kMaxFilterCount_ = 100;
+
 };
 }  // namespace rules
 }  // namespace adk

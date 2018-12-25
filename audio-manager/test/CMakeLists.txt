@@ -23,6 +23,11 @@ if(SYSTEMD_FOUND)
   set(PLAYER_CONTROLLER_SOURCES
   ../src/player-controller.cc
   ../src/prompt-controller.cc
+  ../src/device-controller.cc
+  ../src/device-ioevents-handler.cc
+  ../src/device-arm-loopback.cc
+  ../src/device-dsp-loopback.cc
+  ../src/device-bluetooth-handler.cc
   )
 endif()
 

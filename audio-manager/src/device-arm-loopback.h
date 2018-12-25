@@ -28,66 +28,31 @@
  */
 
 /*************************************************************
- *  @file    AudioManagerService.h
+ *  @file    device-arm-loopback.h
  *  @brief   brief description
  *
  *  DESCRIPTION
  *    description
  ***************************************************************/
-#ifndef AUDIOMANAGER_SRC_AUDIOMANAGERSERVICE_H_
-#define AUDIOMANAGER_SRC_AUDIOMANAGERSERVICE_H_
+#ifndef AUDIOMANAGER_SRC_DEVICE_ARMLOOPBACK_H_
+#define AUDIOMANAGER_SRC_DEVICE_ARMLOOPBACK_H_
 
-#include <list>
-#include <memory>
-#include <string>
+#include <pulse/pulseaudio.h>
 
-#include <adk/ipc/serviceemitter.h>
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/servicelistener.h>
+class DeviceController;
 
-#include "audio-manager.h"
-
-namespace adk {
-namespace audiomanager {
-/**
-  * @class RulesManagerService
-  *
-  * @brief IPC connection class that is both a server and a client.
-  */
-
-class AudioManagerService : public ipc::Emitter, public ipc::Listener {
+class ARMLoopback {
  public:
-    /**
-    * @brief default constructor that configures the client and server details
-    * on the IPC
-    * Server: com.qualcomm.qti.adk1.audiomanager.server
-    * client: com.qualcomm.qti.adk1.audiomanager.client
-    *
-    */
-    AudioManagerService();
-
-    void Start();
-    void Stop();
-    bool IsRunning();
+    ARMLoopback(DeviceController &device_controller);
+    ~ARMLoopback();
+    void CreateLoopback();
+    void TeardownLoopback();
 
  private:
-    /**
-    * @brief Starts the server emitter
-    */
-    virtual bool StartServerService() override;
-    /**
-    * @brief Sets up the listener objects for the client listerner
-    */
-    virtual bool StartSignalListeners() override;
+    DeviceController &device_controller_;
+    int loopback_id_ = PA_INVALID_INDEX;
 
- public:
-    typedef std::shared_ptr<AudioManagerService> Ptr;
-
- private:
-    AudioManager audio_manager_;
-    bool running_;
+    static void simple_cb(pa_context *c, int success, void *userdata);
+    static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
 };
-}  // namespace audiomanager
-}  // namespace adk
-
-#endif  //AUDIOMANAGER_SRC_AUDIOMANAGERSERVICE_H_
+#endif  //AUDIOMANAGER_SRC_DEVICE_ARMLOOPBACK_H_

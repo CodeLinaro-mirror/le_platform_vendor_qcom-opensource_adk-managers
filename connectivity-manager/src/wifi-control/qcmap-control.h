@@ -143,6 +143,12 @@ class QCMAPControl final {
      */
     bool setNATTypeToPortRestricted();
 
+    /**
+     * @brief Enable/disable QCMAP asynchronous connect events
+     * @returns none
+     */
+    void enableQCMAPConnectEvents(bool enable);
+
  private:
     /**
      * @brief Registers for WLAN Indications from QCMAP control layers

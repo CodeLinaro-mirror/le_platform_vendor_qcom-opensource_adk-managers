@@ -97,6 +97,7 @@ class LedPattern {
   const int kUpdateRateReciprocal =
       (1000 / kUpdateRate);    // milliseconds between LED pattern updates
   const int kHalfSecondMS = 500;
+  const int kSecondMS = 1000;
 
   const int kDegreesInACircle = 360;
   const int kDegreesInASemicircle = 180;
@@ -375,7 +376,7 @@ class TrailLEDPattern : public LedPattern {
   * RGB for the Body where each of RGB is 0 to 255
   * RGB for the remaining LEDs in the target group where each of RGB is 0 to 255
   *
-  * Note there is no "initial angle"; the pattern is initated with a target
+  * Note there is no "initial angle"; the pattern is initiated with a target
   *direction.
   * The pattern starts from the opposite side (180 degrees); 2 trails then
   *converge
@@ -440,6 +441,80 @@ class DirectionLEDPattern : public LedPattern {
   std::condition_variable pattern_condition_var_;
 };
 
+/**
+  * @class ReverseDirectionLEDPattern
+  *
+  * @brief ReverseDirectionLEDPattern is pattern to indicate a direction.
+  *
+  * The ReverseDirection pattern is 2 trail which converge on a target.
+  *
+  * RGB for the Trail head where each of RGB is 0 to 255
+  * RGB for the Body where each of RGB is 0 to 255
+  * RGB for the remaining LEDs in the target group where each of RGB is 0 to 255
+  *
+  * Note there is no "initial angle"; the pattern is initiated with a target
+  * direction.
+  * The pattern starts from the target side and then 2 trails move round the
+  * circle to the opposite position (target + 180 degrees). Eventually the
+  * head and body parts of the trail will be 'consumed' and the LED group will
+  * be just the background colour.
+  *
+  * <tt>ui.led.reverse_direction_pattern.count = \<Num Patterns></tt>
+  *
+  * ui.led.reverse_direction_pattern.N.head_rgb = RRGGBB
+  * ui.led.reverse_direction_pattern.N.body_rgb = RRGGBB
+  * ui.led.reverse_direction_pattern.N.background_rgb = RRGGBB
+  * ui.led.reverse_direction_pattern.N.head_size = <float> range 0 to 1 as a ratio of
+  *  the set of LEDs in the groups
+  * ui.led.reverse_direction_pattern.N.body_size = <float> range 0 to 1 as a ratio of
+  *  the set of LEDs in the groups
+  * ui.led.reverse_direction_pattern.N.rps = <float> Speed or trail in revolutions per
+  *  second (update rate is 50ms)
+  * ui.led.reverse_direction_pattern.\<Pattern Num>.group = \<Functional group this
+  *  pattern belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+
+class ReverseDirectionLEDPattern : public LedPattern {
+ public:
+  /** @fn TrailLEDPattern
+   *  @brief Creates a spinning LED pattern
+   *  @param group The group to which this LED pattern belongs
+   */
+
+  ReverseDirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
+                      float head_size, float body_size,
+                      float rps,
+                      std::shared_ptr<AppFunctionInterface> group);
+  ~ReverseDirectionLEDPattern();
+
+  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
+  void Start() {}                           //!< Start the LED pattern, does nothing without target
+  void Stop();                              //!< Stop the LED pattern
+
+ private:
+  enum ReverseDirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
+
+  RGB head_rgb_;
+  RGB body_rgb_;
+  RGB back_rgb_;
+  unsigned int target_angle_;
+  float rps_;
+  float head_size_;
+  float body_size_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
 class PercentLEDPattern : public LedPattern {
  public:
   /** @fn PercentLEDPattern
@@ -479,6 +554,100 @@ class PercentLEDPattern : public LedPattern {
   bool clockwise_;
   float head_size_;
   float body_size_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+class WaveLEDPattern : public LedPattern {
+ public:
+  /** @fn WaveLEDPattern, pattern is sinusoidal
+   *  @brief Creates a WaveLED pattern
+   *  @param first_rgb First RGB value
+   *  @param second_rgb Second RGB value
+   *  @param final_rgb RGB value after the pattern has finished
+   *  @param peak_spacing 0.0 to 1.0; Spacing between peaks
+   *  @param rps speed to move the pattern along, in revs per second
+   *  @param initial_angle Angle 0 to 360 from where to start the trail
+   *  @param timeout_ms Number of milliseconds to display the pattern for
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
+                  double peak_spacing, double rps, int initial_angle,
+                  int timeout_ms,
+                  std::shared_ptr<AppFunctionInterface> group);
+  ~WaveLEDPattern();
+
+  void Start() ; //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const int kUpdateRate = (50);  // milliseconds between LED pattern updates
+  const int kUpdateRateReciprocal =
+      (1000 / kUpdateRate);  // milliseconds between LED pattern updates
+  RGB first_rgb_;
+  RGB second_rgb_;
+  RGB final_rgb_;
+  int initial_angle_;
+  int timeout_ms_;
+  double rps_;
+  double peak_spacing_;
+
+  void ThreadFn();  //!< The thread for this LED pattern
+  bool thread_started_;
+  std::thread pattern_thread_;
+  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
+                               //! ThreadFn to exit gracefully
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+};
+
+
+class QuadLEDPattern : public LedPattern {
+ public:
+  /** @fn QuadLEDPattern,
+   *  @brief Creates a Quad LED pattern
+   *         Pattern starts off all LEDs 'background'
+   *         Then the 'head' appears, pulling the tail behind it.
+   *         The head will disappear into the outside, leaving only body colour.
+   *         Then the direction reverses and the head reappears.
+   *         As the head consumes the body, the background colour is left behind.
+   *         TODO: After the first full sequence
+   *         Pattern is symmetrical about both axes.
+   *  @param first_rgb First RGB value; the head, in effect
+   *  @param second_rgb Second RGB value; the body
+   *  @param back_rgb RGB of LEDs not in sausage (initial)
+   *  @param rps speed to move the pattern along, in revs per second
+   *  @param second_offset Degrees offset between the first and second stage of the animation
+   *  @param repetitions Number of times to run the pattern
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
+                  double head_size, int second_offset,
+                  double rps,
+                  int repetitions,
+                  std::shared_ptr<AppFunctionInterface> group);
+  ~QuadLEDPattern();
+
+  void Start() ; //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern
+
+ private:
+  const double kQuadReturnPoint = 0.25;
+  RGB first_rgb_;
+  RGB second_rgb_;
+  RGB back_rgb_;
+  double head_size_;
+  int second_offset_;
+  double rps_;
+  int repetitions_;
 
   void ThreadFn();  //!< The thread for this LED pattern
   bool thread_started_;

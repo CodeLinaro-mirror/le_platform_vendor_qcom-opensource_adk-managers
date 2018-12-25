@@ -12,9 +12,19 @@ pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
 pkg_check_modules(ADK_MESSAGES adk-messages REQUIRED)
 
 option(WITH_CONNECTIVITY_MANAGER_BT_CONTROL "Enable BT-control in Connectivity Manager" OFF)
+option(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL "Enable Zigbee-control in Connectivity Manager" OFF)
 
 if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
   add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL)
+endif()
+
+if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
+  pkg_check_modules(ADK_QAPI adk-qapi REQUIRED)
+  add_definitions(-DENABLE_P2P_MODE -DCONFIG_DAEMON_MODE)
+endif()
+
+if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
+  add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL)
 endif()
 
 set(CONFIG_DEVICE_DB "adk.device.db" CACHE STRING "")
@@ -29,12 +39,14 @@ add_definitions(-DCONFIG_PATH_CONNECTIVITY_BT="${CONFIG_CONNECTIVITY_BT_DB}")
 set(CONFIG_CONNECTIVITY_STATES_DB "adk.connectivity.states.db" CACHE STRING "")
 add_definitions(-DCONFIG_PATH_CONNECTIVITY_STATES="${CONFIG_CONNECTIVITY_STATES_DB}")
 
+set(CONFIG_CONNECTIVITY_ZIGBEE_DB "adk.connectivity.zigbee.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_CONNECTIVITY_ZIGBEE="${CONFIG_CONNECTIVITY_ZIGBEE_DB}")
+
 link_directories(
   ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}
   ${DBUSCPP_LIBRARY_DIRS}
 )
-
 add_executable (
   ${PROJECT_NAME}
   
@@ -50,9 +62,22 @@ if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
   target_sources(${PROJECT_NAME} PUBLIC bt-control/bt-control.cc)
 endif()
 
+if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
+  target_sources(${PROJECT_NAME} PUBLIC
+    zigbee-control/zigbee-control.cc
+    zigbee-control/qapi-control.cc
+    zigbee-control/zigbee-control-config.cc)
+endif()
+
+if (WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
+  target_link_libraries(
+    ${PROJECT_NAME}
+    ${ADK_QAPI_LIBRARIES}
+    )
+endif()
+
 target_link_libraries(
   ${PROJECT_NAME}
-  
   ${CMAKE_THREAD_LIBS_INIT}
   libqcmap_client.so
   libqmi.so

@@ -360,7 +360,7 @@ void PulseLEDPattern::ThreadFn() {
   }
 }
 
-// Impementation for Type 3 patterns (spinning pattern consisting of a head,
+// Implementation for Type 3 patterns (spinning pattern consisting of a head,
 // body and background)
 TrailLEDPattern::~TrailLEDPattern() {}
 
@@ -529,7 +529,6 @@ void DirectionLEDPattern::ThreadFn() {
     body_actual_size = body_size_;
   }
 
-
   int state = IS_HEAD;  // 0 is aiming for target, 1 is body decaying
   int steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterations in 180 degrees
 
@@ -577,6 +576,120 @@ void DirectionLEDPattern::ThreadFn() {
         state = IS_BODY;  // Transition to "head stopped, body shrinking" state
         steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterate until body consumed
       }
+    }
+  }
+}
+
+// class ReverseDirectionLEDPattern : public LedPattern
+ReverseDirectionLEDPattern::~ReverseDirectionLEDPattern() {}
+
+// LedPattern class implementation for ReverseDirection pattern
+ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
+    RGB head_rgb, RGB body_rgb, RGB back_rgb,
+    float head_size, float body_size,
+    float rps,
+    std::shared_ptr<AppFunctionInterface> group)
+    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
+      head_size_(head_size), body_size_(body_size),
+      rps_(rps),
+      thread_started_(false), LedPattern(group) {}
+
+void ReverseDirectionLEDPattern::Start(unsigned int target_angle) {
+  if (thread_started_) {
+    Stop();      // Call Stop() to ensure the thread is in a known state
+  }
+
+  target_angle_ = target_angle % kDegreesInACircle;
+  group_->StopPattern(this);
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&ReverseDirectionLEDPattern::ThreadFn, this);
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+void ReverseDirectionLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+void ReverseDirectionLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+    return;
+  }
+
+  if (rps_ == kZeroRps) {  // illegal speed
+    return;
+  }
+
+  int current_angle = target_angle_;  // avoid rounding errors by tracking the current angle in degrees
+  float current_head_size = head_size_;
+
+  int opposite_angle = target_angle_;
+  target_angle_ += kDegreesInASemicircle;
+  target_angle_ %= kDegreesInACircle;
+  double pos1; // = opposite_angle / (double)kDegreesInACircle;
+  double sym = target_angle_ / (double) kDegreesInACircle;
+
+  double vel = fabs(rps_) / kUpdateRateReciprocal;  // units per update rate
+  double angular_vel = fabs(rps_ * 360.0) / kUpdateRateReciprocal;  // degrees per update rate
+
+  float body_actual_size = body_size_;
+
+  // animation is as follows:
+  // Start at 'target' angle with head colour and body - potentially even background
+  // Move head back towards opposite angle
+  // If body reaches opposite then reduce body
+  // Head moves until totally gone
+  // LED ring is now background colour
+
+  int state = IS_HEAD;
+  int steps = abs((kSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
+
+  int angle_left = 180;  // keep track of degrees remaining; to avoid rounding errors
+
+  while (!stop_thread_) {
+      pos1 = current_angle / (double)kDegreesInACircle;
+      group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
+                                       sym, current_head_size, body_actual_size);
+
+    if (angle_left > 0) {
+        angle_left -= angular_vel;
+        if (angle_left <= 0 ) {
+            state = IS_BODY;
+        }
+        current_angle -= angular_vel;
+        if (current_angle <= 0.0) {
+            current_angle += 360.0;
+        }
+    }
+
+    if (state == IS_BODY) {
+        current_head_size -= fabs(vel);
+      if (current_head_size < 0.0 ) {
+          current_head_size = 0.0;
+          steps = 1;  // run for 1 more iteration
+      }
+    }
+
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds) kUpdateRate);
+    }
+    --steps;
+    if (steps == 0) {
+        stop_thread_ = true;
     }
   }
 }
@@ -654,7 +767,232 @@ void PercentLEDPattern::ThreadFn() {
   stop_thread_ = true;
 }
 
+// Implementation for Interference Indication patterns
+WaveLEDPattern::~WaveLEDPattern() {}
 
+WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
+        double peak_spacing, double rps, int initial_angle,
+        int timeout_ms,
+        std::shared_ptr<AppFunctionInterface> group)
+    : first_rgb_(first_rgb), second_rgb_(second_rgb), final_rgb_(final_rgb),
+      peak_spacing_(peak_spacing), rps_ (rps),
+      initial_angle_(initial_angle),
+      timeout_ms_(timeout_ms),
+      thread_started_(false), LedPattern(group) {
+  thread_started_ = false;
+  stop_thread_ = false;
+  if (initial_angle < 0) {
+    initial_angle = 0;
+  }
+  initial_angle_ %= kDegreesInACircle;
+}
+
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void WaveLEDPattern::Start(void) {
+    if (thread_started_) {
+      Stop();
+    }
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&WaveLEDPattern::ThreadFn, this);
+
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+
+void WaveLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+inline double wrapOne( double angle )
+{
+    return angle - 1.0 * floor( angle );
+}
+void WaveLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+      thread_started_ = false;
+    return;
+  }
+  double vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
+  double offset = initial_angle_ / (double)kDegreesInACircle;  // LED Group needs 0 to 1.0
+
+  int loops = timeout_ms_ / kUpdateRate;
+
+  while (!stop_thread_) {
+    group()->GetLedGroup()->SetWave(first_rgb_, second_rgb_,
+            offset, peak_spacing_);
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds)kUpdateRate);
+      // stop_thread can be set by the interrupting thread
+    }
+    offset += vel;
+    // keep offset between 0 and 1.
+    offset = wrapOne (offset);
+    if (timeout_ms_ != 0) {
+        --loops;
+        if (loops == 0) {
+            stop_thread_ = true;
+        }
+    }
+  }
+  // Have we completed our number of repeat cycles?
+  if (timeout_ms_ != 0) {
+      group()->GetLedGroup()->Set(final_rgb_);
+  }
+}
+
+// Implementation for Quad Indication patterns
+QuadLEDPattern::~QuadLEDPattern() {}
+
+QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
+        double head_size, int second_offset,
+        double rps,
+        int repetitions,
+        std::shared_ptr<AppFunctionInterface> group)
+    : first_rgb_(first_rgb), second_rgb_(second_rgb), back_rgb_(back_rgb),
+      head_size_(head_size), second_offset_(second_offset),
+      rps_ (rps),
+      repetitions_(repetitions),
+      thread_started_(false), LedPattern(group) {
+  // Initialise the thread state variables including the flag to stop
+  // the LED pattern thread.
+  thread_started_ = false;
+  stop_thread_ = false;
+  if (second_offset_ < 0) {
+      second_offset_ = 0;
+  } else if (second_offset_ > 360) {
+      second_offset_ = 360;
+  }
+  if (repetitions_ < 0) {
+      repetitions_ = 0;
+  }
+  if (head_size_ > 1.0) {
+      head_size_ = 1.0;
+  } else if (head_size_ < 0.0 ) {
+      head_size_ = 0.0;
+  }
+}
+
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void QuadLEDPattern::Start(void) {
+    if (thread_started_) {
+      Stop();
+    }
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+
+  // start a thread, and remember the thread ID
+  stop_thread_ = false;
+  thread_started_ = true;
+  pattern_thread_ = std::thread(&QuadLEDPattern::ThreadFn, this);
+
+  pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
+}
+
+void QuadLEDPattern::Stop() {
+  group_->StopPattern(this);
+  if (!thread_started_) {
+    return;
+  }
+  stop_thread_ = true;
+  pattern_condition_var_.notify_all();
+  pattern_thread_.join();
+  thread_started_ = false;
+}
+
+void QuadLEDPattern::ThreadFn() {
+  if (group_ == NULL) {  // No LED group associated
+      thread_started_ = false;
+    return;
+  }
+  double vel = rps_ / kUpdateRateReciprocal;  // ratios per update rate
+  int offset = 0;
+
+  bool toggle = false;
+  int loops = repetitions_;
+
+  // animation consists of 2 lots of 2 steps.
+  // First, the head starts at pos 0, and moves to 0.25 (ie, 1 quarter circle)
+  // Once at 0.25, the direction is reversed and the head moves back to 0.
+  // After completing 1 "there and back" animation, the starting point is
+  // changed from "offset 0" in the LED group to the variable offset as
+  // supplied when the pattern was created. The control of these 2 offsets
+  // is handled with the "toggle" flag.
+  //
+  // The LED group should set LEDs from 0.25 to head to back_rgb
+  // Then from head to head - head_length to head_rgb
+  // Then set the rest until 0 to body_rgb.
+
+  int animation_sm = 0; // 0 = moving to target, 1 = moving back to origin
+  double head_pos = 0.0;
+  int frame_wait = 0;  // Used to pause the animation
+
+  while (!stop_thread_) {
+    group()->GetLedGroup()->SetQuad(first_rgb_, second_rgb_, back_rgb_,
+            head_pos, head_size_, offset / 360.0);
+    // We need to be interruptible, in case of 'stop_pattern'
+    {
+      std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+      pattern_condition_var_.wait_for(lock,
+                                      (std::chrono::milliseconds)kUpdateRate);
+      // stop_thread can be set by the interrupting thread
+    }
+
+    if (frame_wait == 0) {
+        head_pos += vel;
+        // Move in one direction until the head is near the end but
+        // not out of sight then change direction and repeat.
+        // Check 1: Have we moved "there"?
+        if (head_pos >= kQuadReturnPoint) {
+            head_pos = kQuadReturnPoint;
+            vel = -vel;
+            // Set the animation pause duration
+            frame_wait = (head_size_ * 1000.0) / kUpdateRate;
+        } else if (head_pos < 0.0) {  // Check 2, have we moved "back"?
+            head_pos = 0.0;
+            vel = -vel;
+            // Set the animation pause duration
+            frame_wait = (head_size_ * 1000.0) / kUpdateRate;
+            --loops;
+            // We have completed a "there-and-back" phase, now toggle
+            // between the two offsets which define where "LED 0" is.
+            if (toggle) {
+                offset = second_offset_;
+            } else {
+                offset = 0;
+            }
+            toggle = !toggle;
+        }
+    } else {
+        // Do nothing; this pauses the animation.
+        --frame_wait;
+    }
+
+    // Now check if we have completed all the repetitions as long as we
+    // are not in infinite loop mode.
+    if (repetitions_ && (loops == 0)) {
+      stop_thread_ = true;
+      group()->GetLedGroup()->SetQuad(first_rgb_, second_rgb_, back_rgb_,
+              0.0, head_size_, offset);
+    }
+  }
+}
 
 AppFunctionInterface::~AppFunctionInterface() {}
 

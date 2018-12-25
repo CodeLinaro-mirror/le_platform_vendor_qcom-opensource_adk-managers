@@ -35,6 +35,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include "config-keys.h"
 
+#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
+#define ADK_LOG_LEVEL adk_log_level::INFO
+#include "adk/log.h"
+#define DEBUG
+
 namespace adk {
 namespace rules {
 
@@ -42,18 +47,17 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
   // If any data is stored clear it.
   signal_filter_list_.clear();
 
-  int rule_count;
+  int rule_count, volume_rule_count, direction_rule_count;
   using adk::config::Config;
   std::unique_ptr<Config> config_ = adk::config::Config::Create(database_file);
   if (config_ == nullptr) {
     return false;
   }
 
+  // Update signal filter queue with all the general rule messages
   if (!config_->Read(&rule_count, keys::kRulesCount)) {
-    return false;
-  }
-  if (rule_count > kMaxRuleCount_) {
-    return false;
+    rule_count = 0;
+    ADK_LOG_ERROR("Rules Manager::Config read for general rule count failed");
   }
 
   for (int i = 0; i < rule_count; i++) {
@@ -76,6 +80,7 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
     Rule rule;
     rule.match_json = json_tokener_parse(input_json_string.c_str());
     rule.output_proto_text = output_proto_string;
+    rule.rule_type = rule.GENERAL;
 
     bool match_exists = false;
     for (SignalFilter& signal : signal_filter_list_) {
@@ -92,7 +97,95 @@ bool RulesObject::GetRulesFromConfig(std::string database_file) {
       signal_filter_list_.push_back(new_signal);
     }
   }
+
+  // Update signal filter queue with all the direction rule messages
+  if (!config_->Read(&direction_rule_count, keys::kDirectionRulesCount)) {
+    direction_rule_count = 0;
+    ADK_LOG_ERROR("Rules Manager::Config read for direction rule count failed");
+  }
+
+  for (int i = 0; i < direction_rule_count; i++) {
+    std::string direction_input_name;
+    std::string direction_output_proto_string;
+
+    if (!config_->Read(&direction_input_name, i, keys::kDirectionRules,
+                       keys::kDirectionRulesSubName)) {
+      continue;
+    }
+
+    if (!config_->Read(&direction_output_proto_string, i, keys::kDirectionRules,
+                       keys::kDirectionRulesSubOutputPayloadProto)) {
+      continue;
+    }
+
+    Rule direction_rule;
+    direction_rule.output_proto_text = direction_output_proto_string;
+    direction_rule.rule_type = direction_rule.DIRECTION;
+    bool match_exists = false;
+
+    for (SignalFilter& signal : signal_filter_list_) {
+      if (signal.name_ == direction_input_name) {
+        match_exists = true;
+        signal.rule_list_.push_back(direction_rule);
+        break;
+      }
+    }
+    if (!match_exists) {
+      SignalFilter direction_new_signal;
+      direction_new_signal.name_ = direction_input_name;
+      direction_new_signal.rule_list_.push_back(direction_rule);
+      signal_filter_list_.push_back(direction_new_signal);
+    }
+  }
+
+ // Update signal filter queue with all the volume rule messages
+  if (!config_->Read(&volume_rule_count, keys::kVolumeRulesCount)) {
+    volume_rule_count = 0;
+    ADK_LOG_ERROR("Rules Manager::Config read for volume rule count failed");
+  }
+
+  for (int i = 0; i < volume_rule_count; i++) {
+    std::string volume_input_name;
+    std::string volume_output_proto_string;
+
+    if (!config_->Read(&volume_input_name, i, keys::kVolumeRules,
+                       keys::kVolumeRulesSubName)) {
+      continue;
+    }
+
+    if (!config_->Read(&volume_output_proto_string, i, keys::kVolumeRules,
+                       keys::kVolumeRulesSubOutputPayloadProto)) {
+      continue;
+    }
+
+    Rule volume_rule;
+    volume_rule.output_proto_text = volume_output_proto_string;
+    volume_rule.rule_type = volume_rule.VOLUME;
+    bool match_exists = false;
+
+    for (SignalFilter& signal : signal_filter_list_) {
+      if (signal.name_ == volume_input_name) {
+        match_exists = true;
+        signal.rule_list_.push_back(volume_rule);
+        break;
+      }
+    }
+    if (!match_exists) {
+      SignalFilter volume_new_signal;
+      volume_new_signal.name_ = volume_input_name;
+      volume_new_signal.rule_list_.push_back(volume_rule);
+      signal_filter_list_.push_back(volume_new_signal);
+    }
+  }
+
+  int total_rule_count = rule_count + direction_rule_count + volume_rule_count;
+
+  if (total_rule_count == 0) {
+    return false;
+  }
+
   return true;
+
 }
 }  // namespace rules
 }  // namespace adk

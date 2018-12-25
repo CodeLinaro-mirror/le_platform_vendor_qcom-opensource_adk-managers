@@ -36,8 +36,10 @@
 #    include <systemd/sd-bus.h>
 #    include "player-controller.h"
 #    include "prompt-controller.h"
+#    include "device-controller.h"
 #endif
 
+#include <adk/config/config.h>
 #include <unistd.h>  // sleep()
 #include <csignal>
 #include <functional>
@@ -57,17 +59,22 @@ struct AudioManager::Private {
 #ifdef HAVE_SYSTEMD
         , player_controller_(impl)
         , prompt_controller_(impl)
+        , device_controller_(impl)
 #endif
     {
+        config_ = adk::config::Config::Create(CONFIG_FILENAME);
     }
 
     bool running_;
+    std::unique_ptr<adk::config::Config> config_;
+
     AdkMessageService message_service_;
     // Extend the controllers that are managed by audio manager
     GlobalController global_controller_;
 #ifdef HAVE_SYSTEMD
     PlayerController player_controller_;
     PromptController prompt_controller_;
+    DeviceController device_controller_;
 
     std::thread dbus_thread_;
     sd_bus* dbus_conn_;
@@ -85,7 +92,7 @@ AudioManager::AudioManager()
     }
 
     if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        ADK_LOG_ERROR("D-Bus is not Initialised\n");
+        ADK_LOG_ERROR("Failed to acquire name on user bus\n");
     }
 #endif
 }
@@ -93,6 +100,10 @@ AudioManager::AudioManager()
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
 void* AudioManager::GetPromptControllerObject() {
     return &(priv_->prompt_controller_);
+}
+
+void* AudioManager::GetPlayerControllerObject() {
+    return &(priv_->player_controller_);
 }
 #endif
 
@@ -134,6 +145,7 @@ void AudioManager::Stop() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Deinit();
     priv_->prompt_controller_.Deinit();
+    priv_->device_controller_.Deinit();
 
     eventfd_write(priv_->stop_fd_, 1ULL);
     priv_->stop_fd_ = -1;
@@ -144,9 +156,19 @@ void AudioManager::Stop() {
 }
 
 void AudioManager::Start() {
+    /**Returns valid pointer to a Config Object if database initialisation is
+    * successful
+    * otherwise will return nullptr.*/
+    if (priv_->config_ == nullptr) {
+        ADK_LOG_ERROR("Unable to load database\n");
+    }
+
+    priv_->message_service_.Initialise();
+
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
+    priv_->device_controller_.Init();
 #endif
 
     priv_->global_controller_.Init();
@@ -155,9 +177,99 @@ void AudioManager::Start() {
     priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
 #endif
 
-    priv_->message_service_.Initialise();
     RunReceiver();
     RunSender();
+}
+
+bool AudioManager::Save(const std::string key, double value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, int value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, bool value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, std::string value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Save(const std::string key, const char* value) {
+    if (priv_->config_)
+        return priv_->config_->Write(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, double* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, bool* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, std::string* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, key);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, double* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, int* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, bool* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
+}
+
+bool AudioManager::Load(const std::string key, int index, const std::string subkey, std::string* value) {
+    if (priv_->config_)
+        return priv_->config_->Read(value, index, key, subkey);
+    else
+        return false;
 }
 
 bool AudioManager::RunReceiver() {
@@ -167,6 +279,7 @@ bool AudioManager::RunReceiver() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddListeners();
     priv_->prompt_controller_.AddListeners();
+    priv_->device_controller_.AddListeners();
 #endif
     return true;
 }
@@ -177,6 +290,7 @@ void AudioManager::RunSender() {
 #ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddSender();
     priv_->prompt_controller_.AddSender();
+    priv_->device_controller_.AddSender();
 #endif
 }
 

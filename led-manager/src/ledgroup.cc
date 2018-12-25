@@ -52,6 +52,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace adk {
 namespace led {
 
+const double PI = 3.141592653589793;
+
 // Helper to scale a number and round to the nearest whole
 template <typename T> int scale_and_round(int scale, T n) {
   return (scale * n) + (T)0.5;
@@ -179,7 +181,8 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   ADK_LOG_DEBUG("Set2Trails");
 
   int symmetry_index = scale_and_round(led_list_.size(), symmetry_pos);
-  ADK_LOG_DEBUG("Symmetry point = %d, led_list size= %d, body size %f, pos %f", symmetry_index, led_list_.size(), body_size, head1_pos);
+  ADK_LOG_DEBUG("Symmetry point = %d, led_list size= %d, body size %f, head pos %f symmetry_pos %f head_size %f",
+          symmetry_index, led_list_.size(), body_size, head1_pos, symmetry_pos, head_size);
 
   int head1_index = scale_and_round(led_list_.size(), head1_pos);
   int head_length = scale_and_round(led_list_.size(), head_size);
@@ -197,9 +200,6 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   RGB *col;
 
   head1_index %= led_list_.size();
-  if (head_length == 0) {
-    head_length = 1;
-  }
 
   ADK_LOG_DEBUG("Set head, pos %f, head_length = %d, body len %d", head1_pos, head_length, body_length);
 
@@ -208,15 +208,20 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   int tmp_count = 0;
   
   index = head1_index;
+  // If we have a head to draw, always plot it.
+  // Otherwise draw the body if the number of 'body' LEDs is at least 1
+  // Default is to set all LEDs to the background colour.
   if (head_length != 0 ) {
     col = &head_rgb;
-  } else if (body_length != 0 ) {
+  } else if ((body_length != 0) && (index != symmetry_index)) {
     col = &body_rgb;
     state = kPlotBody;
   } else {
     col = &back_rgb;
     state = kPlotBack;
   }
+
+  ADK_LOG_DEBUG("index = %d", index);
 
   do {
     led_list_[index]->Set(*col);
@@ -256,7 +261,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
         ADK_LOG_DEBUG("Head length reached");
 
         if (body_length) {
-	  ADK_LOG_DEBUG("Now use body colour, index %d", index);
+          ADK_LOG_DEBUG("Now use body colour, index %d", index);
           col = &body_rgb;
         } else {
           col = &back_rgb;
@@ -275,5 +280,82 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     }
   } while (tmp_count <= led_list_.size()/2);
 }
+
+// Draw a sort of sine wave pattern
+void LedGroup::SetWave(RGB first, RGB second,
+        double offset, double peak_distance) {
+  int angle;
+  double intensity, intensity2;
+
+  // Since a "peak distance" of 1.0 should display 1 peak in 360 degrees,
+  // and we're using the absolute value of sin(theta), we need to double the
+  // peak_distance otherwise we'd get 2 peaks in 360 degrees: one at 0 degreed
+  // and one at 180 degrees
+  peak_distance = peak_distance * 2;
+
+  RGB col(0,0,0);
+
+  for (int i = 0; i < led_list_.size(); ++i) {
+    angle = (kDegreesInACircle * i) / led_list_.size();
+    if (peak_distance != 0) {
+        angle = angle / peak_distance;
+    }
+    angle += offset * (double)kDegreesInACircle;
+    angle = angle % kDegreesInACircle;
+    intensity = fabs(sin( ((double) (angle)) * PI / (double)kDegreesInASemiCircle));
+    intensity2 = 1 - intensity;
+    // calculate a colour based on part of col1 and part of col2
+    col.red_ = first.red_ * intensity + second.red_ * intensity2;
+    col.green_ = first.green_ * intensity + second.green_  * intensity2;
+    col.blue_ = first.blue_ * intensity + second.blue_ * intensity2;
+    // Set the LED to the combined colour
+    led_list_[i]->Set(col);
+    }
+}
+
+// Set the LEDs in the group to a "quad" pattern so called because the
+// first/second and back colours are set the same in each quadrant.
+void LedGroup::SetQuad(RGB first, RGB second, RGB back,
+        double head_pos, double head_size, double offset) {
+
+  clip(&offset);
+  clip(&head_pos);
+  clip(&head_pos);
+
+  int offs = offset * led_list_.size();
+
+  int head_index = scale_and_round(led_list_.size(), head_pos);
+  head_index = head_index % led_list_.size();
+  int head_length = scale_and_round(led_list_.size(), head_size);
+  int body_index = head_index - head_length;
+
+  int max = led_list_.size() - 1;
+  int half = led_list_.size() / 2;
+
+  RGB col(0,0,0);
+
+  // Draw a quarter but replicate the design accross both symmetries
+  // For each LED[i], also draw LED[(max-i)]
+  // and LED[max/2 -i] and LED[max/2 + i]
+  for (int i = 0; i < led_list_.size() / 4; ++i) {
+      if (i >= head_index ) {
+           col = back;
+      } else if (i >= body_index) {
+          col = second;
+      } else {
+          col = first;
+      }
+
+      int i1 = i + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (max- i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (led_list_.size()/2 - 1 - i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+      i1 = (led_list_.size()/2 + i) + offs; i1 = i1 %  led_list_.size();
+      led_list_[i1]->Set(col);
+    }
+}
+
 }  // namespace led
 }  // namespace adk
