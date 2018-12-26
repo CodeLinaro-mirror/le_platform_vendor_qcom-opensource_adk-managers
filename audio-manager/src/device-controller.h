@@ -71,9 +71,9 @@ class DeviceController : public adk::audiomanager::IController {
     std::string GetSelectedSource();
     std::list<std::string> &GetSelectedSinks();
     std::string GetBluetoothSourceDevice();
-
     void UpdateSource(std::string src_name);
     void UpdateSinks(std::list<std::string> &snk_names);
+    void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer();
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
@@ -104,6 +104,7 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::string bt_src_name_;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
+    int player_changed_event_key;
 
     //Static Configurations
     BtMode bt_mode_;

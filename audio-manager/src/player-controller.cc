@@ -213,14 +213,20 @@ void PlayerController::UpdateTrackMetadataChange() {
     audio_manager_.SendMessageSignal(message);
 }
 
-void PlayerController::UpdatePlayerChange(std::string player_name) {
-    const auto &iter = player_list_.find(player_name);
-    active_player_ = player_name;
+void PlayerController::UpdatePlayerChange(std::string unique_name) {
+    const auto &iter = player_list_.find(unique_name);
+    active_player_ = unique_name;
+    std::string player_name = (iter != player_list_.end()) ? iter->second : "";
+
     AdkMessage message;
     auto mutable_message = message.mutable_audio_player_updated();
-    mutable_message->set_unique_name(player_name);
-    mutable_message->set_player_name((iter != player_list_.end()) ? iter->second : "");
+    mutable_message->set_unique_name(unique_name);
+    mutable_message->set_player_name(player_name);
     audio_manager_.SendMessageSignal(message);
+
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    strcpy(msg->data.player_changed.player_name, player_name.c_str());
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::PlayerChanged, msg);
 }
 
 int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
@@ -329,7 +335,7 @@ int PlayerController::AddPlayerToList(std::string player_name, bool async) {
                     UpdatePlayerChange(unique_name);
                 }
 
-                player_list_[unique_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length()-MPRIS_PLAYER_NAME_POS_START);
+                player_list_[unique_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START);
             }
         }
     } while (0);
@@ -472,7 +478,7 @@ int PlayerController::nameowner_changed_cb(sd_bus_message *m, void *userdata,
             ADK_LOG_INFO("MPRIS player service %s Added\n", name);
             std::string player_name = name;
             // Add the service to the player list
-            pc->player_list_[new_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length()-MPRIS_PLAYER_NAME_POS_START);
+            pc->player_list_[new_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START);
             pc->AddPlayerToList(mpris_name, true);
         } else {
             ADK_LOG_INFO("MPRIS player service %s Removed\n", name);

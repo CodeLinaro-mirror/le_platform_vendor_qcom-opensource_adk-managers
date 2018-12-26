@@ -56,7 +56,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         pa_context_set_source_port_by_name(device_controller_.GetPAContext(), "regular0", src_name.c_str(), simple_cb, NULL);
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
-        pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular0", load_module_cb, this);
+        pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular0 sink_input_properties=media.role=music", load_module_cb, this);
     } else if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();

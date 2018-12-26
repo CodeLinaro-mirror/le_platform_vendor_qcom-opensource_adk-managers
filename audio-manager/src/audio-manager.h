@@ -56,11 +56,30 @@ namespace audiomanager {
 
 #define AM_IPC_NAMESPACE "audio"
 
+struct PlayerChanged {
+    char player_name[256];
+};
+
+class EventMsg {
+ public:
+    union EventMsgData {
+        struct PlayerChanged player_changed;
+        EventMsgData() {}
+        ~EventMsgData() {}
+    };
+
+    union EventMsgData data;
+
+    EventMsg();
+    ~EventMsg();
+};
+
 class IAudioManager {
  public:
     /** The current state of the media player */
     enum class Event {
-        None = 0
+        None = 0,
+        PlayerChanged
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
@@ -90,9 +109,9 @@ class IAudioManager {
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) = 0;
 
     /// Subscribe and notification methods.
-    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) = 0;
+    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)> EventHanlder) = 0;
     virtual void UnRegisterEvent(int key) = 0;
-    virtual void PostEvent(IAudioManager::Event, void* arg) = 0;
+    virtual void PostEvent(IAudioManager::Event, std::shared_ptr<adk::audiomanager::EventMsg> event_msg) = 0;
 };
 
 class AudioManager : public IAudioManager {
@@ -131,9 +150,9 @@ class AudioManager : public IAudioManager {
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) override;
 
     /// Subscribe and notification methods.
-    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) override;
+    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)> EventHanlder) override;
     virtual void UnRegisterEvent(int key) override;
-    virtual void PostEvent(IAudioManager::Event, void* arg) override;
+    virtual void PostEvent(IAudioManager::Event, std::shared_ptr<adk::audiomanager::EventMsg> event_msg) override;
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
