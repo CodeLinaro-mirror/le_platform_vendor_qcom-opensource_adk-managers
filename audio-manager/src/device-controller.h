@@ -44,6 +44,20 @@
 #include "device-arm-loopback.h"
 #include "device-ioevents-handler.h"
 
+static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
+static constexpr const char kSourceList[] = "audio.manager.sources_list";
+static constexpr const char kSourceName[] = "source_name";
+static constexpr const char kSourceValue[] = "source_value";
+static constexpr const char kSelectedSource[] = "audio.manager.selected_source";
+static constexpr const char kSinkListCount[] = "audio.manager.sinks_list.count";
+static constexpr const char kSinkList[] = "audio.manager.sinks_list";
+static constexpr const char kSinkName[] = "sink_name";
+static constexpr const char kSinkValue[] = "sink_value";
+static constexpr const char kSelectedSinksCount[] = "audio.manager.selected_sinks.count";
+static constexpr const char kSelectedSinks[] = "audio.manager.selected_sinks";
+static constexpr const char kSelectedSinkName[] = "selected_sink_name";
+static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
+
 enum class BtMode {
     SPLIT = 0,
     NON_SPLIT,
@@ -94,6 +108,7 @@ class DeviceController : public adk::audiomanager::IController {
 #endif
     uint32_t sources_cnt_;
     uint32_t sinks_cnt_;
+    uint32_t selected_sinks_cnt_;
     std::list<std::string> sources_;
     std::list<std::string> sinks_;
 
