@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.0)
 
 project(audio-manager)
 
+set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
+
 pkg_check_modules(PULSE REQUIRED libpulse)
 pkg_check_modules(SYSTEMD libsystemd)
 
@@ -21,6 +23,9 @@ else()
 endif()
 
 add_definitions(-DCONFIG_FILENAME="${CONFIG_AUDIO_DB}")
+if (CONFIG_AUDIO_VOLUME_SINK)
+    add_definitions(-DCONFIG_AUDIO_VOLUME_SINK="${CONFIG_AUDIO_VOLUME_SINK}")
+endif()
 
 set(COMMON_SOURCES
   src/main.cc

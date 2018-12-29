@@ -60,6 +60,7 @@ const char kMicMuteGPIO[] = "audio.manager.mic_mute_gpio";
 
 class SinkInfo {
  public:
+    bool auto_select_;
     std::string sink_name_;
     int sink_id_;
     double volume_;
