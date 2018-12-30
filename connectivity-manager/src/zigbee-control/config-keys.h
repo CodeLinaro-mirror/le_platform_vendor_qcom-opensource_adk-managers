@@ -56,6 +56,35 @@ const char* kZigbeeChannelmask = "connectivity.zigbee.channelmask";
 /** @brief Temperature step in 0.1c for increase and decrease temperature messages*/
 const char* kZigbeeTemperatureStep = "connectivity.zigbee.temperature_step";
 
+/** @brief Is there persistent data available for zigbee*/
+const char* kZigbeePersistDataAvailable = "connectivity.zigbee.persist_data_available";
+
+/** @brief The file path for the zigbee persistent data*/
+const char* kZigbeePersistDataFilePath = "connectivity.zigbee.persist_data_file_path";
+
+const char* kZigbeePersistGroupsCount = "connectivity.zigbee.persist_groups.count";
+
+const char* kZigbeePersistGroups = "connectivity.zigbee.persist_groups";
+
+const char* kZigbeePersistGroupsSubName = "name";
+
+const char* kZigbeePersistGroupsSubId = "id";
+
+
+
+const char* kZigbeePersistDevicesCount = "connectivity.zigbee.persist_devices.count";
+
+const char* kZigbeePersistDevices = "connectivity.zigbee.persist_devices";
+
+const char* kZigbeePersistDevicesSubName = "name";
+
+const char* kZigbeePersistDevicesSubAddress = "address";
+
+const char* kZigbeePersistDevicesSubLongAddress = "long_address";
+
+
+
+
 }  // namespace zigbee
 /**  @} adk_config_def*/
 }  // namespace keys

@@ -323,7 +323,7 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
             for (int i = 0; i < repeated_count; i++) {
               std::string g = refl->GetRepeatedString(*message, field, i);
               // Use regex to match strings
-              if (!std::regex_match(g, reg)) {
+              if (std::regex_match(g, reg)) {
                 found = true;
               }
             }
@@ -357,7 +357,7 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
                 json_object_get_int(json_object_array_get_idx(value, j));
             for (int i = 0; i < repeated_count; i++) {
               int32_t g = refl->GetRepeatedInt32(*message, field, i);
-              if (g != rule_int) {
+              if (g == rule_int) {
                 found = true;
               }
             }
@@ -373,6 +373,121 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
             return false;
           }
         }
+        break;
+      }
+
+      case FieldDescriptor::TYPE_INT64: {
+        // Use the reflection object to get the data at the given field
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
+
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+            int32_t rule_int =
+                json_object_get_int(json_object_array_get_idx(value, j));
+            for (int i = 0; i < repeated_count; i++) {
+              int64_t g = refl->GetRepeatedInt64(*message, field, i);
+              if (g == rule_int) {
+                found = true;
+              }
+            }
+            if (!found) {
+              return false;
+            }
+          }
+        } else {
+          // Get both ints to verify they are equal
+          int64_t g = refl->GetInt64(*message, field);
+          int32_t rule_int = json_object_get_int(value);
+          if (g != rule_int) {
+            return false;
+          }
+        }
+        break;
+      }
+
+      case FieldDescriptor::TYPE_UINT32: {
+              // Use the reflection object to get the data at the given field
+              if (field->is_repeated()) {
+                int repeated_count = refl->FieldSize(*message, field);
+                int rule_array_count = json_object_array_length(value);
+
+                for (int j = 0; j < rule_array_count; j++) {
+                  bool found = false;
+                  int32_t rule_int =
+                      json_object_get_int(json_object_array_get_idx(value, j));
+                  if (rule_int < 0){
+                    rule_int = 0;
+                  }
+                  for (int i = 0; i < repeated_count; i++) {
+                    uint32_t g = refl->GetRepeatedUInt32(*message, field, i);
+                    if (g == rule_int) {
+                      found = true;
+                    }
+                  }
+                  if (!found) {
+                    return false;
+                  }
+                }
+              } else {
+                // Get both ints to verify they are equal
+                uint32_t g = refl->GetUInt32(*message, field);
+                int32_t rule_int = json_object_get_int(value);
+                if (rule_int < 0){
+                  rule_int = 0;
+                }
+                if (g != rule_int) {
+                  return false;
+                }
+              }
+              break;
+            }
+
+      case FieldDescriptor::TYPE_UINT64: {
+              // Use the reflection object to get the data at the given field
+              if (field->is_repeated()) {
+                int repeated_count = refl->FieldSize(*message, field);
+                int rule_array_count = json_object_array_length(value);
+
+                for (int j = 0; j < rule_array_count; j++) {
+                  bool found = false;
+                  int32_t rule_int =
+                      json_object_get_int(json_object_array_get_idx(value, j));
+                  if (rule_int < 0){
+                    rule_int = 0;
+                  }
+                  for (int i = 0; i < repeated_count; i++) {
+                    uint64_t g = refl->GetRepeatedUInt64(*message, field, i);
+                    if (g == rule_int) {
+                      found = true;
+                    }
+                  }
+                  if (!found) {
+                    return false;
+                  }
+                }
+              } else {
+                // Get both ints to verify they are equal
+                uint64_t g = refl->GetUInt64(*message, field);
+                int32_t rule_int = json_object_get_int(value);
+                if (rule_int < 0){
+                  rule_int = 0;
+                }
+                if (g != rule_int) {
+                  return false;
+                }
+              }
+              break;
+            }
+
+      case FieldDescriptor::TYPE_BOOL: {
+        // Use the reflection object to get the data at the given field
+          bool g = refl->GetBool(*message, field);
+          bool rule_bool = json_object_get_boolean(value);
+          if (g != rule_bool) {
+            return false;
+          }
         break;
       }
 

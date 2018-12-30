@@ -31,6 +31,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <string>
 #include "qapi-control.h"
+#include "zigbee-control-config.h"
 #ifndef CONNECTIVITY_MANAGER_SRC_ZIGBEE_CONTROL_ZIGBEE_CONTROL_H_
 #define CONNECTIVITY_MANAGER_SRC_ZIGBEE_CONTROL_ZIGBEE_CONTROL_H_
 
@@ -63,6 +64,7 @@ class ZigbeeControl {
     uint16_t GetNextGroupId(void);
 
     void SubscribeToEvents();
+    bool RediscoverDeviceAttributes(std::list<DeviceConfig> device_config_list);
 
     bool SendDeviceList();
     // Adk Message Event Handlers
@@ -89,12 +91,15 @@ class ZigbeeControl {
 
     // QapiEventHandlers
     void HandleQapiFormed(QapiCallbackData *callback_data);
+    void HandleQapiJoin(QapiCallbackData *callback_data);
     void HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data);
     void HandleQapiActiveEndpointResponse(QapiCallbackData *callback_data);
     void HandleQapiSimpleDescriptorResponse(QapiCallbackData *callback_data);
     void HandleQapiOnOffResponse(QapiCallbackData *callback_data);
     void HandleQapiTemperatureSetResponse(QapiCallbackData *callback_data);
     void HandleQapiTemperatureChangeResponse(QapiCallbackData *callback_data);
+    void HandleQapiPersistentDataNotify(QapiCallbackData *callback_data);
+
 };
 
 }  // namespace connectivity
