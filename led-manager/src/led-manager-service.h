@@ -98,6 +98,11 @@ class LedMgrService {
   std::unique_ptr<LedManager> priv_;
 
   std::map<AdkMessage::AdkMsgCase, handler> led_messages_;
+
+  // ALERT Only for CES
+  int doa_temp; //
+
+
 };
 }  // namespace led
 }  // namespace adk
