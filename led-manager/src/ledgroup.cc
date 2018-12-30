@@ -173,6 +173,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
 void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                           double head1_pos, double symmetry_pos,
                           float head_size, float body_size) const {
+  // Ensure the input values are between 0.0 and 1.0
   clip(&head1_pos);
   clip(&symmetry_pos);
   clip(&head_size);
@@ -197,6 +198,9 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   int index = 0;
   int index2;
   int max = led_list_.size() - 1;
+  /* After the scale_and_round, symmetry_pos could be 1.0, which leads to out of bounds array access */
+  symmetry_index %= led_list_.size();
+
   RGB *col;
 
   head1_index %= led_list_.size();
@@ -221,7 +225,8 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     state = kPlotBack;
   }
 
-  ADK_LOG_DEBUG("index = %d", index);
+  ADK_LOG_DEBUG("index = %d, group size %d", index, led_list_.size());
+  ADK_LOG_DEBUG("symmetry index %d", symmetry_index);
 
   do {
     led_list_[index]->Set(*col);

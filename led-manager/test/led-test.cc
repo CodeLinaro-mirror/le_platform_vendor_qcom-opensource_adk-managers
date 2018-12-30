@@ -1299,8 +1299,7 @@ TEST(QuadPatternTests, QuadPattern1) {
     pat1->Stop();
     delete (pat1);
 
-
-#if 1 //def OUTPUT_FOR_LED_SIMULATOR
+#ifdef OUTPUT_FOR_LED_SIMULATOR
        std::cout << "prep for led ring " << std::endl;
        std::cout << std::hex;
        for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
@@ -1316,7 +1315,14 @@ TEST(QuadPatternTests, QuadPattern1) {
        }
 #endif
 }
-const float test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
+
+const float test_dir_angles[] = {
+    320.0, 330.0, 350.0, 0.0, 10.0, 35.0, 50.0,
+    90.0,
+    140.0, 150.0, 170.0, 180.0, 190.0, 215.0, 220.0,
+    270.0
+};
+
 INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
 
 const float rev_test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
