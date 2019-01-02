@@ -135,13 +135,27 @@ bool Led::Set(bool enable) {
 
 RGBLed *RGBLed::Create(std::string FilePath) { return new RGBLed(FilePath); }
 
-RGBLed::~RGBLed() {}
+RGBLed::~RGBLed() {
+  // Close the RGB files
+  setvalgpio_r.close();
+  setvalgpio_g.close();
+  setvalgpio_b.close();
+}
 
 RGBLed::RGBLed(std::string FilePath) : RGBLEDFilePath_(FilePath) {
+  // Open each required LED file (red, green and blue) to save cycles during
+  // the main pattern thread execution.
+  std::string col =  RGBLEDFilePath_ + "_r/brightness";
+  setvalgpio_r.open(col.c_str(), std::ios::app | std::ios::out);
+
+  col = RGBLEDFilePath_ + "_g/brightness";
+  setvalgpio_g.open(col.c_str(), std::ios::app | std::ios::out);
+
+  col = RGBLEDFilePath_ + "_b/brightness";
+  setvalgpio_b.open(col.c_str(), std::ios::app | std::ios::out);
 }
 
 bool RGBLed::Set(bool en) {
-  std::string setval_base_str = RGBLEDFilePath_;
   std::string val;
   if (en) {
     val = "255";
@@ -149,52 +163,38 @@ bool RGBLed::Set(bool en) {
     val = "0";
   }
 
-  // Set RED brightness
-  std::string col = setval_base_str + "_r/brightness";
-  std::ofstream setvalgpio;
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
+  // Set Red, green and blue brightness to the same value
+  setvalgpio_r << val;   // write value to value file
+  setvalgpio_g << val;   // write value to value file
+  setvalgpio_b << val;   // write value to value file
 
-  // Set GREEN brightness
-  col = setval_base_str + "_g/brightness";
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
+  // Ensure the values get written to the LEDs now
+ setvalgpio_r.flush();
+ setvalgpio_g.flush();
+ setvalgpio_b.flush();
 
-  // Set BLUE brightness
-  col = setval_base_str + "_b/brightness";
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
-  return true;
+ return true;
 }
 
 bool RGBLed::Set(RGB colour) {
-  std::string setval_base_str = RGBLEDFilePath_;
   int val;
 
   // Set RED brightness
-  std::string col = setval_base_str + "_r/brightness";
   val = colour.red_ & 0xff;
-  std::ofstream setvalgpio;
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
+  setvalgpio_r << val;
 
   // Set GREEN brightness
-  col = setval_base_str + "_g/brightness";
   val = colour.green_ & 0xff;
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
+  setvalgpio_g << val;
 
   // Set BLUE brightness
-  col = setval_base_str + "_b/brightness";
   val = colour.blue_ & 0xff;
-  setvalgpio.open(col.c_str(), std::ios::app | std::ios::out);
-  setvalgpio << val;   // write value to value file
-  setvalgpio.close();  // close value file
+  setvalgpio_b << val;
+
+  // Ensure the values get written to the LEDs now
+ setvalgpio_r.flush();
+ setvalgpio_g.flush();
+ setvalgpio_b.flush();
 
   return true;
 }
