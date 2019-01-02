@@ -64,6 +64,7 @@ if [ "$ssid" != "" ]; then
 cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	p2p_disabled=1
+	wowlan_triggers=any
 	update_config=1
 	network={
 		scan_ssid=1
@@ -77,6 +78,7 @@ else
 cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	p2p_disabled=1
+	wowlan_triggers=any
 	update_config=1
 	network={
 		#scan_ssid=1
