@@ -107,6 +107,7 @@ class LedPattern {
   std::shared_ptr<AppFunctionInterface> group_;  //!< Pointer to group which is
                                                  //! called by the pattern during
                                                  //! its transitions.
+  void SetWakelock(bool wakelock_en) const;
 };
 
 /**

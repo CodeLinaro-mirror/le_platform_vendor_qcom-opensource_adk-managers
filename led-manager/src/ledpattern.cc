@@ -112,6 +112,7 @@ void BasicLEDPattern::ThreadFn() {
   }
   std::chrono::milliseconds state_delay;
 
+  SetWakelock(true);
   while (!stop_thread_) {
     switch (current_state_) {
     case IS_IDLE: {
@@ -176,6 +177,7 @@ void BasicLEDPattern::ThreadFn() {
       pattern_condition_var_.wait_for(lock, state_delay);
     }
   }
+  SetWakelock(false);
 }
 
 PulseLEDPattern::~PulseLEDPattern() {}
@@ -257,7 +259,7 @@ void PulseLEDPattern::ThreadFn() {
   int iterations = repeat_count_;
 
   current_state_ = IS_IDLE;
-
+  SetWakelock(true);
   while (!stop_thread_) {
     switch (current_state_) {
     case IS_IDLE: {
@@ -358,6 +360,7 @@ void PulseLEDPattern::ThreadFn() {
       pattern_condition_var_.wait_for(lock, state_delay);
     }
   }
+  SetWakelock(false);
 }
 
 // Implementation for Type 3 patterns (spinning pattern consisting of a head,
@@ -427,6 +430,7 @@ void TrailLEDPattern::ThreadFn() {
   int iterations = abs((1000 * repeat_count_) / rps_);  // milliseconds
   iterations = iterations / kUpdateRate;
 
+  SetWakelock(true);
   while (!stop_thread_) {
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                      head_size_, fwd, body_actual_size);
@@ -462,6 +466,7 @@ void TrailLEDPattern::ThreadFn() {
         }
     }
   }
+  SetWakelock(false);
 }
 
 // class DirectionLEDPattern : public LedPattern
@@ -545,6 +550,7 @@ void DirectionLEDPattern::ThreadFn() {
   int state = IS_HEAD;  // 0 is aiming for target, 1 is body decaying
   int steps = abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterations in 180 degrees
 
+  SetWakelock(true);
   while (!stop_thread_) {
       group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
                                        sym, head_size_, body_actual_size);
@@ -591,6 +597,7 @@ void DirectionLEDPattern::ThreadFn() {
       }
     }
   }
+  SetWakelock(false);
 }
 
 // class ReverseDirectionLEDPattern : public LedPattern
@@ -681,6 +688,7 @@ void ReverseDirectionLEDPattern::ThreadFn() {
 
   int angle_left = kDegreesInASemicircle;  // keep track of degrees remaining; to avoid rounding errors
 
+  SetWakelock(true);
   while (!stop_thread_) {
       pos1 = current_angle / (double)kDegreesInACircle;
       group()->GetLedGroup()->Set2Trails(head_rgb_, body_rgb_, back_rgb_, pos1,
@@ -716,6 +724,7 @@ void ReverseDirectionLEDPattern::ThreadFn() {
         stop_thread_ = true;
     }
   }
+  SetWakelock(false);
 }
 
 // Impementation for Percentage Indication patterns
@@ -775,6 +784,7 @@ void PercentLEDPattern::ThreadFn() {
   float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
   std::cv_status ret;
 
+  SetWakelock(true);
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                    head_size_, clockwise_, body_size_);
   // We need to be interruptible, in case of 'stop_pattern'
@@ -795,6 +805,7 @@ void PercentLEDPattern::ThreadFn() {
       }
   }
 
+  SetWakelock(false);
   stop_thread_ = true;
 }
 
@@ -861,6 +872,7 @@ void WaveLEDPattern::ThreadFn() {
 
   int loops = timeout_ms_ / kUpdateRate;
 
+  SetWakelock(true);
   while (!stop_thread_) {
     group()->GetLedGroup()->SetWave(first_rgb_, second_rgb_,
             offset, peak_spacing_);
@@ -885,6 +897,7 @@ void WaveLEDPattern::ThreadFn() {
   if (timeout_ms_ != 0) {
       group()->GetLedGroup()->Set(final_rgb_);
   }
+  SetWakelock(false);
 }
 
 // Implementation for Quad Indication patterns
@@ -974,6 +987,7 @@ void QuadLEDPattern::ThreadFn() {
   double head_pos = 0.0;
   int frame_wait = 0;  // Used to pause the animation
 
+  SetWakelock(true);
   while (!stop_thread_) {
     group()->GetLedGroup()->SetQuad(first_rgb_, second_rgb_, back_rgb_,
             head_pos, head_size_, offset / 360.0);
@@ -1023,6 +1037,7 @@ void QuadLEDPattern::ThreadFn() {
               0.0, head_size_, offset);
     }
   }
+  SetWakelock(false);
 }
 
 AppFunctionInterface::~AppFunctionInterface() {}
@@ -1050,6 +1065,26 @@ void AppFunctionInterface::StopPattern(LedPattern *p) {
     current_pattern_ = nullptr;
   }
 }
+
+void LedPattern::SetWakelock(bool wakelock_en) const {
+  std::string command;
+
+  if (wakelock_en) {
+    command = "echo LED > /sys/power/wake_lock";
+  } else {
+    command =  "echo LED > /sys/power/wake_unlock";
+  }
+
+  int ret;
+  ret = system(command.c_str());
+  if (ret < 0)
+    ADK_LOG_INFO("LED wakelock: Failed to acquire %s\n", wakelock_en ? "lock" : "unlock");
+  else
+    ADK_LOG_INFO("LED wakelock: Success to acquire %s\n", wakelock_en ? "lock" : "unlock");
+
+}
+
+
 
 }  // namespace led
 }  // namespace adk

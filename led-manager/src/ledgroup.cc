@@ -77,7 +77,6 @@ void LedGroup::AddLed(std::shared_ptr<BaseLED> led) {
 bool LedGroup::Set(bool en) const {
   bool ret = true;
   std::vector<std::shared_ptr<BaseLED>>::const_iterator i;
-
   // iterate through list and call Led.Set(en) on each
   for (i = led_list_.begin(); i != led_list_.end(); ++i) {
     if (!(*i)->Set(en)) {
@@ -90,7 +89,6 @@ bool LedGroup::Set(bool en) const {
 bool LedGroup::Set(RGB rgb) const {
   bool ret = true;
   std::vector<std::shared_ptr<BaseLED>>::const_iterator i;
-
   // iterate through list and call Led.Set(rgb) on each
   for (i = led_list_.begin(); i != led_list_.end(); ++i) {
     if (!(*i)->Set(rgb)) {
@@ -117,7 +115,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   index = head_index;
 
   int tail_length = led_list_.size() - body_length - head_length;
-  
+
   while (head_length > 0) {
     led_list_[index]->Set(head_rgb);
     if (forwards) {
@@ -167,6 +165,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     }
     tail_length--;
   }
+  
 }
 
 // Plot 2 symmetrical trails centred around 'symmetry_pos'
@@ -299,7 +298,6 @@ void LedGroup::SetWave(RGB first, RGB second,
   peak_distance = peak_distance * 2;
 
   RGB col(0,0,0);
-
   for (int i = 0; i < led_list_.size(); ++i) {
     angle = (kDegreesInACircle * i) / led_list_.size();
     if (peak_distance != 0) {
@@ -315,7 +313,7 @@ void LedGroup::SetWave(RGB first, RGB second,
     col.blue_ = first.blue_ * intensity + second.blue_ * intensity2;
     // Set the LED to the combined colour
     led_list_[i]->Set(col);
-    }
+  }
 }
 
 // Set the LEDs in the group to a "quad" pattern so called because the
@@ -338,7 +336,6 @@ void LedGroup::SetQuad(RGB first, RGB second, RGB back,
   int half = led_list_.size() / 2;
 
   RGB col(0,0,0);
-
   // Draw a quarter but replicate the design accross both symmetries
   // For each LED[i], also draw LED[(max-i)]
   // and LED[max/2 -i] and LED[max/2 + i]
