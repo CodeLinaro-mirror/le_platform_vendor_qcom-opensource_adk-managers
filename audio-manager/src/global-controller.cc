@@ -459,6 +459,8 @@ void GlobalController::UpdateVolumeChange(double volume) {
             GC_DBUS_IF_NAME, "Volume", NULL);
     }
 #endif
+
+    audio_manager_.SendMessageSignal(send_message);
 }
 
 void GlobalController::UpdateMuteChange(bool mute) {
@@ -481,6 +483,8 @@ void GlobalController::UpdateMuteChange(bool mute) {
             GC_DBUS_IF_NAME, "Mute", NULL);
     }
 #endif
+
+    audio_manager_.SendMessageSignal(send_message);
 }
 
 void GlobalController::UpdateMicMuteChange(bool mic_mute) {
