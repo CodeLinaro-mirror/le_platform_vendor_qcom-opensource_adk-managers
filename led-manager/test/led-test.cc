@@ -1316,6 +1316,91 @@ TEST(QuadPatternTests, QuadPattern1) {
 #endif
 }
 
+class PercentTestsSet :
+    public ::testing::TestWithParam<int> {
+};
+
+TEST_P(PercentTestsSet, PercentAngle) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::PercentLEDPattern* pat1;
+
+    adk::led::RGB col1(0x80, 0xc0, 0x40);
+    adk::led::RGB col2(0xff, 0xff, 0xff);
+    adk::led::RGB col3(0x01, 0x02, 0x04);
+
+    int max_leds = 10;
+
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::PercentLEDPattern(col1, col2, 
+            0, // initial angle
+            50, // timeout
+            false,  // clockwise
+            col3, // final
+            gp1);
+
+    pat1->Start(GetParam());
+    std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(80));
+    pat1->Stop();
+    delete (pat1);
+
+#ifdef OUTPUT_FOR_LED_SIMULATOR
+       std::cout << "prep for led ring " << std::endl;
+       std::cout << std::hex;
+       for (int j=0; j < leds[0]->transition_cols_.size(); j++) {
+           std::cout << "\"";
+           for (int i=0; i < max_leds; i++) {
+               adk::led::RGB temp = leds[i]->transition_cols_[j];
+               std::cout << " #";
+               std::cout << std::setfill('0') << std::setw(2) << temp.red_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.green_;
+               std::cout << std::setfill('0') << std::setw(2) << temp.blue_;
+           }
+           std::cout << "\"," << std::endl;
+       }
+#endif
+
+  // Check that the expected number of LEDs are lit and that the 2nd
+  // row is the 'final' colour
+
+  // Check that N LEDs are col1 and the rest are col2, note that this assumes
+  // that the test was run with 'clockwise' = FALSE
+  int i = 0;
+  if (GetParam() > 0) {
+    for (; i < max_leds * GetParam() / 100; i++) {
+    ASSERT_GE(leds[i]->transition_cols_[0].red_, col1.red_);
+    ASSERT_LE(leds[i]->transition_cols_[0].green_, col1.green_);
+    ASSERT_LE(leds[i]->transition_cols_[0].blue_, col1.blue_);
+    }
+  }
+
+  if (GetParam() < 100) {
+    for (; i < max_leds; i++) {
+    ASSERT_GE(leds[i]->transition_cols_[0].red_, col2.red_);
+    ASSERT_LE(leds[i]->transition_cols_[0].green_, col2.green_);
+    ASSERT_LE(leds[i]->transition_cols_[0].blue_, col2.blue_);
+    }
+  }
+  
+  // Check that the 'final' colour is set correctly
+  for (int i = 0; i < max_leds; i++) {
+    ASSERT_GE(leds[i]->transition_cols_[1].red_, col3.red_);
+    ASSERT_LE(leds[i]->transition_cols_[1].green_, col3.green_);
+    ASSERT_LE(leds[i]->transition_cols_[1].blue_, col3.blue_);
+  }
+}
+
 const float test_dir_angles[] = {
     320.0, 330.0, 350.0, 0.0, 10.0, 35.0, 50.0,
     90.0,
@@ -1327,6 +1412,9 @@ INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(t
 
 const float rev_test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
 INSTANTIATE_TEST_CASE_P(ReverseDirectionTests, ReverseDirectionTestsSet, ::testing::ValuesIn(rev_test_dir_angles));
+
+const int percent_test_percents[] = {0, 10, 20, 30, 40, 50, 90, 100};
+INSTANTIATE_TEST_CASE_P(PercentAngle, PercentTestsSet, ::testing::ValuesIn(percent_test_percents));
 
 int main(int argc, char **argv) {
     testing::InitGoogleTest(&argc, argv);
