@@ -41,6 +41,12 @@ using namespace std::placeholders;
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
+#if defined(CONFIG_AUDIO_VOLUME_SINK)
+    volume_sink_.auto_select_ = false;
+    volume_sink_.sink_name_ = CONFIG_AUDIO_VOLUME_SINK;
+#else
+    volume_sink_.auto_select_ = true;
+#endif
 }
 
 #ifdef HAVE_SYSTEMD
@@ -603,16 +609,16 @@ void GlobalController::server_info_callback(pa_context *c,
 
     ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
 
-    /// Load values of volume and mute from database for current sink.
-    if (gc->volume_sink_.sink_name_ != i->default_sink_name) {
+    // Use default sink for volume if we are auto selecting
+    if (gc->volume_sink_.auto_select_) {
         gc->volume_sink_.sink_name_ = i->default_sink_name;
-
-        gc->volume_sink_.volume_ = gc->db_volume_;
-        gc->volume_sink_.mute_ = gc->db_mute_;
-
-        pa_operation_unref(pa_context_get_sink_info_by_name(
-            c, i->default_sink_name, set_def_sink_info_callback, userdata));
     }
+
+    // Load values of volume and mute from database for selected sink.
+    gc->volume_sink_.volume_ = gc->db_volume_;
+    gc->volume_sink_.mute_ = gc->db_mute_;
+    pa_operation_unref(pa_context_get_sink_info_by_name(
+        c, i->default_sink_name, set_def_sink_info_callback, userdata));
 
     //  gc->sink_name_ = default_sink
 
