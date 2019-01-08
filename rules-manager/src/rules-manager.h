@@ -67,9 +67,13 @@ class RulesManager {
   void WorkerEmitterThread();
   bool MatchMessage(const google::protobuf::Message *message,
                     json_object *rule_object);
-  std::string VolumeRuleMessage(const google::protobuf::Message *message, Rule rule);
-  std::string DirectionRuleMessage(const google::protobuf::Message *message, Rule rule);
+
+  void VolumeRuleMessage(const google::protobuf::Message *message, Rule rule,
+                         std::string &output_message);
+  void DirectionRuleMessage(const google::protobuf::Message *message, Rule rule,
+                            std::string &output_message);
   bool GeneralRuleMessage(const google::protobuf::Message *message, Rule rule);
+
   void StartEmitterThread();
 };
 }  // namespace rules
