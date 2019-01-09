@@ -86,6 +86,32 @@ bool ZigbeeConfig::ReadDatabase() {
             temperature_step_ = temperature_step_read;
         }
     }
+
+    if (!config_->Read(&persistent_data_available_, keys::zigbee::kZigbeePersistDataAvailable)) {
+        ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistDataAvailable);
+        ADK_LOG_INFO("Using default value");
+        persistent_data_available_ = false;
+    }
+
+    std::string persist_data_file_path;
+    bool use_default = false;
+    ;
+    if (!config_->Read(&persist_data_file_path, keys::zigbee::kZigbeePersistDataFilePath)) {
+        ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistDataFilePath);
+        ADK_LOG_INFO("Using default value");
+        use_default = true;
+    }
+    if (persist_data_file_path.length() == 0) {
+        ADK_LOG_ERROR("Persistent data file path length is zero");
+        ADK_LOG_INFO("Using default value");
+        use_default = true;
+    }
+    if (use_default) {
+        persistent_data_file_path_ = kDefaultPersistFilePath;
+    } else {
+        persistent_data_file_path_ = persist_data_file_path;
+    }
+
     return true;
 }
 
@@ -97,9 +123,151 @@ uint32_t ZigbeeConfig::channel_mask() const {
     return channel_mask_;
 }
 
-int8_t ZigbeeConfig::temperature_step() const
-{
-  return temperature_step_;
+int8_t ZigbeeConfig::temperature_step() const {
+    return temperature_step_;
 }
+
+bool ZigbeeConfig::persistent_data_available() const {
+    return persistent_data_available_;
+}
+
+bool ZigbeeConfig::setPersistent_data_available(bool persistent_data_available) {
+    persistent_data_available_ = persistent_data_available;
+    if (config_ == nullptr) {
+        return false;
+    }
+    return config_->Write(persistent_data_available, keys::zigbee::kZigbeePersistDataAvailable, true);
+}
+
+std::string ZigbeeConfig::persistent_data_file_path() const {
+    return persistent_data_file_path_;
+}
+
+bool ZigbeeConfig::SaveDevices(std::list<ZigbeeDevice> device_list) {
+    int list_size = device_list.size();
+    // write the count
+    if (!config_->Write(list_size, keys::zigbee::kZigbeePersistDevicesCount, true)) {
+        ADK_LOG_ERROR("Could not write key: %s", keys::zigbee::kZigbeePersistDevicesCount);
+        return false;
+    }
+    int index = 0;
+    for (auto device : device_list) {
+        std::string read_device_name;
+        if (config_->Read(&read_device_name, index, keys::zigbee::kZigbeePersistDevices, keys::zigbee::kZigbeePersistDevicesSubName)) {
+            // skip saving if device already saved or it is not fully onboarded
+            if (read_device_name == device.name_ || device.name_.length()==0) {
+                index++;
+                continue;
+            }
+        }
+        std::string device_name_key;
+        device_name_key = std::string(keys::zigbee::kZigbeePersistDevices) + "." + std::to_string(index) + "." + std::string(keys::zigbee::kZigbeePersistDevicesSubName);
+        if (!config_->Write(device.name_, device_name_key, true)) {
+            ADK_LOG_ERROR("Could not write key: %s", device_name_key.c_str());
+            return false;
+        }
+        std::string device_short_address_key;
+        device_short_address_key = std::string(keys::zigbee::kZigbeePersistDevices) + "." + std::to_string(index) + "." + std::string(keys::zigbee::kZigbeePersistDevicesSubAddress);
+        if (!config_->Write(device.address_.ShortAddress, device_short_address_key, true)) {
+            ADK_LOG_ERROR("Could not write key: %s", device_short_address_key.c_str());
+            return false;
+        }
+        std::string device_long_address_key;
+        device_long_address_key = std::string(keys::zigbee::kZigbeePersistDevices) + "." + std::to_string(index) + "." + std::string(keys::zigbee::kZigbeePersistDevicesSubLongAddress);
+        if (!config_->Write((int)device.address_.ExtendedAddress, device_long_address_key, true)) {
+            ADK_LOG_ERROR("Could not write key: %s", device_long_address_key.c_str());
+            return false;
+        }
+        index++;
+    }
+    return true;
+}  // namespace connectivity
+
+bool ZigbeeConfig::GetDevices(std::list<DeviceConfig> *device_list) {
+    int device_count;
+    if (!config_->Read(&device_count, keys::zigbee::kZigbeePersistDevicesCount)) {
+        ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistDevicesCount);
+        return false;
+    }
+    for (int i = 0; i < device_count; i++) {
+        std::string device_name;
+        int device_short_address;
+        int device_long_address;
+
+        if (!config_->Read(&device_name, i, keys::zigbee::kZigbeePersistDevices, keys::zigbee::kZigbeePersistDevicesSubName)) {
+            ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistGroupsSubName);
+            return false;
+        }
+        if (!config_->Read(&device_short_address, i, keys::zigbee::kZigbeePersistDevices, keys::zigbee::kZigbeePersistDevicesSubAddress)) {
+            ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistDevicesSubAddress);
+            return false;
+        }
+        if (!config_->Read(&device_long_address, i, keys::zigbee::kZigbeePersistDevices, keys::zigbee::kZigbeePersistDevicesSubLongAddress)) {
+            ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistDevicesSubLongAddress);
+            return false;
+        }
+        uint16_t short_address = device_short_address;
+        uint64_t long_address = device_long_address;
+
+        DeviceConfig new_device;
+        new_device.name = device_name;
+        new_device.short_address = short_address;
+        new_device.long_address = long_address;
+        device_list->push_back(new_device);
+    }
+    return true;
+}
+
+bool ZigbeeConfig::SaveGroups(std::map<std::string, uint16_t> group_map) {
+    int map_size = group_map.size();
+    // write the count
+    if (!config_->Write(map_size, keys::zigbee::kZigbeePersistGroupsCount, true)) {
+        ADK_LOG_ERROR("Could not write key: %s", keys::zigbee::kZigbeePersistGroupsCount);
+        return false;
+    }
+    int index = 0;
+    for (auto group : group_map) {
+        std::string group_name_key;
+        group_name_key = std::string(keys::zigbee::kZigbeePersistGroups) + "." + std::to_string(index) + "." + std::string(keys::zigbee::kZigbeePersistGroupsSubName);
+        if (!config_->Write(group.first, group_name_key, true)) {
+            ADK_LOG_ERROR("Could not write key: %s", group_name_key.c_str());
+            return false;
+        }
+        std::string group_id_key;
+        group_id_key = std::string(keys::zigbee::kZigbeePersistGroups) + "." + std::to_string(index) + "." + std::string(keys::zigbee::kZigbeePersistGroupsSubId);
+        if (!config_->Write(group.second, group_id_key, true)) {
+            ADK_LOG_ERROR("Could not write key: %s", group_id_key.c_str());
+            return false;
+        }
+        index++;
+    }
+    return true;
+}
+
+bool ZigbeeConfig::GetGroups(std::map<std::string, uint16_t> *group_map) {
+    int group_count;
+    if (!config_->Read(&group_count, keys::zigbee::kZigbeePersistGroupsCount)) {
+        ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistGroupsCount);
+        return false;
+    }
+    for (int i = 0; i < group_count; i++) {
+        std::string group_name;
+        int group_id_read;
+        //uint16_t group_id;
+
+        if (!config_->Read(&group_name, i, keys::zigbee::kZigbeePersistGroups, keys::zigbee::kZigbeePersistGroupsSubName)) {
+            ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistGroupsSubName);
+            return false;
+        }
+        if (!config_->Read(&group_id_read, i, keys::zigbee::kZigbeePersistGroups, keys::zigbee::kZigbeePersistGroupsSubId)) {
+            ADK_LOG_ERROR("Could not read key: %s", keys::zigbee::kZigbeePersistGroupsSubName);
+            return false;
+        }
+        uint16_t group_id = group_id_read;
+        group_map->insert(std::map<std::string, uint16_t>::value_type(group_name, group_id));
+    }
+    return true;
+}
+
 }  // namespace connectivity
 }  // namespace adk
