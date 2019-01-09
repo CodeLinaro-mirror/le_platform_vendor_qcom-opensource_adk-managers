@@ -33,6 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <fstream>
 #include <iostream>
 #include <queue>
 #include <string>
@@ -152,6 +153,13 @@ class RGBLed : public BaseLED {
 
  private:
   std::string RGBLEDFilePath_;
+
+  // Optimisation: open the LED nodes during the LED constructor so we
+  // don't need to do so every time we change the brightness.
+  std::ofstream setvalgpio_r;
+  std::ofstream setvalgpio_g;
+  std::ofstream setvalgpio_b;
+
   explicit RGBLed(std::string FilePath);
 };
 
