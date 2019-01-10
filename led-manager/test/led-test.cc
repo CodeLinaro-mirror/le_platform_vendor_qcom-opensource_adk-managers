@@ -504,6 +504,7 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
        }
 #endif
        // Check head colour for 2 LEDs
+       std::cout << std::hex;
        ASSERT_EQ(col1.red_, leds[0]->transition_cols_[0].red_);
        ASSERT_EQ(col1.red_, leds[1]->transition_cols_[0].red_);
        // check body colour is "behind" head, size will be 6 LEDs
@@ -531,7 +532,7 @@ TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
   adk::led::RGB col3(0, 0, 0x44);
 
   int max_leds = 10;  // The test assertions assume max_leds = 10
-  int target_angle = GetParam();
+  unsigned int target_angle = static_cast<unsigned int>(GetParam());
 
   std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
   for (int i=0; i < max_leds; i++) {
@@ -546,15 +547,17 @@ TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 0.0,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,    // revs per second
+          0,      // offset angle
           gp1);
 
-  pat1->Start(target_angle);
+  pat1->Start(target_angle);  // target_angle in the API is unsigned
   std::this_thread::sleep_for(
           std::chrono::duration<int, std::milli>(1100));
   pat1->Stop();
   delete (pat1);
 
+  target_angle %= 360;
   /* Check that the first set of LED colours has the HEAD at the target-180 degrees
    * and that the last one has the head colour at target position.
    */
@@ -565,6 +568,7 @@ TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
   expected_end_led_index %= max_leds;
 
   // Start should be just head and background
+  std::cout << std::hex;
   ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
   ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col3.red_);
   // Final should be head and back in this test because body size is 0.0
@@ -583,7 +587,7 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   adk::led::RGB col3(0, 0, 0x44);
 
   int max_leds = 10;
-  int target_angle = GetParam();
+  unsigned int target_angle = static_cast<unsigned int>(GetParam());
 
   std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
   for (int i=0; i < max_leds; i++) {
@@ -598,7 +602,8 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 1.0,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,   // revs per second
+          0,     // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -625,12 +630,15 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   /* Check that the first set of LED colours has the HEAD at the target-180 degrees
    * and that the last one has the head colour at target position.
    */
+  target_angle %= 360;
   int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
   int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
+
   int test_set_size = leds[0]->transition_cols_.size()-1;
   expected_start_led_index %= max_leds;
   expected_end_led_index %= max_leds;
 
+  std::cout << std::hex;
   // Start should be just head and background
   ASSERT_EQ(leds[expected_start_led_index]->transition_cols_[0].red_, col1.red_);
   ASSERT_EQ(leds[expected_end_led_index]->transition_cols_[0].red_, col3.red_);
@@ -646,7 +654,6 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
   ASSERT_NE(leds[other_side]->transition_cols_[test_set_size].red_, col1.red_);
 }
 
-
 TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   auto ledgp1 = std::make_shared<adk::led::LedGroup>();
 
@@ -658,7 +665,7 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   adk::led::RGB col3(0, 0, 0x44);
 
   int max_leds = 10;  // The test assertions assume max_leds = 10
-  int target_angle = GetParam();
+  unsigned int target_angle = static_cast<unsigned int>(GetParam());
 
   std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
   for (int i=0; i < max_leds; i++) {
@@ -673,7 +680,8 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   pat1 = new adk::led::DirectionLEDPattern(col1, col2, col3,
           0.1, 0.2,  // head size, body size
           false,  // body does not grow; tests the Alexa use case
-          1.0,  // revs per second
+          1.0,    // revs per second
+          0,      // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -685,6 +693,7 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
   /* Check that the first set of LED colours has the HEAD at the target-180 degrees
    * and that the last one has the head colour at target position.
    */
+  target_angle %= 360;
   int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
   int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
   int test_set_size = leds[0]->transition_cols_.size()-1;
@@ -736,7 +745,7 @@ TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
   adk::led::RGB col3(0, 0, 0x44);
 
   int max_leds = 10;  // The test assertions assume max_leds = 10
-  int target_angle = GetParam();
+  unsigned int target_angle = static_cast<unsigned int>(GetParam());
 
   std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
   for (int i=0; i < max_leds; i++) {
@@ -750,7 +759,8 @@ TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
 
   pat1 = new adk::led::ReverseDirectionLEDPattern(col1, col2, col3,
           0.1, 0.5, // head size, body size
-          1.0,  // revs per second
+          1.0,      // revs per second
+          0,        // offset angle
           gp1);
 
   pat1->Start(target_angle);
@@ -779,6 +789,8 @@ TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
   /* Check that the last set of LED colours has the HEAD at the target-180 degrees
    * and that the first one has the head colour at target position.
    */
+  target_angle %= 360;
+
   int expected_start_led_index = 0.5 + (max_leds/2) + ((max_leds * target_angle)/360.0);
   int expected_end_led_index = 0.5 + (max_leds * target_angle)/360.0;
   int test_set_size = leds[0]->transition_cols_.size()-1;
@@ -1402,15 +1414,16 @@ TEST_P(PercentTestsSet, PercentAngle) {
 }
 
 const float test_dir_angles[] = {
+    -360.0, -90.0,
     320.0, 330.0, 350.0, 0.0, 10.0, 35.0, 50.0,
     90.0,
     140.0, 150.0, 170.0, 180.0, 190.0, 215.0, 220.0,
-    270.0
+    270.0,
+    720.0
 };
-
 INSTANTIATE_TEST_CASE_P(DirectionTests, DirectionTestsSet, ::testing::ValuesIn(test_dir_angles));
 
-const float rev_test_dir_angles[] = {0.0, 90.0, 180.0, 270.0};
+const float rev_test_dir_angles[] = {-360.0, -90.0, 0.0, 90.0, 180.0, 270.0, 720.0};
 INSTANTIATE_TEST_CASE_P(ReverseDirectionTests, ReverseDirectionTestsSet, ::testing::ValuesIn(rev_test_dir_angles));
 
 const int percent_test_percents[] = {0, 10, 20, 30, 40, 50, 90, 100};

@@ -473,18 +473,31 @@ DirectionLEDPattern::DirectionLEDPattern(
     float head_size, float body_size,
     bool body_grows,
     float rps,
+    int offset_angle,
     std::shared_ptr<AppFunctionInterface> group)
     : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       head_size_(head_size), body_size_(body_size),
       body_grows_(body_grows), rps_(rps),
-      thread_started_(false), LedPattern(group) {}
+      offset_angle_(offset_angle),
+      thread_started_(false), LedPattern(group) {
+  // Normalise the offset angle and make it positive
+  offset_angle_ %= kDegreesInACircle;
+  if (offset_angle_ < 0) {
+      offset_angle_ +=  kDegreesInACircle;
+  }
+  ADK_LOG_INFO("Direction pattern, offset_angle %d", offset_angle_);
+}
 
+// Note target_angle is unsigned
 void DirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {
     Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
-  target_angle_ = target_angle % kDegreesInACircle;
+  target_angle %= kDegreesInACircle;
+  target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
+
+  ADK_LOG_INFO("Start direction pattern, adjusted target angle %d", target_angle_);
   group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
@@ -588,18 +601,29 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
     RGB head_rgb, RGB body_rgb, RGB back_rgb,
     float head_size, float body_size,
     float rps,
+    int offset_angle,
     std::shared_ptr<AppFunctionInterface> group)
     : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       head_size_(head_size), body_size_(body_size),
       rps_(rps),
-      thread_started_(false), LedPattern(group) {}
+      offset_angle_(offset_angle),
+      thread_started_(false), LedPattern(group) {
+  // Normalise the offset angle and make it positive
+  offset_angle_ %= kDegreesInACircle;
+  if (offset_angle_ < 0) {
+      offset_angle_ +=  kDegreesInACircle;
+  }
+}
 
 void ReverseDirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {
     Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
-  target_angle_ = target_angle % kDegreesInACircle;
+  target_angle %= kDegreesInACircle;
+  target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
+  ADK_LOG_INFO("Start direction pattern, adjusted target angle %d", target_angle_);
+
   group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
@@ -655,7 +679,7 @@ void ReverseDirectionLEDPattern::ThreadFn() {
   int state = IS_HEAD;
   int steps = abs((kSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
 
-  int angle_left = 180;  // keep track of degrees remaining; to avoid rounding errors
+  int angle_left = kDegreesInASemicircle;  // keep track of degrees remaining; to avoid rounding errors
 
   while (!stop_thread_) {
       pos1 = current_angle / (double)kDegreesInACircle;
@@ -875,8 +899,8 @@ QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
   stop_thread_ = false;
   if (second_offset_ < 0) {
       second_offset_ = 0;
-  } else if (second_offset_ > 360) {
-      second_offset_ = 360;
+  } else if (second_offset_ > kDegreesInACircle) {
+      second_offset_ = kDegreesInACircle;
   }
   if (repetitions_ < 0) {
       repetitions_ = 0;

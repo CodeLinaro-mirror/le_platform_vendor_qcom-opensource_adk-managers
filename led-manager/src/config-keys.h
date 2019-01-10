@@ -171,6 +171,12 @@ const char *kReverseDirectionPatternCount = "ui.led.reverse_direction_pattern.co
 */
 const char *kReverseDirectionPattern = "ui.led.reverse_direction_pattern";
 
+/** @brief For patterns which take an angle, an adjustment to align 0 degrees to the real LED 0
+ *  on the physical PCB. It should be between -180 and +180 degrees. This parameter is optional.
+ */
+const char *kOffsetAngle = "offset_angle";
+
+
 /** @brief Number of Wave Patterns to configure */
 const char *kWavePatternCount = "ui.led.wave_pattern.count";
 /** @brief Key prefix for Wave Pattern configuration. */
