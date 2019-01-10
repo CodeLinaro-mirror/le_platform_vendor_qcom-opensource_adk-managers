@@ -107,6 +107,17 @@ const char* kWiFiSTAConnectTimeout = "connectivity.wifi.sta_connect_timeout";
 /** @brief STA Home-AP auto connect*/
 const char* kWiFiSTAHomeAPAutoConnect = "connectivity.wifi.sta_home_ap_auto_connect";
 
+/** @brief MLAN AP gateway address*/
+const char* kWiFiMLANAPGatewayAddr = "connectivity.wifi.mlan_ap_gateway_address";
+/** @brief MLAN AP netmask*/
+const char* kWiFiMLANAPNetmask = "connectivity.wifi.mlan_ap_netmask";
+/** @brief MLAN AP DHCP start address*/
+const char* kWiFiMLANAPDHCPStartAddress = "connectivity.wifi.mlan_ap_dhcp_start_address";
+/** @brief MLAN AP DHCP end address*/
+const char* kWiFiMLANAPDHCPEndAddress = "connectivity.wifi.mlan_ap_dhcp_end_address";
+/** @brief MLAN AP DHCP lease time*/
+const char* kWiFiMLANAPDHCPLeaseTime = "connectivity.wifi.mlan_ap_dhcp_lease_time";
+
 /** @brief Wi-Fi Onboarded internal status*/
 const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";
 /** @brief Wi-Fi STA Home-AP connected internal status*/

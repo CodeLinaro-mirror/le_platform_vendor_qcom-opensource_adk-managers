@@ -364,6 +364,26 @@ bool adk::QCMAPControl::reloadStaConfig() {
   return result;
 }
 
+bool adk::QCMAPControl::setLANConfig(qcmap_msgr_lan_config_v01 lan_config) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  bool result = data_->qcmap_client->SetLANConfig(lan_config, &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to set LAN config: %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::activateLAN() {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  bool result = data_->qcmap_client->ActivateLAN(&qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to activate LAN config: %x", qmiErrNum);
+  }
+  return result;
+}
+
 void adk::QCMAPControl::enableQCMAPConnectEvents(bool enable) {
   ADK_LOG_ERROR("QCMAPControl::enableQCMAPConnectEvents(): %d", enable);
   data_->sendQCMAPConnectEvents = enable;

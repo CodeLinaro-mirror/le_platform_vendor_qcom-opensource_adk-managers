@@ -149,6 +149,18 @@ class QCMAPControl final {
      */
     void enableQCMAPConnectEvents(bool enable);
 
+    /**
+     * @brief SetLANConfig
+     * @returns true if LAN configuration is successful, else returns false
+     */
+    bool setLANConfig(qcmap_msgr_lan_config_v01 lan_config);
+
+    /**
+     * @brief activateLAN
+     * @returns true if LAN activation is successful, else returns false
+     */
+    bool activateLAN();
+
  private:
     /**
      * @brief Registers for WLAN Indications from QCMAP control layers
