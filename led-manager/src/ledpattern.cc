@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -773,19 +773,26 @@ void PercentLEDPattern::ThreadFn() {
     return;
   }
   float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
+  std::cv_status ret;
 
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                    head_size_, clockwise_, body_size_);
   // We need to be interruptible, in case of 'stop_pattern'
   {
     std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-    pattern_condition_var_.wait_for(lock,
+    ret = pattern_condition_var_.wait_for(lock,
                                     (std::chrono::milliseconds)timeout_);
   }
 
   // Have we completed our number of repeat cycles?
   if (timeout_ != 0) {
-      group()->GetLedGroup()->Set(final_rgb_);
+          // if we stopped due to timeout then show final RGB otherwise
+          // don't. The use case here is that the user can be pressing
+          // vol up/down multiple times and we don't want to see the
+          // final RGB before the next percent is displayed.
+      if (ret == std::cv_status::timeout) {
+        group()->GetLedGroup()->Set(final_rgb_);
+      }
   }
 
   stop_thread_ = true;
