@@ -98,6 +98,11 @@ class LedMgrService {
   std::unique_ptr<LedManager> priv_;
 
   std::map<AdkMessage::AdkMsgCase, handler> led_messages_;
+
+  // map of pattern groups to directions
+  std::map<std::shared_ptr<AppFunctionInterface>, int> doa_indication_map_t;
+
+
 };
 }  // namespace led
 }  // namespace adk
