@@ -327,6 +327,17 @@ void BTControl::Private::BTControlRXThread() {
         //  of any further commands whilst the BT-daemon is getting powered ON
         ConfigUpdateBTEnableState(false);
 
+        // Set A2DP split-mode before enabling BT
+        bool split_mode = false;
+
+        if (connectivity_bt_config->Read(
+             &split_mode, adk::Connectivity::keys::bt::kBTA2DPSplitMode)) {
+          ADK_LOG_DEBUG("BTControl::Set A2DP splitmode: %d", split_mode);
+          adapter_interface->SetSplitMode(split_mode);
+        } else {
+          ADK_LOG_ERROR("BTControl::split mode configuration read failed");
+        }
+
         //  Power-ON BT
         adapter_interface->SetPowered(true);
 

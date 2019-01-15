@@ -88,6 +88,13 @@ struct Interfaces {
         static const bool readable = true;
         static const bool writable = true;
       };
+      struct SplitMode {
+        static std::string name() { return "SplitMode"; }
+        typedef Adapter1 Interface;
+        typedef bool ValueType;
+        static const bool readable = true;
+        static const bool writable = true;
+      };
       struct Discovering  {
         static std::string name() { return "Discovering"; }
         typedef Adapter1 Interface;
