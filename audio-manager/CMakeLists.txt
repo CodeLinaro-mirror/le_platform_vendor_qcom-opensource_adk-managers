@@ -34,6 +34,7 @@ set(COMMON_SOURCES
   src/effect-controller-bassboost.cc
   src/effect-controller-equalizer.cc
   src/effect-controller-presetreverb.cc
+  src/effect-controller-dap.cc
 )
 
 if(UNIT_TESTS_ENABLED)

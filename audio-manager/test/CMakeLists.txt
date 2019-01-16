@@ -19,6 +19,7 @@ set(COMMON_SOURCES
   ../src/effect-controller-bassboost.cc
   ../src/effect-controller-equalizer.cc
   ../src/effect-controller-presetreverb.cc
+  ../src/effect-controller-dap.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -50,7 +51,6 @@ target_link_libraries(
   ${ADK_MEDIAPLAYER_LIBRARIES}
   gtest
   paqtieffect
-  paqtieffectstestutils
 )
 
 add_executable(

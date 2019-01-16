@@ -58,8 +58,11 @@ std::string EffectsController::desc_uuid_to_string(
  */
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
-    : audio_manager_(audio_manager) {}
-
+    : audio_manager_(audio_manager) {
+      //virtualx_sink_ = 3;
+      dap_sink_ = 3;
+      dap_init_ = false;
+    }
 /** AddListeners and AddSender are empty functions
  */
 void EffectsController::AddSender() {
@@ -70,12 +73,15 @@ void EffectsController::AddSender() {
 void EffectsController::AddListeners() {
   if (equalizer_) equalizer_->AddListeners();
   if (presetreverb_) presetreverb_->AddListeners();
+  if (dap_) dap_->AddListeners();
   return;
 }
 
 #ifdef HAVE_SYSTEMD
 sd_bus *EffectsController::GetDbusConn() { return dbus_conn_; }
 
+//std::string EffectsController::get_virtualx_sink() { return std::to_string(virtualx_sink_); }
+std::string EffectsController::get_dap_sink() { return std::to_string(dap_sink_); }
 uint32_t EffectsController::GetSinkId() { return sink_.index; }
 
 adk::audiomanager::IAudioManager &EffectsController::GetAudioManger() {
@@ -87,7 +93,7 @@ int EffectsController::ListEffects() {
   uint32_t num_effects = 0;
   int r = -1;
   std::string effect_uuid;
-  pa_qti_effect_descriptor_t desc[MAX_SUPPORTED_EFFECTS] = {0};
+  pa_qti_effect_descriptor_t desc[MAX_SUPPORTED_EFFECTS + 1] = {0};
   pa1.lock();
   r = pa_qti_module_get_supported_effects(&num_effects, desc);
   pa1.unlock();
@@ -104,33 +110,40 @@ int EffectsController::ListEffects() {
   return r;
 }
 
-int EffectsController::method_listeffects(sd_bus_message *reply, void *userdata,
+int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
                                           sd_bus_error *error) {
   EffectsController *ec = static_cast<EffectsController *>(userdata);
   int r = 0;
-  r = sd_bus_message_open_container(reply, 'a', "ss");
+  sd_bus_message *reply = NULL;
+  r = sd_bus_message_new_method_return(m, &reply);
+  if (r < 0) {
+    ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+    ADK_LOG_ERROR("failed to create new bus message r = %d\n", r);
+    return sd_bus_send(NULL, reply, NULL);
+  }
+  r = sd_bus_message_open_container(reply, 'a', "{ss}");
   if (r < 0) {
     ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
     ADK_LOG_ERROR("failed to open container r = %d\n", r);
-    return sd_bus_reply_method_return(reply, NULL);
+    return sd_bus_send(NULL, reply, NULL);
   }
   for (auto itr = ec->effect_list_.begin(); itr != ec->effect_list_.end();
        ++itr) {
-    r = sd_bus_message_append(reply, "s", itr->first.c_str(),
+    r = sd_bus_message_append(reply, "{ss}", itr->first.c_str(),
                               itr->second.c_str());
     if (r < 0) {
       ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
       ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-      return sd_bus_reply_method_return(reply, NULL);
+      return sd_bus_send(NULL, reply, NULL);
     }
   }
   r = sd_bus_message_close_container(reply);
   if (r < 0) {
     ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
     ADK_LOG_ERROR("failed to close container r = %d\n ", r);
-    return sd_bus_reply_method_return(reply, NULL);
+    return sd_bus_send(NULL, reply, NULL);
   }
-  return sd_bus_reply_method_return(reply, NULL);
+  return sd_bus_send(NULL, reply, NULL);
 }
 
 #endif
@@ -160,7 +173,7 @@ void EffectsController::Init() {
 
   static const sd_bus_vtable effects_dbus_vtable[] = {
       SD_BUS_VTABLE_START(0),
-      SD_BUS_METHOD("ListEffects", NULL, "ss",
+      SD_BUS_METHOD("ListEffects", NULL, "a{ss}",
                     EffectsController::method_listeffects, 0),
       SD_BUS_VTABLE_END};
 
@@ -195,6 +208,17 @@ void EffectsController::Init() {
       presetreverb_->Init();
     }
   }
+  // ADK_LOG_DEBUG("VirtualXSoundX \n ");
+  // virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
+  // virtualx_soundx_->Init();
+
+  // ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
+  // virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
+  // virtualx_mcdynamics_->Init();
+
+  ADK_LOG_DEBUG("Dap \n ");
+  dap_ = std::make_shared<Dap>(this);
+  
 #endif
   ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
 }
@@ -278,6 +302,16 @@ void EffectsController::get_sink_info_callback(pa_context *c,
     ec->sink_.mute = (i->mute) ? true : false;
     ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
                   __func__, ec->sink_.index, ec->sink_.name);
+  }
+  // if(strcmp(i->name, virtualx_sink_name) == 0){
+  //   ec->virtualx_sink_ = i->index;
+  // }
+  if(strcmp(i->name, dap_sink_name) == 0){
+    ec->dap_sink_ = i->index;
+    if (ec->dap_init_ == false){
+      ec->dap_->Init();
+      ec->dap_init_ = true;
+    }
   }
 }
 

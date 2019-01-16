@@ -49,6 +49,7 @@
 #    include "player-controller.h"
 #    include "prompt-controller.h"
 #    include "effect-controller.h"
+#include "effect-controller-dap.h"
 #endif
 
 namespace adk {
@@ -1184,7 +1185,7 @@ TEST_F(EffectControllerTest, Bassboost_PropertyGetRange) {
                               "Range", NULL, &m, "aq");
 
   EXPECT_GT(r, -1);
-  char Min[], Max[];
+  char *Min, *Max;
   uint16_t min, max;
   r = sd_bus_message_read(m, "a{sv}", 2, &Min, &min, &Max, &max);
   EXPECT_GT(r, -1);
@@ -1299,7 +1300,7 @@ TEST_F(EffectControllerTest, Equalizer_PropertyGetPresets) {
     r = sd_bus_message_read_basic(m, 's', &preset);
     EXPECT_GT(r, -1);
     if (i > -1) ASSERT_EQ(preset, presets[i--]);
-    preset = "";
+    // preset = "";
   }
 
   sd_bus_message_unref(m);
@@ -1484,7 +1485,235 @@ TEST_F(EffectControllerTest, PresetReverb_MethodEnable) {
   ASSERT_EQ(strcmp("None", preset), 0);
   sd_bus_message_unref(m);
 }
+class DapTest : public AudioManagerTest {
+ public:
+  sd_bus_message *m = NULL;
+  sd_bus *bus = NULL;
+  const char *read_msg;
 
+ protected:
+  virtual void SetUp() {
+    int r = sd_bus_open_user(&bus);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d DapTest::%s Failed", __LINE__, __func__);
+      return;
+    }
+  }
+  virtual void TearDown() { sd_bus_flush_close_unref(bus);}
+};
+
+TEST_F(DapTest, RunDapTest) {
+  {
+    int r =
+        sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "UpmixEnable", NULL, "b", false);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "UpmixEnable", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    bool upmixenable;
+    r = sd_bus_message_read(m, "b", &upmixenable);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(upmixenable, false);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r =
+        sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VlampEn", NULL, "b", true);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VlampEn", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    bool vlampen;
+    r = sd_bus_message_read(m, "b", &vlampen);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(vlampen, true);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+                                "VirtualizationEnable", NULL, "b", true);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VirtualizationEnable", NULL, &m,
+                            "b");
+    ASSERT_GT(r, -1);
+    bool virtualizationenable;
+    r = sd_bus_message_read(m, "b", &virtualizationenable);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(virtualizationenable, true);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+                                "VirtualizerFrontSpeakerAngle", NULL, "y", 30);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VirtualizerFrontSpeakerAngle",
+                            NULL, &m, "y");
+    ASSERT_GT(r, -1);
+    uint8_t virtualizerfrontspeakerangle;
+    r = sd_bus_message_read(m, "y", &virtualizerfrontspeakerangle);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(virtualizerfrontspeakerangle, 30);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+        "VirtualizerSurroundSpeakerAngle", NULL, "y", 30);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VirtualizerSurroundSpeakerAngle",
+                            NULL, &m, "y");
+    ASSERT_GT(r, -1);
+    uint8_t virtualizersurroundspeakerangle;
+    r = sd_bus_message_read(m, "y", &virtualizersurroundspeakerangle);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(virtualizersurroundspeakerangle, 30);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+                                "VirtualizerHeightSpeakerAngle", NULL, "y", 30);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VirtualizerHeightSpeakerAngle",
+                            NULL, &m, "y");
+    ASSERT_GT(r, -1);
+    uint8_t virtualizerheightspeakerangle;
+    r = sd_bus_message_read(m, "y", &virtualizerheightspeakerangle);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(virtualizerheightspeakerangle, 30);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(
+        bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+        "VirtualizerRearSurroundSpeaker", NULL, "y", 30);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "VirtualizerRearSurroundSpeaker",
+                            NULL, &m, "y");
+    ASSERT_GT(r, -1);
+    uint8_t virtualizerrearsurroundspeaker;
+    r = sd_bus_message_read(m, "y", &virtualizerrearsurroundspeaker);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(virtualizerrearsurroundspeaker, 30);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r =
+        sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Post", NULL, "b", true);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Post", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    bool post;
+    r = sd_bus_message_read(m, "b", &post);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(post, true);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r =
+        sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Mode", NULL, "y", 2);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Mode", NULL, &m, "y");
+    ASSERT_GT(r, -1);
+    uint8_t mode;
+    r = sd_bus_message_read(m, "y", &mode);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(mode, 2);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r =
+        sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Vmcal", NULL, "d", 0.00);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "Vmcal", NULL, &m, "d");
+    ASSERT_GT(r, -1);
+    double vmcal;
+    r = sd_bus_message_read(m, "d", &vmcal);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(vmcal, 0.00);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+                                "HeightFilterEn", NULL, "b", true);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "HeightFilterEn", NULL, &m, "b");
+    ASSERT_GT(r, -1);
+    bool heightfilteren;
+    r = sd_bus_message_read(m, "b", &heightfilteren);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(heightfilteren, true);
+    sd_bus_message_unref(m);
+  }
+  {
+    int r = sd_bus_set_property(bus, AUDIOMANAGER_DBUS_IF_NAME,
+                                DAP_DBUS_OBJ_PATH, DAP_DBUS_IF_NAME,
+                                "SpeakerPresenceMask", NULL, "t", UINT64_MAX);
+
+    EXPECT_GT(r, 0);
+
+    r = sd_bus_get_property(bus, AUDIOMANAGER_DBUS_IF_NAME, DAP_DBUS_OBJ_PATH,
+                            DAP_DBUS_IF_NAME, "SpeakerPresenceMask", NULL, &m,
+                            "t");
+    ASSERT_GT(r, -1);
+    uint64_t speakerpresencemask;
+    r = sd_bus_message_read(m, "t", &speakerpresencemask);
+    ASSERT_GT(r, -1);
+
+    EXPECT_EQ(speakerpresencemask, UINT64_MAX);
+    sd_bus_message_unref(m);
+  }
+}
 #endif
 
 }  // namespace audiomanager
