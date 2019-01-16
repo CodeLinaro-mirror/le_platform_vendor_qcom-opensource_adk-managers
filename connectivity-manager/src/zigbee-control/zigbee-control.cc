@@ -220,9 +220,12 @@ void ZigbeeControl::QapiCallbackHandler(CallbackType callback_type, QapiCallback
 void ZigbeeControl::HandleQapiFormed(QapiCallbackData *callback_data) {
     QapiFormedData *formed_data = dynamic_cast<QapiFormedData *>(callback_data);
     ADK_LOG_INFO("formed_data->channel_number_ = %d", formed_data->channel_number_);
+    ADK_LOG_INFO("formed_data->status_ = %d", formed_data->status_);
+
     AdkMessage message;
     auto formed_net = message.mutable_connectivity_zigbee_network_formed();
     formed_net->set_status(formed_data->status_);
+    formed_net->set_channel(formed_data->channel_number_);
     self_->message_service_->Send(message);
 }
 
