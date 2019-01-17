@@ -35,6 +35,10 @@ ARMLoopback::ARMLoopback(
     DeviceController &device_controller)
     : device_controller_(device_controller) {
     sd_bus_open_system(&bus);
+    int r = sd_bus_request_name(bus, "com.qualcomm.qti.adk.audiomanager.devicecontroller.arm", 0);
+    if (r < 0) {
+        ADK_LOG_INFO("Failed to get name for bus error= %s\n", strerror(-r));
+    }
 }
 
 ARMLoopback::~ARMLoopback() {
@@ -65,40 +69,32 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
         }
     } else if (src_name == "hdmi-in") {
+        r = sd_bus_call_method(bus,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StartUnit",
+            &error,
+            &m,
+            "ss",
+            "hdmi-player.service",
+            "replace");
         if (r < 0) {
-            ADK_LOG_INFO("Failed to connect to system bus\n");
-        } else {
-            r = sd_bus_call_method(bus,
-                "org.freedesktop.systemd1",
-                "/org/freedesktop/systemd1",
-                "org.freedesktop.systemd1.Manager",
-                "StartUnit",
-                &error,
-                &m,
-                "ss",
-                "hdmi-player.service",
-                "replace");
-            if (r < 0) {
-                ADK_LOG_INFO("Failed to issue method call\n");
-            }
+            ADK_LOG_INFO("Failed to issue start unit method call for hdmi with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src_name == "spdif-in") {
+        r = sd_bus_call_method(bus,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StartUnit",
+            &error,
+            &m,
+            "ss",
+            "spdif-player.service",
+            "replace");
         if (r < 0) {
-            ADK_LOG_INFO("Failed to connect to system bus\n");
-        } else {
-            r = sd_bus_call_method(bus,
-                "org.freedesktop.systemd1",
-                "/org/freedesktop/systemd1",
-                "org.freedesktop.systemd1.Manager",
-                "StartUnit",
-                &error,
-                &m,
-                "ss",
-                "spdif-player.service",
-                "replace");
-            if (r < 0) {
-                ADK_LOG_INFO("Failed to issue method call\n");
-            }
+            ADK_LOG_INFO("Failed to issue start unit method call for spdif with error= %s r=%s\n", error.message, strerror(-r));
         }
     }
     sd_bus_error_free(&error);
@@ -129,7 +125,7 @@ void ARMLoopback::TeardownLoopback() {
             "hdmi-player.service",
             "replace");
         if (r < 0) {
-            ADK_LOG_INFO("Failed to issue method call StopUnit\n");
+            ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src == "spdif-in") {
         r = sd_bus_call_method(bus,
@@ -143,7 +139,7 @@ void ARMLoopback::TeardownLoopback() {
             "spdif-player.service",
             "replace");
         if (r < 0) {
-            ADK_LOG_INFO("Failed to issue method call StopUnit\n");
+            ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
         }
     }
     sd_bus_error_free(&error);
