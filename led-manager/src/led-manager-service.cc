@@ -59,8 +59,7 @@ LedManager::~LedManager() = default;
 LedMgrService::~LedMgrService() = default;
 
 // Set up the ADK IPC commands to act on
-LedMgrService::LedMgrService() : priv_(new LedManager()),
-    doa_temp(0){
+LedMgrService::LedMgrService() : priv_(new LedManager()) {
   led_messages_.emplace(AdkMessage::kLedStartPattern,
                         &LedMgrService::HandleStartPattern);
   led_messages_.emplace(AdkMessage::kLedStopPattern,
@@ -139,9 +138,6 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
     int pattern, direction;
     direction = command.led_reverse_direction_pattern().direction();
     pattern = command.led_reverse_direction_pattern().pattern();
-    if (direction == 0 ) {
-      direction = doa_temp;
-    }
     if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
       priv_->led_config_->GetPattern(pattern).StartTarget(direction);
     } else {
@@ -153,7 +149,6 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
 void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
   int pattern, direction;
   direction = command.led_indicate_direction_pattern().direction();
-  doa_temp = direction;
   pattern = command.led_indicate_direction_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
     priv_->led_config_->GetPattern(pattern).StartTarget(direction);
