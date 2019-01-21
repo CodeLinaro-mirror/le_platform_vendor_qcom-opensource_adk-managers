@@ -387,6 +387,10 @@ void PlayerController::Init() {
         ADK_LOG_ERROR("System Bus is not Initialised: %s\n", strerror(errno));
     }
 
+    if (sd_bus_request_name(sys_bus_, "com.qualcomm.qti.adk.audiomanager.bluetooth", 0) < 0) {
+        ADK_LOG_ERROR("Failed to acquire name on system bus\n");
+    }
+
     BluezInterfaceHelper();
 
     dbus_thread_ = std::move(

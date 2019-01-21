@@ -312,10 +312,11 @@ void DeviceController::PAQuit(int ret) {
 int DeviceController::PARun() {
     int ret = 1;
 
-    ret = pa_threaded_mainloop_start(mainloop_);
-    if (ret < 0)
-        ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
-
+    if (mainloop_) {
+        ret = pa_threaded_mainloop_start(mainloop_);
+        if (ret < 0)
+            ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
+    }
     return ret;
 }
 
