@@ -147,6 +147,12 @@ class WiFiControl::Private {
   void SendWiFiScanResults(const bool status,
                            const std::vector<ScanInfo> &scanList);
 
+  //  Send Ethernet connected message in ADK-IPC bus
+  void SendEthernetConnected();
+
+  //  Send Ethernet disconnected message in ADK-IPC bus
+  void SendEthernetDisconnected();
+
   //  Wait for connection to AP
   bool WaitForConnectionToAP();
 
@@ -1097,6 +1103,22 @@ void WiFiControl::Private::WiFiControlRXThread() {
         std::string ssid;
         GetSTAConnectionSSID(&ssid);
         SendWiFiConnectStatus(false, ssid);
+      }
+      break;
+
+      // Ethernet Connected event from QCMAP
+      case CONNECTIVITY_ETHERNET_CONNECTED:
+      {
+        ADK_LOG_DEBUG("Wi-Fi-Control::Ethernet connected event");
+        SendEthernetConnected();
+      }
+      break;
+
+      // Ethernet Disconnected event from QCMAP
+      case CONNECTIVITY_ETHERNET_DISCONNECTED:
+      {
+        ADK_LOG_DEBUG("Wi-Fi-Control::Ethernet disconnected event");
+        SendEthernetDisconnected();
       }
       break;
 
@@ -2254,6 +2276,43 @@ void WiFiControl::Private::SendWiFiScanResults(
     }
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_scanresults() message not Initialised");
+  }
+}
+
+//  Send Ethernet connected message
+void WiFiControl::Private::SendEthernetConnected() {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_ethernet_connected();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet connected message");
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_ethernet_connected()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_ethernet_connected() message not Initialised");
+  }
+}
+
+//  Send Ethernet disconnected message
+void WiFiControl::Private::SendEthernetDisconnected() {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_ethernet_disconnected();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet disconnected message");
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_ethernet_disconnected()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_ethernet_disconnected() message not Initialised");
   }
 }
 
