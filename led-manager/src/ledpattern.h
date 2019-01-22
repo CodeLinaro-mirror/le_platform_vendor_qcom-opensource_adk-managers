@@ -370,7 +370,7 @@ class TrailLEDPattern : public LedPattern {
   *
   * @brief DirectionLEDPattern is pattern to indicate a direction.
   *
-  * The Direction pattern is 2 trail which converge on a target.
+  * The Direction pattern is 2 trails which converge on a target.
   *
   * RGB for the Trail head where each of RGB is 0 to 255
   * RGB for the Body where each of RGB is 0 to 255
@@ -406,8 +406,16 @@ class TrailLEDPattern : public LedPattern {
 
 class DirectionLEDPattern : public LedPattern {
  public:
-  /** @fn TrailLEDPattern
-   *  @brief Creates a spinning LED pattern
+  /** @fn DirectionLEDPattern
+   *  @brief Creates a direction indicator LED pattern
+   *  @param head_rgb RGB value of the 'head' of the trail
+   *  @param body_rgb RGB value of the 'body' of the trail
+   *  @param back_rgb RGB value of the background
+   *  @param head_size Size of head as a ratio 0.0 to 1.0 of the LED group
+   *  @param body_size Size of body as a ratio 0.0 to 1.0 of the LED group
+   *  @param rps Speed of rotation of trail in revolutions per second
+   *  @param offset_angle Apply an adjustment to the initial_angle parameter when Start() is called
+   *  @param final_rgb If repeat_count is non 0, the final colour of the LEDs
    *  @param group The group to which this LED pattern belongs
    */
 
@@ -450,7 +458,7 @@ class DirectionLEDPattern : public LedPattern {
   *
   * @brief ReverseDirectionLEDPattern is pattern to indicate a direction.
   *
-  * The ReverseDirection pattern is 2 trail which converge on a target.
+  * The ReverseDirection pattern is 2 trails which converge on a target.
   *
   * RGB for the Trail head where each of RGB is 0 to 255
   * RGB for the Body where each of RGB is 0 to 255
@@ -485,8 +493,16 @@ class DirectionLEDPattern : public LedPattern {
 
 class ReverseDirectionLEDPattern : public LedPattern {
  public:
-  /** @fn TrailLEDPattern
-   *  @brief Creates a spinning LED pattern
+  /** @fn ReverseDirectionLEDPattern
+   *  @brief Creates a reverse direction indicator LED pattern
+   *  @param head_rgb RGB value of the 'head' of the trail
+   *  @param body_rgb RGB value of the 'body' of the trail
+   *  @param back_rgb RGB value of the background
+   *  @param head_size Size of head as a ratio 0.0 to 1.0 of the LED group
+   *  @param body_size Size of body as a ratio 0.0 to 1.0 of the LED group
+   *  @param rps Speed of rotation of trail in revolutions per second
+   *  @param offset_angle Apply an adjustment to the initial_angle parameter when Start() is called
+   *  @param final_rgb If repeat_count is non 0, the final colour of the LEDs
    *  @param group The group to which this LED pattern belongs
    */
 

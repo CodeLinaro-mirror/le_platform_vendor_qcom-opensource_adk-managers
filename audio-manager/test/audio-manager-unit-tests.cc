@@ -123,7 +123,7 @@ class MockAudioManagerService {
     }
 
     void HandleAudioPlayerUpdated(const AdkMessage &command) {
-        std::string player_name = command.audio_player_updated().name();
+        std::string player_name = command.audio_player_updated().player_name();
         ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
 
         gResp_.flag_ = AMFlags::PLAYER_UPDATED;
@@ -237,11 +237,49 @@ class AudioManagerTest : public ::testing::Test {
 
 #endif
 
+    void NoneEventHandler(void* value) {
+        none_handler_ = true;
+    }
+
+    void NoneEventHandler1(void* value) {
+        none_handler_1_ = true;
+    }
+
+    bool none_handler_ = false, none_handler_1_ = false;
+
     MockAudioManagerService::Ptr ipc_service_;
 };
 
 TEST_F(AudioManagerTest, RunUnitTests) {
     AdkMessage send_message;
+
+    gResp_.flag_ = AMFlags::NONE;
+    {
+        auto none_event_handler = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler), this, std::placeholders::_1);
+        auto none_event_handler_1 = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler1), this, std::placeholders::_1);
+        int none_event_key = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler);
+        int none_event_key_1 = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler_1);
+
+        ipc_service_->audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::None, NULL);
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key);
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key_1);
+    }
+    EXPECT_TRUE(none_handler_1_);
+    EXPECT_TRUE(none_handler_);
+    none_handler_ = false;
+    none_handler_1_ = false;
+
+    {
+        auto none_event_handler = std::bind(std::mem_fn(&AudioManagerTest::NoneEventHandler), this, std::placeholders::_1);
+        int none_event_key = ipc_service_->audio_manager_.RegisterEvent(IAudioManager::Event::None, none_event_handler);
+
+        ipc_service_->audio_manager_.UnRegisterEvent(none_event_key);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_FALSE(none_handler_);
+
     config_ = adk::config::Config::Create(CONFIG_FILENAME);
 
     /// Unit test for prompt location.
@@ -954,8 +992,6 @@ TEST_F(AudioManagerTest, AvrcpControllerTest) {
     metadata_new = player->GetMetadata();
     PrintMetadata(metadata_new);
     ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
-
-    std::cout << "all test case executed..." << std::endl;
 }
 #endif
 

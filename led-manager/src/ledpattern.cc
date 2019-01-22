@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -480,32 +480,24 @@ DirectionLEDPattern::DirectionLEDPattern(
       body_grows_(body_grows), rps_(rps),
       offset_angle_(offset_angle),
       thread_started_(false), LedPattern(group) {
-  // Ensure that any offset is no more than half a revolution away
-  if (offset_angle_ > 180) {
-    offset_angle = 180;
-  } else if (offset_angle < -180) {
-    offset_angle = -180;
+  // Normalise the offset angle and make it positive
+  offset_angle_ %= kDegreesInACircle;
+  if (offset_angle_ < 0) {
+      offset_angle_ +=  kDegreesInACircle;
   }
   ADK_LOG_INFO("Direction pattern, offset_angle %d", offset_angle_);
 }
 
+// Note target_angle is unsigned
 void DirectionLEDPattern::Start(unsigned int target_angle) {
   if (thread_started_) {
     Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
-  target_angle_ = target_angle;
-  // Simplify the calculation by ensuring the offset is positive.
-  // This allows us to use the % operator later
-  if (offset_angle_ < 0) {
-    offset_angle_ += kDegreesInACircle;
-  }
-  ADK_LOG_INFO("Start direction pattern, base target angle %d", target_angle_);
-  target_angle_ += offset_angle_;
-  // Now ensure the target_angle is 0 to 359
-  target_angle_ = target_angle_ % kDegreesInACircle;
-  ADK_LOG_INFO("Start direction pattern, adjusted target angle %d", target_angle_);
+  target_angle %= kDegreesInACircle;
+  target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
 
+  ADK_LOG_INFO("Start direction pattern, adjusted target angle %d", target_angle_);
   group_->StopPattern(this);
   // Inform our group that we are starting
   group_->StartPattern(this);
@@ -616,11 +608,10 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
       rps_(rps),
       offset_angle_(offset_angle),
       thread_started_(false), LedPattern(group) {
-  // Ensure that any offset is no more than half a revolution away
-  if (offset_angle_ > 180) {
-    offset_angle = 180;
-  } else if (offset_angle < -180) {
-    offset_angle = -180;
+  // Normalise the offset angle and make it positive
+  offset_angle_ %= kDegreesInACircle;
+  if (offset_angle_ < 0) {
+      offset_angle_ +=  kDegreesInACircle;
   }
 }
 
@@ -629,16 +620,8 @@ void ReverseDirectionLEDPattern::Start(unsigned int target_angle) {
     Stop();      // Call Stop() to ensure the thread is in a known state
   }
 
-  target_angle_ = target_angle;
-  // Simplify the calculation by ensuring the offset is positive.
-  // This allows us to use the % operator later
-  if (offset_angle_ < 0) {
-    offset_angle_ += kDegreesInACircle;
-  }
-  ADK_LOG_INFO("Start direction pattern, base target angle %d", target_angle_);
-  target_angle_ += offset_angle_;
-  // Now ensure the target_angle is 0 to 359
-  target_angle_ = target_angle_ % kDegreesInACircle;
+  target_angle %= kDegreesInACircle;
+  target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
   ADK_LOG_INFO("Start direction pattern, adjusted target angle %d", target_angle_);
 
   group_->StopPattern(this);
@@ -790,19 +773,26 @@ void PercentLEDPattern::ThreadFn() {
     return;
   }
   float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
+  std::cv_status ret;
 
     group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                    head_size_, clockwise_, body_size_);
   // We need to be interruptible, in case of 'stop_pattern'
   {
     std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-    pattern_condition_var_.wait_for(lock,
+    ret = pattern_condition_var_.wait_for(lock,
                                     (std::chrono::milliseconds)timeout_);
   }
 
   // Have we completed our number of repeat cycles?
   if (timeout_ != 0) {
-      group()->GetLedGroup()->Set(final_rgb_);
+          // if we stopped due to timeout then show final RGB otherwise
+          // don't. The use case here is that the user can be pressing
+          // vol up/down multiple times and we don't want to see the
+          // final RGB before the next percent is displayed.
+      if (ret == std::cv_status::timeout) {
+        group()->GetLedGroup()->Set(final_rgb_);
+      }
   }
 
   stop_thread_ = true;

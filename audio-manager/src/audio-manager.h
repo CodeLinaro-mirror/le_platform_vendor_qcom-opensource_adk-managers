@@ -39,6 +39,7 @@
 #define AUDIOMANAGER_SRC_AUDIO_MANAGER_H_
 
 #include <syslog.h>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -57,6 +58,11 @@ namespace audiomanager {
 
 class IAudioManager {
  public:
+    /** The current state of the media player */
+    enum class Event {
+        None = 0
+    };
+
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
         IController::message_handler handler) = 0;
 
@@ -82,6 +88,11 @@ class IAudioManager {
     virtual bool Load(const std::string key, int index, const std::string subkey, int* value) = 0;
     virtual bool Load(const std::string key, int index, const std::string subkey, bool* value) = 0;
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) = 0;
+
+    /// Subscribe and notification methods.
+    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) = 0;
+    virtual void UnRegisterEvent(int key) = 0;
+    virtual void PostEvent(IAudioManager::Event, void* arg) = 0;
 };
 
 class AudioManager : public IAudioManager {
@@ -118,6 +129,11 @@ class AudioManager : public IAudioManager {
     virtual bool Load(const std::string key, int index, const std::string subkey, int* value) override;
     virtual bool Load(const std::string key, int index, const std::string subkey, bool* value) override;
     virtual bool Load(const std::string key, int index, const std::string subkey, std::string* value) override;
+
+    /// Subscribe and notification methods.
+    virtual int RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) override;
+    virtual void UnRegisterEvent(int key) override;
+    virtual void PostEvent(IAudioManager::Event, void* arg) override;
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();

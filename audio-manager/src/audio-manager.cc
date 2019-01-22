@@ -42,9 +42,11 @@
 #include <adk/config/config.h>
 #include <unistd.h>  // sleep()
 #include <csignal>
-#include <functional>
+#include <map>
 #include <regex>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 #include "adk/log.h"
 #include "adk/message-service/adk-message-service.h"
@@ -67,6 +69,7 @@ struct AudioManager::Private {
 
     bool running_;
     std::unique_ptr<adk::config::Config> config_;
+    std::map<int, std::pair<IAudioManager::Event, std::function<void(void*)>>> event_map_;
 
     AdkMessageService message_service_;
     // Extend the controllers that are managed by audio manager
@@ -270,6 +273,41 @@ bool AudioManager::Load(const std::string key, int index, const std::string subk
         return priv_->config_->Read(value, index, key, subkey);
     else
         return false;
+}
+
+int AudioManager::RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) {
+    int key;
+
+    if (priv_->event_map_.size() == 0)
+        key = priv_->event_map_.size();
+    else
+        key = (priv_->event_map_.rbegin())->first + 1;
+
+    priv_->event_map_[key].first = event;
+    priv_->event_map_[key].second = EventHanlder;
+
+    return key;
+}
+
+void AudioManager::UnRegisterEvent(int key) {
+    if (!priv_->event_map_.empty()) {
+        for (auto it = priv_->event_map_.begin(); it != priv_->event_map_.end(); ++it) {
+            if (it->first == key) {
+                priv_->event_map_.erase(it);
+                break;
+            }
+        }
+    } else {
+        ADK_LOG_ERROR("Event is not Registered\n");
+    }
+}
+
+void AudioManager::PostEvent(IAudioManager::Event event, void* arg) {
+    for (auto it = priv_->event_map_.begin(); it != priv_->event_map_.end(); ++it) {
+        if ((it->second).first == event) {
+            std::async(std::launch::async, (it->second).second, arg);
+        }
+    }
 }
 
 bool AudioManager::RunReceiver() {

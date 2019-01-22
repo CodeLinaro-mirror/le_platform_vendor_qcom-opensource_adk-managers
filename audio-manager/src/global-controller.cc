@@ -41,6 +41,12 @@ using namespace std::placeholders;
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
+#if defined(CONFIG_AUDIO_VOLUME_SINK)
+    volume_sink_.auto_select_ = false;
+    volume_sink_.sink_name_ = CONFIG_AUDIO_VOLUME_SINK;
+#else
+    volume_sink_.auto_select_ = true;
+#endif
 }
 
 #ifdef HAVE_SYSTEMD
@@ -54,7 +60,7 @@ int GlobalController::property_get_volume(
     sd_bus_error *error) {
     GlobalController *gc = static_cast<GlobalController *>(userdata);
 
-    return sd_bus_message_append(reply, "d", gc->default_sink_.volume_);
+    return sd_bus_message_append(reply, "d", gc->volume_sink_.volume_);
 }
 
 int GlobalController::property_set_volume(
@@ -91,7 +97,7 @@ int GlobalController::property_get_mute(
     sd_bus_error *error) {
     GlobalController *gc = static_cast<GlobalController *>(userdata);
 
-    return sd_bus_message_append(reply, "b", gc->default_sink_.mute_);
+    return sd_bus_message_append(reply, "b", gc->volume_sink_.mute_);
 }
 
 int GlobalController::property_set_mute(
@@ -304,7 +310,7 @@ void GlobalController::AudioMuteSet(bool mute) {
 
     pa_threaded_mainloop_lock(mainloop_);
     o = pa_context_set_sink_mute_by_name(context_,
-        default_sink_.sink_name_.c_str(), mute, simple_callback, this);
+        volume_sink_.sink_name_.c_str(), mute, simple_callback, this);
     if (o)
         pa_operation_unref(o);
     pa_threaded_mainloop_unlock(mainloop_);
@@ -319,14 +325,14 @@ void GlobalController::AudioMuteToggle() {
 
     pa_threaded_mainloop_lock(mainloop_);
     o = pa_context_get_sink_info_by_name(context_,
-        default_sink_.sink_name_.c_str(),
+        volume_sink_.sink_name_.c_str(),
         get_sink_volume_callback, &sink_info);
     while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
         pa_threaded_mainloop_wait(mainloop_);
     pa_operation_unref(o);
 
     pa_operation_unref(pa_context_set_sink_mute_by_name(
-        context_, default_sink_.sink_name_.c_str(), !sink_info.mute_,
+        context_, volume_sink_.sink_name_.c_str(), !sink_info.mute_,
         simple_callback, NULL));
     pa_threaded_mainloop_unlock(mainloop_);
 }
@@ -342,7 +348,7 @@ void GlobalController::AudioVolumeSet(double volume) {
 
     pa_threaded_mainloop_lock(mainloop_);
     o = pa_context_get_sink_info_by_name(context_,
-        default_sink_.sink_name_.c_str(),
+        volume_sink_.sink_name_.c_str(),
         get_sink_volume_callback, &sink_info);
     while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
         pa_threaded_mainloop_wait(mainloop_);
@@ -350,7 +356,7 @@ void GlobalController::AudioVolumeSet(double volume) {
 
     pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
     pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        default_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
@@ -364,7 +370,7 @@ void GlobalController::AudioVolumeUp(double step) {
 
     pa_threaded_mainloop_lock(mainloop_);
     o = pa_context_get_sink_info_by_name(context_,
-        default_sink_.sink_name_.c_str(),
+        volume_sink_.sink_name_.c_str(),
         get_sink_volume_callback, &sink_info);
     while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
         pa_threaded_mainloop_wait(mainloop_);
@@ -376,7 +382,7 @@ void GlobalController::AudioVolumeUp(double step) {
 
     pa_cvolume_set(&cv, sink_info.channels_, volume);
     pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        default_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
@@ -390,7 +396,7 @@ void GlobalController::AudioVolumeDown(double step) {
 
     pa_threaded_mainloop_lock(mainloop_);
     o = pa_context_get_sink_info_by_name(context_,
-        default_sink_.sink_name_.c_str(),
+        volume_sink_.sink_name_.c_str(),
         get_sink_volume_callback, &sink_info);
     while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
         pa_threaded_mainloop_wait(mainloop_);
@@ -402,7 +408,7 @@ void GlobalController::AudioVolumeDown(double step) {
 
     pa_cvolume_set(&cv, sink_info.channels_, volume);
     pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        default_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
@@ -440,10 +446,10 @@ void GlobalController::UpdateVolumeChange(double volume) {
 
     audio_manager_.SendMessageSignal(send_message);
 
-    default_sink_.volume_ = volume;
+    volume_sink_.volume_ = volume;
     db_volume_ = volume;
-    if (audio_manager_.Save(kVolume, default_sink_.volume_))
-        ADK_LOG_INFO("Update volume in database: %lf\n", default_sink_.volume_);
+    if (audio_manager_.Save(kVolume, volume_sink_.volume_))
+        ADK_LOG_INFO("Update volume in database: %lf\n", volume_sink_.volume_);
     else
         ADK_LOG_INFO("Unable to save volume to database\n");
 
@@ -462,10 +468,10 @@ void GlobalController::UpdateMuteChange(bool mute) {
 
     audio_manager_.SendMessageSignal(send_message);
 
-    default_sink_.mute_ = mute;
+    volume_sink_.mute_ = mute;
     db_mute_ = mute;
-    if (audio_manager_.Save(kMute, default_sink_.mute_))
-        ADK_LOG_INFO("Update mute status in database: %d\n", default_sink_.mute_);
+    if (audio_manager_.Save(kMute, volume_sink_.mute_))
+        ADK_LOG_INFO("Update mute status in database: %d\n", volume_sink_.mute_);
     else
         ADK_LOG_INFO("Unable to save mute status to database\n");
 
@@ -541,18 +547,18 @@ void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
 
     double volume = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
 
-    if (gc->default_sink_.sink_name_ == i->name) {
+    if (gc->volume_sink_.sink_name_ == i->name) {
         ADK_LOG_INFO("percent volume: %lf\n", volume);
-        gc->default_sink_.sink_id_ = i->index;
+        gc->volume_sink_.sink_id_ = i->index;
 
-        if (volume != gc->default_sink_.volume_) {
+        if (volume != gc->volume_sink_.volume_) {
             // Update the volume change
             gc->UpdateVolumeChange(volume);
         }
 
         bool mute = i->mute ? true : false;
 
-        if (mute != gc->default_sink_.mute_) {
+        if (mute != gc->volume_sink_.mute_) {
             gc->UpdateMuteChange(mute);
         }
     }
@@ -589,12 +595,12 @@ void GlobalController::set_def_sink_info_callback(pa_context *c, const pa_sink_i
 
     pa_cvolume cv;
 
-    pa_cvolume_set(&cv, i->channel_map.channels, gc->default_sink_.volume_ * (double)PA_VOLUME_NORM);
+    pa_cvolume_set(&cv, i->channel_map.channels, gc->volume_sink_.volume_ * (double)PA_VOLUME_NORM);
     pa_operation_unref(pa_context_set_sink_volume_by_name(c,
-        gc->default_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        gc->volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
 
     pa_operation_unref(pa_context_set_sink_mute_by_name(c,
-        gc->default_sink_.sink_name_.c_str(), gc->default_sink_.mute_, NULL, NULL));
+        gc->volume_sink_.sink_name_.c_str(), gc->volume_sink_.mute_, NULL, NULL));
 }
 
 void GlobalController::server_info_callback(pa_context *c,
@@ -603,16 +609,16 @@ void GlobalController::server_info_callback(pa_context *c,
 
     ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
 
-    /// Load values of volume and mute from database for current sink.
-    if (gc->default_sink_.sink_name_ != i->default_sink_name) {
-        gc->default_sink_.sink_name_ = i->default_sink_name;
-
-        gc->default_sink_.volume_ = gc->db_volume_;
-        gc->default_sink_.mute_ = gc->db_mute_;
-
-        pa_operation_unref(pa_context_get_sink_info_by_name(
-            c, i->default_sink_name, set_def_sink_info_callback, userdata));
+    // Use default sink for volume if we are auto selecting
+    if (gc->volume_sink_.auto_select_) {
+        gc->volume_sink_.sink_name_ = i->default_sink_name;
     }
+
+    // Load values of volume and mute from database for selected sink.
+    gc->volume_sink_.volume_ = gc->db_volume_;
+    gc->volume_sink_.mute_ = gc->db_mute_;
+    pa_operation_unref(pa_context_get_sink_info_by_name(
+        c, i->default_sink_name, set_def_sink_info_callback, userdata));
 
     //  gc->sink_name_ = default_sink
 

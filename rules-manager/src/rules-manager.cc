@@ -321,24 +321,31 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
             std::regex reg(rule_string);
             // Check rule against each message array element
             for (int i = 0; i < repeated_count; i++) {
-              std::string g = refl->GetRepeatedString(*message, field, i);
+              std::string message_string = refl->GetRepeatedString(*message, field, i);
               // Use regex to match strings
-              if (std::regex_match(g, reg)) {
+              if (std::regex_match(message_string, reg)) {
                 found = true;
+                // Rule value was found in the list. stop checking the rest of the
+                // list for that value
+                break;
               }
             }
             if (!found) {
+              // If the rule value was not found in the list then return false
+              // as the rule does not match.
               return false;
             }
           }
         } else {
           // Get the string for the field
-          std::string g = refl->GetString(*message, field);
+          std::string message_string = refl->GetString(*message, field);
           std::string rule_string = json_object_get_string(value);
 
           std::regex reg(rule_string);
           // Use regex to match
-          if (!std::regex_match(g, reg)) {
+          if (!std::regex_match(message_string, reg)) {
+            // If the rule value does not regex match the message then return false
+            // as the rule does not match.
             return false;
           }
         }
@@ -356,20 +363,27 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
             int32_t rule_int =
                 json_object_get_int(json_object_array_get_idx(value, j));
             for (int i = 0; i < repeated_count; i++) {
-              int32_t g = refl->GetRepeatedInt32(*message, field, i);
-              if (g == rule_int) {
+              int32_t message_int = refl->GetRepeatedInt32(*message, field, i);
+              if (message_int == rule_int) {
                 found = true;
+                // Rule value was found in the list. stop checking the rest of the
+                // list for that value
+                break;
               }
             }
             if (!found) {
+              // If the rule value was not found in the list then return false
+              // as the rule does not match.
               return false;
             }
           }
         } else {
           // Get both ints to verify they are equal
-          int32_t g = refl->GetInt32(*message, field);
+          int32_t message_int = refl->GetInt32(*message, field);
           int32_t rule_int = json_object_get_int(value);
-          if (g != rule_int) {
+          if (message_int != rule_int) {
+            // If the rule value does not match the message value then return false
+            // as the rule does not match.
             return false;
           }
         }
@@ -384,23 +398,30 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
 
           for (int j = 0; j < rule_array_count; j++) {
             bool found = false;
-            int32_t rule_int =
-                json_object_get_int(json_object_array_get_idx(value, j));
+            int64_t rule_int =
+                json_object_get_int64(json_object_array_get_idx(value, j));
             for (int i = 0; i < repeated_count; i++) {
-              int64_t g = refl->GetRepeatedInt64(*message, field, i);
-              if (g == rule_int) {
+              int64_t message_int = refl->GetRepeatedInt64(*message, field, i);
+              if (message_int == rule_int) {
                 found = true;
+                // Rule value was found in the list. stop checking the rest of the
+                // list for that value
+                break;
               }
             }
             if (!found) {
+              // If the rule value was not found in the list then return false
+              // as the rule does not match.
               return false;
             }
           }
         } else {
           // Get both ints to verify they are equal
-          int64_t g = refl->GetInt64(*message, field);
-          int32_t rule_int = json_object_get_int(value);
-          if (g != rule_int) {
+          int64_t message_int = refl->GetInt64(*message, field);
+          int64_t rule_int = json_object_get_int64(value);
+          if (message_int != rule_int) {
+            // If the rule value does not match the message value then return false
+            // as the rule does not match.
             return false;
           }
         }
@@ -408,86 +429,89 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
       }
 
       case FieldDescriptor::TYPE_UINT32: {
-              // Use the reflection object to get the data at the given field
-              if (field->is_repeated()) {
-                int repeated_count = refl->FieldSize(*message, field);
-                int rule_array_count = json_object_array_length(value);
+        // Use the reflection object to get the data at the given field
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
 
-                for (int j = 0; j < rule_array_count; j++) {
-                  bool found = false;
-                  int32_t rule_int =
-                      json_object_get_int(json_object_array_get_idx(value, j));
-                  if (rule_int < 0){
-                    rule_int = 0;
-                  }
-                  for (int i = 0; i < repeated_count; i++) {
-                    uint32_t g = refl->GetRepeatedUInt32(*message, field, i);
-                    if (g == rule_int) {
-                      found = true;
-                    }
-                  }
-                  if (!found) {
-                    return false;
-                  }
-                }
-              } else {
-                // Get both ints to verify they are equal
-                uint32_t g = refl->GetUInt32(*message, field);
-                int32_t rule_int = json_object_get_int(value);
-                if (rule_int < 0){
-                  rule_int = 0;
-                }
-                if (g != rule_int) {
-                  return false;
-                }
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+            uint32_t rule_int = static_cast<uint32_t>(json_object_get_int(json_object_array_get_idx(value, j)));
+            for (int i = 0; i < repeated_count; i++) {
+              uint32_t message_int = refl->GetRepeatedUInt32(*message, field, i);
+              if (message_int == rule_int) {
+                found = true;
+                // Rule value was found in the list. stop checking the rest of the
+                // list for that value
+                break;
               }
-              break;
             }
+            if (!found) {
+              // If the rule value was not found in the list then return false
+              // as the rule does not match.
+              return false;
+            }
+          }
+        } else {
+          // Get both ints to verify they are equal
+          uint32_t message_int = refl->GetUInt32(*message, field);
+          uint32_t rule_int = static_cast<uint32_t>(json_object_get_int(value));
+          if (message_int != rule_int) {
+            // If the rule value does not match the message value then return false
+            // as the rule does not match.
+            return false;
+          }
+        }
+        break;
+      }
 
       case FieldDescriptor::TYPE_UINT64: {
-              // Use the reflection object to get the data at the given field
-              if (field->is_repeated()) {
-                int repeated_count = refl->FieldSize(*message, field);
-                int rule_array_count = json_object_array_length(value);
+        // Use the reflection object to get the data at the given field
+        if (field->is_repeated()) {
+          int repeated_count = refl->FieldSize(*message, field);
+          int rule_array_count = json_object_array_length(value);
 
-                for (int j = 0; j < rule_array_count; j++) {
-                  bool found = false;
-                  int32_t rule_int =
-                      json_object_get_int(json_object_array_get_idx(value, j));
-                  if (rule_int < 0){
-                    rule_int = 0;
-                  }
-                  for (int i = 0; i < repeated_count; i++) {
-                    uint64_t g = refl->GetRepeatedUInt64(*message, field, i);
-                    if (g == rule_int) {
-                      found = true;
-                    }
-                  }
-                  if (!found) {
-                    return false;
-                  }
-                }
-              } else {
-                // Get both ints to verify they are equal
-                uint64_t g = refl->GetUInt64(*message, field);
-                int32_t rule_int = json_object_get_int(value);
-                if (rule_int < 0){
-                  rule_int = 0;
-                }
-                if (g != rule_int) {
-                  return false;
-                }
+          for (int j = 0; j < rule_array_count; j++) {
+            bool found = false;
+            uint64_t rule_int =
+                static_cast<uint64_t>(json_object_get_int64(json_object_array_get_idx(value, j)));
+            for (int i = 0; i < repeated_count; i++) {
+              uint64_t message_int = refl->GetRepeatedUInt64(*message, field, i);
+              if (message_int == rule_int) {
+                found = true;
+                // Rule value was found in the list. stop checking the rest of the
+                // list for that value
+                break;
               }
-              break;
             }
+            if (!found) {
+              // If the rule value was not found in the list then return false
+              // as the rule does not match.
+              return false;
+            }
+          }
+        } else {
+          // Get both ints to verify they are equal
+          uint64_t message_int = refl->GetUInt64(*message, field);
+          uint64_t rule_int = static_cast<uint64_t>(json_object_get_int64(value));
+          if (message_int != rule_int) {
+            // If the rule value does not match the message value then return false
+            // as the rule does not match.
+            return false;
+          }
+        }
+        break;
+      }
 
       case FieldDescriptor::TYPE_BOOL: {
         // Use the reflection object to get the data at the given field
-          bool g = refl->GetBool(*message, field);
-          bool rule_bool = json_object_get_boolean(value);
-          if (g != rule_bool) {
-            return false;
-          }
+        bool message_bool = refl->GetBool(*message, field);
+        bool rule_bool = json_object_get_boolean(value);
+        if (message_bool != rule_bool) {
+          // If the rule value does not match the message value then return false
+          // as the rule does not match.
+          return false;
+        }
         break;
       }
 
@@ -504,22 +528,32 @@ bool RulesManager::MatchMessage(const google::protobuf::Message* message,
               if (MatchMessage(&refl->GetRepeatedMessage(*message, field, i),
                                rule_array_obj)) {
                 found = true;
+                // A message in the list matched against the rule stop checking the rest of the
+                // list for that message
+                break;
               }
             }
             if (!found) {
+              // If a matching message was not found in the list then return false
+              // as the rule does not match.
               return false;
             }
           }
         } else {
           // Recursively call this method
           if (!MatchMessage(&refl->GetMessage(*message, field), value)) {
+            // If the rule value does not match the message value then return false
+            // as the rule does not match.
             return false;
           }
         }
         break;
       }
+
       default:
-        break;
+      // If no handler exists for a message data type then rule cannot match and
+      // should return false.
+      return false;
     }
   }
   // If all of the checks passed and did not return false then the rule is a

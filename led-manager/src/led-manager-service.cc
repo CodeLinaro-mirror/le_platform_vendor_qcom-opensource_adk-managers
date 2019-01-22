@@ -139,6 +139,19 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
     direction = command.led_reverse_direction_pattern().direction();
     pattern = command.led_reverse_direction_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+      if (direction == 0 ) {  // used cached direction if necessary
+        // Get Group ptr from LedPattern
+        std::shared_ptr<AppFunctionInterface> g = priv_->led_config_->GetPattern(pattern).group();
+        // See if we have a cached direction value for this group
+        auto it = doa_indication_map_t.find(g);
+        if (it != doa_indication_map_t.end()) {
+          // found the key, update it
+          direction = it->second;
+          ADK_LOG_INFO("Update direction with cached value, %d", direction);
+        } else {
+          ADK_LOG_INFO("No cached direction value found for reverse direction");
+        }
+      }
       priv_->led_config_->GetPattern(pattern).StartTarget(direction);
     } else {
     ADK_LOG_INFO("Start reverse direction pattern %d out of bounds", pattern);
@@ -151,6 +164,21 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
   direction = command.led_indicate_direction_pattern().direction();
   pattern = command.led_indicate_direction_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+
+    // Get group for this pattern
+    std::shared_ptr<AppFunctionInterface> g = priv_->led_config_->GetPattern(pattern).group();
+    // Have we already cached a direction?
+    auto it = doa_indication_map_t.find(g);
+    if (it != doa_indication_map_t.end()) {
+      ADK_LOG_INFO("Replace cached direction (%d) for this group.", direction);
+      // found the group, replace the cached direction
+      it->second = direction;
+    } else {
+      // Cache the direction for this group
+      ADK_LOG_INFO("Cache the direction for this group, dir %d", direction);
+      doa_indication_map_t.emplace(std::make_pair(g, direction));
+    }
+
     priv_->led_config_->GetPattern(pattern).StartTarget(direction);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
