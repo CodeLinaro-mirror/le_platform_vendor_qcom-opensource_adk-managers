@@ -39,6 +39,8 @@
 
 #include <pulse/pulseaudio.h>
 #include <list>
+#include <map>
+#include <vector>
 #ifdef HAVE_SYSTEMD
 #    include <systemd/sd-bus.h>
 #endif
@@ -57,6 +59,30 @@ const char kVolume[] = "audio.manager.volume";
 const char kMute[] = "audio.manager.mute";
 const char kMicMute[] = "audio.manager.mic_mute";
 const char kMicMuteGPIO[] = "audio.manager.mic_mute_gpio";
+
+#define RolesCount 6
+const char kTriggerRole[RolesCount][25] = {"trigger_role_music",
+    "trigger_role_call",
+    "trigger_role_tone",
+    "trigger_role_cue",
+    "trigger_role_alarm",
+    "trigger_role_voiceui"};
+const char kActiveRole[RolesCount][40] = {"audio.manager.active_role_music",
+    "audio.manager.active_role_call",
+    "audio.manager.active_role_tone",
+    "audio.manager.active_role_cue",
+    "audio.manager.active_role_alarm",
+    "audio.manager.active_role_voiceui"};
+
+const char kExclusiveRoleCount[] = "audio.manager.exclusive_role.count";
+const char kExclusiveRole[] = "audio.manager.exclusive_role";
+const char kExclusiveRoleName[] = "exclusive_role_name";
+
+const char kCorkActiveRolesCount[] = "audio.manager.cork_active_roles.count";
+const char kCorkTriggerRolesCount[] = "audio.manager.cork_trigger_roles.count";
+const char kCorkActiveRoles[] = "audio.manager.cork_active_roles";
+const char kCorkTriggerRoles[] = "audio.manager.cork_trigger_roles";
+const char kRoleName[] = "role_name";
 
 class SinkInfo {
  public:
@@ -89,6 +115,7 @@ class GlobalController : public adk::audiomanager::IController {
  private:
     std::list<SinkInfo> sink_list_;
     SinkInfo volume_sink_;
+    std::string default_source_;
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
@@ -141,10 +168,16 @@ class GlobalController : public adk::audiomanager::IController {
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
+    std::map<std::string, std::vector<std::string>> role_mix_map_, role_duck_map_, role_cork_map_, role_ignore_map_;
+    std::string module_role_exclusive_, module_role_duck_, module_role_cork_, module_role_ignore_, module_role_mix_;
+    std::vector<uint32_t> module_list_, unload_module_list_;
 
     bool PAInit();
     void PAQuit(int ret = 0);
     int PARun();
+    void PolicyConfigInit();
+    void SetUpPADefaults();
+    void WaitForPAOperationComplete(pa_operation *o);
 
     // These are members so they have access to private members
     static void sink_info_callback(pa_context *c, const pa_sink_info *i, int eol,
@@ -165,6 +198,10 @@ class GlobalController : public adk::audiomanager::IController {
     static void GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value);
     static int FileWrite(std::string filename, std::string data);
     static std::string FileRead(std::string filename);
+    static std::string MapToString(std::map<std::string, std::vector<std::string>> m, std::string action);
+    static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void success_cb(pa_context *c, int success, void *userdata);
+    static void pa_module_info_cb(pa_context *c, const pa_module_info *i, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_
