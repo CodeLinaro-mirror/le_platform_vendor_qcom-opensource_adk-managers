@@ -79,6 +79,7 @@ class DeviceController : public adk::audiomanager::IController {
     virtual void Deinit();
 
     pa_context *GetPAContext();
+    pa_threaded_mainloop *GetPAMainloop();
 
     std::list<std::string> &GetSupportedSources();
     std::list<std::string> &GetSupportedSinks();
@@ -89,7 +90,7 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateSinks(std::list<std::string> &snk_names);
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
-    std::unique_ptr<adk::MediaPlayer> AcquirePlayer();
+    std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
 
  private:
@@ -146,6 +147,9 @@ class DeviceController : public adk::audiomanager::IController {
 
     void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index);
     void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
+
+    void OnSinkInputCreated(uint32_t idx);
+    void OnSinkInputChanged(uint32_t idx);
 
     // These are members so they have access to private members
     static void context_state_callback(pa_context *c, void *userdata);
