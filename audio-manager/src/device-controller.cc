@@ -64,12 +64,16 @@ void DeviceController::Init() {
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
 
+    auto player_changed_event_handler = std::bind(std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt), this, std::placeholders::_1);
+    player_changed_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
+
     if (!PAInit())
         PAQuit();
     PARun();
 }
 
 void DeviceController::Deinit() {
+    audio_manager_.UnRegisterEvent(player_changed_event_key);
     PAQuit();
 }
 
@@ -155,6 +159,15 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     }
     active_mode_ = mode;
     io_event_handler_.SinksUpdated();
+}
+
+void DeviceController::UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO("UpdateSourceOnPlayerChangedEvt\n");
+    const char* player_name = msg->data.player_changed.player_name;
+    /** TODO: The source needs to be updated to none on
+    * if it is not a player created for the live source.*/
+    ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
+    UpdateSource("none");
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
@@ -299,10 +312,11 @@ void DeviceController::PAQuit(int ret) {
 int DeviceController::PARun() {
     int ret = 1;
 
-    ret = pa_threaded_mainloop_start(mainloop_);
-    if (ret < 0)
-        ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
-
+    if (mainloop_) {
+        ret = pa_threaded_mainloop_start(mainloop_);
+        if (ret < 0)
+            ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
+    }
     return ret;
 }
 

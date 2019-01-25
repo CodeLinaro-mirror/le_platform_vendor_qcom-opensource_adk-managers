@@ -37,10 +37,10 @@
 #include <thread>
 #include <vector>
 
+#include <adk/config/config.h>
 #include <gtest/gtest.h>
 #include "adk/log.h"
 #include "adk/messages/messages.h"
-#include <adk/config/config.h>
 #include "audio-manager.h"
 #include "global-controller.h"
 
@@ -237,11 +237,11 @@ class AudioManagerTest : public ::testing::Test {
 
 #endif
 
-    void NoneEventHandler(void* value) {
+    void NoneEventHandler(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
         none_handler_ = true;
     }
 
-    void NoneEventHandler1(void* value) {
+    void NoneEventHandler1(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
         none_handler_1_ = true;
     }
 

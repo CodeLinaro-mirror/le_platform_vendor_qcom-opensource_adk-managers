@@ -34,9 +34,9 @@
 #    include <poll.h>
 #    include <sys/eventfd.h>
 #    include <systemd/sd-bus.h>
+#    include "device-controller.h"
 #    include "player-controller.h"
 #    include "prompt-controller.h"
-#    include "device-controller.h"
 #endif
 
 #include <adk/config/config.h>
@@ -69,7 +69,7 @@ struct AudioManager::Private {
 
     bool running_;
     std::unique_ptr<adk::config::Config> config_;
-    std::map<int, std::pair<IAudioManager::Event, std::function<void(void*)>>> event_map_;
+    std::map<int, std::pair<IAudioManager::Event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)>>> event_map_;
 
     AdkMessageService message_service_;
     // Extend the controllers that are managed by audio manager
@@ -84,6 +84,11 @@ struct AudioManager::Private {
     int stop_fd_;
 #endif
 };
+
+EventMsg::EventMsg() {
+}
+
+EventMsg::~EventMsg() = default;
 
 AudioManager::~AudioManager() = default;
 
@@ -275,7 +280,7 @@ bool AudioManager::Load(const std::string key, int index, const std::string subk
         return false;
 }
 
-int AudioManager::RegisterEvent(IAudioManager::Event event, std::function<void(void*)> EventHanlder) {
+int AudioManager::RegisterEvent(IAudioManager::Event event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)> EventHanlder) {
     int key;
 
     if (priv_->event_map_.size() == 0)
@@ -302,10 +307,10 @@ void AudioManager::UnRegisterEvent(int key) {
     }
 }
 
-void AudioManager::PostEvent(IAudioManager::Event event, void* arg) {
+void AudioManager::PostEvent(IAudioManager::Event event, std::shared_ptr<adk::audiomanager::EventMsg> event_msg) {
     for (auto it = priv_->event_map_.begin(); it != priv_->event_map_.end(); ++it) {
         if ((it->second).first == event) {
-            std::async(std::launch::async, (it->second).second, arg);
+            std::async(std::launch::async, (it->second).second, event_msg);
         }
     }
 }
