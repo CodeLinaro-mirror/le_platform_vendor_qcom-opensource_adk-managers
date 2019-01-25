@@ -58,6 +58,8 @@ target_link_libraries(
   gmock_main
   adk-ipc-fake
   button-manager-lib
+  ${ADK_MESSAGE_SERVICE_LIBRARIES}
+
 )
 
 # Add test executables to ctest
@@ -74,4 +76,10 @@ add_custom_command(
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test.adkschema.txt
   VERBATIM
+)
+
+add_custom_target (
+    create_button_db ALL
+    DEPENDS adk.button.db
+    COMMENT "Building custom target adk.button.db for test" VERBATIM
 )

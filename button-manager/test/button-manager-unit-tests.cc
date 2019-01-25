@@ -28,9 +28,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <linux/input.h>
-#include <adk/ipc/servicefactory.h>
-#include <adk/ipc/service.h>
-#include <adk/ipc/skeleton.h>
+#include <adk/message-service/adk-message-service.h>
 #include "file-system-interface.h"
 #include "file-system.h"
 
@@ -134,37 +132,40 @@ ACTION_P(ReadSingleShortPressOnKey, key_code) {
   }
 }
 
-class MockButtonManagerService : public adk::ipc::Emitter {
- public:
-  // Needed by Emitter
-  typedef std::shared_ptr<MockButtonManagerService> Ptr;
+class MockAdkMessageService: public adk::msg::AdkMessageService {
+  public:
+  MockAdkMessageService() :adk::msg::AdkMessageService("button_test"){};
+  MOCK_METHOD1(Send,bool(const AdkMessage &adk_message));
+  MOCK_METHOD0(Initialise,bool());
 
-  MockButtonManagerService() : adk::ipc::Emitter("") {}
-
-  MOCK_CONST_METHOD1(
-      EmitStatusSignal,
-      bool(const adk::ipc::Service::AdkMessageSignalPayload& payload));
-
- private:
-  // Needed by Emitter
-  virtual bool StartServerService() {}
 };
 
 class ButtonManagerSimplePublicApiTest : public ::testing::Test {
  public:
   ButtonManagerSimplePublicApiTest()
-      : button_manager_(&ipc_service_, &file_system_) {}
+      : button_manager_(&message_service_, &file_system_) {}
+
+  void SetUp() {
+    ON_CALL(file_system_, Open(StartsWith("/dev/input/"), _))
+        .WillByDefault(Return(kInputDeviceFileDescriptor));
+    ON_CALL(file_system_, Pipe(_, _))
+        .WillByDefault(Invoke(MockFileSystem::FillPipeDescriptors));
+    ON_CALL(file_system_, Poll(_, _, _))
+        .WillByDefault(GenerateNumInputEventsThenStop(0));
+    ON_CALL(message_service_, Initialise())
+        .WillByDefault(Return(true));
+  }
 
   adk::button::ButtonManager button_manager_;
   // Use real file system since we don't need to check calls for this test case
-  adk::posix::FileSystem file_system_;
-  MockButtonManagerService ipc_service_;
+  NiceMock<MockFileSystem> file_system_;
+  MockAdkMessageService message_service_;
 };
 
 class ButtonManagerFileSystemInterfaceTest : public ::testing::Test {
  public:
   ButtonManagerFileSystemInterfaceTest()
-      : button_manager_(&ipc_service_, &file_system_) {}
+      : button_manager_(&message_service_, &file_system_) {}
 
   void SetUp() {
     // Set some non-zero default return values for file system mock
@@ -174,23 +175,27 @@ class ButtonManagerFileSystemInterfaceTest : public ::testing::Test {
         .WillByDefault(Invoke(MockFileSystem::FillPipeDescriptors));
     ON_CALL(file_system_, Poll(_, _, _))
         .WillByDefault(GenerateNumInputEventsThenStop(0));
+    ON_CALL(message_service_, Initialise())
+        .WillByDefault(Return(true));
   }
 
   adk::button::ButtonManager button_manager_;
   // Use fake file system, make it a NiceMock to suppress uninteresting warnings
   NiceMock<MockFileSystem> file_system_;
-  MockButtonManagerService ipc_service_;
+  NiceMock<MockAdkMessageService> message_service_;
 };
 
 TEST(ButtonManagerConstructorTest, NullPointerIpcService) {
   MockFileSystem file_system;
+  MockAdkMessageService message_service_;
+
   adk::button::ButtonManager button_manager(nullptr, &file_system);
   EXPECT_FALSE(button_manager.Run());
 }
 
 TEST(ButtonManagerConstructorTest, NullPointerFileSystem) {
-  MockButtonManagerService ipc_service;
-  adk::button::ButtonManager button_manager(&ipc_service, nullptr);
+  MockAdkMessageService message_service_;
+  adk::button::ButtonManager button_manager(&message_service_, nullptr);
   EXPECT_FALSE(button_manager.Run());
 }
 
@@ -214,8 +219,9 @@ TEST_F(ButtonManagerFileSystemInterfaceTest, OpensAtLeastOneInputDevice) {
   EXPECT_CALL(file_system_, Open(StartsWith("/dev/input/"), _))
       .Times(AtLeast(1));
 
-  button_manager_.Run();
-  button_manager_.Stop();
+  EXPECT_TRUE(button_manager_.Run());
+
+  EXPECT_TRUE(button_manager_.Stop());
 }
 
 TEST_F(ButtonManagerFileSystemInterfaceTest, ClosesTheInputDeviceItOpens) {
@@ -260,7 +266,7 @@ TEST_F(ButtonManagerFileSystemInterfaceTest, SimpleSingleShortButtonPress) {
           Read(kInputDeviceFileDescriptor, _, sizeof(struct input_event)))
       .WillByDefault(ReadSingleShortPressOnKey(115));
 
-  EXPECT_CALL(ipc_service_, EmitStatusSignal(_));
+  EXPECT_CALL(message_service_, Send(_));
 
   button_manager_.Run();
   button_manager_.Stop();
