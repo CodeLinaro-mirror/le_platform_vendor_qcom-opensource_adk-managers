@@ -37,30 +37,101 @@
 
 DeviceController::DeviceController(
     adk::audiomanager::IAudioManager &audio_manager)
-    : audio_manager_(audio_manager)
-    , io_event_handler_(audio_manager, *this)
-    , arm_loopback_(*this) {
+    : audio_manager_(audio_manager), io_event_handler_(audio_manager, *this), arm_loopback_(*this) {
 }
 
 void DeviceController::Init() {
     io_event_handler_.Init();
 
-    // Get the Supported Sources and Sinks from the DB as per OEM configuration
-    // The List can also be populated from PA's supported ports/Sources names
-    sources_cnt_ = 4;
-    sinks_cnt_ = 2;
-    sources_.push_back("none");
-    sources_.push_back("hdmi-in");
-    sources_.push_back("spdif-in");
-    sources_.push_back("linein");
-    sources_.push_back("bluetooth");
+    std::string source_name, sink_name, selected_sink_name;
 
-    sinks_.push_back("speaker");
-    sinks_.push_back("bluetooth");
+    /// Get the Supported Sources from the DB as per OEM configuration
+    int tmp;
+    if (audio_manager_.Load(kSourceListCount, &tmp)) {
+        sources_cnt_ = tmp;
+        ADK_LOG_INFO("Number of sources in list: %d\n", sources_cnt_);
+
+        for (int i = 0; i < sources_cnt_; i++) {
+            audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
+            sources_.push_back(source_name);
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Number of sources in list from database\n");
+        sources_cnt_ = 5;
+        sources_.push_back("none");
+        sources_.push_back("hdmi-in");
+        sources_.push_back("spdif-in");
+        sources_.push_back("linein");
+        sources_.push_back("bluetooth");
+    }
+
+    /// Get the Current Selected selected source name.
+    if (audio_manager_.Load(kSelectedSource, &selected_source_))
+        ADK_LOG_INFO("Current Selected Source Name: %s\n",
+            selected_source_.c_str());
+    else {
+        ADK_LOG_INFO("Unable to load Current Selected Source Name from database\n");
+        selected_source_ = "none";
+    }
+
+    /// Get the Supported Sinks from the DB as per OEM configuration
+    if (audio_manager_.Load(kSinkListCount, &tmp)) {
+        sinks_cnt_ = tmp;
+        ADK_LOG_INFO("Number of sinks in list: %d\n", sinks_cnt_);
+
+        for (int i = 0; i < sinks_cnt_; i++) {
+            audio_manager_.Load(kSinkList, i, kSinkName, &sink_name);
+            sinks_.push_back(sink_name);
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Number of sinks in list from database\n");
+        sinks_cnt_ = 2;
+        sinks_.push_back("speaker");
+        sinks_.push_back("bluetooth");
+    }
+
+    /// Get the Current Selected selected sinks list.
+    if (audio_manager_.Load(kSelectedSinksCount, &tmp)) {
+        selected_sinks_cnt_ = tmp;
+        ADK_LOG_INFO("Number of selected sinks: %d\n", selected_sinks_cnt_);
+
+        for (int i = 0; i < selected_sinks_cnt_; i++) {
+            audio_manager_.Load(kSelectedSinks, i, kSelectedSinkName,
+                &selected_sink_name);
+            selected_sinks_.push_back(selected_sink_name);
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Number of selected sinks from database\n");
+        selected_sinks_cnt_ = 1;
+        selected_sinks_.push_back("speaker");
+    }
+
+    /// Bt as switch is enabled or disabled.
+    if (audio_manager_.Load(kAutoBtSwitch, &is_auto_switch_))
+        ADK_LOG_INFO("Auto Bt Switch is %s\n", (is_auto_switch_ ? "enabled" : "disabled"));
+    else {
+        ADK_LOG_INFO("Unable to load Ato switch value from database\n");
+        is_auto_switch_ = true;
+    }
+
+    //Predict the Mode for current Sink configuration + selected source
+    LoopbackMode mode = LoopbackMode::DSP;
+    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
+        mode = LoopbackMode::ARM;
+    }
+
+    switch (mode) {
+        case LoopbackMode::ARM: {
+            // dsp_loopback_.TeardownLoopback();
+            arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+        } break;
+
+        case LoopbackMode::DSP: {
+            // dsp_loopback_.CreateLoopback();
+        } break;
+    }
+
     isAllplay_ = true;
-    is_auto_switch_ = true;
-    selected_source_ = "none";
-    selected_sinks_.push_back("speaker");
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
 
@@ -110,6 +181,7 @@ std::string DeviceController::GetBluetoothSourceDevice() {
 
 void DeviceController::UpdateSource(std::string src_name) {
     LoopbackMode mode = LoopbackMode::DSP;
+
     //check is the current src is same as previous src
     if (src_name == GetSelectedSource()) {
         ADK_LOG_INFO("trying to set same source\n");
@@ -122,14 +194,16 @@ void DeviceController::UpdateSource(std::string src_name) {
 
     switch (mode) {
         case LoopbackMode::ARM: {
-            //dsp_loopback_.TeardownLoopback();
+            // dsp_loopback_.TeardownLoopback();
             arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
         } break;
+
         case LoopbackMode::DSP: {
             arm_loopback_.TeardownLoopback();
-            //dsp_loopback_.CreateLoopback();
+            // dsp_loopback_.CreateLoopback();
         } break;
     }
+
     active_mode_ = mode;
     selected_source_ = src_name;
     io_event_handler_.SourceUpdated();
@@ -137,15 +211,16 @@ void DeviceController::UpdateSource(std::string src_name) {
 
 void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     LoopbackMode mode = LoopbackMode::DSP;
-    //Predict the Mode for current Sink configuration + selected source
+    // Predict the Mode for current Sink configuration + selected source
     if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(snk_names))) {
         mode = LoopbackMode::ARM;
     }
 
     selected_sinks_ = snk_names;
+    selected_sinks_cnt_ = selected_sinks_.size();
 
     // Set the Sink Hierarchy to cater other system application
-    //UpdateSinkHierarchy();
+    // UpdateSinkHierarchy();
 
     switch (mode) {
         case LoopbackMode::ARM: {
@@ -163,7 +238,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
 
 void DeviceController::UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_INFO("UpdateSourceOnPlayerChangedEvt\n");
-    const char* player_name = msg->data.player_changed.player_name;
+    const char *player_name = msg->data.player_changed.player_name;
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
     ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
@@ -191,7 +266,8 @@ LoopbackMode DeviceController::PredictForSource(std::string src_name) {
     return LoopbackMode::DSP;
 }
 
-LoopbackMode DeviceController::PredictForSinks(std::list<std::string> &snk_names) {
+LoopbackMode DeviceController::PredictForSinks(
+    std::list<std::string> &snk_names) {
     if (isAllplay_)
         return LoopbackMode::ARM;
     auto it = snk_names.begin();
@@ -214,23 +290,27 @@ LoopbackMode DeviceController::PredictForSinks(std::list<std::string> &snk_names
     return LoopbackMode::DSP;
 }
 
-void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index) {
+void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
+    uint32_t index) {
     // Update the name and index of the new BT Source
     bt_src_name_ = bt_src_name;
     bt_src_id_ = index;
 
-    // Check if the current source is BT or there's a auto source option set then create a loopback for the Added Device
+    // Check if the current source is BT or there's a auto source option set then
+    // create a loopback for the Added Device
     if ((selected_source_ == "bluetooth" || is_auto_switch_) && active_mode_ == LoopbackMode::ARM) {
         arm_loopback_.CreateLoopback(GetSelectedSource(), GetSelectedSinks());
     }
 }
 
-void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index) {
+void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
+    uint32_t index) {
     // Update the name and index of the new BT Source
     bt_src_name_ = "";
     bt_src_id_ = PA_INVALID_INDEX;
 
-    // Check if the current source is BT or there's a auto source option set then create a loopback for the Added Device
+    // Check if the current source is BT or there's a auto source option set then
+    // create a loopback for the Added Device
     if (selected_source_ == "bluetooth" && active_mode_ == LoopbackMode::ARM) {
         arm_loopback_.TeardownLoopback();
     }
@@ -257,8 +337,10 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_READY:
             ADK_LOG_INFO("PulseAudio connection established\n");
             dc->bPAReady_ = true;
-            pa_operation_unref(pa_context_subscribe(dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
-            pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb, userdata);
+            pa_operation_unref(pa_context_subscribe(
+                dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
+            pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb,
+                userdata);
             break;
 
         case PA_CONTEXT_TERMINATED:
@@ -267,7 +349,8 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
             break;
 
         case PA_CONTEXT_FAILED:
-            ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
+            ADK_LOG_ERROR("Connection failure: %s\n",
+                pa_strerror(pa_context_errno(c)));
             dc->PAQuit(1);
             break;
     }
@@ -290,7 +373,8 @@ bool DeviceController::PAInit() {
 
     pa_context_set_state_callback(context_, context_state_callback, this);
     if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
-        ADK_LOG_ERROR("%s pa_context_connect() failed: %s\n", __func__, pa_strerror(pa_context_errno(context_)));
+        ADK_LOG_ERROR("%s pa_context_connect() failed: %s\n", __func__,
+            pa_strerror(pa_context_errno(context_)));
         return false;
     }
     return true;
@@ -320,7 +404,8 @@ int DeviceController::PARun() {
     return ret;
 }
 
-void DeviceController::pa_simple_cb(pa_context *c, int success, void *userdata) {
+void DeviceController::pa_simple_cb(pa_context *c, int success,
+    void *userdata) {
     if (success) {
         ADK_LOG_INFO("%s Success\n", __func__);
     } else {
@@ -328,7 +413,8 @@ void DeviceController::pa_simple_cb(pa_context *c, int success, void *userdata) 
     }
 }
 
-void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata) {
+void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
+    int eol, void *userdata) {
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
     if (eol)
@@ -342,7 +428,9 @@ void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si, in
     }
 }
 
-void DeviceController::pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t type, uint32_t idx, void *userdata) {
+void DeviceController::pa_subscribe_cb(pa_context *c,
+    pa_subscription_event_type_t type,
+    uint32_t idx, void *userdata) {
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
     unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
@@ -355,7 +443,8 @@ void DeviceController::pa_subscribe_cb(pa_context *c, pa_subscription_event_type
             switch (evt_type) {
                 case PA_SUBSCRIPTION_EVENT_NEW:
                     // Get the new source's information
-                    pa_operation_unref(pa_context_get_source_info_by_index(dc->context_, idx, pa_src_new_cb, userdata));
+                    pa_operation_unref(pa_context_get_source_info_by_index(
+                        dc->context_, idx, pa_src_new_cb, userdata));
                     break;
                 case PA_SUBSCRIPTION_EVENT_CHANGE:
                     break;

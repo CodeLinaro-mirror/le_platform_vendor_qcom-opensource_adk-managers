@@ -176,6 +176,12 @@ void IOEventsHandler::SourceUpdated() {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SOURCE, NULL);
     }
 #endif
+
+    if (audio_manager_.Save(kSelectedSource, device_controller_.GetSelectedSource()))
+        ADK_LOG_INFO("Updated Current Selected Source Name in database: %s\n",
+            device_controller_.GetSelectedSource().c_str());
+    else
+        ADK_LOG_INFO("Unable to save Current Selected Source Name to database\n");
 }
 
 void IOEventsHandler::SinksUpdated() {
@@ -184,6 +190,26 @@ void IOEventsHandler::SinksUpdated() {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SINK, NULL);
     }
 #endif
+
+    int tmp, i = 0;
+    audio_manager_.Load(kSelectedSinksCount, &tmp);
+
+    // Update list of selected list of sinks.
+    for (auto it = device_controller_.GetSelectedSinks().begin();
+         it != device_controller_.GetSelectedSinks().end(); it++, i++) {
+        audio_manager_.Save(kSelectedSinks + std::to_string(i) + kSelectedSinkName, (*it));
+    }
+
+    // Update count of selected sinks.
+    if (audio_manager_.Save(kSelectedSinksCount, i))
+        ADK_LOG_INFO("Updated Number of selected sinks in database: %d\n", i);
+    else
+        ADK_LOG_INFO("Unable to Update Number of selected sinks in database\n");
+
+    // Clear the old excess sink entries.
+    for (; i < tmp; i++) {
+        audio_manager_.Save(kSelectedSinks + std::to_string(i) + kSelectedSinkName, std::string());
+    }
 }
 
 void IOEventsHandler::HandleSourceSet(const adk::msg::AdkMessage &command) {
