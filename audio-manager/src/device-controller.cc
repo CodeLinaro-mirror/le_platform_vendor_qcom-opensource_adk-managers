@@ -36,6 +36,18 @@
 #include <thread>
 #include <tuple>
 
+#define LOGTAG "DEVICE_CONTROLLER "
+
+static std::string bt_src_search_pattern1, bt_src_search_pattern2;
+
+static void simple_callback(pa_context *c, int success,
+    void *userdata) {
+    if (!success)
+        ADK_LOG_ERROR(LOGTAG "Failure: %s\n", pa_strerror(pa_context_errno(c)));
+    else
+        ADK_LOG_INFO(LOGTAG "Success simple_callback");
+}
+
 DeviceController::DeviceController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager)
@@ -53,14 +65,14 @@ void DeviceController::Init() {
     int tmp;
     if (audio_manager_.Load(kSourceListCount, &tmp)) {
         sources_cnt_ = tmp;
-        ADK_LOG_INFO("Number of sources in list: %d\n", sources_cnt_);
+        ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
 
         for (int i = 0; i < sources_cnt_; i++) {
             audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
             sources_.push_back(source_name);
         }
     } else {
-        ADK_LOG_INFO("Unable to load Number of sources in list from database\n");
+        ADK_LOG_INFO(LOGTAG "Unable to load Number of sources in list from database\n");
         sources_cnt_ = 5;
         sources_.push_back("none");
         sources_.push_back("hdmi-in");
@@ -71,24 +83,24 @@ void DeviceController::Init() {
 
     /// Get the Current Selected selected source name.
     if (audio_manager_.Load(kSelectedSource, &selected_source_))
-        ADK_LOG_INFO("Current Selected Source Name: %s\n",
+        ADK_LOG_INFO(LOGTAG "Current Selected Source Name: %s\n",
             selected_source_.c_str());
     else {
-        ADK_LOG_INFO("Unable to load Current Selected Source Name from database\n");
+        ADK_LOG_INFO(LOGTAG "Unable to load Current Selected Source Name from database selected_source_:none\n");
         selected_source_ = "none";
     }
 
     /// Get the Supported Sinks from the DB as per OEM configuration
     if (audio_manager_.Load(kSinkListCount, &tmp)) {
         sinks_cnt_ = tmp;
-        ADK_LOG_INFO("Number of sinks in list: %d\n", sinks_cnt_);
+        ADK_LOG_INFO(LOGTAG "Number of sinks in list: %d\n", sinks_cnt_);
 
         for (int i = 0; i < sinks_cnt_; i++) {
             audio_manager_.Load(kSinkList, i, kSinkName, &sink_name);
             sinks_.push_back(sink_name);
         }
     } else {
-        ADK_LOG_INFO("Unable to load Number of sinks in list from database\n");
+        ADK_LOG_INFO(LOGTAG "Unable to load Number of sinks in list from database\n");
         sinks_cnt_ = 2;
         sinks_.push_back("speaker");
         sinks_.push_back("bluetooth");
@@ -97,7 +109,7 @@ void DeviceController::Init() {
     /// Get the Current Selected selected sinks list.
     if (audio_manager_.Load(kSelectedSinksCount, &tmp)) {
         selected_sinks_cnt_ = tmp;
-        ADK_LOG_INFO("Number of selected sinks: %d\n", selected_sinks_cnt_);
+        ADK_LOG_INFO(LOGTAG "Number of selected sinks: %d\n", selected_sinks_cnt_);
 
         for (int i = 0; i < selected_sinks_cnt_; i++) {
             audio_manager_.Load(kSelectedSinks, i, kSelectedSinkName,
@@ -105,16 +117,16 @@ void DeviceController::Init() {
             selected_sinks_.push_back(selected_sink_name);
         }
     } else {
-        ADK_LOG_INFO("Unable to load Number of selected sinks from database\n");
+        ADK_LOG_INFO(LOGTAG "Unable to load Number of selected sinks from database\n");
         selected_sinks_cnt_ = 1;
         selected_sinks_.push_back("speaker");
     }
 
     /// Bt as switch is enabled or disabled.
     if (audio_manager_.Load(kAutoBtSwitch, &is_auto_switch_))
-        ADK_LOG_INFO("Auto Bt Switch is %s\n", (is_auto_switch_ ? "enabled" : "disabled"));
+        ADK_LOG_INFO(LOGTAG "Auto Bt Switch is %s\n", (is_auto_switch_ ? "enabled" : "disabled"));
     else {
-        ADK_LOG_INFO("Unable to load Ato switch value from database\n");
+        ADK_LOG_INFO(LOGTAG "Unable to load Ato switch value from database\n");
         is_auto_switch_ = true;
     }
 
@@ -135,6 +147,7 @@ void DeviceController::Init() {
     switch (mode) {
         case LoopbackMode::ARM: {
             // dsp_loopback_.TeardownLoopback();
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, selected_source_.c_str());
             arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
         } break;
 
@@ -147,8 +160,25 @@ void DeviceController::Init() {
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
 
-    auto player_changed_event_handler = std::bind(std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt), this, std::placeholders::_1);
-    player_changed_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
+    auto player_changed_event_handler = std::bind(
+        std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt),
+        this, std::placeholders::_1);
+    player_changed_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
+
+    auto bt_source_unmute_event_handler = std::bind(
+        std::mem_fn(&DeviceController::HandleBtSourcePlayResumedEvent), this,
+        std::placeholders::_1);
+    bt_src_unmuted_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::BtSourcePlayResumed,
+        bt_source_unmute_event_handler);
+
+    auto split_mode_event_handler = std::bind(
+        std::mem_fn(&DeviceController::HandleSplitModeStatusEvent), this,
+        std::placeholders::_1);
+    split_mode_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::SplitModeStatus,
+        split_mode_event_handler);
 
     if (!PAInit())
         PAQuit();
@@ -156,8 +186,14 @@ void DeviceController::Init() {
 }
 
 void DeviceController::Deinit() {
-    audio_manager_.UnRegisterEvent(player_changed_event_key);
     dsp_loopback_.Deinit();
+
+    audio_manager_.UnRegisterEvent(player_changed_event_key);
+    audio_manager_.UnRegisterEvent(bt_src_unmuted_event_key);
+    audio_manager_.UnRegisterEvent(split_mode_event_key);
+    if (bt_discover_id_ != PA_INVALID_INDEX) {
+        pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
+    }
     PAQuit();
 }
 
@@ -197,7 +233,7 @@ void DeviceController::UpdateSource(std::string src_name) {
 
     //check is the current src is same as previous src
     if (src_name == GetSelectedSource()) {
-        ADK_LOG_INFO("trying to set same source\n");
+        ADK_LOG_INFO(LOGTAG "trying to set same source\n");
         return;
     }
     //selected_source_ = src_name;
@@ -208,14 +244,14 @@ void DeviceController::UpdateSource(std::string src_name) {
 
     switch (mode) {
         case LoopbackMode::ARM: {
-            ADK_LOG_INFO("inside arm loopback\n");
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, src_name.c_str());
             active_mode_ = mode;
             dsp_loopback_.TeardownLoopback();
             arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
         } break;
 
         case LoopbackMode::DSP: {
-            ADK_LOG_INFO("inside dsp loopback\n");
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback on DSP for %s", __func__, src_name.c_str());
             active_mode_ = mode;
             arm_loopback_.TeardownLoopback();
             dsp_loopback_.CreateLoopback(src_name, GetSelectedSinks());
@@ -224,6 +260,7 @@ void DeviceController::UpdateSource(std::string src_name) {
 
     active_mode_ = mode;
     selected_source_ = src_name;
+    ADK_LOG_INFO(LOGTAG "%s selected_source: %s\n", __func__, selected_source_.c_str());
     io_event_handler_.SourceUpdated();
 }
 
@@ -243,9 +280,11 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     switch (mode) {
         case LoopbackMode::ARM: {
             //dsp_loopback_.TeardownLoopback();
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, GetSelectedSource().c_str());
             arm_loopback_.CreateLoopback(GetSelectedSource(), snk_names);
         } break;
         case LoopbackMode::DSP: {
+            ADK_LOG_INFO(LOGTAG "%s TeardownLoopback for %s", __func__, GetSelectedSource().c_str());
             arm_loopback_.TeardownLoopback();
             //dsp_loopback_.CreateLoopback(src_name);
         } break;
@@ -254,8 +293,9 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     io_event_handler_.SinksUpdated();
 }
 
-void DeviceController::UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_INFO("UpdateSourceOnPlayerChangedEvt\n");
+void DeviceController::UpdateSourceOnPlayerChangedEvt(
+    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "UpdateSourceOnPlayerChangedEvt\n");
     const char *player_name = msg->data.player_changed.player_name;
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
@@ -287,6 +327,33 @@ void DeviceController::ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player) {
     player.reset();
     if (player.get() == nullptr)
         ADK_LOG_INFO("player released\n");
+}
+
+void DeviceController::HandleBtSourcePlayResumedEvent(
+    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    //Change device sink input mute state to unmuted(1)
+    if (PA_INVALID_INDEX != bt_src_sink_input_id_ && bt_src_sink_input_muted) {
+        ADK_LOG_INFO(LOGTAG "%s sink-input:%" PRIu32, __func__, bt_src_sink_input_id_);
+        pa_threaded_mainloop_lock(mainloop_);
+        pa_operation *o = pa_context_set_sink_input_mute(context_, bt_src_sink_input_id_,
+            0, simple_callback, NULL);
+        if (o)
+            pa_operation_unref(o);
+        pa_threaded_mainloop_unlock(mainloop_);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s sink input not available or not in mute", __func__);
+    }
+}
+
+void DeviceController::HandleSplitModeStatusEvent(
+    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "%s splitmode: %d", __func__, msg->data.split_mode);
+
+    bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
+    if (context_ && bt_discover_id_ == PA_INVALID_INDEX) {
+        pa_context_load_module(context_, "module-bluetooth-discover", NULL, load_module_cb, this);
+    }
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
@@ -335,28 +402,42 @@ LoopbackMode DeviceController::PredictForSinks(
 }
 
 void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
-    uint32_t index) {
+    uint32_t index, uint32_t card) {
+    ADK_LOG_INFO(LOGTAG "%s : %s id:%" PRIu32, __func__, bt_src_name.c_str(), index);
     // Update the name and index of the new BT Source
     bt_src_name_ = bt_src_name;
     bt_src_id_ = index;
+    bt_src_card_id_ = card;
+    bt_src_search_pattern1 = bt_src_name;
+    bt_src_search_pattern2 = "source=" + std::to_string(bt_src_id_);
+    ADK_LOG_INFO(LOGTAG " Bt device search patterns: %s, %s ", bt_src_search_pattern1.c_str(),
+        bt_src_search_pattern2.c_str());
 
     // Check if the current source is BT or there's a auto source option set then
     // create a loopback for the Added Device
     if ((selected_source_ == "bluetooth" || is_auto_switch_) && active_mode_ == LoopbackMode::ARM) {
-        arm_loopback_.CreateLoopback(GetSelectedSource(), GetSelectedSinks());
+        arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+        selected_source_ = "bluetooth";
+        io_event_handler_.SourceUpdated();
     }
 }
 
 void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     uint32_t index) {
+    ADK_LOG_INFO(LOGTAG "%s : %s", __func__, bt_src_name.c_str(), " id:%" PRIu32 "", index);
     // Update the name and index of the new BT Source
     bt_src_name_ = "";
     bt_src_id_ = PA_INVALID_INDEX;
+    bt_src_card_id_ = PA_INVALID_INDEX;
+    bt_src_search_pattern1 = "";
+    bt_src_search_pattern2 = "";
 
     // Check if the current source is BT or there's a auto source option set then
-    // create a loopback for the Added Device
-    if (selected_source_ == "bluetooth" && active_mode_ == LoopbackMode::ARM) {
+    // teardown the loopback for the removed Device
+    if ((selected_source_ == "bluetooth" || selected_source_ == "bluetooth") && active_mode_ == LoopbackMode::ARM) {
         arm_loopback_.TeardownLoopback();
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s : no teardown for %s", __func__, selected_source_.c_str());
     }
 }
 
@@ -376,6 +457,7 @@ pa_threaded_mainloop *DeviceController::GetPAMainloop() {
 }
 
 void DeviceController::context_state_callback(pa_context *c, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
     assert(c && userdata);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
     pa_operation *o;
@@ -385,26 +467,29 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_AUTHORIZING:
         case PA_CONTEXT_SETTING_NAME:
             break;
-
         case PA_CONTEXT_READY: {
-            ADK_LOG_INFO("PulseAudio connection established\n");
+            ADK_LOG_INFO(LOGTAG "PulseAudio connection established\n");
             dc->bPAReady_ = true;
             pa_operation_unref(pa_context_subscribe(
                 dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
             pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb,
                 userdata);
-            ADK_LOG_INFO("calling dsp loopback init\n");
+            if (dc->bt_mode_ == BtMode::NON_SPLIT) {
+                pa_context_load_module(c, "module-bluetooth-discover", NULL, load_module_cb, dc);
+            }
+
+            ADK_LOG_INFO(LOGTAG " DSPLoopback Init\n");
             std::thread th(&DSPLoopback::Init, &dc->dsp_loopback_);
             th.detach();
-        } break;
-
+        }
+            break;
         case PA_CONTEXT_TERMINATED:
             dc->PAQuit(0);
-            ADK_LOG_INFO("PulseAudio connection terminated\n");
+            ADK_LOG_INFO(LOGTAG "PulseAudio connection terminated\n");
             break;
 
         case PA_CONTEXT_FAILED:
-            ADK_LOG_ERROR("Connection failure: %s\n",
+            ADK_LOG_ERROR(LOGTAG "Connection failure: %s\n",
                 pa_strerror(pa_context_errno(c)));
             dc->PAQuit(1);
             break;
@@ -415,20 +500,20 @@ bool DeviceController::PAInit() {
     mainloop_ = pa_threaded_mainloop_new();
 
     if (!mainloop_) {
-        ADK_LOG_ERROR("%s pa_mainloop_new() failed\n", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s pa_mainloop_new() failed\n", __func__);
         return false;
     }
 
     mainloop_api_ = pa_threaded_mainloop_get_api(mainloop_);
     context_ = pa_context_new(mainloop_api_, "AM-DeviceController");
     if (!context_) {
-        ADK_LOG_ERROR("%s pa_context_new() failed\n", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s pa_context_new() failed\n", __func__);
         return false;
     }
 
     pa_context_set_state_callback(context_, context_state_callback, this);
     if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
-        ADK_LOG_ERROR("%s pa_context_connect() failed: %s\n", __func__,
+        ADK_LOG_ERROR(LOGTAG "%s pa_context_connect() failed: %s\n", __func__,
             pa_strerror(pa_context_errno(context_)));
         return false;
     }
@@ -454,7 +539,7 @@ int DeviceController::PARun() {
     if (mainloop_) {
         ret = pa_threaded_mainloop_start(mainloop_);
         if (ret < 0)
-            ADK_LOG_ERROR("%s pa_threaded_mainloop_start() failed\n", __func__);
+            ADK_LOG_ERROR(LOGTAG "%s pa_threaded_mainloop_start() failed\n", __func__);
     }
     return ret;
 }
@@ -462,30 +547,217 @@ int DeviceController::PARun() {
 void DeviceController::pa_simple_cb(pa_context *c, int success,
     void *userdata) {
     if (success) {
-        ADK_LOG_INFO("%s Success\n", __func__);
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
     } else {
-        ADK_LOG_INFO("%s Failure\n", __func__);
+        ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
     }
 }
 
 void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
     int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
     if (eol)
         return;
 
     std::string src_name = si->name;
+    ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
+        si->name, si->index, si->owner_module, si->state);
 
-    if ((src_name.find("bluez_source") >= 0) && (src_name.find("monitor") == std::string::npos)) {
+    if (((src_name.find("bluez_source") >= 0) && (src_name.find("monitor") == std::string::npos))
+        || (src_name.find("regular-bta2dp") >= 0)) {
         // BT source device is Added/Connected
-        dc->BluetoothSourceDeviceAdded(src_name, si->index);
+        dc->BluetoothSourceDeviceAdded(src_name, si->index, si->card);
+    }
+}
+
+void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
+        si->name, si->index, si->owner_module, si->state);
+
+    std::string src_name = si->name;
+
+    if (0 == src_name.compare(dc->bt_src_name_)) {
+        if (PA_SOURCE_SUSPENDED == si->state) {
+            //Update the card profile to off
+            ADK_LOG_INFO(LOGTAG "Bt Source Suspended, set card profile to off");
+            pa_operation *o = pa_context_set_card_profile_by_index(dc->context_,
+                si->card, "off", simple_callback, NULL);
+            if (o)
+                pa_operation_unref(o);
+        }
+    } else {
+        //Source not of interest
+    }
+}
+
+void DeviceController::pa_src_remove_cb(pa_context *c, const pa_source_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
+        si->name, si->index, si->owner_module, si->state);
+
+    if (dc->bt_src_id_ == si->index) {
+        ADK_LOG_INFO(LOGTAG "%s: %s", __func__, dc->bt_src_name_.c_str());
+        dc->BluetoothSourceDeviceRemoved(dc->bt_src_name_, si->index);
+    }
+}
+
+void DeviceController::pa_module_new_cb(pa_context *c, const pa_module_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s", __func__, si->index, si->name);
+
+    if (si->argument != NULL) {
+        std::string module_arg = si->argument;
+
+        if ((!bt_src_search_pattern1.empty()
+                && (module_arg.find(bt_src_search_pattern1) != std::string::npos))
+            || (!bt_src_search_pattern2.empty()
+                   && (module_arg.find(bt_src_search_pattern2)
+                          != std::string::npos))) {
+            dc->bt_src_module_id_ = si->index;
+            ADK_LOG_INFO(LOGTAG "%s bt src module loopback found! Fetch all SI",
+                __func__);
+            pa_context_get_sink_input_info_list(dc->context_,
+                pa_sink_input_new_cb, userdata);
+        } else {
+            //module not of interest
+        }
+    } else {
+        //module not of interest
+    }
+}
+
+void DeviceController::pa_module_change_cb(pa_context *c, const pa_module_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s", __func__, si->index, si->name);
+}
+
+void DeviceController::pa_module_remove_cb(pa_context *c, const pa_module_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s", __func__, si->index, si->name);
+
+    if (dc->bt_src_module_id_ == si->index) {
+        dc->bt_src_module_id_ = PA_INVALID_INDEX;
+    }
+    dc->arm_loopback_.ModuleRemoved(si->index);
+    //dc->dsp_loopback_.ModuleRemoved(si->index);
+}
+
+void DeviceController::pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    if (dc->active_mode_ == LoopbackMode::ARM) {
+        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
+    } else {
+        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, mute: %d, corked: %d owner_module: %" PRIu32,
+        __func__, si->index, si->name, si->mute, si->corked, si->owner_module);
+
+    if (si->owner_module == dc->bt_src_module_id_) {
+        //Track this Sink Input
+        dc->bt_src_sink_input_id_ = si->index;
+        dc->bt_src_sink_input_muted = si->mute;
+        //Send the mute status update to btcontrol
+        if (si->mute) {
+            std::shared_ptr<adk::audiomanager::EventMsg> msg(
+                new adk::audiomanager::EventMsg());
+            dc->audio_manager_.PostEvent(
+                adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
+        }
+    }
+}
+
+void DeviceController::pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    if (dc->active_mode_ == LoopbackMode::ARM) {
+        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
+    } else {
+        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, mute: %d, corked: %d owner_module: %" PRIu32,
+        __func__, si->index, si->name, si->mute, si->corked, si->owner_module);
+
+    if (si->owner_module == dc->bt_src_module_id_) {
+        //Track this Sink Input
+        //Send the mute status update to btcontrol
+        if (dc->bt_src_sink_input_muted != si->mute) {
+            dc->bt_src_sink_input_muted = si->mute;
+            if (si->mute) {
+                std::shared_ptr<adk::audiomanager::EventMsg> msg(
+                    new adk::audiomanager::EventMsg());
+                dc->audio_manager_.PostEvent(
+                    adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
+            }
+        }
+    }
+}
+
+void DeviceController::pa_sink_input_remove_cb(pa_context *c, const pa_sink_input_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, mute: %d, corked: %d owner_module: %" PRIu32,
+        __func__, si->index, si->name, si->mute, si->corked, si->owner_module);
+
+    if (si->owner_module == dc->bt_src_module_id_) {
+        dc->bt_src_sink_input_id_ = PA_INVALID_INDEX;
     }
 }
 
 void DeviceController::pa_subscribe_cb(pa_context *c,
     pa_subscription_event_type_t type,
     uint32_t idx, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s %" PRIu32, __func__, idx);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
     unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
@@ -498,15 +770,19 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
             switch (evt_type) {
                 case PA_SUBSCRIPTION_EVENT_NEW:
                     // Get the new source's information
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE PA_SUBSCRIPTION_EVENT_NEW");
                     pa_operation_unref(pa_context_get_source_info_by_index(
                         dc->context_, idx, pa_src_new_cb, userdata));
                     break;
                 case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE PA_SUBSCRIPTION_EVENT_CHANGE");
+                    pa_operation_unref(pa_context_get_source_info_by_index(
+                        dc->context_, idx, pa_src_change_cb, userdata));
                     break;
                 case PA_SUBSCRIPTION_EVENT_REMOVE:
-                    if (dc->bt_src_id_ == idx) {
-                        dc->BluetoothSourceDeviceRemoved(dc->bt_src_name_, idx);
-                    }
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE PA_SUBSCRIPTION_EVENT_REMOVE");
+                    pa_operation_unref(pa_context_get_source_info_by_index(
+                        dc->context_, idx, pa_src_remove_cb, userdata));
                     break;
                 default:
                     break;
@@ -515,16 +791,83 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
         case PA_SUBSCRIPTION_EVENT_SINK_INPUT: {
             switch (evt_type) {
                 case PA_SUBSCRIPTION_EVENT_NEW:
-                    ADK_LOG_INFO("Sink input event new");
-                    pa_operation_unref(pa_context_get_sink_input_info(dc->context_, idx, pa_sink_input_new_cb, userdata));
-                    //dc->OnSinkInputCreated(idx);
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SINK_INPUT PA_SUBSCRIPTION_EVENT_NEW");
+                    pa_operation_unref(pa_context_get_sink_input_info(
+                        dc->context_, idx, pa_sink_input_new_cb, userdata));
                     break;
                 case PA_SUBSCRIPTION_EVENT_CHANGE:
-                    ADK_LOG_INFO("Sink input event change");
-                    pa_operation_unref(pa_context_get_sink_input_info(dc->context_, idx, pa_sink_input_change_cb, userdata));
-                    //dc->OnSinkInputChanged(idx);
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SINK_INPUT PA_SUBSCRIPTION_EVENT_CHANGE");
+                    pa_operation_unref(pa_context_get_sink_input_info(
+                        dc->context_, idx, pa_sink_input_change_cb, userdata));
+
                     break;
                 case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SINK_INPUT PA_SUBSCRIPTION_EVENT_REMOVE");
+                    pa_operation_unref(pa_context_get_sink_input_info(
+                        dc->context_, idx, pa_sink_input_remove_cb, userdata));
+                    break;
+                default:
+                    break;
+            }
+        } break;
+        case PA_SUBSCRIPTION_EVENT_MODULE: {
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_MODULE PA_SUBSCRIPTION_EVENT_NEW");
+                    pa_operation_unref(pa_context_get_module_info(
+                        dc->context_, idx, pa_module_new_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_MODULE PA_SUBSCRIPTION_EVENT_CHANGE");
+                    pa_operation_unref(pa_context_get_module_info(
+                        dc->context_, idx, pa_module_change_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_MODULE PA_SUBSCRIPTION_EVENT_REMOVE");
+                    pa_operation_unref(pa_context_get_module_info(
+                        dc->context_, idx, pa_module_remove_cb, userdata));
+                    break;
+                default:
+                    break;
+            }
+        } break;
+        case PA_SUBSCRIPTION_EVENT_CARD: {
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_CARD PA_SUBSCRIPTION_EVENT_NEW");
+                    pa_operation_unref(pa_context_get_card_info_by_index(
+                        dc->context_, idx, pa_card_new_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_CARD PA_SUBSCRIPTION_EVENT_CHANGE");
+                    pa_operation_unref(pa_context_get_card_info_by_index(
+                        dc->context_, idx, pa_card_change_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_CARD PA_SUBSCRIPTION_EVENT_REMOVE");
+                    pa_operation_unref(pa_context_get_card_info_by_index(
+                        dc->context_, idx, pa_card_remove_cb, userdata));
+                    break;
+                default:
+                    break;
+            }
+        } break;
+        case PA_SUBSCRIPTION_EVENT_SOURCE_OUTPUT: {
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE_OUTPUT PA_SUBSCRIPTION_EVENT_NEW");
+                    pa_operation_unref(pa_context_get_source_output_info(
+                        dc->context_, idx, pa_src_output_new_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE_OUTPUT PA_SUBSCRIPTION_EVENT_CHANGE");
+                    pa_operation_unref(pa_context_get_source_output_info(
+                        dc->context_, idx, pa_src_output_change_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    ADK_LOG_INFO(LOGTAG "PA_SUBSCRIPTION_EVENT_SOURCE_OUTPUT PA_SUBSCRIPTION_EVENT_REMOVE");
+                    pa_operation_unref(pa_context_get_source_output_info(
+                        dc->context_, idx, pa_src_output_remove_cb, userdata));
                     break;
                 default:
                     break;
@@ -536,32 +879,157 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
     }
 }
 
-void DeviceController::pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata) {
-    ADK_LOG_INFO("Called %s", __func__);
+void DeviceController::pa_card_new_cb(pa_context *c, const pa_card_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
-    if (eol)
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
         return;
 
-    if (dc->active_mode_ == LoopbackMode::ARM) {
-        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
-    } else {
-        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, active_profile: %s avail: %d", __func__,
+        si->index, si->name, si->active_profile2->name, si->active_profile2->available);
+
+    for (auto p = si->profiles2; *p; p++) {
+        ADK_LOG_INFO(LOGTAG "%s profiles name: %s: priority:%" PRIu32 " avail: %d", __func__,
+            (*p)->name, (*p)->priority, (*p)->available);
+    }
+
+    dc->cards_[si->name] = si->index;
+}
+
+void DeviceController::pa_card_change_cb(pa_context *c, const pa_card_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(
+        LOGTAG "%s: index:%" PRIu32 " name: %s, active_profile: %s avail: %d n_ports:%" PRIu32,
+        __func__, si->index, si->name, si->active_profile2->name,
+        si->active_profile2->available, si->n_ports);
+
+    if ((strcmp(si->active_profile2->name, "off") == 0)
+        && (si->index == dc->bt_src_card_id_)) {
+        for (auto p = si->profiles2; *p; p++) {
+            ADK_LOG_INFO(
+                LOGTAG "%s profiles name: %s: priority:%" PRIu32 " avail: %d",
+                __func__, (*p)->name, (*p)->priority, (*p)->available);
+
+            if ((strcmp((*p)->name, "a2dp_source") == 0) && (*p)->available) {
+                for (auto p = si->ports; *p; p++) {
+                    ADK_LOG_INFO(LOGTAG "%s ports name: %s: avail: %d",
+                        __func__, (*p)->name, (*p)->available);
+                    if ((strcmp((*p)->name, "phone-input") == 0)
+                        && ((*p)->available)) {
+                        ADK_LOG_INFO(
+                            LOGTAG "%s bt card profile is available, set the profile to a2dp_source",
+                            __func__);
+                        pa_operation *o = pa_context_set_card_profile_by_index(
+                            dc->context_, si->index, "a2dp_source",
+                            simple_callback, NULL);
+                        if (o)
+                            pa_operation_unref(o);
+                        break;
+                    }
+                }
+                break;
+            }
+        }
     }
 }
 
-void DeviceController::pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata) {
-    ADK_LOG_INFO("Called %s", __func__);
+void DeviceController::pa_card_remove_cb(pa_context *c, const pa_card_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
-    if (eol)
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
         return;
 
-    if (dc->active_mode_ == LoopbackMode::ARM) {
-        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
-    } else {
-        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, active_profile: %s avail: %d", __func__,
+        si->index, si->name, si->active_profile2->name, si->active_profile2->available);
+    dc->cards_.erase(si->name);
+}
+
+void DeviceController::pa_src_output_new_cb(pa_context *c, const pa_source_output_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, source: %" PRIu32 " mute: %d, corked: %d", __func__,
+        si->index, si->name, si->source, si->mute, si->corked);
+
+    if ((PA_INVALID_INDEX != dc->bt_src_id_) && (dc->bt_src_id_ == si->source)) {
+        //Update the card profile to off
+        for (auto const &card : dc->cards_) {
+            ADK_LOG_INFO(LOGTAG "Card: %s, index:%" PRIu32, card.first.c_str(), card.second);
+
+            if (card.second == dc->bt_src_card_id_) {
+                ADK_LOG_INFO(LOGTAG "%s bt card found update the profile to a2dp_source", __func__);
+                pa_operation *o = pa_context_set_card_profile_by_index(
+                    dc->context_, card.second, "a2dp_source", simple_callback, NULL);
+                if (o)
+                    pa_operation_unref(o);
+                break;
+            }
+        }
     }
+}
+
+void DeviceController::pa_src_output_change_cb(pa_context *c, const pa_source_output_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, source: %" PRIu32 " mute: %d, corked: %d", __func__,
+        si->index, si->name, si->source, si->mute, si->corked);
+}
+
+void DeviceController::pa_src_output_remove_cb(pa_context *c, const pa_source_output_info *si,
+    int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+        return;
+
+    ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, source: %" PRIu32 " mute: %d, corked: %d", __func__,
+        si->index, si->name, si->source, si->mute, si->corked);
+
+    if ((PA_INVALID_INDEX != dc->bt_src_id_) && (dc->bt_src_id_ == si->source)) {
+        for (auto const &card : dc->cards_) {
+            ADK_LOG_INFO(LOGTAG "Card: %s, index:%" PRIu32, card.first.c_str(), card.second);
+
+            if (card.second == dc->bt_src_card_id_) {
+                ADK_LOG_INFO(LOGTAG "%s bt card found update the profile to off", __func__);
+                /* Since we are setting profile to off in source suspended, no need to do it here
+                 * pa_operation *o = pa_context_set_card_profile_by_index(
+                 *     dc->context_, card.second, "off", simple_callback, NULL);
+                 * if (o)
+                 *     pa_operation_unref(o);
+                 */
+            }
+        }
+    }
+}
+
+void DeviceController::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "Bluetooth discover Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        return;
+    }
+    dc->bt_discover_id_ = idx;
+    ADK_LOG_INFO(LOGTAG "Bluetooth discover Module load Successfull with ID %u\n", idx);
 }
 
 DeviceController::~DeviceController() = default;

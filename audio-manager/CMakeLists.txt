@@ -51,6 +51,10 @@ if(SYSTEMD_FOUND)
     src/device-ioevents-handler.cc
     src/device-arm-loopback.cc
     src/device-dsp-loopback.cc
+    src/a2dp-nonsplit.cc
+    src/a2dp-split.cc
+    src/bt-audio.cc
+    src/bt-control.cc
     src/device-bluetooth-handler.cc
   )
 endif()

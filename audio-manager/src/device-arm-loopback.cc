@@ -65,7 +65,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!(pa_bt_dev_name == "")) {
-            std::string arg_src = "source=" + pa_bt_dev_name;
+            std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music";
             pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
         }
     } else if (src_name == "hdmi-in") {
@@ -219,6 +219,13 @@ void ARMLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i,
             ADK_LOG_INFO("Unmute called on the sink input for loopback_app\n");
             alb->player_arm_->Play();
         }
+    }
+}
+
+void ARMLoopback::ModuleRemoved(uint32_t id) {
+    ADK_LOG_INFO("%s", __func__);
+    if (id == loopback_id_) {
+        loopback_id_ = PA_INVALID_INDEX;
     }
 }
 
