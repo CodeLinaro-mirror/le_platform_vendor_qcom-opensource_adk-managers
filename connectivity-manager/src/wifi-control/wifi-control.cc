@@ -58,9 +58,8 @@ using adk::config::Config;
 using adk::msg::AdkMessage;
 using adk::msg::AdkMessageService;
 
-//  Skip modifying the default Wi-Fi configuration parameters
-//  (other than AP SSID and password) for the time being.
-#define UPDATE_WIFI_MISCELLANEOUS_PARAMS 0
+//  Update Wi-Fi advanced parameters
+#define UPDATE_WIFI_ADVANCED_PARAMS 1
 
 namespace adk {
 namespace connectivity {
@@ -1345,7 +1344,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
   }
 
 
-#if UPDATE_WIFI_MISCELLANEOUS_PARAMS == 1
+#if UPDATE_WIFI_ADVANCED_PARAMS == 1
 
   std::string onboard_ap_country_code;
   std::string onboard_ap_hw_mode;
@@ -1466,7 +1465,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     return false;
   }
 
-#endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
+#endif /* UPDATE_WIFI_ADVANCED_PARAMS */
 
 
   if (sta_enabled) {
@@ -1550,7 +1549,7 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     return false;
   }
 
-#if UPDATE_WIFI_MISCELLANEOUS_PARAMS == 1
+#if UPDATE_WIFI_ADVANCED_PARAMS == 1
 
   std::string  mlan_ap_channel;
   std::string  mlan_ap_beacon_int;
@@ -1820,7 +1819,7 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
     return false;
   }
 
-#endif /* UPDATE_WIFI_MISCELLANEOUS_PARAMS */
+#endif /* UPDATE_WIFI_ADVANCED_PARAMS */
 
   ADK_LOG_DEBUG("Wi-Fi-Control::restore sta_mode_hostapd.conf");
   cmd.append("adk_wifi_config_update");
