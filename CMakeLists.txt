@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.0)
 
-project(adk-modules)
+project(adk-managers)
 
 # Configuration options
 option(WITH_CONNECTIVITY_MANAGER "Set to ON to build the connectivity manager binaries" OFF)
