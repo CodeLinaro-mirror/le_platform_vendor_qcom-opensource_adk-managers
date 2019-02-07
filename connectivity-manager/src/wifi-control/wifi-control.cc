@@ -233,6 +233,11 @@ class WiFiControl::Private {
   //  Update wpa_supplicant conf file
   bool UpdateWPASupplicantConfFile(const std::string &ssid,
                                    const std::string &password);
+
+  //  Escape the special\escape characters for system cmd execution
+  void EscapeForShell(std::string &user_input);
+
+
 };
 
 //  Wi-Fi Control service
@@ -577,6 +582,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
           if (!STAConnectGetCommonParams(received_command.payload_adk_ipc, &ssid,
                                          &passphrase)) {
             ADK_LOG_ERROR("Wi-Fi-Control::Unexpected params in ADK-IPC command");
+
             SendWiFiConnectStatus(false, ssid);
             break;
           }
@@ -1333,6 +1339,7 @@ bool WiFiControl::Private::UpdateWiFiOnboardAPConfig(const bool sta_enabled) {
     } else {
       cmd.append(" ").append("onboard_ap_ssid");
     }
+    EscapeForShell(onboard_ap_ssid);
     cmd.append(" ").append(onboard_ap_ssid);
     if (!ExecuteSystem(cmd.c_str())) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
@@ -1536,6 +1543,8 @@ bool WiFiControl::Private::UpdateWiFiMLANAPConfig() {
 
   //  Set MLAN AP SSID and password
   if (GetWiFiMLANAPCredentials(&mlan_ap_ssid, &mlan_ap_password)) {
+    EscapeForShell(mlan_ap_ssid);
+    EscapeForShell(mlan_ap_password);
     cmd.append("adk_wifi_config_update");
     cmd.append(" ").append("mlan_ap_ssid_and_password");
     cmd.append(" ").append(mlan_ap_ssid);
@@ -2500,21 +2509,27 @@ bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
                                                        const std::string &password) {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s",
-                 ssid.c_str(), password.c_str());
-
+                   ssid.c_str(), password.c_str());
   std::string cmd;
 
-#define ADD_QUOTE "\""
+ std::string escaped_ssid = ssid;
+ std::string escaped_password = password;
 
-  std::string my_ssid = ADD_QUOTE + ssid + ADD_QUOTE;
-  std::string my_password = ADD_QUOTE + password + ADD_QUOTE;
+  if(!escaped_ssid.empty()) {
+      // Escape special characters (')
+      EscapeForShell(escaped_ssid);
+  }
+  if(!escaped_password.empty()) {
+      // Escape special characters (')
+      EscapeForShell(escaped_password);
+  }
 
   cmd.append("adk_wifi_wpa_supplicant_update");
   cmd.append(" ").append("-s");
-  cmd.append(" ").append(my_ssid);
+  cmd.append(" ").append(escaped_ssid);
   if (!password.empty()) {
     cmd.append(" ").append("-p");
-    cmd.append(" ").append(my_password);
+    cmd.append(" ").append(escaped_password);
   }
 
   if (!ExecuteSystem(cmd.c_str())) {
@@ -2612,6 +2627,18 @@ bool WiFiControl::Private::UpdateAPLANConfiguration() {
   }
 
   return true;
+}
+
+//  Escape the special\escape\non printable characters for system cmd execution
+void WiFiControl::Private::EscapeForShell(std::string &user_input) {
+#define ADD_QUOTE "'"
+
+  std::string::size_type pos = 0;
+  while ((pos = user_input.find("'", pos)) != std::string::npos) {
+    user_input.replace(pos, 1, "'\\''");
+    pos += 4;
+  }
+  user_input = ADD_QUOTE + user_input + ADD_QUOTE;
 }
 
 }  //  namespace wifi
