@@ -60,19 +60,21 @@ const char kMute[] = "audio.manager.mute";
 const char kMicMute[] = "audio.manager.mic_mute";
 const char kMicMuteGPIO[] = "audio.manager.mic_mute_gpio";
 
-#define RolesCount 6
-const char kTriggerRole[RolesCount][25] = {"trigger_role_music",
+#define RolesCount 7
+const char kTriggerRole[RolesCount][50] = {"trigger_role_music",
     "trigger_role_call",
     "trigger_role_tone",
     "trigger_role_cue",
     "trigger_role_alarm",
-    "trigger_role_voiceui"};
-const char kActiveRole[RolesCount][40] = {"audio.manager.active_role_music",
+    "trigger_role_voiceui",
+    "trigger_role_voice-ui-session"};
+const char kActiveRole[RolesCount][50] = {"audio.manager.active_role_music",
     "audio.manager.active_role_call",
     "audio.manager.active_role_tone",
     "audio.manager.active_role_cue",
     "audio.manager.active_role_alarm",
-    "audio.manager.active_role_voiceui"};
+    "audio.manager.active_role_voiceui",
+    "audio.manager.active_role_voice-ui-session"};
 
 const char kExclusiveRoleCount[] = "audio.manager.exclusive_role.count";
 const char kExclusiveRole[] = "audio.manager.exclusive_role";
@@ -131,6 +133,9 @@ class GlobalController : public adk::audiomanager::IController {
     void HandleAudioVolumeDown(const AdkMessage &command);
     void HandleAudioMicMuteSet(const AdkMessage &command);
     void HandleAudioMicMuteToggle(const AdkMessage &command);
+    void HandleVoiceuiListening(const AdkMessage &command);
+    void HandleVoiceuiSpeechDone(const AdkMessage &command);
+    void HandleVoiceuiIdle(const AdkMessage &command);
 
     double db_volume_;
     bool db_mute_;
@@ -146,6 +151,9 @@ class GlobalController : public adk::audiomanager::IController {
     void AudioVolumeDown(double step);
     void AudioMicMuteSet(bool mute);
     void AudioMicMuteToggle();
+    void VoiceuiListening();
+    void VoiceuiSpeechDone();
+    void VoiceuiIdle();
 
     void UpdateVolumeChange(double volume);
     void UpdateMuteChange(bool mute);
@@ -169,6 +177,7 @@ class GlobalController : public adk::audiomanager::IController {
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
     std::map<std::string, std::vector<std::string>> role_mix_map_, role_duck_map_, role_cork_map_, role_ignore_map_;
+    uint32_t voiceui_session_loopback_id_ = PA_INVALID_INDEX;
     std::string module_role_exclusive_, module_role_duck_, module_role_cork_, module_role_ignore_, module_role_mix_;
     std::vector<uint32_t> module_list_, unload_module_list_;
 
@@ -202,6 +211,7 @@ class GlobalController : public adk::audiomanager::IController {
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
     static void success_cb(pa_context *c, int success, void *userdata);
     static void pa_module_info_cb(pa_context *c, const pa_module_info *i, int eol, void *userdata);
+    static void load_module_loopback_cb(pa_context *c, uint32_t idx, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_
