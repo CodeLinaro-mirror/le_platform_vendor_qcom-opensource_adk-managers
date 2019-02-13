@@ -28,6 +28,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "system-manager.h"
+#include <unistd.h>
 #include <string>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
@@ -67,33 +68,64 @@ bool SystemManager::Start() {
     return true;
 }
 
+/*
+ * creates a second process, and calls the named application
+ * returns True if success, False if failed to fork, quits if exec fails
+ */
+static bool fork_and_exec(const char* path, const char* name, std::vector<const char*> vec_args) {
+    pid_t pid;
+    pid = fork();
+
+    // check which process we are
+    if (pid == -1) {
+        // failed to fork
+        return false;
+    } else if (pid == 0) {
+        // child process
+        // build the argument array for the exec call
+        vec_args.insert(vec_args.begin(), name);
+        vec_args.push_back(NULL);
+        execv(path, (char**)&vec_args[0]);
+        // if execv fails, exit the child process
+        ADK_LOG_ERROR("Could not exec");
+        std::exit(0);
+    } else {
+        // parent process
+        return true;
+    }
+
+    return false;
+}
+
 // handle the ADK message "system" group messages
 void SystemManager::HandleSystemGroupMsg(const AdkMessage& message) {
     // get the type of the message, and handle accordingly
     switch (message.adk_msg_case()) {
         case AdkMessage::kSystemDeviceReboot: {
             ADK_LOG_INFO("Device reboot");
-            std::string reboot_command = "/sbin/reboot";
+            std::vector<const char*> reboot_args;
 
-            // handle message field
+            // handle display_message field
             if (message.system_device_reboot().has_display_message()) {
                 // Display a message somewhere
             }
 
-            // handle force field
+            // handle force_reboot field
             if (message.system_device_reboot().has_force_reboot()) {
                 if (message.system_device_reboot().force_reboot()) {
-                    reboot_command += " -f";
+                    reboot_args.push_back("-f");
                 }
             }
 
             // reboot the device
-            std::system(reboot_command.c_str());
+            if (!fork_and_exec("/sbin/reboot", "reboot", reboot_args)) {
+                ADK_LOG_DEBUG("fork and exec failed");
+            }
         } break;
 
         case AdkMessage::kSystemDeviceShutdown: {
             ADK_LOG_INFO("Device shutdown");
-            std::string shutdown_command = "/sbin/shutdown";
+            std::vector<const char*> shutdown_args;
 
             // handle message field
             if (message.system_device_shutdown().has_display_message()) {
@@ -102,13 +134,15 @@ void SystemManager::HandleSystemGroupMsg(const AdkMessage& message) {
 
             // handle the time field
             if (message.system_device_shutdown().has_delay_time()) {
-                shutdown_command += " " + message.system_device_shutdown().delay_time();
+                shutdown_args.push_back(message.system_device_shutdown().delay_time().c_str());
             } else {
-                shutdown_command += " now ";
+                shutdown_args.push_back("now");
             }
 
             // shutdown the device
-            std::system(shutdown_command.c_str());
+            if (!fork_and_exec("/sbin/shutdown", "shutdown", shutdown_args)) {
+                ADK_LOG_DEBUG("fork and exec failed");
+            }
         } break;
     }
 }
