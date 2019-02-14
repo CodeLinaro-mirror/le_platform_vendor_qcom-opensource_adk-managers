@@ -77,6 +77,7 @@ target_link_libraries (
   ${ADK_MEDIAPLAYER_LIBRARIES}
   ${ADK_MESSAGE_SERVICE_LIBRARIES}
   paqtieffect
+  paqtiloopback
 )
 
 target_include_directories(
