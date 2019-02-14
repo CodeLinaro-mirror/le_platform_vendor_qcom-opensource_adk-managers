@@ -33,11 +33,15 @@
 
 #include <condition_variable>
 #include <regex>
+#include <thread>
 #include <tuple>
 
 DeviceController::DeviceController(
     adk::audiomanager::IAudioManager &audio_manager)
-    : audio_manager_(audio_manager), io_event_handler_(audio_manager, *this), arm_loopback_(*this) {
+    : audio_manager_(audio_manager)
+    , io_event_handler_(audio_manager, *this)
+    , arm_loopback_(*this)
+    , dsp_loopback_(*this) {
 }
 
 void DeviceController::Init() {
@@ -114,6 +118,14 @@ void DeviceController::Init() {
         is_auto_switch_ = true;
     }
 
+    // Arm loopback if dolby dts enabled or else dsp loopback
+    if (audio_manager_.Load(kIsDtsDolby, &isDtsDolby_))
+        ADK_LOG_INFO("Dolby dts is %s\n", (isDtsDolby_ ? "enabled" : "disabled"));
+    else {
+        ADK_LOG_INFO("Unable to load dolby dts value from database\n");
+        isDtsDolby_ = true;
+    }
+
     //Predict the Mode for current Sink configuration + selected source
     LoopbackMode mode = LoopbackMode::DSP;
     if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
@@ -131,7 +143,7 @@ void DeviceController::Init() {
         } break;
     }
 
-    isAllplay_ = true;
+    isAllplay_ = false;
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
 
@@ -145,6 +157,7 @@ void DeviceController::Init() {
 
 void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(player_changed_event_key);
+    dsp_loopback_.Deinit();
     PAQuit();
 }
 
@@ -195,13 +208,17 @@ void DeviceController::UpdateSource(std::string src_name) {
 
     switch (mode) {
         case LoopbackMode::ARM: {
-            // dsp_loopback_.TeardownLoopback();
+            ADK_LOG_INFO("inside arm loopback\n");
+            active_mode_ = mode;
+            dsp_loopback_.TeardownLoopback();
             arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
         } break;
 
         case LoopbackMode::DSP: {
+            ADK_LOG_INFO("inside dsp loopback\n");
+            active_mode_ = mode;
             arm_loopback_.TeardownLoopback();
-            // dsp_loopback_.CreateLoopback();
+            dsp_loopback_.CreateLoopback(src_name, GetSelectedSinks());
         } break;
     }
 
@@ -345,6 +362,7 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
 
 pa_context *DeviceController::GetPAContext() {
     if (bPAReady_) {
+        ADK_LOG_INFO("returning context from DC\n");
         return context_;
     }
     return NULL;
@@ -368,14 +386,17 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_SETTING_NAME:
             break;
 
-        case PA_CONTEXT_READY:
+        case PA_CONTEXT_READY: {
             ADK_LOG_INFO("PulseAudio connection established\n");
             dc->bPAReady_ = true;
             pa_operation_unref(pa_context_subscribe(
                 dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
             pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb,
                 userdata);
-            break;
+            ADK_LOG_INFO("calling dsp loopback init\n");
+            std::thread th(&DSPLoopback::Init, &dc->dsp_loopback_);
+            th.detach();
+        } break;
 
         case PA_CONTEXT_TERMINATED:
             dc->PAQuit(0);
@@ -516,8 +537,11 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
 void DeviceController::OnSinkInputCreated(uint32_t idx) {
     ADK_LOG_INFO("Inside OnSinkInputCreated and id is %u\n", idx);
     if (active_mode_ == LoopbackMode::ARM) {
-        ADK_LOG_INFO("Sink input event change : ARM\n");
+        ADK_LOG_INFO("Sink input event new : ARM\n");
         pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
+    } else if (active_mode_ == LoopbackMode::DSP) {
+        ADK_LOG_ERROR("Sink input event new : DSP");
+        pa_context_get_sink_input_info(context_, idx, DSPLoopback::sink_input_info_cb, &dsp_loopback_);
     }
 }
 
@@ -526,6 +550,9 @@ void DeviceController::OnSinkInputChanged(uint32_t idx) {
     if (active_mode_ == LoopbackMode::ARM) {
         ADK_LOG_INFO("Sink input event change : ARM\n");
         pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
+    } else if (active_mode_ == LoopbackMode::DSP) {
+        ADK_LOG_ERROR("Sink input event change : DSP");
+        pa_context_get_sink_input_info(context_, idx, DSPLoopback::sink_input_info_cb, &dsp_loopback_);
     }
 }
 

@@ -42,6 +42,7 @@
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
 #include "device-arm-loopback.h"
+#include "device-dsp-loopback.h"
 #include "device-ioevents-handler.h"
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
@@ -57,6 +58,7 @@ static constexpr const char kSelectedSinksCount[] = "audio.manager.selected_sink
 static constexpr const char kSelectedSinks[] = "audio.manager.selected_sinks";
 static constexpr const char kSelectedSinkName[] = "selected_sink_name";
 static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
+static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
 
 enum class BtMode {
     SPLIT = 0,
@@ -98,7 +100,7 @@ class DeviceController : public adk::audiomanager::IController {
     IOEventsHandler io_event_handler_;
 
     LoopbackMode active_mode_;
-    //DSPLoopback dsp_loopback_;
+    DSPLoopback dsp_loopback_;
     ARMLoopback arm_loopback_;
 
     //PulseClient pulse_client_;
