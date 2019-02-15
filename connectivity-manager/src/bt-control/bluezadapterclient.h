@@ -89,6 +89,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
         adapter_->get_property<Interfaces::Adapter1::Properties::Alias>();
     properties.powered =
         adapter_->get_property<Interfaces::Adapter1::Properties::Powered>();
+    properties.splitmode =
+        adapter_->get_property<Interfaces::Adapter1::Properties::SplitMode>();
     properties.discovering =
         adapter_->get_property<Interfaces::Adapter1::Properties::Discovering>();
     properties.discoverable =
@@ -157,6 +159,16 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
       core::dbus::Property<Interfaces::Adapter1::Properties::Powered>>
   Powered() {
     return properties.powered;
+  }
+
+  /** @fn SplitMode
+   *  @brief Get pointer for BT device SplitMode property.
+   *  @returns BT device Powered pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::SplitMode>>
+  SplitMode() {
+    return properties.splitmode;
   }
 
   /** @fn Discovering
@@ -276,6 +288,16 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     return properties.powered->get();
   }
 
+  /** @fn SetSplitMode
+   *  @brief Set A2DP split mode
+   *  @param value value to set
+   *  @returns None
+   */
+  inline void SetSplitMode(bool value) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: %d", value);
+    properties.splitmode->set(value);
+  }
+
   /** @fn SetDiscoverable
    *  @brief Set BlueZ discoverable flag
    *  @param value value to set
@@ -382,6 +404,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     std::shared_ptr<
         core::dbus::Property<Interfaces::Adapter1::Properties::Powered>>
         powered;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::SplitMode>>
+        splitmode;
     std::shared_ptr<
         core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
         discovering;
