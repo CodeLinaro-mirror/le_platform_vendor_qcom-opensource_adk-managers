@@ -94,6 +94,8 @@ bool ZigbeeControl::Initialise() {
             return false;
         }
         if (self_->zigbee_config_.persistent_data_available()) {
+            // If the persistent data is loaded then set the coordinator flag
+            is_coordinator_ = true;
             if (!self_->zigbee_config_.GetGroups(&group_map_)) {
                 ADK_LOG_ERROR("Could not get group map");
             }
@@ -201,6 +203,8 @@ void ZigbeeControl::HandleQapiFormed(QapiCallbackData *callback_data) {
     auto formed_net = message.mutable_connectivity_zigbee_network_formed();
     formed_net->set_status(formed_data->status_);
     formed_net->set_channel(formed_data->channel_number_);
+    // If the status response is QAPI_OK then the device has formed a network and is now the coordinator.
+    is_coordinator_ = (formed_data->status_ == QAPI_OK);
     self_->message_service_->Send(message);
 }
 
@@ -564,6 +568,8 @@ void ZigbeeControl::HandleDisable(const msg::AdkMessage &message) {
             if (self_->qapi_control_->Stop()) {
                 status = true;
                 is_zigbee_enabled_ = false;
+                // If zigbee is disabled then reset coordinator flag
+                is_coordinator_ = false;
             } else {
                 ADK_LOG_ERROR("Could not stop qapi zigbee");
             }
