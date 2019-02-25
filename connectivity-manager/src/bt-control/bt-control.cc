@@ -314,7 +314,14 @@ void BTControl::Private::BTControlRXThread() {
         //  TBD: get the current list of GetManagedObjects from BT-daemon using
         //  UpdateGetManagedObjects();
 
-        if (adapter_interface->GetPowered()) {
+        bool powered;
+        if (!adapter_interface->GetPowered(&powered)) {
+          ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
+          SendBTErrorResponse("bt_daemon_GetPowered_call_failed", "");
+          break;
+        }
+
+        if (powered) {
           ADK_LOG_DEBUG("BTControl::BT already enabled in BT-daemon");
 
           InitialiseBTWhenEnabled();
@@ -348,7 +355,14 @@ void BTControl::Private::BTControlRXThread() {
       case CONNECTIVITY_BT_DISABLE_CMD: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disable command");
 
-        if (!adapter_interface->GetPowered()) {
+        bool powered;
+        if (!adapter_interface->GetPowered(&powered)) {
+          ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
+          SendBTErrorResponse("bt_daemon_GetPowered_call_failed", "");
+          break;
+        }
+
+        if (!powered) {
           ADK_LOG_DEBUG("BTControl::BT already disabled in BT-daemon");
 
           //  Set BT as disabled

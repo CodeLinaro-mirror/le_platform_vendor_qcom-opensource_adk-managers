@@ -281,11 +281,22 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
   /** @fn GetPowered
    *  @brief Get BlueZ powered flag
-   *  @returns current value of the BlueZ powered flag.
+   *  @param powered Pointer to return the powered status
+   *  @returns true if Powered property is retrieved successfully,
+   *           else returns false.
    */
-  inline bool GetPowered() {
+  inline bool GetPowered(bool *powered) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetPowered -->");
-    return properties.powered->get();
+
+    assert(powered != nullptr);
+
+    try {
+      *powered = properties.powered->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetPowered: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetSplitMode
