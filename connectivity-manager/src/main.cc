@@ -41,7 +41,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
-
 int main(void) {
   ADK_LOG_DEBUG("Connectivity Manager starting");
 
@@ -50,8 +49,8 @@ int main(void) {
   // object will allow this program to exit gracefully when intercepting
   // those signals.
   auto signaltrap = core::posix::trap_signals_for_process(
-    { core::posix::Signal::sig_int,
-      core::posix::Signal::sig_term });
+      {core::posix::Signal::sig_int, core::posix::Signal::sig_term,
+       core::posix::Signal::sig_hup});
 
   // Register a callback function with the signaltrap object to be notified
   // whenever one of the blocked signals raised by the operating system

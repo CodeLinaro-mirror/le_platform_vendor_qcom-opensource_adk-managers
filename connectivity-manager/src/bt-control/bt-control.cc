@@ -101,8 +101,11 @@ class BTControl::Private {
   //  from Connectivity Manager
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
 
+  // Message listener thread for processing commands from the connectivity queue
+  std::thread rx_thread_;
+
   //  Connectivity Manager object for sending status signals
-  std::shared_ptr<AdkMessageService> message_service_;
+  AdkMessageService *message_service_;
 
   //  System bus pointer
   dbus::Bus::Ptr bus_ptr;
@@ -206,6 +209,11 @@ BTControl::BTControl(
 BTControl::~BTControl() {
   ADK_LOG_DEBUG("BTControl::BTControl~");
 
+  if (data_->rx_thread_.joinable()) {
+    ADK_LOG_ERROR("BTControl::Destructor called before stopping RX thread");
+    Stop();
+  }
+
   //  Delete the device_data entries which were created dynamically
   //  when device interfaces were added
   DeviceData::iterator it = data_->device_data.begin();
@@ -271,9 +279,8 @@ bool BTControl::Init() {
   // Register for the callbacks from BT-daemon over D-bus
   data_->RegisterAdapterCallbacks();
 
-  // Start BT Control thread
-  auto btControlThread_ = std::thread([this]() { data_->BTControlRXThread(); });
-  btControlThread_.detach();
+  // Start BT Control listener thread
+  data_->rx_thread_ = std::thread([this]() { data_->BTControlRXThread(); });
 
   // Enable BT after a reset
   if (data_->BTEnabledInConfig()) {
@@ -288,13 +295,26 @@ bool BTControl::Init() {
   return true;
 }
 
+void BTControl::Stop() {
+  // Send exit command to RX thread
+  ConnectivityCommand connectivity_command;
+  connectivity_command.command = CONNECTIVITY_MANAGER_EXIT_CMD;
+  data_->connectivity_queue->add(connectivity_command);
+
+  // Wait for thread to exit
+  if (data_->rx_thread_.joinable()) {
+    data_->rx_thread_.join();
+  }
+}
+
 void BTControl::Private::BTControlRXThread() {
   ADK_LOG_DEBUG("BTControl::BTControlRXThread()");
 
   ConnectivityCommand received_command;
+  bool running = true;
 
   //  Wait for the BT control messages in the connectivityQueue
-  while (1) {
+  while (running) {
     //  Get the input BT control commands from the connectivity queue
     received_command = connectivity_queue->remove();
 
@@ -302,11 +322,14 @@ void BTControl::Private::BTControlRXThread() {
                    received_command.command);
 
     switch (received_command.command) {
-      case CONNECTIVITY_INIT_MESSAGE_QUEUE_CMD: {
-        //  This is generated as the message queue is initialised.
-        //  No need to process this.
-        break;
+
+      // Exit command from connectivity manager (internal)
+      case CONNECTIVITY_MANAGER_EXIT_CMD: {
+        ADK_LOG_DEBUG("BTControl::Exit command");
+        running = false;
       }
+      break;
+
       //  Enable BT
       case CONNECTIVITY_BT_ENABLE_CMD: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT enable command");
@@ -351,6 +374,7 @@ void BTControl::Private::BTControlRXThread() {
         //  The response is sent when the BT-daemon changes the "Powered" state.
         break;
       }
+
       //  Disable BT
       case CONNECTIVITY_BT_DISABLE_CMD: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disable command");
@@ -1137,6 +1161,7 @@ void BTControl::Private::BTControlRXThread() {
         break;
     }
   }
+  ADK_LOG_DEBUG("BTControl::RxThread exiting");
 }
 //   Private methods
 

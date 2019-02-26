@@ -71,12 +71,15 @@ class WiFiControl::Private {
   Private(AdkMessageService *connectivity,
           std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
       : message_service_(connectivity), connectivity_queue(queue) {}
-  //  Connectivity queue over which the BT control receives Messages
-  //  from Connectivity Manager
+  // Connectivity queue over which the Wifi control receives Messages from
+  // Connectivity Manager
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
 
+  // Message listener thread for processing commands from the connectivity queue
+  std::thread rx_thread_;
+
   //  Connectivity Manager object for sending status signals
-  std::shared_ptr<AdkMessageService> message_service_;
+  AdkMessageService *message_service_;
 
   //  QCMAP Control object
   std::unique_ptr<QCMAPControl> qcmap_control;
@@ -250,6 +253,10 @@ WiFiControl::WiFiControl(
 }
 
 WiFiControl::~WiFiControl() {
+  if (data_->rx_thread_.joinable()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Destructor called before stopping RX thread");
+    Stop();
+  }
   ADK_LOG_DEBUG("Wi-Fi-Control::WiFiControl Ended()");
 }
 
@@ -289,9 +296,7 @@ bool WiFiControl::Init() {
       adk::Connectivity::keys::wifi::kWiFiSTAConnectTimeout);
 
   //  Start Wi-Fi Control listener thread
-  auto workerthread_ = std::thread([this]() { data_->WiFiControlRXThread(); });
-
-  workerthread_.detach();
+  data_->rx_thread_ = std::thread([this]() { data_->WiFiControlRXThread(); });
 
   if (!data_->qcmap_control->QCMAPControlStatus()) {
     ADK_LOG_ERROR("Wi-Fi-Control::Failed to setup QCMAP Control");
@@ -389,15 +394,28 @@ bool WiFiControl::Init() {
   return true;
 }
 
+void WiFiControl::Stop() {
+  // Send exit command to RX thread
+  ConnectivityCommand connectivity_command;
+  connectivity_command.command = CONNECTIVITY_MANAGER_EXIT_CMD;
+  data_->connectivity_queue->add(connectivity_command);
+
+  // Wait for thread to exit
+  if (data_->rx_thread_.joinable()) {
+    data_->rx_thread_.join();
+  }
+}
+
 void WiFiControl::Private::WiFiControlRXThread() {
   ADK_LOG_INFO("Wi-Fi-Control::WiFiControlRXThread()");
 
   ConnectivityCommand received_command;
   bool onboarded;
   bool wifi_enabled;
+  bool running = true;
 
   //  Wait for the Wi-Fi control messages in the connectivityQueue
-  while (1) {
+  while (running) {
     //  Get the input Wi-Fi control commands from the connectivity queue
     received_command = connectivity_queue->remove();
 
@@ -412,10 +430,12 @@ void WiFiControl::Private::WiFiControlRXThread() {
     }
 
     switch (received_command.command) {
-      case CONNECTIVITY_INIT_MESSAGE_QUEUE_CMD:
+
+      // Exit command from connectivity manager (internal)
+      case CONNECTIVITY_MANAGER_EXIT_CMD:
       {
-        //  This is generated when the message queue is initialised.
-        //  No need to process this.
+        ADK_LOG_DEBUG("Wi-Fi-Control::Exit command");
+        running = false;
       }
       break;
 
@@ -1087,6 +1107,7 @@ void WiFiControl::Private::WiFiControlRXThread() {
       }
     }
   }
+  ADK_LOG_DEBUG("Wi-Fi-Control::RxThread exiting");
 }
 
 //  Get Wi-Fi enabled state

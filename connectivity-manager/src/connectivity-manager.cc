@@ -77,6 +77,12 @@ struct adk::ConnectivityManager::Private {
   // BT control object
   std::unique_ptr<adk::connectivity::bluetooth::BTControl> bt_control;
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
+
+  // ADK IPC signal listener
+  bool StartSignalListeners();
+
+  // ADK IPC signal emitter.
+  bool StartServerService();
 };
 
 
@@ -88,19 +94,24 @@ bool adk::ConnectivityManager::Start()
 {
     data_->proto_service_.Initialise();
 
-    StartServerService();
-    StartSignalListeners();
+    data_->StartServerService();
+    data_->StartSignalListeners();
 
     return true;
 }
 
 //  TO-DO: stop signal listener and emitter
 void adk::ConnectivityManager::Stop() {
-#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+  data_->wifi_control->Stop();
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
+  data_->bt_control->Stop();
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
+
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
   if (data_->zigbee_control->Stop())
   {
-   ADK_LOG_INFO("zigbee_control.Stop() SUCCESS");
+    ADK_LOG_INFO("zigbee_control.Stop() SUCCESS");
   }
 #endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
@@ -109,30 +120,29 @@ void adk::ConnectivityManager::Stop() {
 adk::ConnectivityManager::ConnectivityManager() : data_(new Private()) {}
 
 //  Handle connectivity commands received over ADK IPC
-bool adk::ConnectivityManager::StartServerService() {
+bool adk::ConnectivityManager::Private::StartServerService() {
 
   ADK_LOG_DEBUG("Connectivity-Manager::StartServerService()");
 
   //  Message queue between connectivity-manager and Wi-Fi control thread
-  data_->wifi_control_queue =
-                   std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
-  data_->wifi_control_queue->set_size(CONNECTIVITY_WIFI_MESSAGE_QUEUE_LENGTH);
+  wifi_control_queue =
+      std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
 
   //  Start Wi-Fi control
-  data_->wifi_control =
-      std::unique_ptr<adk::connectivity::wifi::WiFiControl>(
-          new adk::connectivity::wifi::WiFiControl(&data_->proto_service_, data_->wifi_control_queue));
+  wifi_control = std::unique_ptr<adk::connectivity::wifi::WiFiControl>(
+      new adk::connectivity::wifi::WiFiControl(&proto_service_,
+                                               wifi_control_queue));
 
   //  Initialise Wi-Fi control
-  if (!data_->wifi_control->Init()) {
+  if (!wifi_control->Init()) {
     ADK_LOG_ERROR("Wi-Fi-Control::init failed");
   }
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
-  data_->zigbee_control = std::unique_ptr<adk::connectivity::ZigbeeControl>(
-        new adk::connectivity::ZigbeeControl(&data_->proto_service_));
+  zigbee_control = std::unique_ptr<adk::connectivity::ZigbeeControl>(
+      new adk::connectivity::ZigbeeControl(&proto_service_));
 
-  if (!data_->zigbee_control->Initialise()) {
+  if (!zigbee_control->Initialise()) {
     ADK_LOG_ERROR("ZigbeeControl::init failed");
   }
 #endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
@@ -140,16 +150,15 @@ bool adk::ConnectivityManager::StartServerService() {
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
 
   // Message queue between connectivity-manager and BT control thread
-  data_->bt_control_queue =
-             std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
-  data_->bt_control_queue->set_size(CONNECTIVITY_BT_MESSAGE_QUEUE_LENGTH);
+  bt_control_queue = std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
 
   // Start BT control
-  data_->bt_control =
-      std::unique_ptr<adk::connectivity::bluetooth::BTControl>(new adk::connectivity::bluetooth::BTControl(&data_->proto_service_, data_->bt_control_queue));  //  NO LINT
+  bt_control = std::unique_ptr<adk::connectivity::bluetooth::BTControl>(
+      new adk::connectivity::bluetooth::BTControl(
+          &proto_service_, bt_control_queue));  //  NO LINT
 
   // Initialise BT control
-  if (!data_->bt_control->Init()) {
+  if (!bt_control->Init()) {
     ADK_LOG_ERROR("BT-Control::init failed");
   }
 
@@ -158,245 +167,268 @@ bool adk::ConnectivityManager::StartServerService() {
 }
 
 //  Handle connectivity commands received over ADK IPC
-bool adk::ConnectivityManager::StartSignalListeners() {
+bool adk::ConnectivityManager::Private::StartSignalListeners() {
   ADK_LOG_DEBUG("ConnectivityManager::StartSignalListeners()");
 
 
   ADK_LOG_DEBUG("ConnectivityManagerRX::SubscribeSignalListeners() waiting ");
 
-  if (data_->wifi_control != nullptr && data_->wifi_control_queue != nullptr) {
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiOnboard,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_ONBOARD_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+  if (wifi_control != nullptr && wifi_control_queue != nullptr) {
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiOnboard,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_ONBOARD_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiEnable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_ENABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiEnable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_ENABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiDisable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_DISABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiDisable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_DISABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiScan,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_SCAN_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiScan,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_SCAN_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiConnect,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_CONNECT_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiConnect,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_CONNECT_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiCompleteonboarding,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_COMPLETE_ONBOARDING;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiCompleteonboarding,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_COMPLETE_ONBOARDING;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanonboardingstart,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_ONBOARDING_START;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanonboardingstart,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_ONBOARDING_START;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstartlead,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_START_LEAD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstartlead,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_START_LEAD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanonboardingstop,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanonboardingstop,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlangetcredentials,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlangetcredentials,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstartslave,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_START_SLAVE;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstartslave,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_START_SLAVE;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
-
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstop,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_WIFI_MLAN_STOP;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->wifi_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityWifiMlanstop,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_WIFI_MLAN_STOP;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue->add(connectivity_command);
+                             });
 
   } else {
     ADK_LOG_ERROR("WiFi control not initialised, not subscribing to WiFi adk messages");
   }
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
  // BT commands - forwarded to BT message queue
-  if (data_->bt_control != nullptr && data_->bt_control_queue != nullptr) {
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtEnable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_ENABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+  if (bt_control != nullptr && bt_control_queue != nullptr) {
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtEnable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_ENABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtDisable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_DISABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtDisable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_DISABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtScanstart,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_START_SCAN_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtScanstart,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_START_SCAN_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtScanstop,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_STOP_SCAN_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtScanstop,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_STOP_SCAN_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtPair,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_PAIR_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtPair,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_PAIR_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtConnect,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_CONNECT_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtConnect,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_CONNECT_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtDisconnect,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_DISCONNECT_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtDisconnect,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_DISCONNECT_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtClearpairedlist,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_CLEAR_PAIRED_LIST_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtClearpairedlist,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_CLEAR_PAIRED_LIST_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtUnpair,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_UNPAIR_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtUnpair,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_UNPAIR_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtSetdiscoverable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_SET_DISCOVERABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtSetdiscoverable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_SET_DISCOVERABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtGetpairedlist,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_GET_PAIRED_LIST_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtGetpairedlist,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_GET_PAIRED_LIST_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtGetstate,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_GET_STATE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                           });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtGetstate,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_GET_STATE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
 
-
-    data_->proto_service_.Subscribe(AdkMessage::kConnectivityBtExitdiscoverable,
-                                   [this](adk::msg::AdkMessage& command) {
-                                             command.PrintDebugString();
-                                             ConnectivityCommand connectivity_command;
-                                             connectivity_command.command = CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD;
-                                             connectivity_command.payload_adk_ipc = command;
-                                             data_->bt_control_queue->add(connectivity_command);
-                                       });
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtExitdiscoverable,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue->add(connectivity_command);
+                             });
   } else {
     ADK_LOG_ERROR("BT control not initialised, not subscribing to BT adk messages");
   }

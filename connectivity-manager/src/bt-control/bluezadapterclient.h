@@ -107,6 +107,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   ~BluezAdapterClient() {
     ADK_LOG_DEBUG("BluezAdapterClient::~BluezAdapterClient()");
     access_bus()->stop();
+    if (dbus_systemlistener_.joinable()) {
+      dbus_systemlistener_.join();
+    }
   }
 
   /** @fn Init
@@ -116,8 +119,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   void Init() {
     ADK_LOG_DEBUG("BluezAdapterClient::Init -->");
 
-    std::thread dbus_systemlistener{std::bind(&dbus::Bus::run, access_bus())};
-    dbus_systemlistener.detach();
+    dbus_systemlistener_ = std::thread(std::bind(&dbus::Bus::run, access_bus()));
     ADK_LOG_DEBUG("BluezAdapterClient::Init <--");
   }
 
@@ -437,6 +439,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
   core::dbus::Object::Ptr object_manager_;
   core::dbus::Object::Ptr adapter_;
+  std::thread dbus_systemlistener_;
 };
 }  // namespace bluetooth
 }  // namespace connectivity

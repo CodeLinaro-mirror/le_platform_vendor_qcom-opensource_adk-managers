@@ -45,7 +45,7 @@ namespace connectivity {
 struct ZigbeeControl::Private {
     explicit Private(AdkMessageService *message_service)
         : message_service_(message_service) {}
-    std::shared_ptr<AdkMessageService> message_service_;
+    AdkMessageService *message_service_;
     std::shared_ptr<QapiControl> qapi_control_;
     std::list<ZigbeeDevice> device_list;
     ZigbeeConfig zigbee_config_;

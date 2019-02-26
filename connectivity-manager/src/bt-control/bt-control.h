@@ -65,10 +65,15 @@ class BTControl {
   ~BTControl();
 
   /** @fn Init
-   *  @brief Initialise the BT control.
+   *  @brief Initialise the BT control, start message listener thread.
    *  @returns true if init is successful, else returns false.
    */
   bool Init();
+
+  /**
+   * @brief Shut down BT control, wait for message listener thread to exit.
+   */
+  void Stop();
 
  private:
   // Private data
