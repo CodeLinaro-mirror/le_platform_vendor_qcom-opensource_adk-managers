@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -38,6 +38,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 #include <tuple>
 
+#include <adk/wakelock.h>
 #include "adk/log.h"
 #include "adk/message-service/adk-message-service.h"
 #include "button-config.h"
@@ -182,13 +183,17 @@ void ButtonManager::Private::EventHandler() {
   struct input_event event;
   while (running_) {
     // Block until poll() detects activity on a file descriptor
+    system_wake_lock_toggle(false, kWakelockThread, 0);
     if (file_system_->Poll(poll_fds, num_poll_fds, -1) <= 0) {
       // Error - probably a signal interrupt so break out
       ADK_LOG_WARNING("poll failed errno = %d", errno);
       break;
     }
 
-    // Activity detected, check if it was triggered by the self-pipe
+    // Activity detected, acquire the wakelock
+    system_wake_lock_toggle(true, kWakelockThread, 0);
+
+    // check if it was triggered by the self-pipe
     if (poll_fds[kPollSelfPipe].revents & POLLIN) {
       // It was, read all data out of the pipe in a loop then exit cleanly
       uint8_t byte;
@@ -237,7 +242,6 @@ void ButtonManager::Private::EventHandler() {
   for (auto& input_device : input_devices_) {
     if (file_system_->Close(input_device) < 0) {
       ADK_LOG_ERROR("Error closing file descriptor: %d", input_device);
-      exit(EXIT_FAILURE);
     }
   }
 
@@ -245,9 +249,11 @@ void ButtonManager::Private::EventHandler() {
   for (int i = 0; i < posix::kPipeSize; i++) {
     if (file_system_->Close(self_pipe_[i]) < 0) {
       ADK_LOG_ERROR("Error closing self-pipe descriptor: %d", self_pipe_[i]);
-      exit(EXIT_FAILURE);
     }
   }
+
+  // release the wakelock
+  system_wake_lock_toggle(false, kWakelockThread, 0);
 }
 
 bool ButtonManager::Stop() {

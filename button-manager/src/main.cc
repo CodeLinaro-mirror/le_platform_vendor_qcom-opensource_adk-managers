@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -27,29 +27,43 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-
-
 #include <csignal>
 #include <iostream>
 
+#include <adk/wakelock.h>
 #include "adk/log.h"
 #include "button-manager.h"
 #include "file-system.h"
 
+static void RemoveAllWakelocks() {
+  system_wake_lock_toggle(false, adk::button::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::button::kWakelockThread, 0);
+}
+
 using adk::button::ButtonManager;
 int main(int, char**) {
+  system_wake_lock_toggle(true, adk::button::kWakelockMain, 0);
+
   // Set up a group of signals that we will block and then later wait for
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
     ADK_LOG_ERROR("Unable to create process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigaddset(&signal_set, SIGINT) < 0) {
     ADK_LOG_ERROR("Unable to add to process signal mask");
+    RemoveAllWakelocks();
+    std::exit(EXIT_FAILURE);
+  }
+  if (sigaddset(&signal_set, SIGTERM) < 0) {
+    ADK_LOG_ERROR("Unable to add to process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
     ADK_LOG_ERROR("Unable to set process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   adk::posix::FileSystem file_system_;
@@ -68,7 +82,9 @@ int main(int, char**) {
   while (waiting_for_signals) {
     // Block until a signal arrives
     int signal_number;
+    system_wake_lock_toggle(false, adk::button::kWakelockMain, 0);
     int error = sigwait(&signal_set, &signal_number);
+    system_wake_lock_toggle(true, adk::button::kWakelockMain, 0);
 
     // Check there was no error
     if (error) {
@@ -81,6 +97,7 @@ int main(int, char**) {
     // Check which signal it was
     switch (signal_number) {
       case SIGINT:
+      case SIGTERM:
         // Exit loop, terminate gracefully
         waiting_for_signals = false;
         break;
@@ -98,6 +115,7 @@ int main(int, char**) {
     success = false;
   }
 
+  RemoveAllWakelocks();
   if (success) {
     return EXIT_SUCCESS;
   } else {
