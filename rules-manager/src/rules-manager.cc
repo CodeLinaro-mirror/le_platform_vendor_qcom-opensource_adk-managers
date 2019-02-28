@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -40,6 +40,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "msgqueue.h"
 #include "rules-manager-config.h"
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
@@ -112,6 +113,9 @@ bool RulesManager::Start() {
 
     self_->message_service_.Subscribe(
         msg_case, [this, signal](AdkMessage& dbus_received_message) {
+          // acquire the wakelock
+          system_wake_lock_toggle(true, kWakelockThread, 0);
+
           ADK_Message_signal handle_message;
           handle_message.adk_messsage_ = dbus_received_message;
           handle_message.rule_list_ = signal.rule_list_;
@@ -138,6 +142,7 @@ void RulesManager::WorkerEmitterThread() {
   bool quit = false;
   while (!quit) {
     // Process any signals arriving to the event Q
+    system_wake_lock_toggle(false, kWakelockThread, 0);
     auto event = self_->m_eventQ_.remove();
     if (event.stop_) {
       quit = true;
@@ -216,6 +221,7 @@ void RulesManager::WorkerEmitterThread() {
     }
   }
   ADK_LOG_INFO("Exiting WorkerEmitterThread");
+  // acquire the wakelock  
 }
 
 // Method to generate emitting message with payload for general rule

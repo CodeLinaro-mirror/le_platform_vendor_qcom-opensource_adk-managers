@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -28,17 +28,27 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <adk/config/config.h>
+#include <adk/wakelock.h>
 #include <adk/log.h>
 #include <unistd.h>
 #include <csignal>
 #include <iostream>
 #include "rules-manager.h"
 
+static void RemoveAllWakelocks() {
+  system_wake_lock_toggle(false, adk::rules::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::rules::kWakelockThread, 0);
+}
+
 using adk::rules::RulesManager;
 int main(int argc, char* argv[]) {
+  // acquire the wakelock
+  system_wake_lock_toggle(true, adk::rules::kWakelockMain, 0);
+
   bool fflag = false;
   std::string foptions;
   int options_char;
+
   while ((options_char = getopt(argc, argv, "f:")) != -1) {
     switch (options_char) {
       case 'f':
@@ -53,14 +63,22 @@ int main(int argc, char* argv[]) {
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
     ADK_LOG_ERROR("Unable to create process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigaddset(&signal_set, SIGINT) < 0) {
     ADK_LOG_ERROR("Unable to add to process signal mask");
+    RemoveAllWakelocks();
+    std::exit(EXIT_FAILURE);
+  }
+  if (sigaddset(&signal_set, SIGTERM) < 0) {
+    ADK_LOG_ERROR("Unable to add to process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
     ADK_LOG_ERROR("ERROR: Unable to set process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   // Instantiate a RulesManagerService Passing a bus pointer wrapper to
@@ -77,7 +95,9 @@ int main(int argc, char* argv[]) {
   while (waiting_for_signals) {
     // Block until a signal arrives
     int signal_number;
+    system_wake_lock_toggle(false, adk::rules::kWakelockMain, 0);
     int error = sigwait(&signal_set, &signal_number);
+    system_wake_lock_toggle(true, adk::rules::kWakelockMain, 0);
 
     // Check there was no error
     if (error) {
@@ -89,6 +109,7 @@ int main(int argc, char* argv[]) {
     // Check which signal it was
     switch (signal_number) {
       case SIGINT:
+      case SIGTERM:
         // Exit loop, terminate gracefully
         waiting_for_signals = false;
         break;
@@ -102,5 +123,8 @@ int main(int argc, char* argv[]) {
   }
 
   rules_manager.Stop();
+
+  // release the wakelocks
+  RemoveAllWakelocks();
   return 0;
 }
