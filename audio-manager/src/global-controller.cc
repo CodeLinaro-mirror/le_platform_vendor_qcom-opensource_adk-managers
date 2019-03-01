@@ -911,8 +911,10 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
         || (strcmp(i->name, "module-role-cork") == 0)
         || (strcmp(i->name, "module-role-ignore") == 0)
         || (strcmp(i->name, "module-role-exclusive") == 0)
-        || (strcmp(i->name, "module-null-source") == 0)
-        || (strcmp(i->name, "module-null-sink") == 0)) {
+        || ((strcmp(i->name, "module-null-source") == 0)
+               && (strcmp(i->argument, "source_name=AM_VoiceUI_session_source") == 0))
+        || ((strcmp(i->name, "module-null-sink") == 0)
+               && (strcmp(i->argument, "sink_name=AM_VoiceUI_session_sink") == 0))) {
         ADK_LOG_INFO("%s previously loaded, Unloading it", i->name);
         gc->unload_module_list_.push_back(i->index);
     }
