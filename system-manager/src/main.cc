@@ -27,14 +27,20 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+#include <adk/wakelock.h>
 #include <adk/config/config.h>
 #include <adk/log.h>
 #include <unistd.h>
 #include <csignal>
 #include "system-manager.h"
 
+static void RemoveAllWakelocks() {
+    system_wake_lock_toggle(false, adk::system::kWakelockMain, 0);
+}
+
 using adk::system::SystemManager;
 int main(int argc, char* argv[]) {
+    system_wake_lock_toggle(true, adk::system::kWakelockMain, 0);
     bool fflag = false;
     std::string foptions;
     int options_char;
@@ -52,14 +58,22 @@ int main(int argc, char* argv[]) {
     sigset_t signal_set;
     if (sigemptyset(&signal_set) < 0) {
         ADK_LOG_ERROR("Unable to create process signal mask");
+        RemoveAllWakelocks();
         std::exit(EXIT_FAILURE);
     }
     if (sigaddset(&signal_set, SIGINT) < 0) {
         ADK_LOG_ERROR("Unable to add to process signal mask");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGTERM) < 0) {
+        ADK_LOG_ERROR("Unable to add to process signal mask");
+        RemoveAllWakelocks();
         std::exit(EXIT_FAILURE);
     }
     if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
         ADK_LOG_ERROR("ERROR: Unable to set process signal mask");
+        RemoveAllWakelocks();
         std::exit(EXIT_FAILURE);
     }
 
@@ -80,7 +94,9 @@ int main(int argc, char* argv[]) {
     while (waiting_for_signals) {
         // Block until a signal arrives
         int signal_number;
+        system_wake_lock_toggle(false, adk::system::kWakelockMain, 0);
         int error = sigwait(&signal_set, &signal_number);
+        system_wake_lock_toggle(true, adk::system::kWakelockMain, 0);
 
         // Check there was no error
         if (error) {
@@ -92,6 +108,7 @@ int main(int argc, char* argv[]) {
         // Check which signal it was
         switch (signal_number) {
             case SIGINT:
+            case SIGTERM:
                 // Exit loop, terminate gracefully
                 waiting_for_signals = false;
                 break;
@@ -105,5 +122,6 @@ int main(int argc, char* argv[]) {
     }
 
     system_manager.Stop();
+    RemoveAllWakelocks();
     return 0;
 }
