@@ -35,7 +35,9 @@ set(COMMON_SOURCES
   src/effect-controller-equalizer.cc
   src/effect-controller-presetreverb.cc
   src/effect-controller-dap.cc
+  src/effect-controller-trumpet.cc
 )
+SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
 
 if(UNIT_TESTS_ENABLED)
   add_definitions(-DUNIT_TESTS)
