@@ -28,6 +28,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "bt-control.h"
+#include "utils/utils.h"
 
 #include <unistd.h>
 #include <assert.h>
@@ -42,6 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/resolver.h>
 #include "config-keys.h"
 
+#include <adk/wakelock.h>
 #include "adk/message-service/adk-message-service.h"
 #include "adk/messages/messages.h"
 
@@ -316,7 +318,9 @@ void BTControl::Private::BTControlRXThread() {
   //  Wait for the BT control messages in the connectivityQueue
   while (running) {
     //  Get the input BT control commands from the connectivity queue
+    system_wake_lock_toggle(false, kWakelockBt, 0);
     received_command = connectivity_queue->remove();
+    system_wake_lock_toggle(true, kWakelockBt, 0);
 
     ADK_LOG_DEBUG("BTControl::BTControlRXThread()::command received: %d",
                    received_command.command);

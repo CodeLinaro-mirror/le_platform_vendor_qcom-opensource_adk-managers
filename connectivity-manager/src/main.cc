@@ -28,6 +28,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "connectivity-manager.h"
+#include "utils/utils.h"
 
 #include "adk/ipc/servicefactory.h"
 
@@ -37,11 +38,21 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 #include <core/posix/signal.h>
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 int main(void) {
+  // acquire a wakelock for main, and clear all the others 
+  // in case we crashed and are restarting
+  system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockBt, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockWifi, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockZigbee, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQapi, 0);
+
   ADK_LOG_DEBUG("Connectivity Manager starting");
 
   // Instantiate a SignalTrap object to handle blocking of the enumerated
@@ -58,6 +69,7 @@ int main(void) {
   // so that this program can perform any required cleanup of the running
   // service before terminating.
   signaltrap->signal_raised().connect([signaltrap](core::posix::Signal) {
+    system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
     signaltrap->stop();
   });
 
@@ -66,11 +78,20 @@ int main(void) {
 
   // Start listening for system incoming signals and block program
   // until signaltrap->stop() is called.
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
   signaltrap->run();
+  system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
 
   connectivity_manager.Stop();
 
   ADK_LOG_DEBUG("Connectivity Manager exiting...");
 
+  // remove all locks
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockBt, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockWifi, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockZigbee, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQapi, 0);
   return EXIT_SUCCESS;
 }

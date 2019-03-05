@@ -32,7 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <functional>
 #include <arpa/inet.h>
 #include <data/QCMAP_Client.h>
+#include "utils/utils.h"
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
@@ -87,6 +89,7 @@ void adk::QCMAPControl::registerWlanInd(bool register_ind) {
 void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
     unsigned int msg_id, void *ind_buf, unsigned int ind_buf_len,
     void *ind_cb_data) {
+  system_wake_lock_toggle(true, adk::connectivity::kWakelockQcmap, 0);
 
   qmi_client_error_type qmi_error;
   ADK_LOG_DEBUG("QCMAPEventHandler: user_handle %d msg_id 0x%x ind_buf_len %d",
@@ -244,6 +247,7 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
       break;
     }
   }
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
 }
 
 bool adk::QCMAPControl::QCMAPControlStatus() {

@@ -33,6 +33,24 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
+namespace adk {
+namespace connectivity {
+// main function
+const std::string kWakelockMain = "adk.connectivity-manager.main";
+
+// Bluetooth thread
+const std::string kWakelockBt  = "adk.connectivity-manager.bt_thread";
+
+// Wifi thread and the qcmap interface
+const std::string kWakelockWifi = "adk.connectivity-manager.wifi_thread";
+const std::string kWakelockQcmap = "adk.connectivity-manager.qcmap";
+
+// Zigbee thread and the qapi
+const std::string kWakelockZigbee = "adk.connectivity-manager.zigbee_thread";
+const std::string kWakelockQapi = "adk.connectivity-manager.qapi";
+}	// namespace connectivity
+}	// namespace adk
+
 void CleanStringForShell(std::string *str);
 bool ExecuteSystem(const char *cmd);
 
