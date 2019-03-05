@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -1028,27 +1028,18 @@ void WiFiControl::Private::WiFiControlRXThread() {
           if (!sta_connected) {
             //  Unconfigured - not connected with homeAP before
 
-            //  Disconnect STA connection by disabling STA mode,
-            //  and then start Onboard-AP again so that onboarding
-            //  can be started again.
-            //  Set STA mode
-            if (qcmap_control->setWlanModeAp()) {
-              ADK_LOG_DEBUG("Wi-Fi-Control::AP mode success");
-            } else {
-              ADK_LOG_ERROR("Wi-Fi-Control::AP mode failed");
-              SendWiFiMLANStopStatus(false);
+            //  Disconnect STA connection with MLAN AP by removing the wpa_supplicant entry
+            if (!UpdateWPASupplicantConfFile("","")) {
+              ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed");
+              SendWiFiOnboardingStatus(false);
               break;
             }
 
-            //  Wi-Fi modes changed, activate Wi-Fi to get it effective
-            if (!ActivateWiFi()) {
-              ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi activate failed");
-              SendWiFiMLANStopStatus(false);
-              break;
-            }
+            // Start the onboarding AP again
+            ConnectivityCommand connectivity_command;
 
-            //  Onboard AP is to be started again when the device restarts
-            SetWiFiOnboardState(false);
+            connectivity_command.command = CONNECTIVITY_WIFI_ONBOARD_CMD;
+            connectivity_queue->add(connectivity_command);
 
           } else {
             //  configured - connected with homeAP before,
