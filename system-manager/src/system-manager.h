@@ -33,6 +33,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace adk {
 namespace system {
+// Wakelock name
+const std::string kWakelockMain = "adk.system-manager.main";
+
 using adk::msg::AdkMessage;
 
 class SystemManager {

@@ -31,6 +31,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 #include <string>
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
@@ -99,6 +100,7 @@ static bool fork_and_exec(const char* path, const char* name, std::vector<const 
 
 // handle the ADK message "system" group messages
 void SystemManager::HandleSystemGroupMsg(const AdkMessage& message) {
+    system_wake_lock_toggle(true, kWakelockMain, 0);
     // get the type of the message, and handle accordingly
     switch (message.adk_msg_case()) {
         case AdkMessage::kSystemDeviceReboot: {
@@ -145,6 +147,7 @@ void SystemManager::HandleSystemGroupMsg(const AdkMessage& message) {
             }
         } break;
     }
+    system_wake_lock_toggle(false, kWakelockMain, 0);
 }
 
 void SystemManager::Stop() {
