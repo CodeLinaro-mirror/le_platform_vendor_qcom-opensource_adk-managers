@@ -260,7 +260,7 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audio
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
     ADK_LOG_INFO("Player name is %s\n", player_name);
-    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0) || (strcmp(player_name, "hdmi-in") == 0)) {
+    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0) || (strcmp(player_name, "hdmi-in") == 0) || (strcmp(player_name, "am_a2dp_sink") == 0)) {
         ADK_LOG_INFO("Player changed for Live Source\n");
     } else {
         ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
@@ -516,11 +516,13 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
             switch (evt_type) {
                 case PA_SUBSCRIPTION_EVENT_NEW:
                     ADK_LOG_INFO("Sink input event new");
-                    dc->OnSinkInputCreated(idx);
+                    pa_operation_unref(pa_context_get_sink_input_info(dc->context_, idx, pa_sink_input_new_cb, userdata));
+                    //dc->OnSinkInputCreated(idx);
                     break;
                 case PA_SUBSCRIPTION_EVENT_CHANGE:
                     ADK_LOG_INFO("Sink input event change");
-                    dc->OnSinkInputChanged(idx);
+                    pa_operation_unref(pa_context_get_sink_input_info(dc->context_, idx, pa_sink_input_change_cb, userdata));
+                    //dc->OnSinkInputChanged(idx);
                     break;
                 case PA_SUBSCRIPTION_EVENT_REMOVE:
                     break;
@@ -534,25 +536,31 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
     }
 }
 
-void DeviceController::OnSinkInputCreated(uint32_t idx) {
-    ADK_LOG_INFO("Inside OnSinkInputCreated and id is %u\n", idx);
-    if (active_mode_ == LoopbackMode::ARM) {
-        ADK_LOG_INFO("Sink input event new : ARM\n");
-        pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
-    } else if (active_mode_ == LoopbackMode::DSP) {
-        ADK_LOG_ERROR("Sink input event new : DSP");
-        pa_context_get_sink_input_info(context_, idx, DSPLoopback::sink_input_info_cb, &dsp_loopback_);
+void DeviceController::pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata) {
+    ADK_LOG_INFO("Called %s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    if (dc->active_mode_ == LoopbackMode::ARM) {
+        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
+    } else {
+        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
     }
 }
 
-void DeviceController::OnSinkInputChanged(uint32_t idx) {
-    ADK_LOG_INFO("Inside OnSinkInputChanged and id is %u\n", idx);
-    if (active_mode_ == LoopbackMode::ARM) {
-        ADK_LOG_INFO("Sink input event change : ARM\n");
-        pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
-    } else if (active_mode_ == LoopbackMode::DSP) {
-        ADK_LOG_ERROR("Sink input event change : DSP");
-        pa_context_get_sink_input_info(context_, idx, DSPLoopback::sink_input_info_cb, &dsp_loopback_);
+void DeviceController::pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata) {
+    ADK_LOG_INFO("Called %s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+
+    if (eol)
+        return;
+
+    if (dc->active_mode_ == LoopbackMode::ARM) {
+        ARMLoopback::sink_input_info_cb(c, si, eol, &dc->arm_loopback_);
+    } else {
+        DSPLoopback::sink_input_info_cb(c, si, eol, &dc->dsp_loopback_);
     }
 }
 
