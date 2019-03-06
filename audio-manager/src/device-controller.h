@@ -130,7 +130,7 @@ class DeviceController : public adk::audiomanager::IController {
     bool is_auto_switch_;
 
     //Runtime Configurations
-    bool isAllplay_;
+    bool isAllplay_ = true;
 
     /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;
@@ -150,14 +150,13 @@ class DeviceController : public adk::audiomanager::IController {
     void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index);
     void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
 
-    void OnSinkInputCreated(uint32_t idx);
-    void OnSinkInputChanged(uint32_t idx);
-
     // These are members so they have access to private members
     static void context_state_callback(pa_context *c, void *userdata);
     static void pa_simple_cb(pa_context *c, int success, void *userdata);
     static void pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t t, uint32_t idx, void *userdata);
     static void pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
+    static void pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
+    static void pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
