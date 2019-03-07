@@ -28,14 +28,15 @@
  */
 
 #include "device-arm-loopback.h"
+#include <thread>
 #include "adk/log.h"
 #include "device-controller.h"
 
 ARMLoopback::ARMLoopback(
     DeviceController &device_controller)
     : device_controller_(device_controller) {
-    sd_bus_open_system(&bus);
-    int r = sd_bus_request_name(bus, "com.qualcomm.qti.adk.audiomanager.devicecontroller.arm", 0);
+    sd_bus_open_system(&bus_);
+    int r = sd_bus_request_name(bus_, "com.qualcomm.qti.adk.audiomanager.devicecontroller.arm", 0);
     if (r < 0) {
         ADK_LOG_INFO("Failed to get name for bus error= %s\n", strerror(-r));
     }
@@ -43,11 +44,11 @@ ARMLoopback::ARMLoopback(
 
 ARMLoopback::~ARMLoopback() {
     TeardownLoopback();
-    sd_bus_unref(bus);
+    sd_bus_unref(bus_);
 }
 
 void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
-    int r;
+    int r = 0;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
     TeardownLoopback();
@@ -57,10 +58,9 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
 
     if (src_name == "linein") {
         // Set the qahw source device active port to the selected port
-        pa_context_set_source_port_by_name(device_controller_.GetPAContext(), "regular0", src_name.c_str(), simple_cb, NULL);
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
-        pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular0 sink_input_properties=media.role=music", load_module_cb, this);
+        WaitForPAOperationComplete(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular-linein sink_input_properties=media.role=music", load_module_cb, this));
     } else if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
@@ -69,7 +69,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
         }
     } else if (src_name == "hdmi-in") {
-        r = sd_bus_call_method(bus,
+        r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
             "org.freedesktop.systemd1.Manager",
@@ -79,11 +79,12 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             "ss",
             "hdmi-player.service",
             "replace");
+        ADK_LOG_INFO("value of return value for Start unit is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue start unit method call for hdmi with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src_name == "spdif-in") {
-        r = sd_bus_call_method(bus,
+        r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
             "org.freedesktop.systemd1.Manager",
@@ -93,8 +94,20 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             "ss",
             "spdif-player.service",
             "replace");
+        ADK_LOG_INFO("value of r is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue start unit method call for spdif with error= %s r=%s\n", error.message, strerror(-r));
+        }
+    }
+    if ((loopback_id_ != PA_INVALID_INDEX) || (r == 1)) {
+        player_arm_ = device_controller_.AcquirePlayer(src_name);
+        if (!player_arm_) {
+            //media player creation failed
+            ADK_LOG_ERROR("Media player instance creation failed");
+        } else {
+            player_arm_->SetOnStateChangedCb(std::bind(std::mem_fn(&ARMLoopback::OnStateChange), this, std::placeholders::_1));
+            player_arm_->Play();
+            ADK_LOG_INFO("player created\n");
         }
     }
     sd_bus_error_free(&error);
@@ -103,18 +116,24 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
 }
 
 void ARMLoopback::TeardownLoopback() {
-    int r;
+    int r = 0;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
 
     if (loopback_id_ != PA_INVALID_INDEX) {
         // There is a existing ARM loopback which first needs to the removed
-        pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
+        ADK_LOG_INFO("unloading module %u\n", loopback_id_);
+        WaitForPAOperationComplete(pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL));
         // TODO: Should we wait for successful unloading ???
+        loopback_id_ = PA_INVALID_INDEX;
+        if (player_arm_) {
+            player_arm_->Stop();
+            device_controller_.ReleasePlayer(std::move(player_arm_));
+        }
     }
     std::string src = device_controller_.GetSelectedSource();
     if (src == "hdmi-in") {
-        r = sd_bus_call_method(bus,
+        r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
             "org.freedesktop.systemd1.Manager",
@@ -124,11 +143,17 @@ void ARMLoopback::TeardownLoopback() {
             "ss",
             "hdmi-player.service",
             "replace");
+        ADK_LOG_INFO("value of r for Stop unit is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
+        } else if (r == 1) {
+            if (player_arm_) {
+                player_arm_->Stop();
+                device_controller_.ReleasePlayer(std::move(player_arm_));
+            }
         }
     } else if (src == "spdif-in") {
-        r = sd_bus_call_method(bus,
+        r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
             "org.freedesktop.systemd1.Manager",
@@ -140,6 +165,11 @@ void ARMLoopback::TeardownLoopback() {
             "replace");
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
+        } else if (r == 1) {
+            if (player_arm_) {
+                player_arm_->Stop();
+                device_controller_.ReleasePlayer(std::move(player_arm_));
+            }
         }
     }
     sd_bus_error_free(&error);
@@ -147,14 +177,73 @@ void ARMLoopback::TeardownLoopback() {
         sd_bus_message_unref(m);
 }
 
+void ARMLoopback::OnStateChange(adk::MediaPlayer::State new_state) {
+    ADK_LOG_INFO("On state change\n");
+    pa_operation *o;
+    if (new_state == adk::MediaPlayer::State::Paused) {
+        ADK_LOG_INFO("Play to Pause\n");
+        o = pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 1, simple_cb, NULL);
+        if (player_arm_) {
+            player_arm_->Pause();
+        }
+    } else if (new_state == adk::MediaPlayer::State::Playing) {
+        ADK_LOG_INFO("Pause to play\n");
+        o = pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 0, simple_cb, NULL);
+        if (player_arm_) {
+            player_arm_->Pause();
+        }
+    }
+}
+
+void ARMLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata) {
+    ARMLoopback *alb = static_cast<ARMLoopback *>(userdata);
+    if (eol)
+        return;
+
+    ADK_LOG_INFO("index is %d and owner module is %d and loopback_id is %d", i->index, i->owner_module, alb->loopback_id_);
+    alb->sink_input_index_ = i->index;
+    const char *name = pa_proplist_gets(i->proplist, "application.name");
+    if (alb->loopback_id_ == i->owner_module) {
+        if (i->mute && (alb->player_arm_)) {
+            ADK_LOG_INFO("Mute called on the sink input\n");
+            alb->player_arm_->Pause();
+        } else if (!(i->mute) && (alb->player_arm_)) {
+            ADK_LOG_INFO("Unmute called on the sink input\n");
+            alb->player_arm_->Play();
+        }
+    } else if (strcmp(name, "loop_back_app") == 0) {
+        if (i->mute && (alb->player_arm_)) {
+            ADK_LOG_INFO("Mute called on the sink input for loopback_app\n");
+            alb->player_arm_->Pause();
+        } else if (!(i->mute) && (alb->player_arm_)) {
+            ADK_LOG_INFO("Unmute called on the sink input for loopback_app\n");
+            alb->player_arm_->Play();
+        }
+    }
+}
+
 void ARMLoopback::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
     ARMLoopback *alb = static_cast<ARMLoopback *>(userdata);
     if (idx == PA_INVALID_INDEX) {
         ADK_LOG_INFO("Loopback Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
-        return;
+        if (alb->player_arm_) {
+            alb->player_arm_->Stop();
+            alb->device_controller_.ReleasePlayer(std::move(alb->player_arm_));
+            return;
+        }
     }
     alb->loopback_id_ = idx;
     ADK_LOG_INFO("Loopback Module load Successfull with ID %u\n", idx);
+    pa_threaded_mainloop_signal(alb->device_controller_.GetPAMainloop(), false);
+}
+
+void ARMLoopback::WaitForPAOperationComplete(pa_operation *o) {
+    ADK_LOG_INFO("Inside WaitForPAOperationComplete\n");
+    while (pa_operation_get_state(o) == PA_OPERATION_RUNNING)
+        pa_threaded_mainloop_wait(device_controller_.GetPAMainloop());
+
+    pa_operation_unref(o);
+    return;
 }
 
 void ARMLoopback::simple_cb(pa_context *c, int success, void *userdata) {

@@ -187,6 +187,7 @@ void DeviceController::UpdateSource(std::string src_name) {
         ADK_LOG_INFO("trying to set same source\n");
         return;
     }
+    //selected_source_ = src_name;
     //Predict the Mode for current Sink configuration + selected source
     if ((LoopbackMode::ARM == PredictForSource(src_name)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
         mode = LoopbackMode::ARM;
@@ -241,8 +242,34 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audio
     const char *player_name = msg->data.player_changed.player_name;
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
-    ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
-    UpdateSource("none");
+    ADK_LOG_INFO("Player name is %s\n", player_name);
+    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0) || (strcmp(player_name, "hdmi-in") == 0)) {
+        ADK_LOG_INFO("Player changed for Live Source\n");
+    } else {
+        ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
+        UpdateSource("none");
+    }
+}
+
+std::unique_ptr<adk::MediaPlayer> DeviceController::AcquirePlayer(std::string src_name) {
+    ADK_LOG_INFO("Creating player\n");
+    std::unique_ptr<adk::MediaPlayer> player = adk::MediaPlayer::Create(src_name, adk::MediaPlayer::StreamType::ControlOnly);
+    if (!player) {
+        //media player creation failed. signal the poll;
+        ADK_LOG_ERROR("Media player instance creation failed");
+        return NULL;
+    } else {
+        ADK_LOG_INFO("player created for source %s\n", src_name);
+    }
+    return player;
+}
+
+void DeviceController::ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player) {
+    ADK_LOG_INFO("Releasing player\n");
+    //player->Stop();
+    player.reset();
+    if (player.get() == nullptr)
+        ADK_LOG_INFO("player released\n");
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
@@ -319,6 +346,13 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
 pa_context *DeviceController::GetPAContext() {
     if (bPAReady_) {
         return context_;
+    }
+    return NULL;
+}
+
+pa_threaded_mainloop *DeviceController::GetPAMainloop() {
+    if (bPAReady_) {
+        return mainloop_;
     }
     return NULL;
 }
@@ -460,8 +494,12 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
         case PA_SUBSCRIPTION_EVENT_SINK_INPUT: {
             switch (evt_type) {
                 case PA_SUBSCRIPTION_EVENT_NEW:
+                    ADK_LOG_INFO("Sink input event new");
+                    dc->OnSinkInputCreated(idx);
                     break;
                 case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    ADK_LOG_INFO("Sink input event change");
+                    dc->OnSinkInputChanged(idx);
                     break;
                 case PA_SUBSCRIPTION_EVENT_REMOVE:
                     break;
@@ -472,6 +510,22 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
         default:
             // Got event we aren't expecting.
             break;
+    }
+}
+
+void DeviceController::OnSinkInputCreated(uint32_t idx) {
+    ADK_LOG_INFO("Inside OnSinkInputCreated and id is %u\n", idx);
+    if (active_mode_ == LoopbackMode::ARM) {
+        ADK_LOG_INFO("Sink input event change : ARM\n");
+        pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
+    }
+}
+
+void DeviceController::OnSinkInputChanged(uint32_t idx) {
+    ADK_LOG_INFO("Inside OnSinkInputChanged and id is %u\n", idx);
+    if (active_mode_ == LoopbackMode::ARM) {
+        ADK_LOG_INFO("Sink input event change : ARM\n");
+        pa_context_get_sink_input_info(context_, idx, ARMLoopback::sink_input_info_cb, &arm_loopback_);
     }
 }
 
