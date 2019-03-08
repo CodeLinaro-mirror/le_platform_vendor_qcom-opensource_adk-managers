@@ -33,6 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "utils/utils.h"
 #include "wifi-scan.h"
 
+#include <adk/wakelock.h>
 #include <adk/config/config.h>
 #include <adk/ipc/service.h>
 #include <adk/ipc/serviceemitter.h>
@@ -423,7 +424,9 @@ void WiFiControl::Private::WiFiControlRXThread() {
   //  Wait for the Wi-Fi control messages in the connectivityQueue
   while (running) {
     //  Get the input Wi-Fi control commands from the connectivity queue
+    system_wake_lock_toggle(false, kWakelockWifi, 0);
     received_command = connectivity_queue->remove();
+    system_wake_lock_toggle(true, kWakelockWifi, 0);
 
     ADK_LOG_INFO("Wi-Fi-Control::command received: %d",
                  received_command.command);
