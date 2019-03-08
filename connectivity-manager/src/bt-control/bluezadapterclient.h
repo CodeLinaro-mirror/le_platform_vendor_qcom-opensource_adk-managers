@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -107,6 +107,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   ~BluezAdapterClient() {
     ADK_LOG_DEBUG("BluezAdapterClient::~BluezAdapterClient()");
     access_bus()->stop();
+
     if (dbus_systemlistener_.joinable()) {
       dbus_systemlistener_.join();
     }
@@ -252,33 +253,37 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     return signals.interfacesremoved;
   }
 
-  /** @fn GetManagedObjects
-   *  @brief Get D-bus objects managed
-   *  @returns Return D-bus objects managed
-   */
-  inline  core::dbus::Result<adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties> GetManagedObjects() {  // NO LINT
-     ADK_LOG_DEBUG("BluezAdapterClient::GetManagedObjects -->");
-     return object_manager_->invoke_method_synchronously<Interfaces::ObjectManager::Methods::GetManagedObjects,  // NO LINT
-                     adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties>();  // NO LINT
-  }
-
   /** @fn SetAlias
    *  @brief Set BlueZ device alias
-   *  @returns None
+   *  @returns true if alias property is set successfully, else returns false.
    */
-  inline void SetAlias(std::string name) {
+  inline bool SetAlias(std::string name) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetAlias: %s", name.c_str());
-    properties.alias->set(name);
+
+    try {
+      properties.alias->set(name);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetAlias: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPowered
    *  @brief Set BlueZ powered flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if Powered property is set successfully, else returns false.
    */
-  inline void SetPowered(bool value) {
+  inline bool SetPowered(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPowered: %d", value);
-    properties.powered->set(value);
+
+    try {
+      properties.powered->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPowered: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn GetPowered
@@ -304,51 +309,91 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   /** @fn SetSplitMode
    *  @brief Set A2DP split mode
    *  @param value value to set
-   *  @returns None
+   *  @returns true if splitmode property is set successfully,
+   *           else returns false.
    */
-  inline void SetSplitMode(bool value) {
+  inline bool SetSplitMode(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: %d", value);
-    properties.splitmode->set(value);
+
+    try {
+      properties.splitmode->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetSplitMode: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetDiscoverable
    *  @brief Set BlueZ discoverable flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if discoverable property is set successfully,
+   *           else returns false.
    */
-  inline void SetDiscoverable(bool value) {
+  inline bool SetDiscoverable(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverable: %d", value);
-    properties.discoverable->set(value);
+
+    try {
+      properties.discoverable->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverable: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPairable
    *  @brief Set BlueZ pairable flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if pairable property is set successfully,
+   *           else returns false.
    */
-  inline void SetPairable(bool value) {
+  inline bool SetPairable(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairable: %d", value);
-    properties.pairable->set(value);
+
+    try {
+      properties.pairable->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPairable: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetDiscoverableTimeout
    *  @brief Set BlueZ discoverable timeout
    *  @param value value to set
-   *  @returns None
+   *  @returns true if discoverabletimeout property is changed successfully,
+   *           else returns false.
    */
-  inline void SetDiscoverableTimeout(std::uint32_t value) {
-    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d", value);
-    properties.discoverabletimeout->set(value);
+  inline bool SetDiscoverableTimeout(std::uint32_t value) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d HERE HERE", value);
+
+    try {
+      properties.discoverabletimeout->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverableTimeout: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPairableTimeout
    *  @brief Set BlueZ pairable timeout
    *  @param value value to set
-   *  @returns None
+   *  @returns true if pairabletimeout property is changed successfully,
+   *           else returns false.
    */
-  inline void SetPairableTimeout(std::uint32_t value) {
+  inline bool SetPairableTimeout(std::uint32_t value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairableTimeout: %d", value);
-    properties.pairabletimeout->set(value);
+
+    try {
+      properties.pairabletimeout->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPairableTimeout: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn StartDiscovery
@@ -357,18 +402,30 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void StartDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StartDiscovery -->");
+
     adapter_->invoke_method_asynchronously<
-        Interfaces::Adapter1::Methods::StartDiscovery, void>();
+       Interfaces::Adapter1::Methods::StartDiscovery, void>();
     return;
   }
 
   /** @fn GetDiscovering
    *  @brief Get BlueZ Discovering  flag
-   *  @returns current value of the BlueZ Discovering  flag.
+   *  @param discovering Pointer to return the value of the BlueZ Discovering flag.
+   *  @returns true if discovering property is retrieved successfully,
+   *           else returns false.
    */
-  inline bool GetDiscovering () {
+  inline bool GetDiscovering (bool *discovering) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetDiscovering  -->");
-    return properties.discovering->get();
+
+    assert(discovering != nullptr);
+
+    try {
+      *discovering = properties.discovering->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetDiscovering: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn StopDiscovery
@@ -377,6 +434,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void StopDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StopDiscovery -->");
+
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StopDiscovery, void>();
     return;
@@ -389,6 +447,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void RemoveDevice(core::dbus::types::ObjectPath object) {
     ADK_LOG_DEBUG("BluezAdapterClient::RemoveDevice -->");
+
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
     return;
