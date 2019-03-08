@@ -99,8 +99,11 @@ void BasicLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -176,7 +179,9 @@ void BasicLEDPattern::ThreadFn() {
 
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock, state_delay);
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock, state_delay);
+      }
     }
   }
   system_wake_lock_toggle(false, kWakelockGroup, 0);
@@ -239,8 +244,11 @@ void PulseLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
   stop_thread_ = false;
@@ -359,7 +367,9 @@ void PulseLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock, state_delay);
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock, state_delay);
+      }
     }
   }
   system_wake_lock_toggle(false, kWakelockGroup, 0);
@@ -408,8 +418,11 @@ void TrailLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -453,8 +466,10 @@ void TrailLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock,
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds)kUpdateRate);
+      }
     }
 
     // Have we completed our number of repeat cycles?
@@ -521,8 +536,11 @@ void DirectionLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -586,8 +604,10 @@ void DirectionLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock,
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds) kUpdateRate);
+      }
     }
     --steps;
     if (steps == 0) {
@@ -649,8 +669,11 @@ void ReverseDirectionLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -718,8 +741,10 @@ void ReverseDirectionLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock,
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds) kUpdateRate);
+      }
     }
     --steps;
     if (steps == 0) {
@@ -750,19 +775,21 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
 void PercentLEDPattern::Start(unsigned int percent) {
-    if (thread_started_) {
+  ADK_LOG_INFO("Percent start; thread_started(%d) = %d", percent, thread_started_);
+
+  if (thread_started_) {
       Stop();
-    }
+  }
   // Inform our group that we are starting
   group_->StartPattern(this);
-
   head_size_ = (float)percent/100;
   body_size_ = 1.0 - head_size_;
 
   // start a thread, and remember the thread ID
-  stop_thread_ = false;
   thread_started_ = true;
+  stop_thread_ = false;
   pattern_thread_ = std::thread(&PercentLEDPattern::ThreadFn, this);
+  ADK_LOG_DEBUG("created pattern ID %x\n", pattern_thread_.get_id());
 
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 }
@@ -772,41 +799,52 @@ void PercentLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  ADK_LOG_DEBUG("stop notify (%x)", std::this_thread::get_id());
+  {
+    std::unique_lock<std::mutex> lck(pattern_condition_var_mutex_);
+    // the wait_for() function releases the lock and waits for the cv atomically
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
+  ADK_LOG_DEBUG("stop join complete, set var to false (%x)", std::this_thread::get_id());
   thread_started_ = false;
 }
 
-void PercentLEDPattern::ThreadFn() {
+void PercentLEDPattern::ThreadFn(void) {
+  ADK_LOG_DEBUG("Thread called; my id is %x\n", std::this_thread::get_id());
   if (group_ == NULL) {  // No LED group associated
-    thread_started_ = false;
     return;
   }
   float pos = initial_angle_ / kDegreesInACircle;  // convert to ratio for LED group API
-  std::cv_status ret;
+  std::cv_status ret = std::cv_status::no_timeout;
   system_wake_lock_toggle(true, kWakelockGroup, 0);
-    group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
+  ADK_LOG_DEBUG("Percent thread starting; %x \n", std::this_thread::get_id());
+  group()->GetLedGroup()->SetTrail(head_rgb_, body_rgb_, back_rgb_, pos,
                                    head_size_, clockwise_, body_size_);
   // We need to be interruptible, in case of 'stop_pattern'
   {
     std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-    ret = pattern_condition_var_.wait_for(lock,
+    if (!stop_thread_) {
+      ret = pattern_condition_var_.wait_for(lock,
                                     (std::chrono::milliseconds)timeout_);
+    }
   }
 
-  // Have we completed our number of repeat cycles?
   if (timeout_ != 0) {
           // if we stopped due to timeout then show final RGB otherwise
           // don't. The use case here is that the user can be pressing
           // vol up/down multiple times and we don't want to see the
           // final RGB before the next percent is displayed.
       if (ret == std::cv_status::timeout) {
+        ADK_LOG_DEBUG("Percent thread completed without interruption; (%x) \n", std::this_thread::get_id());
         group()->GetLedGroup()->Set(final_rgb_);
+      } else {
+        ADK_LOG_DEBUG("Percent thread was interrupted (%x) \n", std::this_thread::get_id());
       }
   }
 
-  stop_thread_ = true;
+  ADK_LOG_DEBUG("Percent thread ending; %x\n", std::this_thread::get_id());
   system_wake_lock_toggle(false, kWakelockGroup, 0);
 }
 
@@ -853,8 +891,11 @@ void WaveLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -880,8 +921,10 @@ void WaveLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock,
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds)kUpdateRate);
+      }
       // stop_thread can be set by the interrupting thread
     }
     offset += vel;
@@ -955,8 +998,11 @@ void QuadLEDPattern::Stop() {
   if (!thread_started_) {
     return;
   }
-  stop_thread_ = true;
-  pattern_condition_var_.notify_all();
+  {
+    std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
+    stop_thread_ = true;
+    pattern_condition_var_.notify_all();
+  }
   pattern_thread_.join();
   thread_started_ = false;
 }
@@ -995,8 +1041,10 @@ void QuadLEDPattern::ThreadFn() {
     // We need to be interruptible, in case of 'stop_pattern'
     {
       std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-      pattern_condition_var_.wait_for(lock,
+      if (!stop_thread_) {
+        pattern_condition_var_.wait_for(lock,
                                       (std::chrono::milliseconds)kUpdateRate);
+      }
       // stop_thread can be set by the interrupting thread
     }
 
