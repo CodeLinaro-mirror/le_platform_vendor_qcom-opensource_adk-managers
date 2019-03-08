@@ -879,6 +879,7 @@ void GlobalController::server_info_callback(pa_context *c,
     if (gc->volume_sink_.auto_select_) {
         gc->volume_sink_.sink_name_ = i->default_sink_name;
     }
+    gc->default_sink_ = i->default_sink_name;
     gc->default_source_ = i->default_source_name;
     // Load values of volume and mute from database for selected sink.
     gc->volume_sink_.volume_ = gc->db_volume_;
@@ -946,7 +947,7 @@ void GlobalController::SetUpPADefaults() {
     WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=AM_VoiceUI_session_sink", GlobalController::load_module_cb, this));
 
     // Set previous default source and sink.
-    WaitForPAOperationComplete(pa_context_set_default_sink(context_, volume_sink_.sink_name_.c_str(), GlobalController::simple_callback, this));
+    WaitForPAOperationComplete(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));
     WaitForPAOperationComplete(pa_context_set_default_source(context_, default_source_.c_str(), GlobalController::simple_callback, this));
 }
 

@@ -118,6 +118,7 @@ class GlobalController : public adk::audiomanager::IController {
     std::list<SinkInfo> sink_list_;
     SinkInfo volume_sink_;
     std::string default_source_;
+    std::string default_sink_;
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
