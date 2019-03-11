@@ -125,7 +125,6 @@ void LedMgrService::HandleStopPattern(const AdkMessage& command) {
 
 bool LedMgrService::Start() {
   // Match the namespace of the listened signal to Led (i.e arg0="Led")
-  std::cout << "running" << std::endl;
 
   priv_->message_service_.Initialise();
   priv_->message_service_.Subscribe(
@@ -198,9 +197,11 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
 void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
   int pattern, percent;
   percent = command.led_indicate_percent_pattern().percent();
+      ADK_LOG_INFO("Main got percent pattern %d", percent);
   pattern = command.led_indicate_percent_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
     priv_->led_config_->GetPattern(pattern).StartPercent(percent);
+      ADK_LOG_INFO("Main called percent pattern %d, now returning", percent);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
@@ -213,6 +214,7 @@ void LedMgrService::Stop() {}
 
 int main(void) {
   system_wake_lock_toggle(true, adk::led::kWakelockMain, 0);
+  
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
     ADK_LOG_DEBUG("ERROR: Unable to create process signal mask");
