@@ -15,6 +15,11 @@ include_directories(
 set(COMMON_SOURCES
   ../src/audio-manager.cc
   ../src/global-controller.cc
+  ../src/effect-controller.cc
+  ../src/effect-controller-bassboost.cc
+  ../src/effect-controller-equalizer.cc
+  ../src/effect-controller-presetreverb.cc
+  ../src/effect-controller-dap.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -44,6 +49,8 @@ target_link_libraries(
   ${PULSE_LIBRARIES}
   ${SYSTEMD_LIBRARIES}
   ${ADK_MEDIAPLAYER_LIBRARIES}
+  gtest
+  paqtieffect
 )
 
 add_executable(

@@ -29,7 +29,7 @@
 
 #include "audio-manager.h"
 #include "global-controller.h"
-
+#include "effect-controller.h"
 #ifdef HAVE_SYSTEMD
 #    include <poll.h>
 #    include <sys/eventfd.h>
@@ -62,6 +62,7 @@ struct AudioManager::Private {
         , player_controller_(impl)
         , prompt_controller_(impl)
         , device_controller_(impl)
+        , effect_controller_(impl)
 #endif
     {
         config_ = adk::config::Config::Create(CONFIG_FILENAME);
@@ -78,6 +79,7 @@ struct AudioManager::Private {
     PlayerController player_controller_;
     PromptController prompt_controller_;
     DeviceController device_controller_;
+    EffectsController effect_controller_;
 
     std::thread dbus_thread_;
     sd_bus* dbus_conn_;
@@ -151,10 +153,10 @@ void AudioManager::ProcessRequest() {
 void AudioManager::Stop() {
     priv_->global_controller_.Deinit();
 #ifdef HAVE_SYSTEMD
+    priv_->effect_controller_.Deinit();
     priv_->player_controller_.Deinit();
     priv_->prompt_controller_.Deinit();
     priv_->device_controller_.Deinit();
-
     eventfd_write(priv_->stop_fd_, 1ULL);
     priv_->stop_fd_ = -1;
     priv_->dbus_thread_.join();
@@ -177,6 +179,7 @@ void AudioManager::Start() {
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
     priv_->device_controller_.Init();
+    priv_->effect_controller_.Init();
 #endif
 
     priv_->global_controller_.Init();
@@ -323,6 +326,7 @@ bool AudioManager::RunReceiver() {
     priv_->player_controller_.AddListeners();
     priv_->prompt_controller_.AddListeners();
     priv_->device_controller_.AddListeners();
+    priv_->effect_controller_.AddListeners();
 #endif
     return true;
 }
@@ -334,6 +338,7 @@ void AudioManager::RunSender() {
     priv_->player_controller_.AddSender();
     priv_->prompt_controller_.AddSender();
     priv_->device_controller_.AddSender();
+    priv_->effect_controller_.AddSender();
 #endif
 }
 
