@@ -35,6 +35,9 @@
  *    description
  ***************************************************************/
 
+#ifndef AUDIOMANAGER_SRC_BT_CONTROL_H_
+#define AUDIOMANAGER_SRC_BT_CONTROL_H_
+
 #include <systemd/sd-bus.h>
 
 #include <condition_variable>
@@ -49,9 +52,6 @@
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
 
-#ifndef AUDIOMANAGER_SRC_BT_CONTROL_H_
-#    define AUDIOMANAGER_SRC_BT_CONTROL_H_
-
 class BtControl {
  public:
     BtControl(adk::audiomanager::IAudioManager &audio_manager);
@@ -64,11 +64,11 @@ class BtControl {
     void HandlePowerOn();
     void HandlePowerOff();
 
-#    ifdef UNIT_TESTS
+#ifdef UNIT_TESTS
     void *GetPlayerObject() {
         return player_.get();
     }
-#    endif
+#endif
 
  private:
     //AVRCP Controller operations
@@ -271,6 +271,7 @@ class BtControl {
     std::string active_mpris_player_;  //unique name
     int player_changed_event_key;
     int bt_src_muted_event_key;
+    int bt_src_suspended_event_key;
 
     std::string track_id_;
     int property_set_status_;

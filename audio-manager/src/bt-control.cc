@@ -372,6 +372,12 @@ void BtControl::Init(sd_bus *sys_bus) {
     bt_src_muted_event_key = audio_manager_.RegisterEvent(
         adk::audiomanager::IAudioManager::Event::BtSourceMuted,
         source_changed_event_handler);
+    auto source_suspended_event_handler = std::bind(
+        std::mem_fn(&BtControl::HandleBtSourceMuteEvent), this,
+        std::placeholders::_1);
+    bt_src_suspended_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::BtSourceSuspended,
+        source_suspended_event_handler);
 
     // create mediaplayer wrapper instance for AVRCP CT
     player_ = adk::MediaPlayer::Create(AVRCPCT_SERVICE_SUFFIX,
@@ -403,6 +409,7 @@ void BtControl::Deinit() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     audio_manager_.UnRegisterEvent(player_changed_event_key);
     audio_manager_.UnRegisterEvent(bt_src_muted_event_key);
+    audio_manager_.UnRegisterEvent(bt_src_suspended_event_key);
 
     if (adapter1_state_) {
         UnregisterMPRISObject();
@@ -3003,8 +3010,6 @@ int BtControl::can_control_get_cb(sd_bus_message *m, void *userdata,
 
 template <typename T, typename U>
 int BtControl::parse_property(sd_bus_message *m, const char *type, U &value) {
-    //    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
     std::lock_guard<std::mutex> lk(mpris_player_prop_mutex_);
     const sd_bus_error *e = sd_bus_message_get_error(m);
     if (e) {
@@ -3021,7 +3026,5 @@ int BtControl::parse_property(sd_bus_message *m, const char *type, U &value) {
 
     mpris_player_prop_ready_ = true;
     mpris_player_prop_cv_.notify_one();
-
-    //    ADK_LOG_DEBUG(LOGTAG "%s exit", __func__);
     return r;
 }

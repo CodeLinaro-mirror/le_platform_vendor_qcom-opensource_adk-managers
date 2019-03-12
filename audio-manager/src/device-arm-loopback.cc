@@ -123,8 +123,9 @@ void ARMLoopback::TeardownLoopback() {
     if (loopback_id_ != PA_INVALID_INDEX) {
         // There is a existing ARM loopback which first needs to the removed
         ADK_LOG_INFO("unloading module %u\n", loopback_id_);
-        WaitForPAOperationComplete(pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL));
-        // TODO: Should we wait for successful unloading ???
+        pa_context *context = device_controller_.GetPAContext();
+        if (context)
+            pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
         loopback_id_ = PA_INVALID_INDEX;
         if (player_arm_) {
             player_arm_->Stop();
@@ -202,7 +203,6 @@ void ARMLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i,
 
     ADK_LOG_INFO("index is %d and owner module is %d and loopback_id is %d", i->index, i->owner_module, alb->loopback_id_);
     alb->sink_input_index_ = i->index;
-    const char *name = pa_proplist_gets(i->proplist, "application.name");
     if (alb->loopback_id_ == i->owner_module) {
         if (i->mute && (alb->player_arm_)) {
             ADK_LOG_INFO("Mute called on the sink input\n");
@@ -211,13 +211,16 @@ void ARMLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i,
             ADK_LOG_INFO("Unmute called on the sink input\n");
             alb->player_arm_->Play();
         }
-    } else if (strcmp(name, "loop_back_app") == 0) {
-        if (i->mute && (alb->player_arm_)) {
-            ADK_LOG_INFO("Mute called on the sink input for loopback_app\n");
-            alb->player_arm_->Pause();
-        } else if (!(i->mute) && (alb->player_arm_)) {
-            ADK_LOG_INFO("Unmute called on the sink input for loopback_app\n");
-            alb->player_arm_->Play();
+    } else {
+        const char *name = pa_proplist_gets(i->proplist, "application.name");
+        if (name && strcmp(name, "loop_back_app") == 0) {
+            if (i->mute && (alb->player_arm_)) {
+                ADK_LOG_INFO("Mute called on the sink input for loopback_app\n");
+                alb->player_arm_->Pause();
+            } else if (!(i->mute) && (alb->player_arm_)) {
+                ADK_LOG_INFO("Unmute called on the sink input for loopback_app\n");
+                alb->player_arm_->Play();
+            }
         }
     }
 }

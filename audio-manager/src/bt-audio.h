@@ -35,14 +35,14 @@
  *    description
  ***************************************************************/
 
+#ifndef AUDIOMANAGER_SRC_BT_AUDIO_H_
+#define AUDIOMANAGER_SRC_BT_AUDIO_H_
+
 #include <systemd/sd-bus.h>
 
 #include "adk/log.h"
 #include "audio-manager.h"
 #include "ia2dpdata.h"
-
-#ifndef AUDIOMANAGER_SRC_BT_AUDIO_H_
-#    define AUDIOMANAGER_SRC_BT_AUDIO_H_
 
 class BtAudio {
  public:
