@@ -42,8 +42,6 @@ DSPLoopback::DSPLoopback(
 }
 
 DSPLoopback::~DSPLoopback() {
-    TeardownLoopback();
-    Deinit();
 }
 
 void DSPLoopback::Init() {
@@ -61,11 +59,11 @@ void DSPLoopback::Deinit() {
     ADK_LOG_INFO("dsp loopback DeInit called\n");
     if (dsp_null_sink_id_ != PA_INVALID_INDEX) {
         ADK_LOG_INFO("Null sink module exist\n");
-        WaitForPAOperationComplete(pa_context_unload_module(device_controller_.GetPAContext(), dsp_null_sink_id_, pa_null_sink_unload_cb, this));
+        pa_context_unload_module(device_controller_.GetPAContext(), dsp_null_sink_id_, pa_null_sink_unload_cb, this);
     }
     if (dsp_null_src_id_ != PA_INVALID_INDEX) {
         ADK_LOG_INFO("Null source module exist\n");
-        WaitForPAOperationComplete(pa_context_unload_module(device_controller_.GetPAContext(), dsp_null_src_id_, pa_null_src_unload_cb, this));
+        pa_context_unload_module(device_controller_.GetPAContext(), dsp_null_src_id_, pa_null_src_unload_cb, this);
     }
 }
 
@@ -235,7 +233,6 @@ void DSPLoopback::pa_null_src_unload_cb(pa_context *c, int success, void *userda
     } else {
         ADK_LOG_INFO("%s Failure\n", __func__);
     }
-    pa_threaded_mainloop_signal(dc->device_controller_.GetPAMainloop(), false);
 }
 
 void DSPLoopback::pa_null_sink_unload_cb(pa_context *c, int success, void *userdata) {
@@ -246,7 +243,6 @@ void DSPLoopback::pa_null_sink_unload_cb(pa_context *c, int success, void *userd
     } else {
         ADK_LOG_INFO("%s Failure\n", __func__);
     }
-    pa_threaded_mainloop_signal(dc->device_controller_.GetPAMainloop(), false);
 }
 
 void DSPLoopback::pa_mirror_unload_lb(pa_context *c, int success, void *userdata) {
@@ -257,7 +253,6 @@ void DSPLoopback::pa_mirror_unload_lb(pa_context *c, int success, void *userdata
     } else {
         ADK_LOG_INFO("%s Failure\n", __func__);
     }
-    pa_threaded_mainloop_signal(dc->device_controller_.GetPAMainloop(), false);
 }
 
 void DSPLoopback::OnStateChange(adk::MediaPlayer::State new_state) {
@@ -377,7 +372,6 @@ void DSPLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i,
 
 void DSPLoopback::TeardownLoopback() {
     ADK_LOG_INFO("Tearing down loopback\n");
-    ADK_LOG_INFO("Main thread loop exit\n");
     // destroy silence stream
     // set port config is failing for cork and mute
 
@@ -391,6 +385,6 @@ void DSPLoopback::TeardownLoopback() {
     }
     if (mirror_loopback_id_ != PA_INVALID_INDEX) {
         ADK_LOG_INFO("loopback module exist");
-        WaitForPAOperationComplete(pa_context_unload_module(device_controller_.GetPAContext(), mirror_loopback_id_, pa_mirror_unload_lb, this));
+        pa_context_unload_module(device_controller_.GetPAContext(), mirror_loopback_id_, pa_mirror_unload_lb, this);
     }
 }

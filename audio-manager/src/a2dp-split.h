@@ -34,15 +34,14 @@
  *  DESCRIPTION
  *    description
  ***************************************************************/
+#ifndef AUDIOMANAGER_SRC_A2DP_SPLIT_H_
+#define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 
 #include <systemd/sd-bus.h>
 
 #include "adk/log.h"
 #include "audio-manager.h"
 #include "ia2dpdata.h"
-
-#ifndef AUDIOMANAGER_SRC_A2DP_SPLIT_H_
-#    define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 
 enum A2dpCodec {
     SBC,
@@ -57,6 +56,68 @@ enum A2dpType {
     SINK
 };
 
+typedef struct {
+    uint8_t ch_mode : 4;
+    uint8_t freq : 4;
+    uint8_t alloc_method : 2;
+    uint8_t subbands : 2;
+    uint8_t blk_len : 4;
+    uint8_t min_bitpool;
+    uint8_t max_bitpool;
+} __attribute__((packed)) a2dp_sbc_t;
+
+typedef struct {
+    uint8_t ch_mode : 4;
+    uint8_t crc : 1;
+    uint8_t layer : 3;
+    uint8_t freq : 6;
+    uint8_t mpf : 1;
+    uint8_t rfa : 1;
+    uint16_t bitrate;
+} __attribute__((packed)) a2dp_mp3_t;
+
+typedef struct {
+    uint8_t object_type;
+    uint16_t rfa : 2;
+    uint16_t channels : 2;
+    uint16_t samp_freq : 12;
+    uint32_t bit_rate : 24;
+} __attribute__((packed)) a2dp_aac_t;
+
+typedef struct {
+    uint32_t vendor_id;
+    uint16_t codec_id;
+    uint8_t samp_freq;
+    uint8_t channel_mode;
+    uint8_t params[32];
+} __attribute__((packed)) a2dp_aptx_ad_t;
+
+typedef union {
+    a2dp_sbc_t sbc;
+    a2dp_mp3_t mp3;
+    a2dp_aac_t aac;
+    a2dp_aptx_ad_t aptx_ad;
+} a2dp_config_t;
+
+typedef enum bt_transport_state {
+    TRANSPORT_STATE_DISCONNECTED,
+    TRANSPORT_STATE_IDLE,
+    TRANSPORT_STATE_PENDING,
+    TRANSPORT_STATE_ACTIVE
+} bt_transport_state_t;
+
+typedef struct {
+    std::string device;
+    std::string path;            // path of the transport object
+    A2dpType profile;            // Profile of the transport A2dp Source / A2dp Sink
+    A2dpCodec codec_id;          // Codec_id used of the transport
+    a2dp_config_t config;        // Codec config parameters
+    bt_transport_state_t state;  // Current State of the Transport
+
+    // Special config params that is of interest, just to speed up things!
+    uint32_t sampling_rate;
+} a2dp_transport_t;
+
 class A2dpSplit : public IA2dpData {
  public:
     A2dpSplit(adk::audiomanager::IAudioManager &audio_manager, sd_bus *sys_bus);
@@ -69,26 +130,24 @@ class A2dpSplit : public IA2dpData {
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
 
-    int CreatePABtSplitSourceDevice(char *encoding, uint32_t rate, char *format,
-        char *map);  //pcm, 44100 or 48000, s16le, "front-left,front-right"
-    int RemovePABtSplitSourceDevice();
+    int CreatePABtSplitDevice(bool isSource, const char *encoding, uint32_t rate, const char *format,
+        const char *map);  //0/1, pcm, 44100 or 48000, s16le, "front-left,front-right"
+    int RemovePABtSplitDevice(bool isSource);
 
  private:
     sd_bus *sys_bus_, *pa_add_bus_;
     sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT];
 
-    uint32_t pa_device_rate_;
-    std::string transport_fd_path_;
-    std::string transport_state_;
-    bool transport_acquired_;
+    std::map<std::string, a2dp_transport_t> transports_;
+
     bool sd_async_;
     adk::audiomanager::IAudioManager &audio_manager_;
 
     void RegisterEndpoint(A2dpCodec codec, A2dpType type);
     void UnregisterEndpoint(A2dpCodec codec, A2dpType type);
-    void TransportStateChanged(std::string state, const char *path);
-    void AcquireTransport(const char *path);
-    void ReleaseTransport(const char *path);
+    void TransportStateChanged(std::string state, a2dp_transport_t *transport);
+    void AcquireTransport(a2dp_transport_t *transport);
+    void ReleaseTransport(a2dp_transport_t *transport);
 
     // async cb handlers
     static int bluez_transport_properties_changed_cb(sd_bus_message *m,
@@ -100,40 +159,25 @@ class A2dpSplit : public IA2dpData {
     static int generic_method_handler_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 
+    bool check_sbc_configuration(a2dp_sbc_t *config);
+    bool check_mp3_configuration(a2dp_mp3_t *config);
+    bool check_aac_configuration(a2dp_aac_t *config);
+    bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
+
  public:
     // Static members for enpoint vtable
-    static int sbc_set_configuration(sd_bus_message *m, void *userdata,
+    static int set_configuration(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
-    static int sbc_select_configuration(sd_bus_message *m, void *userdata,
+    static int select_configuration(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
-    static int sbc_clear_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int sbc_release(sd_bus_message *m, void *userdata,
+    static int clear_configuration(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 
-    static int mp3_set_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int mp3_select_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int mp3_clear_configuration(sd_bus_message *m, void *userdata,
+    static int sbc_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int mp3_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
-
-    static int aac_set_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int aac_select_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int aac_clear_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
     static int aac_release(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-
-    static int aptx_ad_set_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int aptx_ad_select_configuration(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int aptx_ad_clear_configuration(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int aptx_ad_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);

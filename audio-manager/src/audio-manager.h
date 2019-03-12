@@ -86,6 +86,7 @@ class IAudioManager {
         None = 0,
         PlayerChanged,
         BtSourceMuted,
+        BtSourceSuspended,
         BtSourcePlayResumed,
         SplitModeStatus
     };

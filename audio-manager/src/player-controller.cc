@@ -450,7 +450,7 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
     std::string unique_name(name);
 
     ADK_LOG_NOTICE(LOGTAG "!!!Property Changed for dbus_name = %s member = %s\n",
-        sd_bus_message_get_sender(m), sd_bus_message_get_member(m));
+        name, sd_bus_message_get_member(m));
 
     const char *object;
     int r = sd_bus_message_read_basic(m, 's', &object);
@@ -498,11 +498,12 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
                         if ((strcmp(contents, "Playing") == 0) && (pc->active_player_ != unique_name)) {
                             pc->UpdatePlayerChange(unique_name);
                         }
+						if (pc->active_player_.compare(unique_name) == 0) {
+                            pc->UpdateTrackPlayStatus(contents);
+                        }
 
                         r = sd_bus_message_exit_container(m);
 
-                        if (pc->active_player_.compare(sd_bus_message_get_sender(m)) == 0)
-                            pc->UpdateTrackPlayStatus(contents);
                         if (r < 0)
                             break;
                     } else if (name.compare("Metadata") == 0) {
@@ -518,8 +519,6 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
                 r = sd_bus_message_exit_container(m);
             }
             r = sd_bus_message_exit_container(m);
-            if (r < 0)
-                return 0;
         }
     }
     return 0;
@@ -527,7 +526,6 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 
 void PlayerController::Deinit() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
     player_list_.clear();
 }
 

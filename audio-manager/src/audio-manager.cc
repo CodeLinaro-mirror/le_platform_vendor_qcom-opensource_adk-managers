@@ -28,16 +28,16 @@
  */
 
 #include "audio-manager.h"
-#include "global-controller.h"
 #include "effect-controller.h"
+#include "global-controller.h"
 #ifdef HAVE_SYSTEMD
-#include <poll.h>
-#include <sys/eventfd.h>
-#include <systemd/sd-bus.h>
-#include "device-bluetooth-handler.h"
-#include "device-controller.h"
-#include "player-controller.h"
-#include "prompt-controller.h"
+#    include <poll.h>
+#    include <sys/eventfd.h>
+#    include <systemd/sd-bus.h>
+#    include "device-bluetooth-handler.h"
+#    include "device-controller.h"
+#    include "player-controller.h"
+#    include "prompt-controller.h"
 #endif
 
 #include <adk/config/config.h>
@@ -158,18 +158,17 @@ void AudioManager::ProcessRequest() {
 }
 
 void AudioManager::Stop() {
-    priv_->global_controller_.Deinit();
 #ifdef HAVE_SYSTEMD
-    priv_->effect_controller_.Deinit();
-    priv_->player_controller_.Deinit();
-    priv_->prompt_controller_.Deinit();
-    priv_->device_controller_.Deinit();
     priv_->device_bluetooth_handler_.Deinit();
+    priv_->effect_controller_.Deinit();
+    priv_->device_controller_.Deinit();
+    priv_->prompt_controller_.Deinit();
+    priv_->player_controller_.Deinit();
+    priv_->global_controller_.Deinit();
 
     eventfd_write(priv_->stop_fd_, 1ULL);
     priv_->stop_fd_ = -1;
     priv_->dbus_thread_.join();
-
     sd_bus_flush_close_unref(priv_->dbus_conn_);
 #endif
 }
@@ -185,14 +184,13 @@ void AudioManager::Start() {
     priv_->message_service_.Initialise();
 
 #ifdef HAVE_SYSTEMD
+    priv_->global_controller_.Init();
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
     priv_->device_controller_.Init();
     priv_->effect_controller_.Init();
     priv_->device_bluetooth_handler_.Init();
 #endif
-
-    priv_->global_controller_.Init();
 
 #ifdef HAVE_SYSTEMD
     priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));

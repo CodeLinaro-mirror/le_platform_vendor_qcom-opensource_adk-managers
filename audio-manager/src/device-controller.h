@@ -39,6 +39,8 @@
 
 #include <pulse/pulseaudio.h>
 #include <list>
+#include <tuple>
+
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
 #include "device-arm-loopback.h"
@@ -102,16 +104,11 @@ class DeviceController : public adk::audiomanager::IController {
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
 
-    LoopbackMode active_mode_;
-    DSPLoopback dsp_loopback_;
-    ARMLoopback arm_loopback_;
-
-    //PulseClient pulse_client_;
-
 #ifdef HAVE_SYSTEMD
     sd_bus *dbus_conn_;
     sd_bus_slot *slot_;
 #endif
+
     uint32_t sources_cnt_;
     uint32_t sinks_cnt_;
     uint32_t selected_sinks_cnt_;
@@ -123,9 +120,14 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::unique_ptr<adk::MediaPlayer> player_;
 
+    std::string bt_snk_name_;
+    uint32_t bt_snk_id_ = PA_INVALID_INDEX;
+    pa_sink_state bt_snk_state_ = PA_SINK_INVALID_STATE;
+    std::tuple<uint32_t, std::string> bt_snk_card_info_;  //id, active profile name
+
     std::string bt_src_name_;
-    uint32_t bt_src_card_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
+    uint32_t bt_src_card_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_module_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_sink_input_id_ = PA_INVALID_INDEX;
     int bt_src_sink_input_muted = 0;
@@ -139,7 +141,7 @@ class DeviceController : public adk::audiomanager::IController {
     bool is_auto_switch_;
 
     //Runtime Configurations
-    bool isAllplay_ = true;
+    bool isAllplay_;
 
     /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;
@@ -150,7 +152,11 @@ class DeviceController : public adk::audiomanager::IController {
     bool bPAReady_ = false;
     int default_sink_id = 0;
 
-    std::map<std::string, uint32_t> cards_;
+    std::map<uint32_t, std::string> cards_;  //id, activeprofile
+
+    LoopbackMode active_mode_;
+    DSPLoopback dsp_loopback_;
+    ARMLoopback arm_loopback_;
 
     bool PAInit();
     void PAQuit(int ret = 0);
@@ -159,6 +165,10 @@ class DeviceController : public adk::audiomanager::IController {
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
 
+    void BluetoothSinkDeviceAdded(std::string bt_snk_name, uint32_t index, uint32_t card);
+    void BluetoothSinkDeviceSuspended(std::string bt_snk_name, uint32_t index);
+    void BluetoothSinkDeviceRemoved(std::string bt_snk_name, uint32_t index);
+
     void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index, uint32_t card);
     void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
 
@@ -166,21 +176,18 @@ class DeviceController : public adk::audiomanager::IController {
     static void context_state_callback(pa_context *c, void *userdata);
     static void pa_simple_cb(pa_context *c, int success, void *userdata);
     static void pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t t, uint32_t idx, void *userdata);
+    static void pa_sink_new_cb(pa_context *c, const pa_sink_info *si, int eol, void *userdata);
+    static void pa_sink_change_cb(pa_context *c, const pa_sink_info *si, int eol, void *userdata);
     static void pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
     static void pa_src_change_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
-    static void pa_src_remove_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
     static void pa_module_new_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
     static void pa_module_change_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
-    static void pa_module_remove_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
     static void pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
     static void pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
-    static void pa_sink_input_remove_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
     static void pa_card_new_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
     static void pa_card_change_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
-    static void pa_card_remove_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
     static void pa_src_output_new_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void pa_src_output_change_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
-    static void pa_src_output_remove_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
 };
 

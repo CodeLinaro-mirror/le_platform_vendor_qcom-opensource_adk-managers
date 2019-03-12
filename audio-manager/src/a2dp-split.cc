@@ -48,15 +48,15 @@ const char *const UUID_A2DP[2] = {
     "0000110b-0000-1000-8000-00805f9b34fb"};  // SRC,SNK
 
 #define A2DP_CODEC_SBC 0x00     // SBC
-#define A2DP_CODEC_MPEG12 0x01  // MP3
-#define A2DP_CODEC_MPEG24 0x02  // AAC
-#define A2DP_CODEC_APTX 0x05    // APTx Adaptive
+#define A2DP_CODEC_MP3 0x01     // MP3
+#define A2DP_CODEC_AAC 0x02     // AAC
+#define A2DP_CODEC_VENDOR 0xFF  // Vendor specific codec
 
 const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
     A2DP_CODEC_SBC,
-    A2DP_CODEC_MPEG12,
-    A2DP_CODEC_MPEG24,
-    A2DP_CODEC_APTX};
+    A2DP_CODEC_MP3,
+    A2DP_CODEC_AAC,
+    A2DP_CODEC_VENDOR};
 
 #define SBC_SAMPLING_RATE_16000 (1 << 3)
 #define SBC_SAMPLING_RATE_32000 (1 << 2)
@@ -85,7 +85,7 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 #define MPEG_CHAN_MODE_MONO (1 << 3)
 #define MPEG_CHAN_MODE_DUAL_CHANNEL (1 << 2)
 #define MPEG_CHAN_MODE_STEREO (1 << 1)
-#define MPEG_CHAN_MODE_STEREO 1
+#define MPEG_CHAN_MODE_JOINT_STEREO 1
 
 #define MPEG_LAYER1 (1 << 2)
 #define MPEG_LAYER2 (1 << 1)
@@ -124,78 +124,56 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 
 #define AAC_BIT_RATE_MSK 0x007FFFFF
 
-#define APTX_VENDOR_ID 0x0000004F
-#define APTX_CODEC_ID_BLUETOOTH 1
+#define APTX_VENDOR_ID 0x000000D7      // Qualcomm Vendor ID
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
 
-#define APTX_SAMPLERATE_44100 (1 << 1)
-#define APTX_SAMPLERATE_48000 1
+#define APTX_AD_SAMPLERATE_44100 (1 << 2)
+#define APTX_AD_SAMPLERATE_48000 (1 << 3)
+#define APTX_AD_SAMPLERATE_96000 (1 << 4)
+#define APTX_AD_SAMPLERATE_192000 (1 << 5)
 
-#define APTX_CHANNELS_STEREO (1 << 1)
-#define APTX_CHANNELS_MONO 1
-
-#define APTX_FUTURE_1 1
-#define APTX_FUTURE_2 1
+#define APTX_AD_CHANNELS_MONO 1
+#define APTX_AD_CHANNELS_STEREO (1 << 1)
+#define APTX_AD_CHANNELS_TWS_STEREO (1 << 2)
+#define APTX_AD_CHANNELS_JOINT_STEREO (1 << 3)
+#define APTX_AD_CHANNELS_TWS_MONO (1 << 4)
 
 const char *const A2DP_ENDPOINTS_PATH[A2dpCodec::CODEC_COUNT][2] = {
     {"/MediaEndpoint/A2DPSource/SBC", "/MediaEndpoint/A2DPSink/SBC"},
     {"/MediaEndpoint/A2DPSource/MP3", "/MediaEndpoint/A2DPSink/MP3"},
     {"/MediaEndpoint/A2DPSource/AAC", "/MediaEndpoint/A2DPSink/AAC"},
-    {"/MediaEndpoint/A2DPSource/APTXADAP", "/MediaEndpoint/A2DPSink/APTXADAP"}};
+    {"/MediaEndpoint/A2DPSource/APTX_AD", "/MediaEndpoint/A2DPSink/APTX_AD"}};
 
 static const sd_bus_vtable sbc_endpoint_vtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL,
-        &A2dpSplit::sbc_set_configuration, 0),
-    SD_BUS_METHOD(
-        "SelectConfiguration", "ay", "ay",
-        &A2dpSplit::sbc_select_configuration, 0),
-    SD_BUS_METHOD(
-        "ClearConfiguration", "o", NULL,
-        &A2dpSplit::sbc_clear_configuration, 0),
-    SD_BUS_METHOD(
-        "Release", NULL, NULL, &A2dpSplit::sbc_release, 0),
+    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL, &A2dpSplit::set_configuration, 0),
+    SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
+    SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
+    SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::sbc_release, 0),
     SD_BUS_VTABLE_END};
 
 static const sd_bus_vtable mp3_endpoint_vtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL,
-        &A2dpSplit::mp3_set_configuration, 0),
-    SD_BUS_METHOD(
-        "SelectConfiguration", "ay", "ay",
-        &A2dpSplit::mp3_select_configuration, 0),
-    SD_BUS_METHOD(
-        "ClearConfiguration", "o", NULL,
-        &A2dpSplit::mp3_clear_configuration, 0),
-    SD_BUS_METHOD(
-        "Release", NULL, NULL, &A2dpSplit::sbc_release, 0),
+    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL, &A2dpSplit::set_configuration, 0),
+    SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
+    SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
+    SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::sbc_release, 0),
     SD_BUS_VTABLE_END};
 
 static const sd_bus_vtable aac_endpoint_vtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL,
-        &A2dpSplit::aac_set_configuration, 0),
-    SD_BUS_METHOD(
-        "SelectConfiguration", "ay", "ay",
-        &A2dpSplit::aac_select_configuration, 0),
-    SD_BUS_METHOD(
-        "ClearConfiguration", "o", NULL,
-        &A2dpSplit::aac_clear_configuration, 0),
-    SD_BUS_METHOD(
-        "Release", NULL, NULL, &A2dpSplit::aac_release, 0),
+    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL, &A2dpSplit::set_configuration, 0),
+    SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
+    SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
+    SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::aac_release, 0),
     SD_BUS_VTABLE_END};
 
 static const sd_bus_vtable aptx_ad_endpoint_vtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL,
-        &A2dpSplit::aptx_ad_set_configuration, 0),
-    SD_BUS_METHOD(
-        "SelectConfiguration", "ay", "ay",
-        &A2dpSplit::aptx_ad_select_configuration, 0),
-    SD_BUS_METHOD(
-        "ClearConfiguration", "o", NULL,
-        &A2dpSplit::aptx_ad_clear_configuration, 0),
-    SD_BUS_METHOD(
-        "Release", NULL, NULL, &A2dpSplit::aptx_ad_release, 0),
+    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL, &A2dpSplit::set_configuration, 0),
+    SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
+    SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
+    SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::aptx_ad_release, 0),
     SD_BUS_VTABLE_END};
 
 static const sd_bus_vtable *codec_table[A2dpCodec::CODEC_COUNT] = {
@@ -204,42 +182,24 @@ static const sd_bus_vtable *codec_table[A2dpCodec::CODEC_COUNT] = {
     aac_endpoint_vtable,
     aptx_ad_endpoint_vtable};
 
-typedef struct {
-    uint8_t ch_mode : 4;
-    uint8_t freq : 4;
-    uint8_t alloc_method : 2;
-    uint8_t subbands : 2;
-    uint8_t blk_len : 4;
-    uint8_t min_bitpool;
-    uint8_t max_bitpool;
-} __attribute__((packed)) a2dp_sbc_t;
+static bool get_transport_state_from_string(std::string str_state, bt_transport_state_t *state) {
+    *state = TRANSPORT_STATE_DISCONNECTED;
+    if (str_state.compare("idle") == 0)
+        *state = TRANSPORT_STATE_IDLE;
+    else if (str_state.compare("pending") == 0)
+        *state = TRANSPORT_STATE_PENDING;
+    else if (str_state.compare("active") == 0)
+        *state = TRANSPORT_STATE_ACTIVE;
+    else
+        return false;
+    return true;
+}
 
-typedef struct {
-    uint8_t ch_mode : 4;
-    uint8_t crc : 1;
-    uint8_t layer : 3;
-    uint8_t freq : 6;
-    uint8_t mpf : 1;
-    uint8_t rfa : 1;
-    uint16_t bitrate;
-} __attribute__((packed)) a2dp_mpeg_t;
-
-typedef struct {
-    uint8_t object_type;
-    uint16_t rfa : 2;
-    uint16_t channels : 2;
-    uint16_t samp_freq : 12;
-    uint32_t bit_rate;
-} __attribute__((packed)) a2dp_aac_t;
-
-typedef struct {
-    uint32_t vendor_id;
-    uint16_t codec_id;
-    uint8_t channel_mode : 4;
-    uint8_t samp_freq : 4;
-    uint8_t future1;
-    uint8_t future2;
-} __attribute__((packed)) a2dp_aptx_t;
+bool is_transport_acquired(bt_transport_state_t curr_state) {
+    if (curr_state == TRANSPORT_STATE_ACTIVE)
+        return true;
+    return false;
+}
 
 // Utility method for sd message handling
 template <typename T>
@@ -327,16 +287,16 @@ int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
             break;
         }
         case A2dpCodec::MP3: {
-            a2dp_mpeg_t caps;
+            a2dp_mp3_t caps;
 
             caps.ch_mode = MPEG_CHAN_MODE_MONO | MPEG_CHAN_MODE_DUAL_CHANNEL
-                | MPEG_CHAN_MODE_STEREO | MPEG_CHAN_MODE_STEREO;
+                | MPEG_CHAN_MODE_STEREO | MPEG_CHAN_MODE_JOINT_STEREO;
             caps.layer = MPEG_LAYER1 | MPEG_LAYER2 | MPEG_LAYER3;
             caps.freq = MPEG_SAMPLING_RATE_16000 | MPEG_SAMPLING_RATE_22050
                 | MPEG_SAMPLING_RATE_24000 | MPEG_SAMPLING_RATE_32000
                 | MPEG_SAMPLING_RATE_44100 | MPEG_SAMPLING_RATE_48000;
 
-            r = sd_bus_message_append_array(msg, 'y', &caps, sizeof(a2dp_mpeg_t));
+            r = sd_bus_message_append_array(msg, 'y', &caps, sizeof(a2dp_mp3_t));
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append MP3 capabilities");
             }
@@ -363,16 +323,15 @@ int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
             break;
         }
         case A2dpCodec::APTX_AD: {
-            a2dp_aptx_t capabilities;
+            a2dp_aptx_ad_t capabilities;
 
             capabilities.vendor_id = APTX_VENDOR_ID;
-            capabilities.codec_id = APTX_CODEC_ID_BLUETOOTH;
-            capabilities.samp_freq = APTX_SAMPLERATE_44100
-                | APTX_SAMPLERATE_48000;
-            capabilities.channel_mode = APTX_CHANNELS_STEREO
-                | APTX_CHANNELS_MONO;
-
-            r = sd_bus_message_append_array(msg, 'y', &capabilities, 9);
+            capabilities.codec_id = APTX_CODEC_ID_ADAPTIVE;
+            capabilities.samp_freq = APTX_AD_SAMPLERATE_44100 | APTX_AD_SAMPLERATE_48000;
+            capabilities.channel_mode = APTX_AD_CHANNELS_STEREO | APTX_AD_CHANNELS_MONO;
+            // Initialize rest of the capabilities structure with 0
+            memset(capabilities.params, 0, sizeof(capabilities.params));
+            r = sd_bus_message_append_array(msg, 'y', &capabilities, sizeof(a2dp_aptx_ad_t));
             break;
         }
         default:
@@ -462,17 +421,18 @@ int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
     return r;
 }
 
-template <typename T>
-int parse_set_configuration(sd_bus_message *m, sd_bus_error *ret_error,
-    T *value, const char **path = NULL) {
+int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const char *contents = NULL;
     int r;
     char type;
+    const uint8_t *config = NULL;
+    std::size_t config_size = 0;
+    uint8_t codec;
 
     r = sd_bus_message_read(m, "o", &contents);
 
-    *path = contents;
+    transport->path = contents;
     ADK_LOG_DEBUG(LOGTAG "%s object path: %s", __func__, contents);
 
     r = sd_bus_message_peek_type(m, &type, &contents);
@@ -520,51 +480,37 @@ int parse_set_configuration(sd_bus_message *m, sd_bus_error *ret_error,
                 }
 
                 ADK_LOG_INFO(LOGTAG "Device object path : %s", contents);
+                transport->device = contents;
             } else if (name.compare("UUID") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
                 if (r < 0) {
-                    ADK_LOG_ERROR(LOGTAG "error parsing UUID msg: %s\n",
-                        strerror(-r));
+                    ADK_LOG_ERROR(LOGTAG "error parsing UUID msg: %s\n", strerror(-r));
                     break;
                 }
 
-                ADK_LOG_INFO(LOGTAG "UUID : %s", contents);
+                std::string name_value(contents);
+                if (name_value.compare(UUID_A2DP[A2dpType::SOURCE]) == 0) {
+                    transport->profile = A2dpType::SOURCE;
+                } else if (name_value.compare(UUID_A2DP[A2dpType::SINK]) == 0) {
+                    transport->profile = A2dpType::SINK;
+                }
+                ADK_LOG_INFO(LOGTAG "UUID : %s Profile:%d", contents, transport->profile);
             } else if (name.compare("Codec") == 0) {
-                uint8_t codec;
-
                 r = parse_property_internal<uint8_t>(m, "y", &codec);
                 if (r < 0) {
                     ADK_LOG_ERROR(LOGTAG "error parsing Codec msg: %s\n",
                         strerror(-r));
                     break;
                 }
-
                 ADK_LOG_INFO(LOGTAG "Codec : %d", codec);
             } else if (name.compare("Configuration") == 0) {
-                const uint8_t *config = NULL;
-                std::size_t size = 0;
-
-                r = parse_array_property<const uint8_t *>(m, &config, &size,
-                    "ay", 'y');
+                r = parse_array_property<const uint8_t *>(m, &config, &config_size, "ay", 'y');
                 if (r < 0) {
-                    ADK_LOG_ERROR(LOGTAG "error parsing Configuration msg: %s\n",
-                        strerror(-r));
+                    ADK_LOG_ERROR(LOGTAG "error parsing Configuration msg: %s\n", strerror(-r));
                     break;
                 }
-
-                if (size != sizeof(T)) {
-                    ADK_LOG_ERROR(LOGTAG "Configuration array of invalid size");
-                    r = -1;
-                    break;
-                }
-
-                for (int i = 0; i < size; i++)
+                for (int i = 0; i < config_size; i++)
                     ADK_LOG_DEBUG(LOGTAG "byte: %" PRIu8 "\n", config[i]);
-
-                // Copy the raw config bytes on to the provided
-                // config structure for the specific codec
-                memcpy(value, config, size);
-
             } else if (name.compare("State") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
                 if (r < 0) {
@@ -572,8 +518,8 @@ int parse_set_configuration(sd_bus_message *m, sd_bus_error *ret_error,
                         strerror(-r));
                     break;
                 }
-
                 ADK_LOG_INFO(LOGTAG "State : %s", contents);
+                get_transport_state_from_string(contents, &transport->state);
             } else if (name.compare("Volume") == 0) {
                 uint16_t volume;
 
@@ -602,6 +548,47 @@ int parse_set_configuration(sd_bus_message *m, sd_bus_error *ret_error,
         ADK_LOG_ERROR(LOGTAG "%s Invalid structure of configuration", __func__);
         r = -1;
     }
+    // Check for the codec type and copy the config params to transport's config
+    if (config && config_size) {
+        switch (codec) {
+            case A2DP_CODEC_SBC:
+                transport->codec_id = A2dpCodec::SBC;
+                if (sizeof(a2dp_sbc_t) != config_size)
+                    ADK_LOG_ERROR(LOGTAG " Config size mismatch for SBC");
+                memcpy(&transport->config.sbc, config, sizeof(a2dp_sbc_t));
+                break;
+            case A2DP_CODEC_MP3:
+                transport->codec_id = A2dpCodec::MP3;
+                if (sizeof(a2dp_mp3_t) != config_size)
+                    ADK_LOG_ERROR(LOGTAG " Config size mismatch for MP3");
+                memcpy(&transport->config.mp3, config, sizeof(a2dp_mp3_t));
+                break;
+            case A2DP_CODEC_AAC:
+                transport->codec_id = A2dpCodec::AAC;
+                if (sizeof(a2dp_aac_t) != config_size)
+                    ADK_LOG_ERROR(LOGTAG " Config size mismatch for AAC");
+                memcpy(&transport->config.aac, config, sizeof(a2dp_aac_t));
+                break;
+            case A2DP_CODEC_VENDOR: {
+                // Check if the Vendor ID is that of Qualcomm
+                uint32_t *vendor_id = (uint32_t *)config;
+                if (APTX_VENDOR_ID == *vendor_id) {
+                    uint16_t *codec_id = (uint16_t *)&(config[4]);
+                    if (APTX_CODEC_ID_ADAPTIVE == *codec_id) {
+                        transport->codec_id = A2dpCodec::APTX_AD;
+                        memcpy(&transport->config.aptx_ad, config, sizeof(a2dp_aptx_ad_t));
+                    } else {
+                        ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of APTX");
+                    }
+                } else {
+                    ADK_LOG_ERROR(LOGTAG " Unknown Vendor ID");
+                }
+            } break;
+            default:
+                ADK_LOG_ERROR(LOGTAG " Unknown Codec Type");
+                break;
+        }
+    }
     return r;
 }
 
@@ -620,6 +607,77 @@ static uint32_t sbc_get_rate(uint8_t freq) {
             ADK_LOG_ERROR(LOGTAG "Invalid frequency\n");
     }
     return 44100;
+}
+
+static uint32_t mp3_get_rate(uint8_t freq) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    switch (freq) {
+        case MPEG_SAMPLING_RATE_48000:
+            return 48000;
+        case MPEG_SAMPLING_RATE_44100:
+            return 44100;
+        case MPEG_SAMPLING_RATE_32000:
+            return 32000;
+        case MPEG_SAMPLING_RATE_24000:
+            return 24000;
+        case MPEG_SAMPLING_RATE_22050:
+            return 22050;
+        case MPEG_SAMPLING_RATE_16000:
+            return 16000;
+        default:
+            ADK_LOG_ERROR(LOGTAG "Invalid frequency\n");
+    }
+    return 48000;
+}
+
+static uint32_t aac_get_rate(uint16_t freq) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    switch (freq) {
+        case AAC_SAMP_FREQ_8000:
+            return 8000;
+        case AAC_SAMP_FREQ_11025:
+            return 11025;
+        case AAC_SAMP_FREQ_12000:
+            return 12000;
+        case AAC_SAMP_FREQ_16000:
+            return 16000;
+        case AAC_SAMP_FREQ_22050:
+            return 22050;
+        case AAC_SAMP_FREQ_24000:
+            return 24000;
+        case AAC_SAMP_FREQ_32000:
+            return 32000;
+        case AAC_SAMP_FREQ_44100:
+            return 44100;
+        case AAC_SAMP_FREQ_48000:
+            return 48000;
+        case AAC_SAMP_FREQ_64000:
+            return 64000;
+        case AAC_SAMP_FREQ_88200:
+            return 88200;
+        case AAC_SAMP_FREQ_96000:
+            return 96000;
+        default:
+            ADK_LOG_ERROR(LOGTAG "Invalid frequency\n");
+    }
+    return 48000;
+}
+
+static uint32_t aptx_ad_get_rate(uint8_t freq) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    switch (freq) {
+        case APTX_AD_SAMPLERATE_44100:
+            return 44100;
+        case APTX_AD_SAMPLERATE_48000:
+            return 48000;
+        case APTX_AD_SAMPLERATE_96000:
+            return 96000;
+        case APTX_AD_SAMPLERATE_192000:
+            return 192000;
+        default:
+            ADK_LOG_ERROR(LOGTAG "Invalid frequency\n");
+    }
+    return 48000;
 }
 
 A2dpSplit::A2dpSplit(adk::audiomanager::IAudioManager &audio_manager,
@@ -658,12 +716,12 @@ void A2dpSplit::HandlePowerOn() {
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     // TODO: Currently MP3 source Endpoint registration fails
-    /*    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-	 RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);
+    /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
+	 RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
 	 RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
 	 RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-	 RegisterEndpoint(A2dpCodec::APTXADAP, A2dpType::SOURCE);
-	 RegisterEndpoint(A2dpCodec::APTXADAP, A2dpType::SINK);*/
+	 RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+	 RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::HandlePowerOff() {
@@ -672,68 +730,85 @@ void A2dpSplit::HandlePowerOff() {
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     //TODO: Uncomment Endpoint unregistration for registered Endpoints
     /*UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-	 UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);
+	 UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
 	 UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
 	 UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-	 UnregisterEndpoint(A2dpCodec::APTXADAP, A2dpType::SOURCE);
-	 UnregisterEndpoint(A2dpCodec::APTXADAP, A2dpType::SINK);*/
+	 UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+	 UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
-void A2dpSplit::TransportStateChanged(std::string state, const char *path) {
-    ADK_LOG_DEBUG(LOGTAG "%s state: %s path:%s", __func__, state.c_str(), path);
+void A2dpSplit::TransportStateChanged(std::string state, a2dp_transport_t *transport) {
+    ADK_LOG_DEBUG(LOGTAG "%s state: %s path:%s", __func__, state.c_str(), transport->path.c_str());
+    bt_transport_state_t transport_state;
+    bool r = get_transport_state_from_string(state, &transport_state);
 
-    transport_state_ = state;
-    if (transport_state_.compare("idle") == 0) {
-        if (transport_acquired_) {
-            //TODO:: delete qahw bt device
-            ReleaseTransport(path);
-        }
-    } else if (transport_state_.compare("pending") == 0) {
-        //TODO:: Create qahw bt device
-        AcquireTransport(path);
-    } else if (transport_state_.compare("active") == 0) {
-        // Nothing to be done
-    } else {
-        ADK_LOG_DEBUG(LOGTAG "%s invalid state received", __func__);
+    if (!r)
+        return;
+
+    switch (transport_state) {
+        case TRANSPORT_STATE_IDLE:
+            if (is_transport_acquired(transport->state)) {
+                ReleaseTransport(transport);
+            }
+            break;
+        case TRANSPORT_STATE_PENDING:
+            if (!is_transport_acquired(transport->state)) {
+                AcquireTransport(transport);
+            }
+            break;
+        case TRANSPORT_STATE_ACTIVE:
+            if (!is_transport_acquired(transport->state) && (transport->state != TRANSPORT_STATE_PENDING)) {
+                ADK_LOG_ERROR(LOGTAG " Some thing wrong, transport is active and not in sync with local state %d", transport->state);
+            }
+            break;
+        default:
+            ADK_LOG_INFO(LOGTAG " Transport is Disconnected, Should free all resources associated");
+            break;
     }
+
+    // Post handling of the State update the local state
+    transport->state = transport_state;
 }
 
-void A2dpSplit::AcquireTransport(const char *path) {
-    ADK_LOG_DEBUG(LOGTAG "%s rate: %" PRIu32 "", __func__, pa_device_rate_);
-
-    //TODO: Create PA bt device with the conf params
-    int r = CreatePABtSplitSourceDevice("pcm", pa_device_rate_, "s16le",
-        "front-left,front-right");
-
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to create PA bt device, message:%s\n",
-            strerror(-r));
+void A2dpSplit::AcquireTransport(a2dp_transport_t *transport) {
+    ADK_LOG_DEBUG(LOGTAG " %s rate: %" PRIu32 " path:%s", __func__, transport->sampling_rate, transport->path.c_str());
+    int r = 0;
+    // Create the qahw device according to the profile
+    if (transport->profile == A2dpType::SOURCE) {
+        // Create a PA Sink Device for Split Mode BT Source connection
+        r = CreatePABtSplitDevice(false, "pcm", transport->sampling_rate, "s16le", "front-left,front-right");
     } else {
-        r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, path,
+        // Create a PA Source Device for Split mode BT Sink Connection
+        r = CreatePABtSplitDevice(true, "pcm", transport->sampling_rate, "s16le", "front-left,front-right");
+    }
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to create PA bt device, message:%s\n", strerror(-r));
+    } else {
+        r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, transport->path.c_str(),
             BLUEZ_MEDIATRANSPORT1_INTF, "Acquire", transport_acquire_cb,
             this, NULL);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG
-                "Failed to post Acquire call on MediaTransport1 interface");
-        } else {
-            transport_acquired_ = true;
+            ADK_LOG_ERROR(LOGTAG " Failed to post Acquire call on MediaTransport1 interface");
         }
     }
 }
 
-void A2dpSplit::ReleaseTransport(const char *path) {
+void A2dpSplit::ReleaseTransport(a2dp_transport_t *transport) {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, path,
-        BLUEZ_MEDIATRANSPORT1_INTF, "Release", generic_method_handler_cb,
-        NULL, NULL);
+    int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, transport->path.c_str(),
+        BLUEZ_MEDIATRANSPORT1_INTF, "Release", generic_method_handler_cb, NULL, NULL);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG
             "Failed to post Release call on MediaTransport1 interface");
     } else {
-        transport_acquired_ = false;
-        //TODO: Remove PA bt device
-        r = RemovePABtSplitSourceDevice();
+        if (transport->profile == A2dpType::SOURCE) {
+            // Remove the PA Sink Device of Split Mode BT Source connection
+            r = RemovePABtSplitDevice(false);
+        } else {
+            // Create a PA Source Device for Split mode BT Sink Connection
+            r = RemovePABtSplitDevice(true);
+        }
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to remove PA bt device, message:%s\n",
                 strerror(-r));
@@ -755,7 +830,6 @@ int A2dpSplit::transport_acquire_cb(sd_bus_message *m, void *userdata,
     if (e) {
         ADK_LOG_ERROR(LOGTAG "%s get failed %d : %s\n", __func__,
             sd_bus_error_get_errno(e), e->message);
-        //        sd_bus_error_free(e);
         return -1;
     }
 
@@ -781,12 +855,24 @@ int A2dpSplit::bluez_transport_properties_changed_cb(sd_bus_message *m,
 
     A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
 
+    // Check if the transport is part of whats been managed by us
+
     do {
-        if (a2dp_split->transport_fd_path_.compare(sd_bus_message_get_path(m))
-            != 0) {
-            // Not of our interest
+        std::string transport_path = sd_bus_message_get_path(m);
+
+        std::map<std::string, a2dp_transport_t>::iterator iter = a2dp_split->transports_.begin();
+        for (; iter != a2dp_split->transports_.end(); iter++) {
+            if (transport_path.compare(iter->second.path) == 0) {
+                break;
+            }
+        }
+
+        if (iter == a2dp_split->transports_.end()) {
+            // Not a transport on our list, break and dont continue!
+            ADK_LOG_INFO(LOGTAG " Transport %s is not on our list", transport_path.c_str());
             break;
         }
+        // This is a transport of our interest, so handle the changes
         const char *contents = NULL;
         char type;
 
@@ -844,7 +930,7 @@ int A2dpSplit::bluez_transport_properties_changed_cb(sd_bus_message *m,
                 }
                 ADK_LOG_INFO(LOGTAG "org.bluez.Transport1 State : %s\n", state);
 
-                a2dp_split->TransportStateChanged(state, sd_bus_message_get_path(m));
+                a2dp_split->TransportStateChanged(state, &iter->second);
             } else {
                 // Skip Processing of the rest of the containers
                 // data of variant type
@@ -892,10 +978,19 @@ int A2dpSplit::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
 
             if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 %s removed", path);
-                a2dp_split->transport_state_ = "";
-                a2dp_split->transport_fd_path_ = "";
-                a2dp_split->transport_acquired_ = false;
-                a2dp_split->RemovePABtSplitSourceDevice();
+                std::string transport_path(path);
+
+                auto iter = a2dp_split->transports_.begin();
+                for (; iter != a2dp_split->transports_.end(); iter++) {
+                    if (transport_path.compare(iter->second.path) == 0) {
+                        // Clear the Device created for the transport and remove the transport
+                        if (is_transport_acquired(iter->second.state)) {
+                            a2dp_split->RemovePABtSplitDevice((iter->second.profile == A2dpType::SOURCE) ? false : true);
+                        }
+                        a2dp_split->transports_.erase(iter);
+                        break;
+                    }
+                }
                 break;
             }
         }
@@ -904,17 +999,23 @@ int A2dpSplit::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
     return 0;
 }
 
-int A2dpSplit::CreatePABtSplitSourceDevice(char *encoding, uint32_t rate,
-    char *format, char *map) {
+int A2dpSplit::CreatePABtSplitDevice(bool isSource, const char *encoding, uint32_t rate,
+    const char *format, const char *map) {
     // Call Start stream config on the qahw Dbus interface and path
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
     sd_bus *pa_add_bus;
+    std::string dev_path("/org/pulseaudio/ext/qahw/port/");
+
+    if (isSource) {
+        dev_path += "bta2dp_in";
+    } else {
+        dev_path += "bta2dp_out";
+    }
 
     // Create an Address bus to communitate with PA dbus interface directly
-
     do {
         r = sd_bus_new(&pa_add_bus);
         if (r < 0) {
@@ -941,7 +1042,7 @@ int A2dpSplit::CreatePABtSplitSourceDevice(char *encoding, uint32_t rate,
 
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
-            "/org/pulseaudio/ext/qahw/port/bta2dp_in",
+            dev_path.c_str(),
             "org.PulseAudio.Ext.Qahw.Module", "StartStream");
 
         if (r < 0) {
@@ -977,15 +1078,21 @@ int A2dpSplit::CreatePABtSplitSourceDevice(char *encoding, uint32_t rate,
     return r;
 }
 
-int A2dpSplit::RemovePABtSplitSourceDevice() {
+int A2dpSplit::RemovePABtSplitDevice(bool isSource) {
     // Call Stop stream config on the qahw Dbus interface and path
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     int r;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
-
     sd_bus *pa_add_bus;
+    std::string dev_path("/org/pulseaudio/ext/qahw/port/");
+
+    if (isSource) {
+        dev_path += "bta2dp_in";
+    } else {
+        dev_path += "bta2dp_out";
+    }
 
     // Create an Address bus to communitate with PA dbus interface directly
 
@@ -1015,12 +1122,12 @@ int A2dpSplit::RemovePABtSplitSourceDevice() {
         }
 
         r = sd_bus_call_method(pa_add_bus, NULL,
-            "/org/pulseaudio/ext/qahw/port/bta2dp_in",
+            dev_path.c_str(),
             "org.PulseAudio.Ext.Qahw.Module", "StopStream", &error, &m,
             NULL);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG
-                "A2dpSplit::%s sd_bus_call_method failed error %d - %s:%s\n",
+                " A2dpSplit::%s sd_bus_call_method failed error %d - %s:%s\n",
                 __func__, r, strerror(-r), error.message);
         }
     } while (0);
@@ -1050,7 +1157,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
     sd_bus_error error = SD_BUS_ERROR_NULL;
 
     if (!sys_bus_) {
-        ADK_LOG_ERROR(LOGTAG "User bus not available");
+        ADK_LOG_ERROR(LOGTAG "System bus not available");
         return;
     }
     // RegisterEndpoint objects then register the Endpoints
@@ -1061,7 +1168,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
             codec_table[codec], this);
 
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to register SBC Endpoint vtable object");
+            ADK_LOG_ERROR(LOGTAG "Failed to create vtable object");
         } else {
             // RegisterEndpoint:objpath,properties
             r = sd_bus_message_new_method_call(sys_bus_, &msg, BLUEZ_SERVICE,
@@ -1074,8 +1181,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
                 break;
             }
 
-            r = sd_bus_message_append_basic(msg, 'o',
-                A2DP_ENDPOINTS_PATH[codec][type]);
+            r = sd_bus_message_append_basic(msg, 'o', A2DP_ENDPOINTS_PATH[codec][type]);
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append MediaEndpoint path");
                 break;
@@ -1088,12 +1194,12 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
             }
 
             if (sd_async_) {
-                ADK_LOG_INFO(LOGTAG "RegisterEndpoint async");
                 r = sd_bus_call_async(sys_bus_, NULL, msg,
                     generic_method_handler_cb, NULL, 0);
             } else {
                 r = sd_bus_call(sys_bus_, msg, 0, &error, NULL);
             }
+
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG
                     "Failed to issue RegisterEndpoint method call: %s\n",
@@ -1116,6 +1222,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
 
 void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
+
     sd_bus_message *msg = NULL;
     sd_bus_error error = SD_BUS_ERROR_NULL;
 
@@ -1132,9 +1239,7 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
         // Get mpris properties, create register player method call, append path,
         // copy the properties
         int r = sd_bus_message_new_method_call(sys_bus_, &msg, BLUEZ_SERVICE,
-            BLUEZ_SERVICE_HCI_PATH, BLUEZ_MEDIA1_INTF,
-            "UnregisterEndpoint");
-
+            BLUEZ_SERVICE_HCI_PATH, BLUEZ_MEDIA1_INTF, "UnregisterEndpoint");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG
                 "Failed to create method call message "
@@ -1142,8 +1247,7 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
             break;
         }
 
-        r = sd_bus_message_append_basic(msg, 'o',
-            A2DP_ENDPOINTS_PATH[codec][type]);
+        r = sd_bus_message_append_basic(msg, 'o', A2DP_ENDPOINTS_PATH[codec][type]);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to append MediaEndpoint path");
             break;
@@ -1163,92 +1267,99 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
             break;
         }
     } while (0);
+
     if (NULL != msg)
         sd_bus_message_unref(msg);
     sd_bus_error_free(&error);
 }
 
-int A2dpSplit::sbc_set_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
+int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
-    A2dpSplit *bt_audio = static_cast<A2dpSplit *>(userdata);
-
-    a2dp_sbc_t config;
+    A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+    bool accept_config = false;
+    a2dp_transport_t transport;
+    transport.codec_id = A2dpCodec::CODEC_COUNT;
 
     const char *path = NULL;
 
-    int r = parse_set_configuration<a2dp_sbc_t>(m, ret_error, &config, &path);
+    int r = parse_set_configuration(m, &transport);
+
     if (r) {
-        bt_audio->transport_fd_path_ = path;
-        ADK_LOG_DEBUG(LOGTAG "%s path: %s", __func__,
-            bt_audio->transport_fd_path_.c_str());
-        if (config.freq != SBC_SAMPLING_RATE_16000
-            && config.freq != SBC_SAMPLING_RATE_32000
-            && config.freq != SBC_SAMPLING_RATE_44100
-            && config.freq != SBC_SAMPLING_RATE_48000) {
-            ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
-            r = -1;
+        switch (transport.codec_id) {
+            case A2dpCodec::SBC:
+                accept_config = a2dp_split->check_sbc_configuration(&transport.config.sbc);
+                transport.sampling_rate = sbc_get_rate(transport.config.sbc.freq);
+                break;
+            case A2dpCodec::MP3:
+                accept_config = a2dp_split->check_mp3_configuration(&transport.config.mp3);
+                transport.sampling_rate = mp3_get_rate(transport.config.mp3.freq);
+                break;
+            case A2dpCodec::AAC:
+                accept_config = a2dp_split->check_aac_configuration(&transport.config.aac);
+                transport.sampling_rate = aac_get_rate(transport.config.aac.samp_freq);
+                break;
+            case A2dpCodec::APTX_AD:
+                accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
+                transport.sampling_rate = aptx_ad_get_rate(transport.config.aptx_ad.samp_freq);
+                break;
+            default:
+                ADK_LOG_DEBUG(LOGTAG " Unsupported Codec Format");
+                break;
         }
-
-        if (config.ch_mode != SBC_CHAN_MODE_MONO
-            && config.ch_mode != SBC_CHAN_MODE_DUAL_CHANNEL
-            && config.ch_mode != SBC_CHAN_MODE_STEREO
-            && config.ch_mode != SBC_CHAN_MODE_JOINT_STEREO) {
-            ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
-            r = -1;
-        }
-
-        if (config.alloc_method != SBC_ALLOCATION_METHOD_SNR
-            && config.alloc_method != SBC_ALLOCATION_METHOD_LOUDNESS) {
-            ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
-            r = -1;
-        }
-
-        if (config.subbands != SBC_SUBBANDS_COUNT_4
-            && config.subbands != SBC_SUBBANDS_COUNT_8) {
-            ADK_LOG_ERROR(LOGTAG "Invalid SBC subbands in configuration");
-            r = -1;
-        }
-
-        if (config.blk_len != SBC_BLK_LENGTH_4
-            && config.blk_len != SBC_BLK_LENGTH_8
-            && config.blk_len != SBC_BLK_LENGTH_12
-            && config.blk_len != SBC_BLK_LENGTH_16) {
-            ADK_LOG_ERROR(LOGTAG "Invalid block length in configuration");
-            r = -1;
-        }
-
-        ADK_LOG_DEBUG(LOGTAG "ch mod: %" PRIu8 " freq: %" PRIu8
-                             " alloc_meth: %" PRIu8 " subbands: %" PRIu8
-                             " blk_len: %" PRIu8 " min_btpool: %" PRIu8
-                             " max_btpool: %" PRIu8 "\n",
-            config.ch_mode, config.freq, config.alloc_method,
-            config.subbands, config.blk_len, config.min_bitpool,
-            config.max_bitpool);
-
-        bt_audio->pa_device_rate_ = sbc_get_rate(config.freq);
     }
-    if (r < 0) {
-        return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-            "org.bluez.Error.InvalidArguments");
-    } else {
-        return sd_bus_reply_method_return(m, NULL);
+
+    if (r < 0 || !accept_config) {
+        return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS, "org.bluez.Error.InvalidArguments");
     }
+
+    // The Transport should be added to the list if its not already there for the device, if it's
+    // already present then there's some gap on the daemon and AM's state. For continuity its
+    // better to reset that transport.
+
+    const auto &iter = a2dp_split->transports_.find(transport.device);
+    if (iter != a2dp_split->transports_.end()) {
+        ADK_LOG_DEBUG(LOGTAG " WARNING Transport Already Exists for the device");
+        // TODO:Check is it required to cleanup the transport
+        a2dp_split->transports_.erase(iter);
+    }
+
+    ADK_LOG_DEBUG(LOGTAG " Adding Transport %s", transport.path.c_str());
+    a2dp_split->transports_[transport.device] = transport;
+
+    if (transport.state == TRANSPORT_STATE_PENDING) {
+        a2dp_split->AcquireTransport(&transport);
+    }
+
+    return sd_bus_reply_method_return(m, NULL);
 }
 
-int A2dpSplit::sbc_select_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
+int A2dpSplit::select_configuration(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r = 0;
-    return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-        "org.bluez.Error.InvalidArguments");
+    return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS, "org.bluez.Error.InvalidArguments");
 }
 
-int A2dpSplit::sbc_clear_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
+int A2dpSplit::clear_configuration(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r = 0;
+    const char *objpath = NULL;
+
+    A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+
+    r = sd_bus_message_read(m, "o", &objpath);
+    // Check if there is a transport on the transports map and remove the same
+    for (auto &transport : a2dp_split->transports_) {
+        if (transport.second.path.compare(objpath) == 0) {
+            ADK_LOG_DEBUG(LOGTAG "Transport exists on our list, state:%d", transport.second.state);
+            if (is_transport_acquired(transport.second.state)) {
+                a2dp_split->RemovePABtSplitDevice(
+                    (transport.second.profile == A2dpType::SOURCE) ? false : true);
+            }
+            a2dp_split->transports_.erase(transport.first);
+            break;
+        }
+    }
     return sd_bus_reply_method_return(m, NULL);
 }
 
@@ -1259,128 +1370,7 @@ int A2dpSplit::sbc_release(sd_bus_message *m, void *userdata,
     return sd_bus_reply_method_return(m, NULL);
 }
 
-int A2dpSplit::mp3_set_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    A2dpSplit *bt_audio = static_cast<A2dpSplit *>(userdata);
-
-    a2dp_mpeg_t c;
-
-    int r = parse_set_configuration<a2dp_mpeg_t>(m, ret_error, &c);
-    if (r) {
-        if (c.layer != MPEG_LAYER1 && c.layer != MPEG_LAYER2
-            && c.layer != MPEG_LAYER3) {
-            ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
-            r = -1;
-        }
-
-        if (c.freq != MPEG_SAMPLING_RATE_16000
-            && c.freq != MPEG_SAMPLING_RATE_22050
-            && c.freq != MPEG_SAMPLING_RATE_24000
-            && c.freq != MPEG_SAMPLING_RATE_32000
-            && c.freq != MPEG_SAMPLING_RATE_44100
-            && c.freq != MPEG_SAMPLING_RATE_48000) {
-            ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
-            r = -1;
-        }
-
-        if (c.ch_mode != MPEG_CHAN_MODE_MONO
-            && c.ch_mode != MPEG_CHAN_MODE_DUAL_CHANNEL
-            && c.ch_mode != MPEG_CHAN_MODE_STEREO
-            && c.ch_mode != MPEG_CHAN_MODE_STEREO) {
-            ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
-            r = -1;
-        }
-
-        ADK_LOG_DEBUG(LOGTAG "mp3 config received cha_mode: %" PRIu8
-                             " crc: %" PRIu8 " layer: %" PRIu8 " freq: %" PRIu8
-                             " mpf: %" PRIu8 " rfa: %" PRIu8 " bitrate: %" PRIu16,
-            c.ch_mode, c.crc, c.layer, c.freq, c.mpf, c.rfa, c.bitrate);
-    }
-    if (-1 == r) {
-        return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-            "org.bluez.Error.InvalidArguments");
-    }
-    return sd_bus_reply_method_return(m, NULL);
-}
-
-int A2dpSplit::mp3_select_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-        "org.bluez.Error.InvalidArguments");
-}
-
-int A2dpSplit::mp3_clear_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_reply_method_return(m, NULL);
-}
-
 int A2dpSplit::mp3_release(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_reply_method_return(m, NULL);
-}
-
-int A2dpSplit::aac_set_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    A2dpSplit *bt_audio = static_cast<A2dpSplit *>(userdata);
-    a2dp_aac_t c;
-
-    int r = parse_set_configuration<a2dp_aac_t>(m, ret_error, &c);
-    if (r) {
-        if (c.object_type != AAC_OBJ_TYPE_MPEG_2_AAC_LC
-            && c.object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LC
-            && c.object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LTP
-            && c.object_type != AAC_OBJ_TYPE_MPEG_4_AAC_SCA) {
-            ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
-            r = -1;
-        }
-
-        if (c.samp_freq != AAC_SAMP_FREQ_8000
-            && c.samp_freq != AAC_SAMP_FREQ_11025
-            && c.samp_freq != AAC_SAMP_FREQ_12000
-            && c.samp_freq != AAC_SAMP_FREQ_16000
-            && c.samp_freq != AAC_SAMP_FREQ_22050
-            && c.samp_freq != AAC_SAMP_FREQ_24000
-            && c.samp_freq != AAC_SAMP_FREQ_32000
-            && c.samp_freq != AAC_SAMP_FREQ_44100
-            && c.samp_freq != AAC_SAMP_FREQ_48000
-            && c.samp_freq != AAC_SAMP_FREQ_64000
-            && c.samp_freq != AAC_SAMP_FREQ_88200
-            && c.samp_freq != AAC_SAMP_FREQ_96000) {
-            ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
-            r = -1;
-        }
-
-        if (c.channels != AAC_CHANNELS_1 && c.channels != AAC_CHANNELS_2) {
-            ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
-            r = -1;
-        }
-
-        ADK_LOG_DEBUG(LOGTAG "aac config received: object_type: %" PRIu8
-                             " rfa: %" PRIu16 " channels: %" PRIu16 " freq: %" PRIu16
-                             " bit_rate: %" PRIu32,
-            c.object_type, c.rfa, c.channels,
-            c.samp_freq, c.bit_rate);
-    }
-    if (-1 == r) {
-        return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-            "org.bluez.Error.InvalidArguments");
-    }
-    return sd_bus_reply_method_return(m, NULL);
-}
-
-int A2dpSplit::aac_select_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-        "org.bluez.Error.InvalidArguments");
-}
-
-int A2dpSplit::aac_clear_configuration(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     return sd_bus_reply_method_return(m, NULL);
@@ -1392,55 +1382,152 @@ int A2dpSplit::aac_release(sd_bus_message *m, void *userdata,
     return sd_bus_reply_method_return(m, NULL);
 }
 
-int A2dpSplit::aptx_ad_set_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    A2dpSplit *bt_audio = static_cast<A2dpSplit *>(userdata);
-    a2dp_aptx_t c;
-
-    int r = parse_set_configuration<a2dp_aptx_t>(m, ret_error, &c);
-    if (r) {
-        if (c.vendor_id != APTX_VENDOR_ID
-            || c.codec_id != APTX_CODEC_ID_BLUETOOTH) {
-            ADK_LOG_ERROR(LOGTAG "Invalid Vendor ID or codec ID for the Endpoint");
-            r = -1;
-        }
-
-        if (c.samp_freq != APTX_SAMPLERATE_44100
-            && c.samp_freq != APTX_SAMPLERATE_48000) {
-            ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
-            r = -1;
-        }
-
-        if (c.channel_mode != APTX_CHANNELS_MONO
-            && c.channel_mode != APTX_CHANNELS_STEREO) {
-            ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
-            r = -1;
-        }
-    }
-
-    if (-1 == r) {
-        return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-            "org.bluez.Error.InvalidArguments");
-    }
-    return sd_bus_reply_method_return(m, NULL);
-}
-
-int A2dpSplit::aptx_ad_select_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS,
-        "org.bluez.Error.InvalidArguments");
-}
-
-int A2dpSplit::aptx_ad_clear_configuration(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    return sd_bus_reply_method_return(m, NULL);
-}
-
 int A2dpSplit::aptx_ad_release(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     return sd_bus_reply_method_return(m, NULL);
+}
+
+bool A2dpSplit::check_sbc_configuration(a2dp_sbc_t *config) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+    if (config->freq != SBC_SAMPLING_RATE_16000
+        && config->freq != SBC_SAMPLING_RATE_32000
+        && config->freq != SBC_SAMPLING_RATE_44100
+        && config->freq != SBC_SAMPLING_RATE_48000) {
+        ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
+        return false;
+    }
+
+    if (config->ch_mode != SBC_CHAN_MODE_MONO
+        && config->ch_mode != SBC_CHAN_MODE_DUAL_CHANNEL
+        && config->ch_mode != SBC_CHAN_MODE_STEREO
+        && config->ch_mode != SBC_CHAN_MODE_JOINT_STEREO) {
+        ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
+        return false;
+    }
+
+    if (config->alloc_method != SBC_ALLOCATION_METHOD_SNR
+        && config->alloc_method != SBC_ALLOCATION_METHOD_LOUDNESS) {
+        ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
+        return false;
+    }
+
+    if (config->subbands != SBC_SUBBANDS_COUNT_4
+        && config->subbands != SBC_SUBBANDS_COUNT_8) {
+        ADK_LOG_ERROR(LOGTAG "Invalid subbands in configuration");
+        return false;
+    }
+
+    if (config->blk_len != SBC_BLK_LENGTH_4
+        && config->blk_len != SBC_BLK_LENGTH_8
+        && config->blk_len != SBC_BLK_LENGTH_12
+        && config->blk_len != SBC_BLK_LENGTH_16) {
+        ADK_LOG_ERROR(LOGTAG "Invalid block length in configuration");
+        return false;
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "ch mod: %" PRIu8 " freq: %" PRIu8
+                         " alloc_meth: %" PRIu8 " subbands: %" PRIu8
+                         " blk_len: %" PRIu8 " min_btpool: %" PRIu8
+                         " max_btpool: %" PRIu8 "\n",
+        config->ch_mode, config->freq, config->alloc_method,
+        config->subbands, config->blk_len, config->min_bitpool,
+        config->max_bitpool);
+
+    return true;
+}
+
+bool A2dpSplit::check_mp3_configuration(a2dp_mp3_t *c) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (c->layer != MPEG_LAYER1 && c->layer != MPEG_LAYER2
+        && c->layer != MPEG_LAYER3) {
+        ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
+        return false;
+    }
+
+    if (c->freq != MPEG_SAMPLING_RATE_16000
+        && c->freq != MPEG_SAMPLING_RATE_22050
+        && c->freq != MPEG_SAMPLING_RATE_24000
+        && c->freq != MPEG_SAMPLING_RATE_32000
+        && c->freq != MPEG_SAMPLING_RATE_44100
+        && c->freq != MPEG_SAMPLING_RATE_48000) {
+        ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
+        return false;
+    }
+
+    if (c->ch_mode != MPEG_CHAN_MODE_MONO
+        && c->ch_mode != MPEG_CHAN_MODE_DUAL_CHANNEL
+        && c->ch_mode != MPEG_CHAN_MODE_STEREO
+        && c->ch_mode != MPEG_CHAN_MODE_JOINT_STEREO) {
+        ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
+        return false;
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "mp3 config received cha_mode: %" PRIu8
+                         " crc: %" PRIu8 " layer: %" PRIu8 " freq: %" PRIu8
+                         " mpf: %" PRIu8 " rfa: %" PRIu8 " bitrate: %" PRIu16,
+        c->ch_mode, c->crc, c->layer, c->freq, c->mpf, c->rfa, c->bitrate);
+    return true;
+}
+
+bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c) {
+    if (c->object_type != AAC_OBJ_TYPE_MPEG_2_AAC_LC
+        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LC
+        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LTP
+        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_SCA) {
+        ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
+        return false;
+    }
+
+    if (c->samp_freq != AAC_SAMP_FREQ_8000
+        && c->samp_freq != AAC_SAMP_FREQ_11025
+        && c->samp_freq != AAC_SAMP_FREQ_12000
+        && c->samp_freq != AAC_SAMP_FREQ_16000
+        && c->samp_freq != AAC_SAMP_FREQ_22050
+        && c->samp_freq != AAC_SAMP_FREQ_24000
+        && c->samp_freq != AAC_SAMP_FREQ_32000
+        && c->samp_freq != AAC_SAMP_FREQ_44100
+        && c->samp_freq != AAC_SAMP_FREQ_48000
+        && c->samp_freq != AAC_SAMP_FREQ_64000
+        && c->samp_freq != AAC_SAMP_FREQ_88200
+        && c->samp_freq != AAC_SAMP_FREQ_96000) {
+        ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
+        return false;
+    }
+
+    if (c->channels != AAC_CHANNELS_1 && c->channels != AAC_CHANNELS_2) {
+        ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
+        return false;
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "aac config received: object_type: %" PRIu8
+                         " rfa: %" PRIu16 " channels: %" PRIu16 " freq: %" PRIu16
+                         " bit_rate: %" PRIu32 "\n",
+        c->object_type, c->rfa, c->channels,
+        c->samp_freq, c->bit_rate);
+
+    return true;
+}
+
+bool A2dpSplit::check_aptx_ad_configuration(a2dp_aptx_ad_t *c) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (c->vendor_id != APTX_VENDOR_ID || c->codec_id != APTX_CODEC_ID_ADAPTIVE) {
+        ADK_LOG_ERROR(LOGTAG "Invalid Vendor ID or codec ID for the Endpoint");
+        return false;
+    }
+
+    if (c->samp_freq != APTX_AD_SAMPLERATE_44100
+        && c->samp_freq != APTX_AD_SAMPLERATE_48000) {
+        ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
+        return false;
+    }
+
+    if (c->channel_mode != APTX_AD_CHANNELS_MONO
+        && c->channel_mode != APTX_AD_CHANNELS_STEREO) {
+        ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
+        return false;
+    }
+    ADK_LOG_DEBUG(LOGTAG "APTX Adaptive : channels: %d" PRIu16 "freq: %" PRIu8 "\n", c->channel_mode, c->samp_freq);
+    return true;
 }
