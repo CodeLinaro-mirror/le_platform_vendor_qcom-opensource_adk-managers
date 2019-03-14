@@ -294,12 +294,16 @@ bool BTControl::Init() {
   return true;
 }
 
+void BTControl::SetBTAFHMap(std::string afhMap) {
+  ADK_LOG_DEBUG("BTControl::SetBTAFHMap: %d", afhMap);
+  data_->adapter_interface->SetAFHMap(afhMap);
+}
+
 void BTControl::Stop() {
   // Send exit command to RX thread
   ConnectivityCommand connectivity_command;
   connectivity_command.command = CONNECTIVITY_MANAGER_EXIT_CMD;
   data_->connectivity_queue->add(connectivity_command);
-
   // Wait for thread to exit
   if (data_->rx_thread_.joinable()) {
     data_->rx_thread_.join();
@@ -700,6 +704,7 @@ void BTControl::Private::BTControlRXThread() {
         device_params->device_interface->Disconnect();
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Disconnect invoked");
+
         break;
       }
 

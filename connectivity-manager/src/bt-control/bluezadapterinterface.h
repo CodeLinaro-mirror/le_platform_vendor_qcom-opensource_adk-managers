@@ -163,6 +163,17 @@ struct Interfaces {
           return std::chrono::seconds{1};
         }
       };
+
+      struct SetAFHMap {
+        typedef Adapter1 Interface;
+        inline static const std::string& name() {
+          static const std::string s{"SetAFHMap"};
+          return s;
+        }
+        inline static const std::chrono::milliseconds default_timeout() {
+          return std::chrono::seconds{1};
+        }
+      };
     };
     virtual ~Adapter1() = default;
   };

@@ -41,12 +41,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/object.h>
 #include <core/dbus/signal.h>
 
-#include <memory>
-#include <string>
 #include <unistd.h>
 #include <iostream>
-#include <tuple>
 #include <map>
+#include <memory>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
@@ -58,7 +58,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /**
   * @class BluezAdapterClient
   *
-  * @brief BluezAdapterClient is a class for interfacing with the Bluez Adapter interface.
+  * @brief BluezAdapterClient is a class for interfacing with the Bluez Adapter
+  * interface.
   *
   *
   **/
@@ -67,19 +68,21 @@ namespace connectivity {
 namespace bluetooth {
 class BluezAdapterClient final : public dbus::Stub<Interfaces> {
  public:
-  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezAdapterClient>
-      Ptr;
+  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezAdapterClient> Ptr;
 
   explicit BluezAdapterClient(const dbus::Bus::Ptr& bus)
       : dbus::Stub<Interfaces>(bus),
-        object_manager_(access_service()->object_for_path(
-            dbus::types::ObjectPath("/"))) {
+        object_manager_(
+            access_service()->object_for_path(dbus::types::ObjectPath("/"))) {
     ADK_LOG_DEBUG("BluezAdapterClient::BluezAdapterClient <-->");
 
-    adapter_ = object_manager_->add_object_for_path(dbus::types::ObjectPath("/org/bluez/hci0"));
+    adapter_ = object_manager_->add_object_for_path(
+        dbus::types::ObjectPath("/org/bluez/hci0"));
 
-    signals.interfacesadded = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesAdded>();  // NO LINT
-    signals.interfacesremoved = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesRemoved>();  // NO LINT
+    signals.interfacesadded = object_manager_->get_signal<
+        Interfaces::ObjectManager::Signals::InterfacesAdded>();  // NO LINT
+    signals.interfacesremoved = object_manager_->get_signal<
+        Interfaces::ObjectManager::Signals::InterfacesRemoved>();  // NO LINT
 
     properties.address =
         adapter_->get_property<Interfaces::Adapter1::Properties::Address>();
@@ -94,7 +97,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     properties.discovering =
         adapter_->get_property<Interfaces::Adapter1::Properties::Discovering>();
     properties.discoverable =
-        adapter_->get_property<Interfaces::Adapter1::Properties::Discoverable>();
+        adapter_
+            ->get_property<Interfaces::Adapter1::Properties::Discoverable>();
     properties.pairable =
         adapter_->get_property<Interfaces::Adapter1::Properties::Pairable>();
     properties.discoverabletimeout = adapter_->get_property<
@@ -120,7 +124,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   void Init() {
     ADK_LOG_DEBUG("BluezAdapterClient::Init -->");
 
-    dbus_systemlistener_ = std::thread(std::bind(&dbus::Bus::run, access_bus()));
+    dbus_systemlistener_ =
+        std::thread(std::bind(&dbus::Bus::run, access_bus()));
     ADK_LOG_DEBUG("BluezAdapterClient::Init <--");
   }
 
@@ -138,8 +143,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @brief Get pointer for BT device name property.
    *  @returns BT device name pointer.
    */
-  std::shared_ptr<
-      core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
+  std::shared_ptr<core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
   Name() {
     return properties.name;
   }
@@ -148,8 +152,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @brief Get pointer for BT device alias property.
    *  @returns BT device alias pointer.
    */
-  std::shared_ptr<
-      core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
+  std::shared_ptr<core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
   Alias() {
     return properties.alias;
   }
@@ -180,7 +183,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   std::shared_ptr<
       core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
-      Discovering() {
+  Discovering() {
     return properties.discovering;
   }
 
@@ -238,7 +241,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns BT device interface added pointer.
    */
   std::shared_ptr<
-      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded,
+                         Interfaces::ObjectManager::Signals::InterfacesAdded::
+                             ArgumentType>>  //  NO LINT
       InterfacesAdded() {
     return signals.interfacesadded;
   }
@@ -248,7 +253,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns BT device interface removed pointer.
    */
   std::shared_ptr<
-      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved,
+                         Interfaces::ObjectManager::Signals::InterfacesRemoved::
+                             ArgumentType>>  //  NO LINT
       InterfacesRemoved() {
     return signals.interfacesremoved;
   }
@@ -292,7 +299,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns true if Powered property is retrieved successfully,
    *           else returns false.
    */
-  inline bool GetPowered(bool *powered) {
+  inline bool GetPowered(bool* powered) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetPowered -->");
 
     assert(powered != nullptr);
@@ -367,7 +374,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *           else returns false.
    */
   inline bool SetDiscoverableTimeout(std::uint32_t value) {
-    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d HERE HERE", value);
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d HERE HERE",
+                  value);
 
     try {
       properties.discoverabletimeout->set(value);
@@ -404,17 +412,18 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::StartDiscovery -->");
 
     adapter_->invoke_method_asynchronously<
-       Interfaces::Adapter1::Methods::StartDiscovery, void>();
+        Interfaces::Adapter1::Methods::StartDiscovery, void>();
     return;
   }
 
   /** @fn GetDiscovering
    *  @brief Get BlueZ Discovering  flag
-   *  @param discovering Pointer to return the value of the BlueZ Discovering flag.
+   *  @param discovering Pointer to return the value of the BlueZ Discovering
+   * flag.
    *  @returns true if discovering property is retrieved successfully,
    *           else returns false.
    */
-  inline bool GetDiscovering (bool *discovering) {
+  inline bool GetDiscovering(bool* discovering) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetDiscovering  -->");
 
     assert(discovering != nullptr);
@@ -447,20 +456,35 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void RemoveDevice(core::dbus::types::ObjectPath object) {
     ADK_LOG_DEBUG("BluezAdapterClient::RemoveDevice -->");
-
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
+    return;
+  }
+
+  /** @fn SetAFHMap
+   *  @brief Set BT bad channels
+   *  @param bad channel map
+   *  @returns None
+   */
+  inline void SetAFHMap(std::string afhMap) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetAFHMap -->");
+    adapter_->invoke_method_asynchronously<
+        Interfaces::Adapter1::Methods::SetAFHMap, void>(afhMap);
     return;
   }
 
  private:
   struct {
     std::shared_ptr<
-    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
-    interfacesadded;
-    std::shared_ptr<
-    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
-    interfacesremoved;
+        core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded,
+                           Interfaces::ObjectManager::Signals::InterfacesAdded::
+                               ArgumentType>>  //  NO LINT
+        interfacesadded;
+    std::shared_ptr<core::dbus::Signal<
+        Interfaces::ObjectManager::Signals::InterfacesRemoved,
+        Interfaces::ObjectManager::Signals::InterfacesRemoved::
+            ArgumentType>>  //  NO LINT
+        interfacesremoved;
   } signals;
 
   struct {

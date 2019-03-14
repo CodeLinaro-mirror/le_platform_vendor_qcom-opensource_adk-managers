@@ -1913,8 +1913,12 @@ void WiFiControl::Private::SendWiFiConnectStatus(const bool status,
   auto connected_msg = send_message.mutable_connectivity_wifi_connected();
 
   if (status) {
+    std::string wpa_cmd = "wpa_cli status | sed -n 's/^freq=:*//p'";
+    std::string cmd_outcome = ExecuteSystemReturn(wpa_cmd.c_str());
+    int32 freq = std::stoi(cmd_outcome,nullptr,0);
     connected_msg->set_ssid(ssid);
     connected_msg->set_status("success");
+    connected_msg->set_freq(freq);
   } else {
     connected_msg->set_status("fail");
   }
