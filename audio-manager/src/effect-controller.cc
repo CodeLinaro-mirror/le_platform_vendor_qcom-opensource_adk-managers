@@ -59,10 +59,10 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-      //virtualx_sink_ = 3;
       dap_sink_ = 3;
-      dap_init_ = false;
+      //virtualx_sink_ = 3;
     }
+
 /** AddListeners and AddSender are empty functions
  */
 void EffectsController::AddSender() {
@@ -80,8 +80,8 @@ void EffectsController::AddListeners() {
 #ifdef HAVE_SYSTEMD
 sd_bus *EffectsController::GetDbusConn() { return dbus_conn_; }
 
+std::string EffectsController::get_dap_sink() { return ""; }
 //std::string EffectsController::get_virtualx_sink() { return std::to_string(virtualx_sink_); }
-std::string EffectsController::get_dap_sink() { return std::to_string(dap_sink_); }
 uint32_t EffectsController::GetSinkId() { return sink_.index; }
 
 adk::audiomanager::IAudioManager &EffectsController::GetAudioManger() {
@@ -208,17 +208,18 @@ void EffectsController::Init() {
       presetreverb_->Init();
     }
   }
-  // ADK_LOG_DEBUG("VirtualXSoundX \n ");
-  // virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
-  // virtualx_soundx_->Init();
-
-  // ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
-  // virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
-  // virtualx_mcdynamics_->Init();
-
   ADK_LOG_DEBUG("Dap \n ");
   dap_ = std::make_shared<Dap>(this);
-  
+  dap_->Init();
+  //ADK_LOG_DEBUG("VirtualXSoundX \n ");
+  //virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
+  // virtualx_soundx_->Init();
+  // moving this call after virtualx_sink_ is updated
+
+  //ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
+  //virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
+  // virtualx_mcdynamics_->Init();
+  // moving this call after virtualx_sink_ is updated
 #endif
   ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
 }
@@ -303,16 +304,17 @@ void EffectsController::get_sink_info_callback(pa_context *c,
     ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
                   __func__, ec->sink_.index, ec->sink_.name);
   }
-  // if(strcmp(i->name, virtualx_sink_name) == 0){
+  // if(strcmp(i->name, virtualx_sink_name) == 0) {
   //   ec->virtualx_sink_ = i->index;
+  //   if (ec->soundx_init_ == false) {
+  //     ec->virtualx_soundx_->Init();
+  //     ec->soundx_init_ = true;
+  //   }
+  //   if (ec->mcdynamic_init_ == false) {
+  //     ec->virtualx_mcdynamics_->Init();
+  //     ec->mcdynamic_init_ = true;
+  //   }
   // }
-  if(strcmp(i->name, dap_sink_name) == 0){
-    ec->dap_sink_ = i->index;
-    if (ec->dap_init_ == false){
-      ec->dap_->Init();
-      ec->dap_init_ = true;
-    }
-  }
 }
 
 int EffectsController::PARun() {

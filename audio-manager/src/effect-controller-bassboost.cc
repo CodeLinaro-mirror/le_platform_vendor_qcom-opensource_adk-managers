@@ -287,7 +287,7 @@ int Bassboost::GetStrength() {
     ADK_LOG_INFO(
         "Line %d Bassboost::%s ,sink_effect_handle_ is NULL, using stored "
         "strength \n",
-        __func__, __LINE__);
+        __LINE__, __func__);
     // value stored in memeber variabe strength_ will be used
   } else {
     if (is_offload_ == false) Offload(sink_effect_handle_);

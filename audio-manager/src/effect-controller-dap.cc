@@ -166,7 +166,7 @@ int Dap::GetUpmixEnable() {
   bool upmixenable;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "upmix_enable");
   if (r < 0) {
@@ -203,7 +203,7 @@ int Dap::SetUpmixEnable(bool upmixenable) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "upmix_enable", "b", upmixenable);
   if (r < 0) {
@@ -228,7 +228,7 @@ int Dap::GetVlampEn() {
   bool vlampen;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "vlamp_en");
   if (r < 0) {
@@ -264,7 +264,7 @@ int Dap::SetVlampEn(bool vlampen) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "vlamp_en", "b", vlampen);
   if (r < 0) {
@@ -288,7 +288,7 @@ int Dap::GetVirtualizationEnable() {
   bool virtualizationenable;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "virtualization_enable");
   if (r < 0) {
@@ -326,7 +326,7 @@ int Dap::SetVirtualizationEnable(bool virtualizationenable) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "virtualization_enable", "b", virtualizationenable);
   if (r < 0) {
@@ -354,7 +354,7 @@ int Dap::GetVirtualizerFrontSpeakerAngle() {
   uint8_t virtualizerfrontspeakerangle;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_front_speaker_angle");
   if (r < 0) {
@@ -413,7 +413,7 @@ int Dap::SetVirtualizerFrontSpeakerAngle(uint8_t virtualizerfrontspeakerangle) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_front_speaker_angle", "y",
                          virtualizerfrontspeakerangle);
@@ -442,7 +442,7 @@ int Dap::GetVirtualizerSurroundSpeakerAngle() {
   uint8_t virtualizersurroundspeakerangle;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_surround_speaker_angle");
   if (r < 0) {
@@ -504,7 +504,7 @@ int Dap::SetVirtualizerSurroundSpeakerAngle(
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_surround_speaker_angle", "y",
                          virtualizersurroundspeakerangle);
@@ -534,7 +534,7 @@ int Dap::GetVirtualizerHeightSpeakerAngle() {
   uint8_t virtualizerheightspeakerangle;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_height_speaker_angle");
   if (r < 0) {
@@ -594,7 +594,7 @@ int Dap::SetVirtualizerHeightSpeakerAngle(
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_height_speaker_angle", "y",
                          virtualizerheightspeakerangle);
@@ -624,7 +624,7 @@ int Dap::GetVirtualizerRearSurroundSpeaker() {
   uint8_t virtualizerrearsurroundspeaker;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_rear_surround_speaker_angle");
   if (r < 0) {
@@ -686,7 +686,7 @@ int Dap::SetVirtualizerRearSurroundSpeaker(
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "Virtualizer_rear_surround_speaker_angle", "y",
                          virtualizerrearsurroundspeaker);
@@ -716,7 +716,7 @@ int Dap::GetPost() {
   bool post;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME, "post");
   if (r < 0) {
     ADK_LOG_ERROR("Line %d %s : call failed error %d %s\n", __LINE__, __func__,
@@ -751,7 +751,7 @@ int Dap::SetPost(bool post) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME, "post",
                          "b", post);
   if (r < 0) {
@@ -775,7 +775,7 @@ int Dap::GetMode() {
   uint8_t mode;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME, "mode");
   if (r < 0) {
     ADK_LOG_ERROR("Line %d %s : call failed error %d %s\n", __LINE__, __func__,
@@ -819,7 +819,7 @@ int Dap::SetMode(uint8_t mode) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME, "mode",
                          "y", mode);
   if (r < 0) {
@@ -843,7 +843,7 @@ int Dap::GetVmcal() {
   double vmcal;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME, "vmcal");
   if (r < 0) {
     ADK_LOG_ERROR("Line %d %s : call failed error %d %s\n", __LINE__, __func__,
@@ -887,7 +887,7 @@ int Dap::SetVmcal(double vmcal) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME, "vmcal",
                          "d", vmcal);
   if (r < 0) {
@@ -911,7 +911,7 @@ int Dap::GetHeightFilterEn() {
   bool heightfilteren;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "height_filter_en");
   if (r < 0) {
@@ -948,7 +948,7 @@ int Dap::SetHeightFilterEn(bool heightfilteren) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "height_filter_en", "b", heightfilteren);
   if (r < 0) {
@@ -973,7 +973,7 @@ int Dap::GetSpeakerPresenceMask() {
   uint64_t speakerpresencemask;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Get", NULL, &m, "ss", BE_DAP_DBUS_IF_NAME,
                          "speaker_presence_mask");
   if (r < 0) {
@@ -1025,7 +1025,7 @@ int Dap::SetSpeakerPresenceMask(uint64_t speakerpresencemask) {
   sd_bus_message *m = nullptr;
   std::string object_path =
       BE_DAP_DBUS_OBJ_PATH + effect_controller_->get_dap_sink();
-  r = sd_bus_call_method(bus_dp_, nullptr, object_path.c_str(), BE_DAP_IF_NAME,
+  r = sd_bus_call_method(bus_dp_, BE_DAP_SERVICE_NAME, object_path.c_str(), BE_DAP_IF_NAME,
                          "Set", NULL, &m, "ssv", BE_DAP_DBUS_IF_NAME,
                          "speaker_presence_mask", "t", speakerpresencemask);
   if (r < 0) {
@@ -1063,21 +1063,25 @@ int Dap::Init() {
     }
   }
   // initializing the backend bus
-  r = sd_bus_new(&bus_dp_);
+  //r = sd_bus_new(&bus_dp_);
+  //if (r < 0) {
+  //  ADK_LOG_ERROR("Failed create new bus: %d - %s", r, strerror(-r));
+ // }
+ // r = sd_bus_set_address(bus_dp_, "unix:path=/var/run/pulse/dbus-socket");
+ // if (r < 0) {
+ //   ADK_LOG_ERROR("Failed to set bus address: %d - %s", r, strerror(-r));
+  //}
+  //r = sd_bus_set_anonymous(bus_dp_, TRUE);
+  //if (r < 0) {
+  //  ADK_LOG_ERROR("Failed to set bus to anonymous: %d - %s", r, strerror(-r));
+  //  return {};
+ // }
+  //if (sd_bus_start(bus_dp_) < 0) {
+  //  ADK_LOG_ERROR("D-Bus is not Initialised for DAP\n");
+  //}
+   r = sd_bus_open_user(&bus_dp_);
   if (r < 0) {
-    ADK_LOG_ERROR("Failed create new bus: %d - %s", r, strerror(-r));
-  }
-  r = sd_bus_set_address(bus_dp_, "unix:path=/var/run/pulse/dbus-socket");
-  if (r < 0) {
-    ADK_LOG_ERROR("Failed to set bus address: %d - %s", r, strerror(-r));
-  }
-  r = sd_bus_set_anonymous(bus_dp_, TRUE);
-  if (r < 0) {
-    ADK_LOG_ERROR("Failed to set bus to anonymous: %d - %s", r, strerror(-r));
-    return {};
-  }
-  if (sd_bus_start(bus_dp_) < 0) {
-    ADK_LOG_ERROR("D-Bus is not Initialised for DAP\n");
+    fprintf(stderr, "Failed to connect to system bus: %s\n", strerror(-r));
   }
   SetPropertiesFromDB();
 }

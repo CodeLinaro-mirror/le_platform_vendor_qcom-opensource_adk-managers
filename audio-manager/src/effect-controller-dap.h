@@ -49,9 +49,10 @@
 #define DAP_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH "/" DAP_UUID
 #define DAP_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".dap"
 
-#define BE_DAP_IF_NAME "org.freedesktop.DBus.Properties"
-#define BE_DAP_DBUS_OBJ_PATH "/com/qcom/dolby/harmonious/properties/DAP_"
-#define BE_DAP_DBUS_IF_NAME "com.qcom.dolby.harmonious.properties.DAP"
+#define BE_DAP_IF_NAME "com.qcom.dolby.harmonious.properties.DAP"
+#define BE_DAP_SERVICE_NAME "com.qcom.dolby.harmonious.properties.DAP"
+#define BE_DAP_DBUS_OBJ_PATH "/com/qcom/dolby/harmonious/properties/DAP"
+#define BE_DAP_DBUS_IF_NAME "com.qcom.dolby.harmonious.properties"
 
 const char dap_sink_name[] = "offload0.virtualxsink";
 const char kdp_upmixenable[] = "audio.manager.dp_upmixenable";

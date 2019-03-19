@@ -49,9 +49,9 @@
 #include "effect-controller-bassboost.h"
 #include "effect-controller-equalizer.h"
 #include "effect-controller-presetreverb.h"
-// #include "effect-controller-virtualx-soundx.h"
-// #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-dap.h"
+//#include "effect-controller-virtualx-soundx.h"
+//#include "effect-controller-virtualx-mcdynamics.h"
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
@@ -66,12 +66,13 @@ class EffectsController : public adk::audiomanager::IController{
     adk::audiomanager::IAudioManager &audio_manager_;
 /// Pulse audio specific members
     pa_sink_info sink_;
-    //int virtualx_sink_;
     int dap_sink_;
-    bool dap_init_;
+    //int virtualx_sink_;
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
+    bool mcdynamic_init_ = false;
+    bool soundx_init_ = false;
 #ifdef HAVE_SYSTEMD
     sd_bus *dbus_conn_;
 #endif
@@ -79,9 +80,9 @@ class EffectsController : public adk::audiomanager::IController{
     std::shared_ptr<Bassboost> bassboost_;
     std::shared_ptr<Equalizer> equalizer_;
     std::shared_ptr<PresetReverb> presetreverb_;
-    // std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
-    // std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
     std::shared_ptr<Dap> dap_;
+    //std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
+    //std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
 
  public:
     EffectsController(adk::audiomanager::IAudioManager &audio_manager);
@@ -93,8 +94,8 @@ class EffectsController : public adk::audiomanager::IController{
     virtual void Deinit();
     sd_bus * GetDbusConn();
     uint32_t GetSinkId();
-    //std::string get_virtualx_sink();
     std::string get_dap_sink();
+    //std::string get_virtualx_sink();
     adk::audiomanager::IAudioManager &GetAudioManger();
 #ifdef HAVE_SYSTEMD
     static int method_listeffects(sd_bus_message *bus, void *userdata,
