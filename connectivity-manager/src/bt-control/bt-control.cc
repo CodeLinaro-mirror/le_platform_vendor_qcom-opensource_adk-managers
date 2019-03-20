@@ -193,6 +193,9 @@ class BTControl::Private {
   //  Initialise BT when enabled
   bool InitialiseBTWhenEnabled();
 
+  //  Send paired device list message
+  bool SendBTPairedDeviceList(void);
+
   //  Get the device data
   DeviceParameters *GetDeviceData(const std::string &address);
 };
@@ -786,67 +789,7 @@ void BTControl::Private::BTControlRXThread() {
             "BTControl::BTControlRXThread():"
             "BT get paired list ");
 
-        AdkMessage send_message;
-        auto connected_msg = send_message.mutable_connectivity_bt_pairlist();
-
-        if (!BTEnabledInConfig()) {
-          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
-          break;
-        }
-
-        DeviceData::iterator it = device_data.begin();
-        DeviceParameters *device_params;
-
-        ADK_LOG_DEBUG("BTControl::GetBTPariedList()");
-        std::string address;
-        for (it = device_data.begin(); it != device_data.end(); ++it) {
-          DeviceDataMap *map_it = *it;
-          for (DeviceDataMap::iterator tor = map_it->begin();
-               tor != map_it->end(); ++tor) {
-            auto paired_list = connected_msg->add_bt_pair_list();
-            device_params = tor->second;
-            if (device_params) {
-              if (device_params->paired) {
-                ADK_LOG_DEBUG("BTControl::BT paired device: %s name: %s",
-                              tor->first.c_str(), device_params->name.c_str());
-
-                //  Read the remote device name if it's empty
-                if (device_params->name.empty()) {
-                  ADK_LOG_DEBUG("BTControl::Read device name");
-
-                  std::string remote_name;
-
-                  if (device_params->device_interface->GetRemoteName(&remote_name)) {
-                    device_params->name = remote_name;
-                  } else {
-                    ADK_LOG_ERROR("BTControl::GetRemoteName call failed - btdaemon may not be up");
-                    SendBTErrorResponse("btdaemon_GetRemoteName_call_failed", "");
-                  }
-                }
-
-                //  Add the address and name in the paired list
-                paired_list->set_address(tor->first);
-
-                // Store the remote device name passed by btdaemon or empty-name if GetRemoteName() failed
-                paired_list->set_name(device_params->name);
-              }
-            }
-          }
-        }
-
-        ADK_LOG_DEBUG("BTControl::Sending BT paired list response");
-
-        //  Creation of mutable object initializes the AdkMessage obejct
-        if (send_message.IsInitialized()) {
-          ADK_LOG_DEBUG("BTControl::SENDING MESSAGE:connectivity_bt_pairlist()");
-          if (!message_service_->Send(send_message)) {
-            ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
-          }
-        } else {
-          ADK_LOG_ERROR("BTControl:: connectivity_bt_pairlist() message not Initialised");
-        }
-
+        SendBTPairedDeviceList();
         break;
       }
 
@@ -1152,6 +1095,9 @@ void BTControl::Private::BTControlRXThread() {
           UpdateBTPairedState(address, false);
           SendBTPairStatus(address, name, false);
         }
+
+        // Now send paired device list as well
+        SendBTPairedDeviceList();
         break;
       }
 
@@ -1218,6 +1164,65 @@ bool BTControl::Private::BTEnabledInConfig() {
     //  TO-DO: Panic here
     return false;
   }
+}
+
+
+bool BTControl::Private::SendBTPairedDeviceList(void) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_pairlist();
+
+  if (!BTEnabledInConfig()) {
+    ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
+    SendBTErrorResponse("bt_not_enabled", "");
+    return false;
+  }
+
+  DeviceData::iterator it = device_data.begin();
+  DeviceParameters *device_params;
+
+  ADK_LOG_DEBUG("BTControl::GetBTPariedList()");
+  std::string address;
+  for (it = device_data.begin(); it != device_data.end(); ++it) {
+    DeviceDataMap *map_it = *it;
+    for (DeviceDataMap::iterator tor = map_it->begin();
+                    tor != map_it->end(); ++tor) {
+      auto paired_list = connected_msg->add_bt_pair_list();
+      device_params = tor->second;
+      if (device_params) {
+        if (device_params->paired) {
+          ADK_LOG_DEBUG("BTControl::BT paired device: %s name: %s",
+                          tor->first.c_str(), device_params->name.c_str());
+
+          //  Read the remote device name if it's empty
+          if (device_params->name.empty()) {
+            ADK_LOG_DEBUG("BTControl::Read device name");
+	    std::string name;
+	    if (device_params->device_interface->GetRemoteName(&name)) {
+              device_params->name;
+             }
+          }
+
+          //  Add the address and name in the paired list
+          paired_list->set_address(tor->first);
+          paired_list->set_name(device_params->name);
+        }
+      }
+    }
+  }
+
+  ADK_LOG_DEBUG("BTControl::Sending BT paired list response");
+
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl::SENDING MESSAGE:connectivity_bt_pairlist()");
+    if (!message_service_->Send(send_message)) {
+            ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: connectivity_bt_pairlist() message not Initialised");
+  }
+
+  return true;
 }
 
 //  Update the BT enabled state in the config file
