@@ -42,6 +42,9 @@ add_definitions(-DCONFIG_PATH_CONNECTIVITY_STATES="${CONFIG_CONNECTIVITY_STATES_
 set(CONFIG_CONNECTIVITY_ZIGBEE_DB "adk.connectivity.zigbee.db" CACHE STRING "")
 add_definitions(-DCONFIG_PATH_CONNECTIVITY_ZIGBEE="${CONFIG_CONNECTIVITY_ZIGBEE_DB}")
 
+set(CONFIG_CONNECTIVITY_COEX_DB "adk.connectivity.coex.db" CACHE STRING "")
+add_definitions(-DCONFIG_PATH_CONNECTIVITY_COEX="${CONFIG_CONNECTIVITY_COEX_DB}")
+
 link_directories(
   ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}
@@ -55,6 +58,7 @@ add_executable (
   wifi-control/wifi-control.cc
   wifi-control/qcmap-control.cc
   wifi-control/wifi-scan.cc
+  coex-control/coex-control.cc
   utils/utils.cc
 )
 

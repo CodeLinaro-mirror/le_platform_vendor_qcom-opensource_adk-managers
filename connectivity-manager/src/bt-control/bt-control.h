@@ -75,6 +75,12 @@ class BTControl {
    */
   void Stop();
 
+  /** @fn SetBTAFHMap
+   *  @brief Set BT AFH map.
+   *  @param afhMap - AFH map value for BT channels
+   */
+  void SetBTAFHMap(std::string afhMap);
+
  private:
   // Private data
   class Private;

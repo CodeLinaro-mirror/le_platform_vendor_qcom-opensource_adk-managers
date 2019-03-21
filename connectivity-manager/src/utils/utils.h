@@ -54,4 +54,11 @@ const std::string kWakelockQapi = "adk.connectivity-manager.qapi";
 void CleanStringForShell(std::string *str);
 bool ExecuteSystem(const char *cmd);
 
+/** @fn ExecuteSystemReturn
+ *  @brief Run system command and return the result
+ *  @param cmd - System Command to run
+ *  @return outcome\result of executed command
+ */
+std::string ExecuteSystemReturn(const char *cmd);
+
 #endif  //  CONNECTIVITY_MANAGER_SRC_UTILS_UTILS_H_

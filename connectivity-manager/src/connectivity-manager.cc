@@ -31,6 +31,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "connectivity-queue.h"
 #include "wifi-control/wifi-control.h"
 #include "bt-control/bt-control.h"
+#include "coex-control/coex-control.h"
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
 #include "zigbee-control/zigbee-control.h"
@@ -75,7 +76,7 @@ struct adk::ConnectivityManager::Private {
   // Connectivity command queue to BT listening thread.
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> bt_control_queue;
   // BT control object
-  std::unique_ptr<adk::connectivity::bluetooth::BTControl> bt_control;
+  std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control;
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
   // ADK IPC signal listener
@@ -83,6 +84,9 @@ struct adk::ConnectivityManager::Private {
 
   // ADK IPC signal emitter.
   bool StartServerService();
+
+  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> coex_control_queue;
+  std::shared_ptr<adk::connectivity::coex::CoexControl> coex_control;
 };
 
 
@@ -106,9 +110,11 @@ void adk::ConnectivityManager::Stop() {
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   data_->bt_control->Stop();
+  data_->coex_control->Stop();
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+
   if (data_->zigbee_control->Stop())
   {
     ADK_LOG_INFO("zigbee_control.Stop() SUCCESS");
@@ -153,7 +159,7 @@ bool adk::ConnectivityManager::Private::StartServerService() {
   bt_control_queue = std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
 
   // Start BT control
-  bt_control = std::unique_ptr<adk::connectivity::bluetooth::BTControl>(
+  bt_control = std::shared_ptr<adk::connectivity::bluetooth::BTControl>(
       new adk::connectivity::bluetooth::BTControl(
           &proto_service_, bt_control_queue));  //  NO LINT
 
@@ -162,7 +168,16 @@ bool adk::ConnectivityManager::Private::StartServerService() {
     ADK_LOG_ERROR("BT-Control::init failed");
   }
 
+  // Run Coex, if BT is enabled
+  coex_control_queue = std::make_shared<ConnectivityQueue<ConnectivityCommand>>();
+  coex_control =
+      std::shared_ptr<adk::connectivity::coex::CoexControl>(new adk::connectivity::coex::CoexControl(&proto_service_, coex_control_queue, bt_control));  //  NO LINT
+  if (!coex_control->Init()) {
+    ADK_LOG_ERROR("Coex-Control::init failed");
+  }
+
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
+
   return true;
 }
 
