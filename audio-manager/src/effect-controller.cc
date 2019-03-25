@@ -59,9 +59,9 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-      dap_sink_ = 3;
-      //virtualx_sink_ = 3;
-    }
+  dap_sink_ = 3;
+  // virtualx_sink_ = 3;
+}
 
 /** AddListeners and AddSender are empty functions
  */
@@ -81,7 +81,8 @@ void EffectsController::AddListeners() {
 sd_bus *EffectsController::GetDbusConn() { return dbus_conn_; }
 
 std::string EffectsController::get_dap_sink() { return ""; }
-//std::string EffectsController::get_virtualx_sink() { return std::to_string(virtualx_sink_); }
+// std::string EffectsController::get_virtualx_sink() { return
+// std::to_string(virtualx_sink_); }
 uint32_t EffectsController::GetSinkId() { return sink_.index; }
 
 adk::audiomanager::IAudioManager &EffectsController::GetAudioManger() {
@@ -129,14 +130,42 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
   }
   for (auto itr = ec->effect_list_.begin(); itr != ec->effect_list_.end();
        ++itr) {
-    r = sd_bus_message_append(reply, "{ss}", itr->first.c_str(),
-                              itr->second.c_str());
+    if (itr->first == BASSBOOST_UUID || itr->first == EQUALIZER_UUID ||
+        itr->first == PRESETREVERB_UUID /* || itr->first == TRUMPET_UUID*/) {
+      r = sd_bus_message_append(reply, "{ss}", itr->first.c_str(),
+                                itr->second.c_str());
+    }
     if (r < 0) {
       ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
       ADK_LOG_ERROR("failed to append message r = %d\n ", r);
       return sd_bus_send(NULL, reply, NULL);
     }
   }
+  // adding DAP effect in list
+  r = sd_bus_message_append(reply, "{ss}", "DAP", DAP_UUID);
+  if (r < 0) {
+    ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+    ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+    return sd_bus_send(NULL, reply, NULL);
+  }
+
+  // adding virtualx effect in list
+  // r = sd_bus_message_append(reply, "{ss}", "Virtualx MCDynamics",
+  //                           VIRTUALX_MCDYNAMICS_UUID);
+  // if (r < 0) {
+  //   ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+  //   ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+  //   return sd_bus_send(NULL, reply, NULL);
+  // }
+
+  // r = sd_bus_message_append(reply, "{ss}", "Virtualx Soundx",
+  //                           VIRTUALX_SOUNDX_UUID);
+  // if (r < 0) {
+  //   ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+  //   ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+  //   return sd_bus_send(NULL, reply, NULL);
+  // }
+
   r = sd_bus_message_close_container(reply);
   if (r < 0) {
     ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
@@ -208,16 +237,18 @@ void EffectsController::Init() {
       presetreverb_->Init();
     }
   }
-  ADK_LOG_DEBUG("Dap \n ");
+
+  ADK_LOG_DEBUG("Dap Effect Supported\n ");
   dap_ = std::make_shared<Dap>(this);
   dap_->Init();
-  //ADK_LOG_DEBUG("VirtualXSoundX \n ");
-  //virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
+
+  // ADK_LOG_DEBUG("VirtualXSoundX \n ");
+  // virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
   // virtualx_soundx_->Init();
   // moving this call after virtualx_sink_ is updated
 
-  //ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
-  //virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
+  // ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
+  // virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
   // virtualx_mcdynamics_->Init();
   // moving this call after virtualx_sink_ is updated
 #endif
@@ -319,12 +350,12 @@ void EffectsController::get_sink_info_callback(pa_context *c,
 
 int EffectsController::PARun() {
   int r = 1;
-  r = pa_threaded_mainloop_start(mainloop_);
-  if (r < 0)
-    ADK_LOG_ERROR("EffectsController::%s pa_threaded_mainloop_start() failed\n",
+  if(mainloop_){
+    r = pa_threaded_mainloop_start(mainloop_);
+    if (r < 0)
+       ADK_LOG_ERROR("EffectsController::%s pa_threaded_mainloop_start() failed\n",
                   __func__);
-  else
-    ADK_LOG_DEBUG("EffectsController::%s success\n", __func__);
+  }
   return r;
 }
 

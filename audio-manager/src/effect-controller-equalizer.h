@@ -88,6 +88,7 @@ class Equalizer {
     EqualizerBandLevel supported_band_level_;  // min_band_,max_band_
     std::vector<int16_t> cur_band_level_;
     std::vector<int32_t> center_frequency_;
+    std::vector<int32_t> preset_band_level_;
     /** effect_id maps preset string to its enum value, its initialized in constructor
     */
     std::shared_ptr<EffectsController> effect_controller_;

@@ -81,6 +81,7 @@ Equalizer::Equalizer(EffectsController *effect_controller)
   num_bands_ = 5;
   cur_band_level_.reserve(num_bands_);
   center_frequency_.reserve(num_bands_);
+  preset_band_level_.reserve(num_bands_);
   supported_band_level_.min = -1500;
   supported_band_level_.max = 1500;
 }
@@ -366,7 +367,52 @@ int Equalizer::GetCurPreset() {
 }
 
 int Equalizer::GetPresetDetails(uint32_t preset) {
-  int r = GetProperty();
+    int r = -1; // GetProperty();
+  if (nullptr == sink_effect_handle_) {
+    r = Create();
+    if (r < 0) return r;
+  }
+    if (is_offload_ == false) Offload(sink_effect_handle_);
+  uint32_t reply_size = (2 + num_bands_)*sizeof(int16_t);
+  uint32_t array_size = sizeof(pa_qti_effect_param_t) + 2 * sizeof(int32_t);
+  int16_t arr2[2 * sizeof(int16_t) + num_bands_*sizeof(int16_t)];
+  int16_t * reply_data = arr2;
+  uint32_t buf32[sizeof(pa_qti_effect_param_t) + 2 * sizeof(int32_t)];
+  pa_qti_effect_param_t *values = NULL;
+  
+  if ((preset < EQ_PRESET_NORMAL) || (preset > EQ_PRESET_LAST)) {
+    ADK_LOG_DEBUG("Line %d Equalizer::%s ", __LINE__, __func__);
+    if (preset == EQ_PRESET_CUSTOM)
+      ADK_LOG_DEBUG("custom preset!\n ");
+    else
+      ADK_LOG_ERROR("invalid preset!\n ");
+    return -1;
+  }
+  values = reinterpret_cast<pa_qti_effect_param_t *>(buf32);
+  values->psize = sizeof(int32_t);
+  values->vsize = (2 + num_bands_)*sizeof(int16_t);
+  int cmd_code = EQ_PARAM_PROPERTIES;
+  memcpy(values->data, &cmd_code, sizeof(int32_t));
+  memcpy((values->data + values->psize), &preset, values->vsize);
+  ADK_LOG_DEBUG("Line %d Equalizer::%s preset %d", __LINE__, __func__, preset);
+  pa3.lock();
+  r = pa_qti_effect_command(sink_effect_handle_, PA_QTI_EFFECT_CMD_GET_PARAM,
+                            array_size, static_cast<void *>(values), reply_size,
+                            reply_data);
+  pa3.unlock();
+  if (r < 0) {
+    ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+    ADK_LOG_ERROR("pa_qti_effect_command failed %d - %s\n ", r, strerror(-r));
+    return r;
+  }
+  for (int i = 0; i < num_bands_; ++i)
+  {
+    if (preset_band_level_.capacity() > i) {
+      preset_band_level_[i] = reply_data[2+i];
+    } else {
+      preset_band_level_.push_back(reply_data[2+i]);
+    }
+  }
   return r;
 }
 
@@ -431,6 +477,7 @@ int Equalizer::SetCustomProperty(std::vector<int16_t> custom_band_level) {
 
 int Equalizer::GetProperty() {
   int r = -1;
+  ADK_LOG_INFO("%s called ! \n", __func__);
   if (nullptr == sink_effect_handle_) {
     ADK_LOG_DEBUG("Equalizer effect_handle_ is NULL\n");
     ADK_LOG_INFO("returning stored property \n");
@@ -514,11 +561,11 @@ int Equalizer::GetProperty() {
     cmd_size = sizeof(pa_qti_effect_param_t) + 2 * sizeof(uint32_t);
 
     reply_data = reinterpret_cast<pa_qti_effect_param_t *>(arr2);
-    reply_data->psize = sizeof(int32_t);
-    reply_data->vsize = sizeof(int32_t);
+    reply_data->psize = sizeof(int16_t);
+    reply_data->vsize = sizeof(int16_t);
     cmd_data = new pa_qti_effect_param_t[cmd_size];
-    cmd_data->psize = sizeof(uint32_t);
-    cmd_data->vsize = sizeof(uint32_t);
+    cmd_data->psize = sizeof(int16_t);
+    cmd_data->vsize = sizeof(int16_t);
     cmd_code = EQ_PARAM_BAND_LEVEL;
     *(uint32_t *)cmd_data->data = cmd_code;
     for (uint32_t band_idx = 0; band_idx < num_bands_; ++band_idx) {
@@ -535,10 +582,12 @@ int Equalizer::GetProperty() {
         ADK_LOG_ERROR("failed get param at band_idx %u\n ", band_idx);
         return r;
       }
+      ADK_LOG_DEBUG("GetProperty psize %d vsize  %d \n", reply_data->psize, reply_data->vsize);
       offset =
-          ((reply_data->psize - 1) / sizeof(uint32_t) + 1) * sizeof(uint32_t);
+           ((reply_data->psize - 1) / sizeof(uint32_t) + 1) * sizeof(uint32_t);
+
       value = reply_data->data + offset;
-      int32_t band = (*static_cast<int32_t *>(value));
+      int16_t band = (*static_cast<int16_t *>(value));
       if (cur_band_level_.capacity() > band_idx)
         cur_band_level_[band_idx] = band;
       else
@@ -575,7 +624,7 @@ int Equalizer::GetProperty() {
       offset =
           ((reply_data->psize - 1) / sizeof(int32_t) + 1) * sizeof(int32_t);
       value = reply_data->data + offset;
-      uint32_t frq = (*static_cast<uint32_t *>(value));
+      int32_t frq = (*static_cast<int32_t *>(value));
       if (center_frequency_.capacity() > band_idx)
         center_frequency_[band_idx] = frq;
       else
@@ -688,525 +737,33 @@ int Equalizer::method_getpresetdetails(sd_bus_message *reply1, void *userdata,
     return sd_bus_reply_method_return(reply, NULL);
   }
   r = eq->GetPresetDetails(preset);
-  if (r < 0) return sd_bus_reply_method_return(reply, NULL);
-
-    // r = sd_bus_message_append(
-    //     reply, "a{sv}", 1,
-    //     "NoOfBands", "q", eq->num_bands_,
-    //     "MinBandLevel", "n", eq->supported_band_level_.min,
-    //     "MaxBandLevel", "n", eq->supported_band_level_.max,
-    //     "CurBand0", "u", eq->cur_band_level_[0],
-    //     "CurBand1", "u", eq->cur_band_level_[1],
-    //     "CurBand2", "u", eq->cur_band_level_[2],
-    //     "CurBand3", "u", eq->cur_band_level_[3],
-    //     "CurBand4", "u", eq->cur_band_level_[4],
-    //     "CenterFrq0", "i", eq->center_frequency_[0],
-    //     "CenterFrq1", "i", eq->center_frequency_[1],
-    //     "CenterFrq2", "i", eq->center_frequency_[2],
-    //     "CenterFrq3", "i", eq->center_frequency_[3],
-    //     "CenterFrq4", "i", eq->center_frequency_[4]);
-    // if (r < 0) {
-    //   ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
-    //   ADK_LOG_ERROR("Failed , error %d - %s\n ", r, strerror(-r));
-    //   return sd_bus_reply_method_return(reply, NULL);
-    // }
-
-#if 1
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{sv}");
+  r = sd_bus_message_new_method_return(reply1, &reply);
   if (r < 0) {
     ADK_LOG_ERROR("Line %d open container type array failed: %d - %s\n",
                   __LINE__, r, strerror(-r));
     return sd_bus_reply_method_return(reply, NULL);
   }
-  // Number of Bands
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type dict entry failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "NumberOfBands");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "q");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type variant failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'q', &(eq->num_bands_));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container variant failed: %d - %s\n", __LINE__,
-                  r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container dict failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // Minimum band level
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "n");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'n', &(eq->supported_band_level_.min));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // Minimum band level
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type dict entry failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MaxBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "n");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type variant failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'n', &(eq->supported_band_level_.max));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container variant failed: %d - %s\n", __LINE__,
-                  r, strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container dict failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // current band level 0
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[0]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // current band level 1
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[1]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // current band level 2
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[2]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // current band level 3
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[3]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // current band level 4
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[4]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // centeral frequency 0
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[0]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // center frequency 1
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[1]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // center frequency 2
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[2]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // center frequency level 3
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[3]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  // center frequency 4
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[4]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return sd_bus_reply_method_return(reply, NULL);
-  }
-#endif
-  return sd_bus_reply_method_return(reply, NULL);
+    r = sd_bus_message_append(
+        reply, "a{sv}", 5,
+        "NoOfBands", "q", eq->num_bands_,
+        "MinBandLevel", "n", eq->supported_band_level_.min,
+        "MaxBandLevel", "n", eq->supported_band_level_.max,
+        "CurBand", "an", 5, eq->preset_band_level_[0],
+        eq->preset_band_level_[1],
+        eq->preset_band_level_[2],
+        eq->preset_band_level_[3],
+        eq->preset_band_level_[4],
+        "CenterFrq", "ai", 5, eq->center_frequency_[0],
+        eq->center_frequency_[1],
+        eq->center_frequency_[2],
+        eq->center_frequency_[3],
+        eq->center_frequency_[4]);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+      ADK_LOG_ERROR("Failed , error %d - %s\n ", r, strerror(-r));
+      return sd_bus_send(NULL, reply, NULL);
+    }
+  return sd_bus_send(NULL, reply, NULL);
 }
 
 int Equalizer::method_setcustomproperty(sd_bus_message *reply, void *userdata,
@@ -1369,503 +926,28 @@ int Equalizer::property_get_property(sd_bus *bus, const char *path,
                                      sd_bus_message *reply, void *userdata,
                                      sd_bus_error *error) {
   Equalizer *eq = static_cast<Equalizer *>(userdata);
-  eq->GetProperty();
+  eq->GetProperty(); // pa_qti_effect doesn't provide correct properties, issue not resolved
   ADK_LOG_DEBUG("Line %d Equalizer::%s \n ", __LINE__, __func__);
-#if 1
-  // (q an au ai)   a{sv}
-  int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{sv}");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type array failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return r;
-  }
-  // Number of Bands
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type dict entry failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "NumberOfBands");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "q");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type variant failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'q', &(eq->num_bands_));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container variant failed: %d - %s\n", __LINE__,
-                  r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container dict failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // Minimum band level
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MinBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "n");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'n', &(eq->supported_band_level_.min));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // Minimum band level
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type dict entry failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "MaxBandLevel");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "n");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container type variant failed: %d - %s\n",
-                  __LINE__, r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'n', &(eq->supported_band_level_.max));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container variant failed: %d - %s\n", __LINE__,
-                  r, strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container dict failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // current band level 0
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CurBand0");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[0]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // current band level 1
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CurBand1");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[1]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // current band level 2
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CurBand2");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[2]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // current band level 3
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CurBand3");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[3]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // current band level 4
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CurBand4");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "u");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'u', &(eq->cur_band_level_[4]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // centeral frequency 0
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CenterFrq0");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[0]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // center frequency 1
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CenterFrq1");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[1]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // center frequency 2
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CenterFrq2");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[2]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // center frequency level 3
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CenterFrq3");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[3]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  // center frequency 4
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sv");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 's', "CenterFrq4");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_open_container(reply, SD_BUS_TYPE_VARIANT, "i");
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d open container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_append_basic(reply, 'i', &(eq->center_frequency_[4]));
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d append basic failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-  r = sd_bus_message_close_container(reply);
-  if (r < 0) {
-    ADK_LOG_ERROR("Line %d close container failed: %d - %s\n", __LINE__, r,
-                  strerror(-r));
-    return r;
-  }
-#endif
+  int r = -1;
+  r = sd_bus_message_append(
+        reply, "a{sv}", 5,
+        "NoOfBands", "q", eq->num_bands_,
+        "MinBandLevel", "n", eq->supported_band_level_.min,
+        "MaxBandLevel", "n", eq->supported_band_level_.max,
+        "CurBand", "an", 5, eq->cur_band_level_[0],
+        eq->cur_band_level_[1],
+        eq->cur_band_level_[2],
+        eq->cur_band_level_[3],
+        eq->cur_band_level_[4],
+        "CenterFrq", "ai", 5, eq->center_frequency_[0],
+        eq->center_frequency_[1],
+        eq->center_frequency_[2],
+        eq->center_frequency_[3],
+        eq->center_frequency_[4]);
+    if (r < 0) {
+      ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+      ADK_LOG_ERROR("Failed , error %d - %s\n ", r, strerror(-r));
+      return r;
+    }
   return r;
 }
