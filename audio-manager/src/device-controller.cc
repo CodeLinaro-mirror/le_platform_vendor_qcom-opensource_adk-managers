@@ -137,28 +137,7 @@ void DeviceController::Init() {
         ADK_LOG_INFO("Unable to load dolby dts value from database\n");
         isDtsDolby_ = true;
     }
-
-    //Predict the Mode for current Sink configuration + selected source
-    LoopbackMode mode = LoopbackMode::DSP;
-    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
-        mode = LoopbackMode::ARM;
-    }
-
-    switch (mode) {
-        case LoopbackMode::ARM: {
-            // dsp_loopback_.TeardownLoopback();
-            ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, selected_source_.c_str());
-            arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
-        } break;
-
-        case LoopbackMode::DSP: {
-            // dsp_loopback_.CreateLoopback();
-        } break;
-    }
-
     isAllplay_ = true;
-    io_event_handler_.SourceUpdated();
-    io_event_handler_.SinksUpdated();
 
     auto player_changed_event_handler = std::bind(
         std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt),
@@ -186,8 +165,6 @@ void DeviceController::Init() {
 }
 
 void DeviceController::Deinit() {
-    dsp_loopback_.Deinit();
-
     audio_manager_.UnRegisterEvent(player_changed_event_key);
     audio_manager_.UnRegisterEvent(bt_src_unmuted_event_key);
     audio_manager_.UnRegisterEvent(split_mode_event_key);
@@ -300,7 +277,9 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
     ADK_LOG_INFO("Player name is %s\n", player_name);
-    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0) || (strcmp(player_name, "hdmi-in") == 0) || (strcmp(player_name, "am_a2dp_sink") == 0)) {
+    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0)
+        || (strcmp(player_name, "hdmi-in") == 0) || (strcmp(player_name, "am_a2dp_sink") == 0)
+        || (strcmp(player_name, "") == 0)) {
         ADK_LOG_INFO("Player changed for Live Source\n");
     } else {
         ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
@@ -309,15 +288,13 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(
 }
 
 std::unique_ptr<adk::MediaPlayer> DeviceController::AcquirePlayer(std::string src_name) {
-    ADK_LOG_INFO("Creating player\n");
     std::unique_ptr<adk::MediaPlayer> player = adk::MediaPlayer::Create(src_name, adk::MediaPlayer::StreamType::ControlOnly);
     if (!player) {
         //media player creation failed. signal the poll;
         ADK_LOG_ERROR("Media player instance creation failed");
         return NULL;
-    } else {
-        ADK_LOG_INFO("player created for source %s\n", src_name);
     }
+    ADK_LOG_INFO("Player created for source %s\n", src_name);
     return player;
 }
 
@@ -357,6 +334,10 @@ void DeviceController::HandleSplitModeStatusEvent(
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
+    // Hack to setup DSP loopback for Split mode untill the Allplay status update is available
+    if (src_name == "bluetooth" && bt_mode_ == BtMode::SPLIT)
+        return LoopbackMode::DSP;
+
     if (isAllplay_)
         return LoopbackMode::ARM;
     if (src_name == "hdmi-in" || src_name == "spdif-in") {
@@ -442,8 +423,20 @@ void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
 
     // Check if the current source is BT or there's a auto source option set then
     // create a loopback for the Added Device
-    if ((selected_source_ == "bluetooth" || is_auto_switch_) && active_mode_ == LoopbackMode::ARM) {
-        arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+    LoopbackMode predict_mode = PredictForSource("bluetooth");
+    if ((selected_source_ == "bluetooth" || is_auto_switch_)) {
+        if (predict_mode == LoopbackMode::ARM) {
+            if (active_mode_ == LoopbackMode::DSP) {
+                dsp_loopback_.TeardownLoopback();
+            }
+            arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+        } else {
+            if (active_mode_ == LoopbackMode::DSP) {
+                arm_loopback_.TeardownLoopback();
+            }
+            dsp_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+        }
+        active_mode_ = predict_mode;
         selected_source_ = "bluetooth";
         io_event_handler_.SourceUpdated();
     }
@@ -461,8 +454,12 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
 
     // Check if the current source is BT or there's a auto source option set then
     // teardown the loopback for the removed Device
-    if ((selected_source_ == "bluetooth") && active_mode_ == LoopbackMode::ARM) {
-        arm_loopback_.TeardownLoopback();
+    if (selected_source_ == "bluetooth") {
+        if(active_mode_ == LoopbackMode::ARM) {
+            arm_loopback_.TeardownLoopback();
+        } else {
+            dsp_loopback_.TeardownLoopback();
+        }
     } else {
         ADK_LOG_INFO(LOGTAG "%s : no teardown for %s", __func__, selected_source_.c_str());
     }
@@ -471,13 +468,6 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
 pa_context *DeviceController::GetPAContext() {
     if (bPAReady_) {
         return context_;
-    }
-    return NULL;
-}
-
-pa_threaded_mainloop *DeviceController::GetPAMainloop() {
-    if (bPAReady_) {
-        return mainloop_;
     }
     return NULL;
 }
@@ -505,8 +495,7 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
                 pa_context_load_module(c, "module-bluetooth-discover", NULL, load_module_cb, dc);
             }
 
-            ADK_LOG_INFO(LOGTAG " DSPLoopback Init\n");
-            std::thread th(&DSPLoopback::Init, &dc->dsp_loopback_);
+            std::thread th(&DeviceController::OnPAConnection, dc);
             th.detach();
         } break;
         case PA_CONTEXT_TERMINATED:
@@ -520,6 +509,28 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
             dc->bPAReady_ = false;
             break;
     }
+}
+
+void DeviceController::OnPAConnection() {
+    //Predict the Mode for current Sink configuration + selected source
+    LoopbackMode mode = LoopbackMode::DSP;
+    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
+        mode = LoopbackMode::ARM;
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, selected_source_.c_str());
+    switch (mode) {
+        case LoopbackMode::ARM: {
+            arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+        } break;
+
+        case LoopbackMode::DSP: {
+            dsp_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+        } break;
+    }
+
+    io_event_handler_.SourceUpdated();
+    io_event_handler_.SinksUpdated();
 }
 
 bool DeviceController::PAInit() {

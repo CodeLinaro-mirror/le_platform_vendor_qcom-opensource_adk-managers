@@ -84,7 +84,6 @@ class DeviceController : public adk::audiomanager::IController {
     virtual void Deinit();
 
     pa_context *GetPAContext();
-    pa_threaded_mainloop *GetPAMainloop();
 
     std::list<std::string> &GetSupportedSources();
     std::list<std::string> &GetSupportedSinks();
@@ -161,6 +160,8 @@ class DeviceController : public adk::audiomanager::IController {
     bool PAInit();
     void PAQuit(int ret = 0);
     int PARun();
+
+    void OnPAConnection();
 
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
