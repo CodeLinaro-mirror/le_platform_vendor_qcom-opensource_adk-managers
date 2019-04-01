@@ -60,13 +60,13 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         // Set the qahw source device active port to the selected port
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
-        WaitForPAOperationComplete(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular-linein sink_input_properties=media.role=music", load_module_cb, this));
+        pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular-linein sink_input_properties=media.role=music", load_module_cb, this));
     } else if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!(pa_bt_dev_name == "")) {
             std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music";
-            pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this);
+            pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this));
         }
     } else if (src_name == "hdmi-in") {
         r = sd_bus_call_method(bus_,
@@ -244,16 +244,6 @@ void ARMLoopback::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
     }
     alb->loopback_id_ = idx;
     ADK_LOG_INFO("Loopback Module load Successfull with ID %u\n", idx);
-    pa_threaded_mainloop_signal(alb->device_controller_.GetPAMainloop(), false);
-}
-
-void ARMLoopback::WaitForPAOperationComplete(pa_operation *o) {
-    ADK_LOG_INFO("Inside WaitForPAOperationComplete\n");
-    while (pa_operation_get_state(o) == PA_OPERATION_RUNNING)
-        pa_threaded_mainloop_wait(device_controller_.GetPAMainloop());
-
-    pa_operation_unref(o);
-    return;
 }
 
 void ARMLoopback::simple_cb(pa_context *c, int success, void *userdata) {
