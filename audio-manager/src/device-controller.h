@@ -61,8 +61,9 @@ static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
 
 enum class BtMode {
-    SPLIT = 0,
-    NON_SPLIT,
+    UNKNOWN,
+    SPLIT,
+    NON_SPLIT
 };
 
 enum class LoopbackMode {
@@ -91,6 +92,8 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateSource(std::string src_name);
     void UpdateSinks(std::list<std::string> &snk_names);
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
@@ -121,8 +124,14 @@ class DeviceController : public adk::audiomanager::IController {
     std::unique_ptr<adk::MediaPlayer> player_;
 
     std::string bt_src_name_;
+    uint32_t bt_src_card_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
+    uint32_t bt_src_module_id_ = PA_INVALID_INDEX;
+    uint32_t bt_src_sink_input_id_ = PA_INVALID_INDEX;
+    int bt_src_sink_input_muted = 0;
     int player_changed_event_key;
+    int bt_src_unmuted_event_key;
+    int split_mode_event_key;
 
     //Static Configurations
     BtMode bt_mode_;
@@ -135,10 +144,13 @@ class DeviceController : public adk::audiomanager::IController {
     /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
+    uint32_t bt_discover_id_ = PA_INVALID_INDEX;
     pa_context *context_ = NULL;
 
     bool bPAReady_ = false;
     int default_sink_id = 0;
+
+    std::map<std::string, uint32_t> cards_;
 
     bool PAInit();
     void PAQuit(int ret = 0);
@@ -147,7 +159,7 @@ class DeviceController : public adk::audiomanager::IController {
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
 
-    void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index);
+    void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index, uint32_t card);
     void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
 
     // These are members so they have access to private members
@@ -155,8 +167,21 @@ class DeviceController : public adk::audiomanager::IController {
     static void pa_simple_cb(pa_context *c, int success, void *userdata);
     static void pa_subscribe_cb(pa_context *c, pa_subscription_event_type_t t, uint32_t idx, void *userdata);
     static void pa_src_new_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
+    static void pa_src_change_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
+    static void pa_src_remove_cb(pa_context *c, const pa_source_info *si, int eol, void *userdata);
+    static void pa_module_new_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
+    static void pa_module_change_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
+    static void pa_module_remove_cb(pa_context *c, const pa_module_info *si, int eol, void *userdata);
     static void pa_sink_input_new_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
     static void pa_sink_input_change_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
+    static void pa_sink_input_remove_cb(pa_context *c, const pa_sink_input_info *si, int eol, void *userdata);
+    static void pa_card_new_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
+    static void pa_card_change_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
+    static void pa_card_remove_cb(pa_context *c, const pa_card_info *si, int eol, void *userdata);
+    static void pa_src_output_new_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
+    static void pa_src_output_change_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
+    static void pa_src_output_remove_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
+    static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -43,13 +43,8 @@
 #include <sys/eventfd.h>
 #include <systemd/sd-bus.h>
 #include <map>
-#include <mutex>
-#include <set>
-#include <thread>
 
 #include "audio-manager.h"
-
-#include "adk/mediaplayer.h"
 
 enum class PlayerStatus {
     STOPPED,
@@ -67,15 +62,8 @@ class PlayerController : public adk::audiomanager::IController {
     virtual void Init();
     virtual void Deinit();
 
-#ifdef UNIT_TESTS
-    void *GetPlayerObject() {
-        return player_.get();
-    }
-#endif
-
  private:
     std::string active_player_;
-    std::unique_ptr<adk::MediaPlayer> player_;
     std::map<std::string, std::string> player_list_;
 
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -99,21 +87,7 @@ class PlayerController : public adk::audiomanager::IController {
     void UpdateTrackMetadataChange();
 
     // sdbus specific members
-    sd_bus *sdbus_ = NULL, *sys_bus_ = NULL;
-
-    std::thread dbus_thread_;
-    int stop_fd_;
-    bool mediaplayer1_available = false;
-    bool mediacontrol1_available = false;
-    bool adapter1_state = false;
-    std::string object_path_;
-    std::string player_intf_;
-    std::mutex mtx;
-    std::map<adk::MediaPlayer::Tag, std::string> metadata_;
-    std::map<std::string, std::string> mp1_paths_;  //objpath:playerpath
-    std::set<std::string> mc1_paths_;               //objpath
-    std::string connected_device_path_;
-    std::string adapter_path_;
+    sd_bus *sdbus_ = NULL;
 
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);
@@ -124,28 +98,5 @@ class PlayerController : public adk::audiomanager::IController {
         sd_bus_error *err);
     static int playback_status_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
-
-    //AVRCP Controller operations
-    void BluezInterfaceHelper();
-    void ProcessRequest();
-    void BluezInterfaceUpdated();
-    void BluezPlayerStatusUpdated(const char *status);
-
-    //AVRCP PlaybackControl Requests
-    void PlaybackRequestHandler(adk::MediaPlayer::State);
-    void OnNext();
-    void OnPrevious();
-
-    //bluez interfaces query function
-    static int get_managed_objects_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
-
-    //bluez signal handler functions
-    static int on_bluez_interface_added(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
-    static int on_bluez_interface_removed(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
-    static int bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *err);
-
-    //bluez property callback functions
-    static int bluez_mp1_intf_properties_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 };
 #endif  // AUDIOMANAGER_SRC_PLAYER_CONTROLLER_H_

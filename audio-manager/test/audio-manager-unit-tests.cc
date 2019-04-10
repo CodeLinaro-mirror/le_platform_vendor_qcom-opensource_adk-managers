@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -44,12 +44,22 @@
 #include "audio-manager.h"
 #include "global-controller.h"
 
+#define LOGTAG "AM_UNIT_TEST "
+
 #ifdef WITH_SYSTEMD
+
 #    include <adk/mediaplayer.h>
+#    include "bt-audio.h"
+#    include "bt-control.h"
+#    include "device-bluetooth-handler.h"
 #    include "player-controller.h"
 #    include "prompt-controller.h"
 #    include "effect-controller.h"
-#include "effect-controller-dap.h"
+#    include "effect-controller-dap.h"
+
+const char *MPRIS_PLAYER_PROP_CHANGED =
+    "type='signal', sender='org.mpris', path='/org/mpris/MediaPlayer2',"
+    "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
 #endif
 
 namespace adk {
@@ -93,7 +103,7 @@ class MockAudioManagerService {
     }
 
     void Stop() {
-        ADK_LOG_INFO("inside stop\n");
+        ADK_LOG_INFO(LOGTAG "inside stop\n");
         audio_manager_.Stop();
         running_ = false;
     }
@@ -111,7 +121,7 @@ class MockAudioManagerService {
 
     void HandleAudioMuteUpdated(const AdkMessage &command) {
         bool mute = command.audio_mute_updated().mute();
-        ADK_LOG_DEBUG("Mute update with: %d\n", mute);
+        ADK_LOG_DEBUG(LOGTAG "Mute update with: %d\n", mute);
 
         gResp_.flag_ = AMFlags::MUTE_UPDATE;
         gResp_.value_ = mute;
@@ -120,7 +130,7 @@ class MockAudioManagerService {
     void HandleAudioVolumeUpdated(const AdkMessage &command) {
         double volume = command.audio_volume_updated().volume();
 
-        ADK_LOG_DEBUG("Volume update with: %lf\n", volume);
+        ADK_LOG_DEBUG(LOGTAG "Volume update with: %lf\n", volume);
 
         gResp_.flag_ = AMFlags::VOLUME_UPDATE;
         gResp_.value_ = volume;
@@ -128,15 +138,15 @@ class MockAudioManagerService {
 
     void HandleAudioPlayerUpdated(const AdkMessage &command) {
         std::string player_name = command.audio_player_updated().player_name();
-        ADK_LOG_DEBUG("player update with: %s\n", player_name.c_str());
+        ADK_LOG_DEBUG(LOGTAG "player update with: %s\n", player_name.c_str());
 
         gResp_.flag_ = AMFlags::PLAYER_UPDATED;
         gResp_.str_value_ = player_name;
     }
 
     void HandleAudioPlayerStateUpdate(const AdkMessage &command) {
-      std::string player_status = command.audio_player_status_update().status();
-      ADK_LOG_DEBUG("player status update with: %s\n", player_status.c_str());
+        std::string player_status = command.audio_player_status_update().status();
+        ADK_LOG_DEBUG(LOGTAG "player status update with: %s\n", player_status.c_str());
 
       gResp_.flag_ = AMFlags::PLAYER_STATUS_UPDATED;
       gResp_.str_value_ = player_status;
@@ -157,7 +167,7 @@ class MockAudioManagerService {
     }
     void HandleAudioMicMuteUpdated(const AdkMessage &command) {
         bool mic_mute = command.audio_mic_mute_updated().mute();
-        ADK_LOG_DEBUG("Mute update with: %d\n", mic_mute);
+        ADK_LOG_DEBUG(LOGTAG "Mute update with: %d\n", mic_mute);
 
         gResp_.flag_ = AMFlags::MIC_MUTE_UPDATE;
         gResp_.value_ = mic_mute;
@@ -226,12 +236,30 @@ class AudioManagerTest : public ::testing::Test {
     }
 
     virtual void SetUp() {
-        // Do Nothing
+        /*
+#ifdef WITH_SYSTEMD
+        if (sd_bus_open_system(&sys_bus_) < 0) {
+            ADK_LOG_ERROR(LOGTAG "System Bus is not Initialised: %s\n", strerror(errno));
+        }
+
+        dbus_thread_ = std::move(
+            std::thread(&AudioManagerTest::ProcessRequest, this));
+#endif
+*/
     }
 
     virtual void TearDown() {
-        // Do not Teardown
+        /*
+#ifdef WITH_SYSTEMD
+        eventfd_write(stop_fd_, 1ULL);
+        stop_fd_ = -1;
+        if (dbus_thread_.joinable())
+            dbus_thread_.join();
+        sd_bus_flush_close_unref(sys_bus_);
+#endif
+*/
     }
+
 #ifdef WITH_SYSTEMD
     void OnNext(void) {
         onNext_ = true;
@@ -240,9 +268,16 @@ class AudioManagerTest : public ::testing::Test {
     void OnPrevious(void) {
         onPrev_ = true;
     }
-    std::unique_ptr<adk::MediaPlayer> player_;
-    std::unique_ptr<adk::config::Config> config_;
-    bool onNext_ = false, onPrev_ = false;
+
+    void OnLoopModeChanged(adk::MediaPlayer::LoopMode mode) {
+        ADK_LOG_INFO(LOGTAG "OnLoopModeChanged");
+        loop_mode_ = mode;
+    }
+
+    void OnShuffleStatusChanged(bool status) {
+        ADK_LOG_INFO(LOGTAG "OnShuffleStatusChanged");
+        shuffleStatus_ = status;
+    }
 
     void PrintMetadata(std::map<MediaPlayer::Tag, std::string> meta1) {
         std::cout << "PrintMetadata" << std::endl
@@ -269,6 +304,47 @@ class AudioManagerTest : public ::testing::Test {
         }
     }
 
+    /*void ProcessRequest() {
+        ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+        struct pollfd fds_[2];
+
+        stop_fd_ = eventfd(0, 0);
+
+        if (stop_fd_ == -1) {
+            ADK_LOG_ERROR(LOGTAG "Stop eventfd creation failed: %s",
+                strerror(errno));
+        }
+
+        ADK_LOG_DEBUG(LOGTAG "Stopfd created: %d", stop_fd_);
+
+        fds_[0].fd = stop_fd_;
+        fds_[0].events = POLLIN;
+
+        fds_[1].fd = sd_bus_get_fd(sys_bus_);
+        fds_[1].events = POLLIN;
+
+        for (;;) {
+            //Process requests
+            int r = sd_bus_process(sys_bus_, NULL);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to process system bus: %s\n",
+                    strerror(-r));
+            }
+
+            //We processed a request, try to process another one, right-away
+            if (r > 0) {
+                continue;
+            }
+
+            //Wait for the next request to process
+            poll(fds_, 2, -1);
+            if (fds_[0].revents & POLLIN) {
+                ADK_LOG_DEBUG(LOGTAG "Stop triggered, exiting process system bus");
+                break;
+            }
+        }
+    }*/
 #endif
 
     void NoneEventHandler(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
@@ -282,6 +358,18 @@ class AudioManagerTest : public ::testing::Test {
     bool none_handler_ = false, none_handler_1_ = false;
 
     MockAudioManagerService::Ptr ipc_service_;
+
+#ifdef WITH_SYSTEMD
+    std::unique_ptr<adk::MediaPlayer> player_;
+    std::unique_ptr<adk::config::Config> config_;
+    bool onNext_ = false, onPrev_ = false;
+
+    sd_bus *sys_bus_ = NULL;
+    volatile int stop_fd_;
+    std::thread dbus_thread_;
+    adk::MediaPlayer::LoopMode loop_mode_;
+    bool shuffleStatus_;
+#endif
 };
 
 TEST_F(AudioManagerTest, RunUnitTests) {
@@ -350,12 +438,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto mic_mute_toggle_msg = send_message.mutable_audio_mic_mute_toggle();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mic_mute_toggle()");
+            ADK_LOG_DEBUG(LOGTAG "Mute Toggle::SENDING MESSAGE:audio_mic_mute_toggle()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mic Mute Toggle::audio_mic_mute_toggle() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mic Mute Toggle::audio_mic_mute_toggle() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -370,12 +458,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         mic_mute_set_msg->set_mute(!mic_mute);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+            ADK_LOG_DEBUG(LOGTAG "Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mic Mute Set::audio_mic_mute_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mic Mute Set::audio_mic_mute_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -389,12 +477,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         mic_mute_set_msg->set_mute(!mic_mute);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
+            ADK_LOG_DEBUG(LOGTAG "Mic Mute Set::SENDING MESSAGE:audio_mic_mute_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mic Mute Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mic Mute Set::audio_mic_mute_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mic Mute Set::audio_mic_mute_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -405,12 +493,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto mute_toggle_msg = send_message.mutable_audio_mute_toggle();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mute Toggle::SENDING MESSAGE:audio_mute_toggle()");
+            ADK_LOG_DEBUG(LOGTAG "Mute Toggle::SENDING MESSAGE:audio_mute_toggle()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mute Toggle::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mute Toggle::audio_mute_toggle() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mute Toggle::audio_mute_toggle() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -424,12 +512,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         mute_set_msg->set_mute(!mute);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            ADK_LOG_DEBUG(LOGTAG "Mute Set::SENDING MESSAGE:audio_mute_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mute Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mute Set::audio_mute_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -443,12 +531,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         mute_set_msg->set_mute(!mute);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            ADK_LOG_DEBUG(LOGTAG "Mute Set::SENDING MESSAGE:audio_mute_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mute Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mute Set::audio_mute_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -461,12 +549,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         mute_set_msg->set_mute(false);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Mute Set::SENDING MESSAGE:audio_mute_set()");
+            ADK_LOG_DEBUG(LOGTAG "Mute Set::SENDING MESSAGE:audio_mute_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Mute Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Mute Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Mute Set::audio_mute_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Mute Set::audio_mute_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -481,12 +569,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_set_msg->set_value(0.5);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Set::SENDING MESSAGE:audio_volume_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Set::audio_volume_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -501,12 +589,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_up_msg->set_step(0.1);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Up::SENDING MESSAGE:audio_volume_up()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Up::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Up::audio_volume_up() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -520,12 +608,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_down_msg->set_step(0.1);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Down::SENDING MESSAGE:audio_volume_down()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Down::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Down::audio_volume_down() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -539,12 +627,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_set_msg->set_value(10.5);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Set::SENDING MESSAGE:audio_volume_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Set::audio_volume_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -558,12 +646,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_up_msg->set_step(0.5);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Up::SENDING MESSAGE:audio_volume_up()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Up::SENDING MESSAGE:audio_volume_up()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Up::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Up::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Up::audio_volume_up() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Up::audio_volume_up() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -576,12 +664,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_set_msg->set_value(-0.5);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Set::SENDING MESSAGE:audio_volume_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Set::audio_volume_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -595,12 +683,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_down_msg->set_step(0.5);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Down::SENDING MESSAGE:audio_volume_down()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Down::SENDING MESSAGE:audio_volume_down()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Down::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Down::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Down::audio_volume_down() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Down::audio_volume_down() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -613,12 +701,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         volume_set_msg->set_value(0.4);
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Volume Set::SENDING MESSAGE:audio_volume_set()");
+            ADK_LOG_DEBUG(LOGTAG "Volume Set::SENDING MESSAGE:audio_volume_set()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Volume Set::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Volume Set::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Volume Set::audio_volume_set() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Volume Set::audio_volume_set() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -644,12 +732,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto track_pause_msg = send_message.mutable_audio_track_pause();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Track Pause::SENDING MESSAGE:audio_track_pause()");
+            ADK_LOG_DEBUG(LOGTAG "Track Pause::SENDING MESSAGE:audio_track_pause()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Track Pause::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Track Pause::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Track Pause::audio_track_pause() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Track Pause::audio_track_pause() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -661,12 +749,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto track_play_pause_toggle_msg = send_message.mutable_audio_track_play_pause_toggle();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Track Play Pause Toggle::SENDING MESSAGE:audio_track_play_pause_toggle()");
+            ADK_LOG_DEBUG(LOGTAG "Track Play Pause Toggle::SENDING MESSAGE:audio_track_play_pause_toggle()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Track Play Pause Toggle::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Track Play Pause Toggle::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Track Play Pause Toggle::audio_track_play_pause_toggle() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Track Play Pause Toggle::audio_track_play_pause_toggle() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -678,12 +766,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto track_stop_msg = send_message.mutable_audio_track_stop();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Track Stop::SENDING MESSAGE:audio_track_stop()");
+            ADK_LOG_DEBUG(LOGTAG "Track Stop::SENDING MESSAGE:audio_track_stop()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Track Stop::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Track Stop::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Track Stop::audio_track_stop() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Track Stop::audio_track_stop() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -713,12 +801,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto track_next_msg = send_message.mutable_audio_track_next();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Track Next::SENDING MESSAGE:audio_track_next()");
+            ADK_LOG_DEBUG(LOGTAG "Track Next::SENDING MESSAGE:audio_track_next()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Track Next::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Track Next::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Track Next::audio_track_next() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Track Next::audio_track_next() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -731,12 +819,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         auto track_previous_msg = send_message.mutable_audio_track_previous();
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Track Previous::SENDING MESSAGE:audio_track_previous()");
+            ADK_LOG_DEBUG(LOGTAG "Track Previous::SENDING MESSAGE:audio_track_previous()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Track Previous::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Track Previous::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Track Previous::audio_track_previous() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Track Previous::audio_track_previous() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -756,12 +844,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         prompt_play_msg->set_name("bluetooth.pairing_success");
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            ADK_LOG_DEBUG(LOGTAG "Prompt Play::SENDING MESSAGE:audio_prompt_play()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Prompt Play::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Prompt Play::audio_prompt_play() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(3000));
@@ -777,12 +865,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         prompt_play_msg->set_name("bluetooth_pairing_error");
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            ADK_LOG_DEBUG(LOGTAG "Prompt Play::SENDING MESSAGE:audio_prompt_play()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Prompt Play::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Prompt Play::audio_prompt_play() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));
@@ -796,12 +884,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         prompt_play_msg->set_name("bluetooth.pairing_success");
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            ADK_LOG_DEBUG(LOGTAG "Prompt Play::SENDING MESSAGE:audio_prompt_play()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Prompt Play::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Prompt Play::audio_prompt_play() message not Initialised");
         }
     }
     {
@@ -810,12 +898,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         prompt_play_msg->set_name("bluetooth_pairing_fail");
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            ADK_LOG_DEBUG(LOGTAG "Prompt Play::SENDING MESSAGE:audio_prompt_play()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Prompt Play::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Prompt Play::audio_prompt_play() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(3000));
@@ -829,12 +917,12 @@ TEST_F(AudioManagerTest, RunUnitTests) {
         prompt_play_msg->set_name("bluetooth_pairing_invalid");
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
-            ADK_LOG_DEBUG("Prompt Play::SENDING MESSAGE:audio_prompt_play()");
+            ADK_LOG_DEBUG(LOGTAG "Prompt Play::SENDING MESSAGE:audio_prompt_play()");
             if (!ipc_service_->audio_manager_.SendMessageSignal(send_message)) {
-                ADK_LOG_ERROR("Prompt Play::ERROR: FAILED TO SEND MESSAGE");
+                ADK_LOG_ERROR(LOGTAG "Prompt Play::ERROR: FAILED TO SEND MESSAGE");
             }
         } else {
-            ADK_LOG_ERROR("Prompt Play::audio_prompt_play() message not Initialised");
+            ADK_LOG_ERROR(LOGTAG "Prompt Play::audio_prompt_play() message not Initialised");
         }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -844,8 +932,8 @@ TEST_F(AudioManagerTest, RunUnitTests) {
 
 #ifdef WITH_SYSTEMD
 TEST_F(AudioManagerTest, AvrcpControllerTest) {
-    auto pc = (PlayerController *)ipc_service_->audio_manager_.GetPlayerControllerObject();
-    auto player = (adk::MediaPlayer *)pc->GetPlayerObject();
+    auto bt_handler = (BluetoothHandler *)ipc_service_->audio_manager_.GetBluetoothHandlerObject();
+    auto player = (adk::MediaPlayer *)(bt_handler->GetBtControlObject()->GetPlayerObject());
     pid_t pid;
 
     std::cout << "AvrcpControllerTest" << std::endl;
@@ -1027,6 +1115,372 @@ TEST_F(AudioManagerTest, AvrcpControllerTest) {
     PrintMetadata(metadata_new);
     ASSERT_FALSE(IsMetadataEqual(metadata_current, metadata_new));
 }
+
+TEST_F(AudioManagerTest, AvrcpTargetTest_PlaybackControl) {
+    pid_t pid;
+
+    std::cout << "AvrcpTargetTest_PlaybackControl" << std::endl;
+
+    gResp_.flag_ = AMFlags::NONE;
+    gResp_.str_value_ = "";
+
+    player_ = adk::MediaPlayer::Create(std::string{"am-avrcptg-pbctrl-test"});
+    player_->SetSource("file:///usr/share/adk-mediaplayer-lib/media/EaglesHotelCalifornia.mp3");
+
+    player_->Play();
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+
+    std::cout << "Player Status:" << gResp_.str_value_ << std::endl;
+    if (0 == gResp_.str_value_.compare("Playing")) {
+        std::cout << "Pause the player first........" << std::endl;
+        pid = fork();
+        if (pid == -1) {
+            std::cout << "can't fork, error occurred" << std::endl;
+            exit(EXIT_FAILURE);
+        } else if (pid == 0) {
+            // pid == 0 means child process created
+            // getpid() returns process id of calling process
+            std::cout << "child process send pause " << getpid() << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+
+            //sudo dbus-send --session --type=method_call --dest=org.mpris.MediaPlayer2.btplayerproxy /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Play
+            execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause", NULL);
+            exit(EXIT_SUCCESS);
+        }
+        std::cout << "wait for playback status property update.." << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        ASSERT_STREQ("Paused", gResp_.str_value_.c_str());
+    }
+
+    //Test play
+    std::cout << "testing play........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        // pid == 0 means child process created
+        // getpid() returns process id of calling process
+        std::cout << "child process send play " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        //sudo dbus-send --system --type=method_call --dest=org.mpris /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Play
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STREQ("Playing", gResp_.str_value_.c_str());
+
+    //Test Pause
+    std::cout << "testing pause........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send pause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Pause", NULL);
+        exit(0);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STREQ("Paused", gResp_.str_value_.c_str());
+
+    //Test Stop
+    std::cout << "testing stop........" << std::endl;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send play first before sending stop " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Play", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STREQ("Playing", gResp_.str_value_.c_str());
+
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        // pid == 0 means child process created
+        // getpid() returns process id of calling process
+        std::cout << "child process send stop " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Stop", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STREQ("Stopped", gResp_.str_value_.c_str());
+
+    //Test PlayPause
+    std::cout << "testing PlayPause........" << std::endl;
+    auto state = gResp_.str_value_;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send PlayPause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STRNE(state.c_str(), gResp_.str_value_.c_str());
+
+    state = gResp_.str_value_;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send PlayPause " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.PlayPause", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for playback status property update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::cout << "Playback State:" << gResp_.str_value_ << std::endl;
+    ASSERT_STRNE(state.c_str(), gResp_.str_value_.c_str());
+
+    //Test Next
+    auto onNext = std::bind(std::mem_fn(&AudioManagerTest::OnNext), this);
+    auto onPrevious = std::bind(std::mem_fn(&AudioManagerTest::OnPrevious), this);
+    player_->SetNextCb(onNext);
+    player_->SetPreviousCb(onPrevious);
+    std::cout << "testing next........" << std::endl;
+    onNext_ = false;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send Next " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Next", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for metadata update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    ASSERT_EQ(true, onNext_);
+
+    //Test Previous
+    std::cout << "testing Previous........" << std::endl;
+    onPrev_ = false;
+    pid = fork();
+    if (pid == -1) {
+        std::cout << "can't fork, error occurred" << std::endl;
+        exit(EXIT_FAILURE);
+    } else if (pid == 0) {
+        std::cout << "child process send Previous " << getpid() << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+            "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player.Previous", NULL);
+        exit(EXIT_SUCCESS);
+    }
+    std::cout << "wait for metadata update.." << std::endl;
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    ASSERT_EQ(true, onPrev_);
+}
+
+TEST_F(AudioManagerTest, AvrcpTargetTest_PropertiesControl) {
+    pid_t pid;
+
+    std::cout << "AvrcpTargetTest_PropertiesControl" << std::endl;
+
+    gResp_.str_value_ = "";
+    auto player_ = adk::MediaPlayer::Create(std::string{"am-avrcptg-prop-test"});
+    player_->SetSource("file:///usr/share/adk-mediaplayer-lib/media/EaglesHotelCalifornia.mp3");
+
+    player_->Play();
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+
+    auto onLoopModeChanged = std::bind(std::mem_fn(&AudioManagerTest::OnLoopModeChanged), this, _1);
+    player_->SetLoopModeChangeCb(onLoopModeChanged);
+
+    adk::MediaPlayer::LoopMode loop_mode = player_->GetLoopMode();
+    auto initial_loop_mode = loop_mode;
+
+    std::cout << "LoopMode:" << static_cast<std::underlying_type<adk::MediaPlayer::LoopMode>::type>(loop_mode) << std::endl;
+
+    while (true) {
+        switch (loop_mode) {
+            case adk::MediaPlayer::LoopMode::None: {
+                std::cout << "Test LoopStatus.Set(Track)" << std::endl;
+                pid = fork();
+                if (pid == -1) {
+                    std::cout << "can't fork, error occurred" << std::endl;
+                    exit(EXIT_FAILURE);
+                } else if (pid == 0) {
+                    // pid == 0 means child process created
+                    // getpid() returns process id of calling process
+                    std::cout << "child process set loopstatus : Track " << std::endl;
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                    //                    sd_bus_error error = SD_BUS_ERROR_NULL;
+                    //                    std::this_thread::sleep_for(std::chrono::seconds(2));
+                    //                    int r = sd_bus_call_method(sys_bus_, "org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2",
+                    //                        "org.freedesktop.DBus.Properties", "Set", &error, NULL, "ssv",
+                    //                        "org.mpris.MediaPlayer2.Player", "LoopStatus", "s", "Track");
+                    //                    if (r < 0) {
+                    //                        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus set method call %s\n", error.message);
+                    //                    }
+                    //                    std::cout << "exit child process " << std::endl;
+                    execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                        "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Set",
+                        "string:org.mpris.MediaPlayer2.Player", "string:LoopStatus", "variant:string:Track", NULL);
+                    exit(EXIT_SUCCESS);
+                }
+                std::cout << "wait for LoopStatus callback.." << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(3));
+                ASSERT_EQ(adk::MediaPlayer::LoopMode::Track, loop_mode_);
+            } break;
+
+            case adk::MediaPlayer::LoopMode::Track: {
+                std::cout << "Test LoopStatus.Set(Playlist)" << std::endl;
+                pid = fork();
+                if (pid == -1) {
+                    std::cout << "can't fork, error occurred" << std::endl;
+                    exit(EXIT_FAILURE);
+                } else if (pid == 0) {
+                    // pid == 0 means child process created
+                    // getpid() returns process id of calling process
+                    std::cout << "child process set loopstatus : Playlist " << std::endl;
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                    //                    sd_bus_error error = SD_BUS_ERROR_NULL;
+                    //                    int r = sd_bus_call_method(sys_bus_, "org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2",
+                    //                        "org.freedesktop.DBus.Properties", "Set", &error, NULL, "ssv",
+                    //                        "org.mpris.MediaPlayer2.Player", "LoopStatus", "s", "Playlist");
+                    //                    if (r < 0) {
+                    //                        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus set method call %s\n", error.message);
+                    //                    }
+                    //                    std::cout << "exit child process " << std::endl;
+                    execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                        "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Set",
+                        "string:org.mpris.MediaPlayer2.Player", "string:LoopStatus", "variant:string:Playlist", NULL);
+                    exit(EXIT_SUCCESS);
+                }
+                std::cout << "wait for loopstatus callback.." << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(3));
+                ASSERT_EQ(adk::MediaPlayer::LoopMode::Playlist, loop_mode_);
+            } break;
+            case adk::MediaPlayer::LoopMode::Playlist: {
+                std::cout << "Test LoopStatus.Set(None)" << std::endl;
+                pid = fork();
+                if (pid == -1) {
+                    std::cout << "can't fork, error occurred" << std::endl;
+                    exit(EXIT_FAILURE);
+                } else if (pid == 0) {
+                    // pid == 0 means child process created
+                    // getpid() returns process id of calling process
+                    std::cout << "child process set loopstatus : None " << getpid() << std::endl;
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                    //                    sd_bus_error error = SD_BUS_ERROR_NULL;
+                    //                    int r = sd_bus_call_method(sys_bus_, "org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2",
+                    //                        "org.freedesktop.DBus.Properties", "Set", &error, NULL, "ssv",
+                    //                        "org.mpris.MediaPlayer2.Player", "LoopStatus", "s", "None");
+                    //                    if (r < 0) {
+                    //                        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus set method call %s\n", error.message);
+                    //                    }
+                    //                    std::cout << "exit child process " << std::endl;
+                    execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                        "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Set",
+                        "string:org.mpris.MediaPlayer2.Player", "string:LoopStatus", "variant:string:None", NULL);
+                    exit(EXIT_SUCCESS);
+                }
+                std::cout << "wait for loopstatus callback.." << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(3));
+                ASSERT_EQ(adk::MediaPlayer::LoopMode::None, loop_mode_);
+            } break;
+        }
+        if (initial_loop_mode == loop_mode_)
+            break;
+
+        loop_mode = player_->GetLoopMode();
+    }
+
+    auto onShuffleStatusChanged = std::bind(std::mem_fn(&AudioManagerTest::OnShuffleStatusChanged), this, _1);
+    player_->SetShuffleStatusChangeCb(onShuffleStatusChanged);
+
+    auto shuffleStatus = player_->GetShuffleStatus();
+    auto initialShuffleStatus = shuffleStatus;
+
+    while (true) {
+        if (shuffleStatus) {
+            std::cout << "Test Shuffle.Set(false)" << std::endl;
+            pid = fork();
+            if (pid == -1) {
+                std::cout << "can't fork, error occurred" << std::endl;
+                exit(EXIT_FAILURE);
+            } else if (pid == 0) {
+                // pid == 0 means child process created
+                // getpid() returns process id of calling process
+                std::cout << "child process set shuffle false " << getpid() << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+
+                execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                    "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Set",
+                    "string:org.mpris.MediaPlayer2.Player", "string:Shuffle", "variant:boolean:false", NULL);
+                exit(EXIT_SUCCESS);
+            }
+            std::cout << "wait for shuffleStatus callback.." << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(3));
+            ASSERT_FALSE(shuffleStatus_);
+        } else {
+            std::cout << "Test Shuffle.Set(true)" << std::endl;
+            pid = fork();
+            if (pid == -1) {
+                std::cout << "can't fork, error occurred" << std::endl;
+                exit(EXIT_FAILURE);
+            } else if (pid == 0) {
+                // pid == 0 means child process created
+                // getpid() returns process id of calling process
+                std::cout << "child process set shuffle true " << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+
+                execl("/usr/bin/dbus-send", "dbus-send", "--system", "--print-reply", "--type=method_call",
+                    "--dest=org.mpris.MediaPlayer2.btplayerproxy", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties.Set",
+                    "string:org.mpris.MediaPlayer2.Player", "string:Shuffle", "variant:boolean:true", NULL);
+                exit(EXIT_SUCCESS);
+            }
+            std::cout << "wait for shuffleStatus callback.." << std::endl;
+            std::this_thread::sleep_for(std::chrono::seconds(3));
+            ASSERT_TRUE(shuffleStatus_);
+        }
+
+        if (initialShuffleStatus == shuffleStatus_)
+            break;
+
+        shuffleStatus = player_->GetShuffleStatus();
+    }
+}
+
 #endif
 
 #if WITH_SYSTEMD

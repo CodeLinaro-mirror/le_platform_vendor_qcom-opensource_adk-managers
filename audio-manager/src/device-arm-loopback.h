@@ -52,6 +52,7 @@ class ARMLoopback {
     void CreateLoopback(std::string src, std::list<std::string> &snk_names);
     void TeardownLoopback();
     static void sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
+    void ModuleRemoved(uint32_t id);
 
  private:
     DeviceController &device_controller_;
