@@ -1253,6 +1253,7 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
           //  Add the address and name in the paired list
           paired_list->set_address(tor->first);
           paired_list->set_name(device_params->name);
+          paired_list->set_connected(device_params->connected);
         }
       }
     }
