@@ -124,7 +124,7 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 
 #define AAC_BIT_RATE_MSK 0x007FFFFF
 
-#define APTX_VENDOR_ID 0x000000D7      // Qualcomm Vendor ID
+#define APTX_VENDOR_ID 0x000000D7      // QTI Vendor ID
 #define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
 
 #define APTX_AD_SAMPLERATE_44100 (1 << 2)
@@ -570,7 +570,7 @@ int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
                 memcpy(&transport->config.aac, config, sizeof(a2dp_aac_t));
                 break;
             case A2DP_CODEC_VENDOR: {
-                // Check if the Vendor ID is that of Qualcomm
+                // Check if the Vendor ID is that of QTI
                 uint32_t *vendor_id = (uint32_t *)config;
                 if (APTX_VENDOR_ID == *vendor_id) {
                     uint16_t *codec_id = (uint16_t *)&(config[4]);
