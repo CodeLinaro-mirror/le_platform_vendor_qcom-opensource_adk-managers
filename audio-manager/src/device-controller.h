@@ -61,6 +61,7 @@ static constexpr const char kSelectedSinks[] = "audio.manager.selected_sinks";
 static constexpr const char kSelectedSinkName[] = "selected_sink_name";
 static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
+static constexpr const char kBtProxySinkName[] = "bt_proxy";
 
 enum class BtMode {
     UNKNOWN,
@@ -84,6 +85,7 @@ class DeviceController : public adk::audiomanager::IController {
     virtual void Deinit();
 
     pa_context *GetPAContext();
+    pa_threaded_mainloop *GetPAMainloop();
 
     std::list<std::string> &GetSupportedSources();
     std::list<std::string> &GetSupportedSinks();
@@ -98,7 +100,9 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
-
+    void SetBtProxySinkId(int id);
+    void SetBtPxoxySinkInputId(int input_id, int sink_id);
+    void OnPAConnection();
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -157,12 +161,18 @@ class DeviceController : public adk::audiomanager::IController {
     DSPLoopback dsp_loopback_;
     ARMLoopback arm_loopback_;
 
+    int bt_proxy_sink_id_ = PA_INVALID_INDEX;
+    int bt_proxy_sink_input_id_ = PA_INVALID_INDEX;
+    int bt_remap_owner_id_ = PA_INVALID_INDEX; 
     bool PAInit();
     void PAQuit(int ret = 0);
     int PARun();
 
-    void OnPAConnection();
-
+    void SetUpPADefaults();
+    void LoadSinkGraph();
+    void WaitForPAOperationComplete(pa_operation *o); 
+    void MoveSinkInput(std::string sink_name); 
+    
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
 
@@ -190,6 +200,10 @@ class DeviceController : public adk::audiomanager::IController {
     static void pa_src_output_new_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void pa_src_output_change_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void load_module_cb1(pa_context *c, uint32_t idx, void *userdata);
+    static void load_module_cb2(pa_context *c, uint32_t idx, void *userdata);
+    static void get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
+    static void get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
