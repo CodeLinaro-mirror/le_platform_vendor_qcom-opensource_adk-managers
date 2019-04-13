@@ -15,6 +15,11 @@ include_directories(
 set(COMMON_SOURCES
   ../src/audio-manager.cc
   ../src/global-controller.cc
+  ../src/effect-controller.cc
+  ../src/effect-controller-bassboost.cc
+  ../src/effect-controller-equalizer.cc
+  ../src/effect-controller-presetreverb.cc
+  ../src/effect-controller-dap.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -27,6 +32,10 @@ if(SYSTEMD_FOUND)
   ../src/device-ioevents-handler.cc
   ../src/device-arm-loopback.cc
   ../src/device-dsp-loopback.cc
+  ../src/a2dp-nonsplit.cc
+  ../src/a2dp-split.cc
+  ../src/bt-audio.cc
+  ../src/bt-control.cc
   ../src/device-bluetooth-handler.cc
   )
 endif()
@@ -44,6 +53,8 @@ target_link_libraries(
   ${PULSE_LIBRARIES}
   ${SYSTEMD_LIBRARIES}
   ${ADK_MEDIAPLAYER_LIBRARIES}
+  gtest
+  paqtieffect
 )
 
 add_executable(

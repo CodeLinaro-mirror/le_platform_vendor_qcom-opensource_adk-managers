@@ -31,12 +31,16 @@
 #include "adk/log.h"
 
 #include <condition_variable>
-#include <regex>
-#include <tuple>
-#include <fstream>
 #include <cstdlib>
+#include <fstream>
+#include <regex>
+#include <thread>
+#include <tuple>
 
 using namespace std::placeholders;
+
+#define ACTIVE_ROLE_NAME_START_POS 26
+#define TRIGGER_ROLE_NAME_START_POS 13
 
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
@@ -126,7 +130,7 @@ int GlobalController::property_set_mute(
 
 int GlobalController::FileWrite(std::string filename, std::string data) {
     std::ofstream fout(filename.c_str());
-    if(!fout)
+    if (!fout)
         return -1;
 
     fout << data;
@@ -144,6 +148,14 @@ std::string GlobalController::FileRead(std::string filename) {
     fin >> buffer;
     fin.close();
     return buffer;
+}
+
+void GlobalController::WaitForPAOperationComplete(pa_operation *o) {
+    while (pa_operation_get_state(o) == PA_OPERATION_RUNNING)
+        pa_threaded_mainloop_wait(mainloop_);
+
+    pa_operation_unref(o);
+    return;
 }
 
 void GlobalController::GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value) {
@@ -166,6 +178,206 @@ void GlobalController::GPIOInit(int gpio_num, std::string dir, std::string edge,
     res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/value", value);
     if (res < 0)
         ADK_LOG_ERROR("Unable to open gpio value file\n");
+}
+
+std::string GlobalController::MapToString(std::map<std::string, std::vector<std::string>> m, std::string action) {
+    std::string trigger_role, active_role;
+    int groups = 0;
+
+    for (auto elem : m) {
+        active_role = active_role + elem.first + '/';
+        groups++;
+        for (auto sec_elem : elem.second) {
+            trigger_role = trigger_role + sec_elem + ',';
+        }
+        trigger_role[trigger_role.length() - 1] = '/';
+    }
+
+    if (active_role[active_role.length() - 1] == '/')
+        active_role = active_role.substr(0, active_role.length() - 1);
+
+    if (trigger_role[trigger_role.length() - 1] == '/')
+        trigger_role = trigger_role.substr(0, trigger_role.length() - 1);
+
+    if (active_role.empty() && trigger_role.empty())
+        return std::string();
+
+    // Create string for PA Role module mix
+    if (action == "mix") {
+        active_role = "active_roles=" + active_role;
+        trigger_role = "trigger_roles=" + trigger_role;
+
+        return (trigger_role + ' ' + active_role + ' ' + "global=true");
+    }
+
+    // Create string for PA Role module duck
+    if (action == "duck") {
+        active_role = "ducking_roles=" + active_role;
+        trigger_role = "trigger_roles=" + trigger_role;
+
+        std::string volume_str = "volume=";
+        for (int i = 0; i < groups; i++) {
+            volume_str = volume_str + "-20dB/";
+        }
+
+        if (volume_str[volume_str.length() - 1] == '/')
+            volume_str = volume_str.substr(0, volume_str.length() - 1);
+
+        return (trigger_role + ' ' + active_role + ' ' + volume_str + ' ' + "global=true");
+    }
+
+    // Create string for PA Role module ignore
+    if (action == "ignore") {
+        active_role = "active_roles=" + active_role;
+        trigger_role = "ignore_roles=" + trigger_role;
+
+        return (trigger_role + ' ' + active_role + ' ' + "global=true");
+    }
+
+    return std::string();
+}
+
+void GlobalController::PolicyConfigInit() {
+    std::string action;
+
+    for (int i = 0; i < RolesCount; i++) {
+        for (int j = 0; j < RolesCount; j++) {
+            if (audio_manager_.Load(kActiveRole[i], 0, kTriggerRole[j], &action)) {
+                /** Put active role and trigger role in corresponding map<active_role, trigger_roles>
+                 * according to selected action. */
+                if (action.compare("mix") == 0) {
+                    role_mix_map_[std::string(kActiveRole[i]).substr(ACTIVE_ROLE_NAME_START_POS)].push_back(std::string(kTriggerRole[j]).substr(TRIGGER_ROLE_NAME_START_POS));
+                } else if (action.compare("duck") == 0) {
+                    role_duck_map_[std::string(kActiveRole[i]).substr(ACTIVE_ROLE_NAME_START_POS)].push_back(std::string(kTriggerRole[j]).substr(TRIGGER_ROLE_NAME_START_POS));
+                } else if (action.compare("ignore") == 0) {
+                    role_ignore_map_[std::string(kActiveRole[i]).substr(ACTIVE_ROLE_NAME_START_POS)].push_back(std::string(kTriggerRole[j]).substr(TRIGGER_ROLE_NAME_START_POS));
+                } else {
+                    ADK_LOG_DEBUG("Incorrect PA role module selected\n");
+                }
+            } else {
+                ADK_LOG_DEBUG("Unable to load PA role module when active role: %s and trigger role: %s from database. Setting default values\n",
+                    std::string(kActiveRole[i]).substr(ACTIVE_ROLE_NAME_START_POS).c_str(),
+                    std::string(kTriggerRole[j]).substr(TRIGGER_ROLE_NAME_START_POS).c_str());
+
+                role_mix_map_[std::string(kActiveRole[i]).substr(ACTIVE_ROLE_NAME_START_POS)].push_back(std::string(kTriggerRole[j]).substr(TRIGGER_ROLE_NAME_START_POS));
+            }
+        }
+    }
+
+    ADK_LOG_INFO("PA Role Module Mix: ");
+    module_role_mix_ = MapToString(role_mix_map_, "mix");
+    ADK_LOG_INFO("%s\n", module_role_mix_.c_str());
+
+    ADK_LOG_INFO("PA Role Module Duck: ");
+    module_role_duck_ = MapToString(role_duck_map_, "duck");
+    ADK_LOG_INFO("%s\n", module_role_duck_.c_str());
+
+    ADK_LOG_INFO("PA Role Module Ignore: ");
+    module_role_ignore_ = MapToString(role_ignore_map_, "ignore");
+    ADK_LOG_INFO("%s\n", module_role_ignore_.c_str());
+
+    ADK_LOG_INFO("PA Role Module Exclusive: ");
+    std::string role_name;
+    int count;
+    if (audio_manager_.Load(kExclusiveRoleCount, &count)) {
+        for (int i = 0; i < count; i++) {
+            audio_manager_.Load(kExclusiveRole, i, kExclusiveRoleName, &role_name);
+            module_role_exclusive_ = module_role_exclusive_ + role_name + ',';
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Exclusive Roles from database. Setting default values\n");
+        module_role_exclusive_ = "music";
+    }
+
+    if (module_role_exclusive_.empty())
+        module_role_exclusive_ = std::string();
+    else
+        module_role_exclusive_ = "exclusive_roles=" + module_role_exclusive_ + ' ' + "global=true";
+
+    if (module_role_exclusive_[module_role_exclusive_.length() - 1] == ',')
+        module_role_exclusive_ = module_role_exclusive_.substr(0, module_role_exclusive_.length() - 1);
+
+    ADK_LOG_INFO("%s\n", module_role_exclusive_.c_str());
+
+    ADK_LOG_INFO("PA Role Module Cork: ");
+    std::string cork_active_role, cork_trigger_role;
+    count = 0;
+    if (audio_manager_.Load(kCorkActiveRolesCount, &count)) {
+        for (int i = 0; i < count; i++) {
+            audio_manager_.Load(kCorkActiveRoles, i, kRoleName, &role_name);
+            if (cork_active_role.find(role_name) == std::string::npos)
+                cork_active_role = cork_active_role + role_name + ',';
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Cork Active Roles from database. Setting default values\n");
+    }
+
+    count = 0;
+    if (audio_manager_.Load(kCorkTriggerRolesCount, &count)) {
+        for (int i = 0; i < count; i++) {
+            audio_manager_.Load(kCorkTriggerRoles, i, kRoleName, &role_name);
+            if ((cork_active_role.find(role_name) == std::string::npos) && (cork_trigger_role.find(role_name) == std::string::npos))
+                cork_trigger_role = cork_trigger_role + role_name + ',';
+        }
+    } else {
+        ADK_LOG_INFO("Unable to load Cork Trigger Roles from database. Setting default values\n");
+    }
+
+    if (cork_active_role[cork_active_role.length() - 1] == ',')
+        cork_active_role = cork_active_role.substr(0, cork_active_role.length() - 1);
+
+    if (cork_trigger_role[cork_trigger_role.length() - 1] == ',')
+        cork_trigger_role = cork_trigger_role.substr(0, cork_trigger_role.length() - 1);
+
+    if (cork_active_role.empty() && cork_trigger_role.empty())
+        module_role_cork_ = std::string();
+    else {
+        cork_active_role = "cork_roles=" + cork_active_role;
+        cork_trigger_role = "trigger_roles=" + cork_trigger_role;
+
+        module_role_cork_ = cork_trigger_role + ' ' + cork_active_role + ' ' + "global=true";
+    }
+
+    ADK_LOG_INFO("%s\n", module_role_cork_.c_str());
+}
+
+void GlobalController::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
+        ADK_LOG_INFO("Pulse Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        return;
+    }
+
+    pa_threaded_mainloop_signal(gc->mainloop_, false);
+    gc->module_list_.push_back(idx);
+    ADK_LOG_INFO("Pulse Module load Successfull with ID %u\n", idx);
+}
+
+void GlobalController::load_module_loopback_cb(pa_context *c, uint32_t idx, void *userdata) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
+        ADK_LOG_INFO("Pulse Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        return;
+    }
+
+    pa_threaded_mainloop_signal(gc->mainloop_, false);
+    gc->voiceui_session_loopback_id_ = idx;
+    gc->module_list_.push_back(idx);
+    ADK_LOG_INFO("Pulse Module load Successfull with ID %u\n", idx);
+}
+
+void GlobalController::success_cb(pa_context *c, int success, void *userdata) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+    if (success == 0) {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
+        ADK_LOG_INFO("Pulse Module Unload Failure %s\n", pa_strerror(pa_context_errno(c)));
+        return;
+    }
+
+    pa_threaded_mainloop_signal(gc->mainloop_, false);
+    ADK_LOG_INFO("Pulse Module Unload Successfull");
 }
 
 void GlobalController::Init() {
@@ -201,6 +413,8 @@ void GlobalController::Init() {
 
     GPIOInit(db_mic_mute_gpio_, "out", "none", (db_mic_mute_ == true) ? "0" : "1");
 
+    PolicyConfigInit();
+
     if (!PAInit())
         PAQuit();
 
@@ -230,6 +444,11 @@ void GlobalController::Init() {
 }
 
 void GlobalController::Deinit() {
+    // Unload PA modules.
+    for (auto i = 0; i < module_list_.size(); i++) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_, module_list_[i], GlobalController::success_cb, this));
+    }
+
 #ifdef HAVE_SYSTEMD
     if (slot_)
         sd_bus_slot_unref(slot_);
@@ -255,6 +474,12 @@ void GlobalController::AddListeners() {
         std::bind(&GlobalController::HandleAudioMicMuteSet, this, _1));
     audio_manager_.AddMessageListener(AdkMessage::kAudioMicMuteToggle,
         std::bind(&GlobalController::HandleAudioMicMuteToggle, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kVoiceuiStatusListening,
+        std::bind(&GlobalController::HandleVoiceuiListening, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kVoiceuiStatusSpeechDone,
+        std::bind(&GlobalController::HandleVoiceuiSpeechDone, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kVoiceuiStatusIdle,
+        std::bind(&GlobalController::HandleVoiceuiIdle, this, _1));
 }
 
 void GlobalController::AddSender() {
@@ -302,6 +527,21 @@ void GlobalController::HandleAudioMicMuteSet(const AdkMessage &command) {
 void GlobalController::HandleAudioMicMuteToggle(const AdkMessage &command) {
     ADK_LOG_DEBUG("Received Mic Mute Toggle\n");
     AudioMicMuteToggle();
+}
+
+void GlobalController::HandleVoiceuiListening(const AdkMessage &command) {
+    ADK_LOG_DEBUG("Received voice ui status listening\n");
+    VoiceuiListening();
+}
+
+void GlobalController::HandleVoiceuiSpeechDone(const AdkMessage &command) {
+    ADK_LOG_DEBUG("Received voi ui status speech done\n");
+    VoiceuiSpeechDone();
+}
+
+void GlobalController::HandleVoiceuiIdle(const AdkMessage &command) {
+    ADK_LOG_DEBUG("Received voi ui status idle\n");
+    VoiceuiIdle();
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
@@ -436,6 +676,27 @@ void GlobalController::AudioMicMuteToggle() {
             ADK_LOG_ERROR("Unable to open gpio value file\n");
         else
             UpdateMicMuteChange((mute_value == "1") ? true : false);
+    }
+}
+
+void GlobalController::VoiceuiListening() {
+    if (voiceui_session_loopback_id_ == PA_INVALID_INDEX)
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-loopback",
+            "source=AM_VoiceUI_session_source sink=AM_VoiceUI_session_sink sink_input_properties=media.role=voice-ui-session",
+            GlobalController::load_module_loopback_cb, this));
+}
+
+void GlobalController::VoiceuiSpeechDone() {
+    if (voiceui_session_loopback_id_ != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_, voiceui_session_loopback_id_, GlobalController::success_cb, this));
+        voiceui_session_loopback_id_ = PA_INVALID_INDEX;
+    }
+}
+
+void GlobalController::VoiceuiIdle() {
+    if (voiceui_session_loopback_id_ != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_, voiceui_session_loopback_id_, GlobalController::success_cb, this));
+        voiceui_session_loopback_id_ = PA_INVALID_INDEX;
     }
 }
 
@@ -612,15 +873,19 @@ void GlobalController::server_info_callback(pa_context *c,
     GlobalController *gc = (GlobalController *)userdata;
 
     ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
+    ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
 
     // Use default sink for volume if we are auto selecting
     if (gc->volume_sink_.auto_select_) {
         gc->volume_sink_.sink_name_ = i->default_sink_name;
     }
-
+    gc->default_sink_ = i->default_sink_name;
+    gc->default_source_ = i->default_source_name;
     // Load values of volume and mute from database for selected sink.
     gc->volume_sink_.volume_ = gc->db_volume_;
     gc->volume_sink_.mute_ = gc->db_mute_;
+    pa_threaded_mainloop_signal(gc->mainloop_, false);
+
     pa_operation_unref(pa_context_get_sink_info_by_name(
         c, i->default_sink_name, set_def_sink_info_callback, userdata));
 
@@ -633,6 +898,63 @@ void GlobalController::server_info_callback(pa_context *c,
         pa_context_subscribe(c, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
 }
 
+/** This callback should not be reused for any other functionality over the
+ * process life time as it will result in unloading of the policy modules.*/
+void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i, int eol, void *userdata) {
+    GlobalController *gc = (GlobalController *)userdata;
+
+    if (!i || eol) {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
+        return;
+    }
+
+    if ((strcmp(i->name, "module-role-ducking") == 0)
+        || (strcmp(i->name, "module-role-cork") == 0)
+        || (strcmp(i->name, "module-role-ignore") == 0)
+        || (strcmp(i->name, "module-role-exclusive") == 0)
+        || ((strcmp(i->name, "module-null-source") == 0)
+               && (strcmp(i->argument, "source_name=AM_VoiceUI_session_source") == 0))
+        || ((strcmp(i->name, "module-null-sink") == 0)
+               && (strcmp(i->argument, "sink_name=AM_VoiceUI_session_sink") == 0))) {
+        ADK_LOG_INFO("%s previously loaded, Unloading it", i->name);
+        gc->unload_module_list_.push_back(i->index);
+    }
+}
+
+void GlobalController::SetUpPADefaults() {
+    // Wait till server info gets updated.
+    WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+
+    // Get list of Modules which were previously loaded.
+    WaitForPAOperationComplete(pa_context_get_module_info_list(context_, GlobalController::pa_module_info_cb, this));
+
+    // Unload Previously loaded modules.
+    for (int i = 0; i < unload_module_list_.size(); i++)
+        WaitForPAOperationComplete(pa_context_unload_module(context_, unload_module_list_[i], GlobalController::success_cb, this));
+
+    // Load Pulse Modules.
+    if (!module_role_duck_.empty())
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-role-ducking", module_role_duck_.c_str(), GlobalController::load_module_cb, this));
+    if (!module_role_cork_.empty())
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-role-cork", module_role_cork_.c_str(), GlobalController::load_module_cb, this));
+    if (!module_role_ignore_.empty())
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-role-ignore", module_role_ignore_.c_str(), GlobalController::load_module_cb, this));
+    if (!module_role_exclusive_.empty())
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-role-exclusive", module_role_exclusive_.c_str(), GlobalController::load_module_cb, this));
+
+    // Create NULL Source and Sink for VoiceUI Session.
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=AM_VoiceUI_session_source", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=AM_VoiceUI_session_sink", GlobalController::load_module_cb, this));
+
+    // Create NULL Source and Sink for DSP Mirroring for policy handling, have to update device controller code upon change in the device names used !
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=dsp_null_src", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink", GlobalController::load_module_cb, this));
+
+    // Set previous default source and sink.
+    WaitForPAOperationComplete(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));
+    WaitForPAOperationComplete(pa_context_set_default_source(context_, default_source_.c_str(), GlobalController::simple_callback, this));
+}
+
 void GlobalController::context_state_callback(pa_context *c, void *userdata) {
     assert(c && userdata);
     GlobalController *pa = (GlobalController *)userdata;
@@ -643,12 +965,13 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_SETTING_NAME:
             break;
 
-        case PA_CONTEXT_READY:
+        case PA_CONTEXT_READY: {
             ADK_LOG_INFO("PulseAudio connection established\n");
-            pa_operation_unref(
-                pa_context_get_server_info(c, server_info_callback, userdata));
-            // pa_context_get_sink_info_list(c, get_sink_info_callback, userdata);
-            break;
+            std::thread th(&GlobalController::SetUpPADefaults, pa);
+            th.detach();
+        }
+        // pa_context_get_sink_info_list(c, get_sink_info_callback, userdata);
+        break;
 
         case PA_CONTEXT_TERMINATED:
             pa->PAQuit(0);
@@ -657,7 +980,6 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
 
         case PA_CONTEXT_FAILED:
             ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
-            pa->PAQuit(1);
             break;
     }
 }

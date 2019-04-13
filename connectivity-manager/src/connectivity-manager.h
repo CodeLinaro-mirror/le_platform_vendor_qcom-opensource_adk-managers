@@ -30,49 +30,33 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_MANAGER_H_
 #define CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_MANAGER_H_
 
-#include "adk/ipc/serviceemitter.h"
-#include "adk/ipc/servicelistener.h"
-
 #include <memory>
 
 /**
  * @class ConnectivityManager
  * @brief Class containing the main connectivity manager functionality.
- * Handles (Listener) commands from ADK IPC bus and
- * emits (Emitter) the appropriate status signals
- * on the ADK IPC bus.
+ * Provides a configurable interface between the ADK IPC bus and lower level
+ * libraries/buses in order to control Bluetooth, WiFi and Zigbee and manage
+ * connections with various devices that support these protocols.
+ * Handles commands from the ADK IPC bus and emits the appropriate status
+ * signals back to the ADK IPC bus, via the adk-message-service.
  */
 namespace adk {
 class ConnectivityManager {
  public:
-  /** shared pointer for ADK IPC service */
-  typedef std::shared_ptr<ConnectivityManager> Ptr;
-
   ConnectivityManager();
   virtual ~ConnectivityManager();
 
   /**
-   * @brief start signal listener and emitter
-   * @returns status of starting the listener & emitter.
+   * @brief Start signal listeners and initiate control of wireless adapters.
+   * @returns Status of starting listeners.
    */
   bool Start();
 
   /**
-   * @brief stop signal listener and emitter
+   * @brief Stop signal listeners and de-initialise wireless adapter control.
    */
   void Stop();
-
-  /**
-   * @brief ADK IPC signal listener.
-   * @returns status of starting the listener.
-   */
-  bool StartSignalListeners();
-
-  /**
-   * @brief ADK IPC signal emitter.
-   * @returns status of starting the emitter.
-   */
-  virtual bool StartServerService();
 
  private:
   /** Private data */

@@ -41,11 +41,18 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/config/config.h>
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 using adk::led::LedMgrService;
+
+static void RemoveAllWakelocks() {
+  system_wake_lock_toggle(false, adk::led::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::led::kWakelockGroup, 0);
+  system_wake_lock_toggle(false, adk::led::kWakelockMessage, 0);
+}
 
 namespace adk {
 namespace led {
@@ -118,18 +125,19 @@ void LedMgrService::HandleStopPattern(const AdkMessage& command) {
 
 bool LedMgrService::Start() {
   // Match the namespace of the listened signal to Led (i.e arg0="Led")
-  std::cout << "running" << std::endl;
 
   priv_->message_service_.Initialise();
   priv_->message_service_.Subscribe(
       "led",
       [this](AdkMessage command) {
+        system_wake_lock_toggle(true, kWakelockMessage, 0);
         // Private implementation of the LedMgrService event handler to
         // process command signal
         auto iter = led_messages_.find(command.adk_msg_case());
         if (iter != led_messages_.end()) {
           (this->*iter->second)(command);
         }
+        system_wake_lock_toggle(false, kWakelockMessage, 0);
       });
 }
 
@@ -189,9 +197,11 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
 void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
   int pattern, percent;
   percent = command.led_indicate_percent_pattern().percent();
+      ADK_LOG_INFO("Main got percent pattern %d", percent);
   pattern = command.led_indicate_percent_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
     priv_->led_config_->GetPattern(pattern).StartPercent(percent);
+      ADK_LOG_INFO("Main called percent pattern %d, now returning", percent);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
@@ -203,17 +213,27 @@ void LedMgrService::Stop() {}
 }  // namespace adk
 
 int main(void) {
+  system_wake_lock_toggle(true, adk::led::kWakelockMain, 0);
+  
   sigset_t signal_set;
   if (sigemptyset(&signal_set) < 0) {
     ADK_LOG_DEBUG("ERROR: Unable to create process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigaddset(&signal_set, SIGINT) < 0) {
     ADK_LOG_DEBUG("ERROR: Unable to add to process signal mask");
+    RemoveAllWakelocks();
+    std::exit(EXIT_FAILURE);
+  }
+  if (sigaddset(&signal_set, SIGTERM) < 0) {
+    ADK_LOG_DEBUG("ERROR: Unable to add to process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
   if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
     ADK_LOG_DEBUG("ERROR: Unable to set process signal mask");
+    RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
 
@@ -229,7 +249,9 @@ int main(void) {
   while (waiting_for_signals) {
     // Block until a signal arrives
     int signal_number;
+    system_wake_lock_toggle(false, adk::led::kWakelockMain, 0);
     int error = sigwait(&signal_set, &signal_number);
+    system_wake_lock_toggle(true, adk::led::kWakelockMain, 0);
     // Check there was no error
     if (error) {
         ADK_LOG_INFO("WARN: Error %d while waiting for process signals", error);
@@ -240,6 +262,7 @@ int main(void) {
     // Check which signal it was
     switch (signal_number) {
     case SIGINT:
+    case SIGTERM:
       // Exit loop, terminate gracefully
       waiting_for_signals = false;
       break;
@@ -253,8 +276,6 @@ int main(void) {
   }
 
   led_manager.Stop();
-  //  auto hand = clientthread.native_handle();
-  //  pthread_kill(hand, SIGTERM);
-  //  if (clientthread.joinable()) clientthread.join();
+  RemoveAllWakelocks();
   return EXIT_SUCCESS;
 }

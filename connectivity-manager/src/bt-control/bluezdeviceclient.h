@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -142,6 +142,7 @@ class BluezDeviceClient {
    */
   inline void Pair() {
     ADK_LOG_DEBUG("BluezDeviceClient::Pair -->");
+
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Pair, void>();
     return;
@@ -153,6 +154,7 @@ class BluezDeviceClient {
    */
   inline void Connect() {
     ADK_LOG_DEBUG("BluezDeviceClient::Connect -->");
+
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Connect, void>();
     return;
@@ -164,6 +166,7 @@ class BluezDeviceClient {
    */
   inline void Disconnect() {
     ADK_LOG_DEBUG("BluezDeviceClient::Disconnect -->");
+
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Disconnect, void>();
     return;
@@ -175,6 +178,7 @@ class BluezDeviceClient {
    */
   inline void CancelPairing() {
     ADK_LOG_DEBUG("BluezDeviceClient::CancelPairing -->");
+
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::CancelPairing, void>();
     return;
@@ -182,11 +186,21 @@ class BluezDeviceClient {
 
   /** @fn GetRemoteName
    *  @brief Get BlueZ device name
-   *  @returns current value of the BlueZ powered flag.
+   *  @param name Pointer to return the name of remote device
+   *  @returns true if name property value is retrieved successfully, else returns false.
    */
-  inline std::string GetRemoteName() {
+  inline bool GetRemoteName(std::string *name) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetRemoteName -->");
-    return properties.name->get();
+
+    assert(name != nullptr);
+
+    try {
+      *name = properties.name->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::name: %s", e.what());
+      return false;
+    }
   }
 
  private:

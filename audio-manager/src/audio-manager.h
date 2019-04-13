@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -45,6 +45,7 @@
 #include <memory>
 #include <string>
 
+#include <pulse/pulseaudio.h>
 #include "adk/messages/messages.h"
 
 #include "icontroller.h"
@@ -55,8 +56,11 @@ namespace adk {
 namespace audiomanager {
 
 #define AM_IPC_NAMESPACE "audio"
+#define AUDIOMANAGER_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager"
+#define AUDIOMANAGER_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager"
 
 struct PlayerChanged {
+    char unique_name[256];
     char player_name[256];
 };
 
@@ -64,6 +68,7 @@ class EventMsg {
  public:
     union EventMsgData {
         struct PlayerChanged player_changed;
+        bool split_mode;
         EventMsgData() {}
         ~EventMsgData() {}
     };
@@ -79,7 +84,11 @@ class IAudioManager {
     /** The current state of the media player */
     enum class Event {
         None = 0,
-        PlayerChanged
+        PlayerChanged,
+        BtSourceMuted,
+        BtSourceSuspended,
+        BtSourcePlayResumed,
+        SplitModeStatus
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
@@ -157,6 +166,7 @@ class AudioManager : public IAudioManager {
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
     void* GetPlayerControllerObject();
+    void* GetBluetoothHandlerObject();
 #endif
 
  private:

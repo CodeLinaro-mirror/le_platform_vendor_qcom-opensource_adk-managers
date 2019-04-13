@@ -44,6 +44,11 @@ using adk::msg::AdkMessage;
 namespace adk {
 namespace led {
 
+// Wakelock names
+const std::string kWakelockMain = "adk.led-manager.main";
+const std::string kWakelockGroup = "adk.led-manager.group";
+const std::string kWakelockMessage = "adk.led-manager.message";
+
 /**
   * @class LedManager
   *

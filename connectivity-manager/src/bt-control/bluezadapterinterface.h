@@ -88,6 +88,13 @@ struct Interfaces {
         static const bool readable = true;
         static const bool writable = true;
       };
+      struct SplitMode {
+        static std::string name() { return "SplitMode"; }
+        typedef Adapter1 Interface;
+        typedef bool ValueType;
+        static const bool readable = true;
+        static const bool writable = true;
+      };
       struct Discovering  {
         static std::string name() { return "Discovering"; }
         typedef Adapter1 Interface;
@@ -150,6 +157,17 @@ struct Interfaces {
         typedef Adapter1 Interface;
         inline static const std::string& name() {
           static const std::string s{"RemoveDevice"};
+          return s;
+        }
+        inline static const std::chrono::milliseconds default_timeout() {
+          return std::chrono::seconds{1};
+        }
+      };
+
+      struct SetAFHMap {
+        typedef Adapter1 Interface;
+        inline static const std::string& name() {
+          static const std::string s{"SetAFHMap"};
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {

@@ -17,19 +17,14 @@ limitations under the License.
 #ifndef CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_
 #define CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_
 
-#include <pthread.h>
-#include <list>
+#include <condition_variable>
+#include <mutex>
+#include <queue>
 #include <string>
 
 #include <core/dbus/types/struct.h>
 #include "adk/message-service/adk-message-service.h"
 
-#define CONNECTIVITY_WIFI_MESSAGE_QUEUE_LENGTH 5
-
-// BT-daemon can asynchronously add many messages when the interfaces are added
-// and
-// removed in the BT-control queue.
-#define CONNECTIVITY_BT_MESSAGE_QUEUE_LENGTH 30
 using adk::msg::AdkMessage;
 
 // Message queue to send connectivity commands received over ADK IPC
@@ -52,6 +47,11 @@ typedef enum CONNECTIVITY_COMMAND {
   CONNECTIVITY_WIFI_MLAN_STOP = 12,
   CONNECTIVITY_WIFI_EVENT_STA_CONNECTED = 13,
   CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED = 14,
+  CONNECTIVITY_WIFI_DISABLED = 15,
+
+  // Ethernet commands from ADK applications
+  CONNECTIVITY_ETHERNET_CONNECTED = 80,
+  CONNECTIVITY_ETHERNET_DISCONNECTED = 81,
 
   // BT commands from ADK applications
   CONNECTIVITY_BT_ENABLE_CMD = 100,
@@ -67,6 +67,7 @@ typedef enum CONNECTIVITY_COMMAND {
   CONNECTIVITY_BT_GET_PAIRED_LIST_CMD = 110,
   CONNECTIVITY_BT_GET_STATE_CMD = 111,
   CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD = 112,
+  CONNECTIVITY_BT_ENABLED_CMD = 113,
 
   // BT property notifications/signals from BT-daemon
 
@@ -82,6 +83,14 @@ typedef enum CONNECTIVITY_COMMAND {
   // BT daemon - device interface
   CONNECTIVITY_BT_DEVICE_PAIRED_IND = 260,
   CONNECTIVITY_BT_DEVICE_CONNECTED_IND = 261,
+
+  // ZigBee commands from ADK applications
+  CONNECTIVITY_ZIGBEE_NETWORK_FORMED_IND = 262,
+  CONNECTIVITY_ZIGBEE_DISABLED_IND = 263,
+
+  // Control commands internal to Connectivity-manager
+  CONNECTIVITY_MANAGER_EXIT_CMD = 300,
+
 } CONNECTIVITY_COMMAND;
 
 // Message structure of connectivity-manager commands
@@ -95,45 +104,29 @@ typedef struct ConnectivityCommand {
 
 template <typename T>
 class ConnectivityQueue {
-  std::list<T> m_queue;
-  pthread_mutex_t m_mutex;
-  pthread_cond_t m_condv;
+  std::queue<T> m_queue;
+  std::mutex m_mutex;
+  std::condition_variable m_condv;
 
  public:
-  ConnectivityQueue() {
-    pthread_mutex_init(&m_mutex, NULL);
-    pthread_cond_init(&m_condv, NULL);
-  }
-  ~ConnectivityQueue() {
-    pthread_mutex_destroy(&m_mutex);
-    pthread_cond_destroy(&m_condv);
-  }
   void add(T item) {
-    pthread_mutex_lock(&m_mutex);
-    m_queue.push_back(item);
-    pthread_cond_signal(&m_condv);
-    pthread_mutex_unlock(&m_mutex);
+    std::unique_lock<std::mutex> lock(m_mutex);
+    m_queue.push(item);
+    m_condv.notify_one();
   }
   T remove() {
-    pthread_mutex_lock(&m_mutex);
-    while (m_queue.size() == 0) {
-      pthread_cond_wait(&m_condv, &m_mutex);
+    std::unique_lock<std::mutex> lock(m_mutex);
+    while (m_queue.empty()) {
+      m_condv.wait(lock);
     }
     T item = m_queue.front();
-    m_queue.pop_front();
-    pthread_mutex_unlock(&m_mutex);
+    m_queue.pop();
     return item;
   }
   int size() {
-    pthread_mutex_lock(&m_mutex);
+    std::unique_lock<std::mutex> lock(m_mutex);
     int size = m_queue.size();
-    pthread_mutex_unlock(&m_mutex);
     return size;
-  }
-  void set_size(int new_size) {
-    pthread_mutex_lock(&m_mutex);
-    m_queue.resize(new_size);
-    pthread_mutex_unlock(&m_mutex);
   }
 };
 

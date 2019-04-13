@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -39,6 +39,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace adk {
 namespace rules {
+// Wakelock name
+const std::string kWakelockMain = "adk.rules-manager.main";
+const std::string kWakelockThread = "adk.rules-manager.thread";
+
 using adk::msg::AdkMessage;
 
 class RulesManager {
@@ -67,9 +71,13 @@ class RulesManager {
   void WorkerEmitterThread();
   bool MatchMessage(const google::protobuf::Message *message,
                     json_object *rule_object);
-  std::string VolumeRuleMessage(const google::protobuf::Message *message, Rule rule);
-  std::string DirectionRuleMessage(const google::protobuf::Message *message, Rule rule);
+
+  void VolumeRuleMessage(const google::protobuf::Message *message, Rule rule,
+                         std::string &output_message);
+  void DirectionRuleMessage(const google::protobuf::Message *message, Rule rule,
+                            std::string &output_message);
   bool GeneralRuleMessage(const google::protobuf::Message *message, Rule rule);
+
   void StartEmitterThread();
 };
 }  // namespace rules

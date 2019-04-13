@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -41,12 +41,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/object.h>
 #include <core/dbus/signal.h>
 
-#include <memory>
-#include <string>
 #include <unistd.h>
 #include <iostream>
-#include <tuple>
 #include <map>
+#include <memory>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
@@ -58,7 +58,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /**
   * @class BluezAdapterClient
   *
-  * @brief BluezAdapterClient is a class for interfacing with the Bluez Adapter interface.
+  * @brief BluezAdapterClient is a class for interfacing with the Bluez Adapter
+  * interface.
   *
   *
   **/
@@ -67,19 +68,21 @@ namespace connectivity {
 namespace bluetooth {
 class BluezAdapterClient final : public dbus::Stub<Interfaces> {
  public:
-  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezAdapterClient>
-      Ptr;
+  typedef std::shared_ptr<adk::connectivity::bluetooth::BluezAdapterClient> Ptr;
 
   explicit BluezAdapterClient(const dbus::Bus::Ptr& bus)
       : dbus::Stub<Interfaces>(bus),
-        object_manager_(access_service()->object_for_path(
-            dbus::types::ObjectPath("/"))) {
+        object_manager_(
+            access_service()->object_for_path(dbus::types::ObjectPath("/"))) {
     ADK_LOG_DEBUG("BluezAdapterClient::BluezAdapterClient <-->");
 
-    adapter_ = object_manager_->add_object_for_path(dbus::types::ObjectPath("/org/bluez/hci0"));
+    adapter_ = object_manager_->add_object_for_path(
+        dbus::types::ObjectPath("/org/bluez/hci0"));
 
-    signals.interfacesadded = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesAdded>();  // NO LINT
-    signals.interfacesremoved = object_manager_->get_signal<Interfaces::ObjectManager::Signals::InterfacesRemoved>();  // NO LINT
+    signals.interfacesadded = object_manager_->get_signal<
+        Interfaces::ObjectManager::Signals::InterfacesAdded>();  // NO LINT
+    signals.interfacesremoved = object_manager_->get_signal<
+        Interfaces::ObjectManager::Signals::InterfacesRemoved>();  // NO LINT
 
     properties.address =
         adapter_->get_property<Interfaces::Adapter1::Properties::Address>();
@@ -89,10 +92,13 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
         adapter_->get_property<Interfaces::Adapter1::Properties::Alias>();
     properties.powered =
         adapter_->get_property<Interfaces::Adapter1::Properties::Powered>();
+    properties.splitmode =
+        adapter_->get_property<Interfaces::Adapter1::Properties::SplitMode>();
     properties.discovering =
         adapter_->get_property<Interfaces::Adapter1::Properties::Discovering>();
     properties.discoverable =
-        adapter_->get_property<Interfaces::Adapter1::Properties::Discoverable>();
+        adapter_
+            ->get_property<Interfaces::Adapter1::Properties::Discoverable>();
     properties.pairable =
         adapter_->get_property<Interfaces::Adapter1::Properties::Pairable>();
     properties.discoverabletimeout = adapter_->get_property<
@@ -105,6 +111,10 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   ~BluezAdapterClient() {
     ADK_LOG_DEBUG("BluezAdapterClient::~BluezAdapterClient()");
     access_bus()->stop();
+
+    if (dbus_systemlistener_.joinable()) {
+      dbus_systemlistener_.join();
+    }
   }
 
   /** @fn Init
@@ -114,8 +124,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   void Init() {
     ADK_LOG_DEBUG("BluezAdapterClient::Init -->");
 
-    std::thread dbus_systemlistener{std::bind(&dbus::Bus::run, access_bus())};
-    dbus_systemlistener.detach();
+    dbus_systemlistener_ =
+        std::thread(std::bind(&dbus::Bus::run, access_bus()));
     ADK_LOG_DEBUG("BluezAdapterClient::Init <--");
   }
 
@@ -133,8 +143,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @brief Get pointer for BT device name property.
    *  @returns BT device name pointer.
    */
-  std::shared_ptr<
-      core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
+  std::shared_ptr<core::dbus::Property<Interfaces::Adapter1::Properties::Name>>
   Name() {
     return properties.name;
   }
@@ -143,8 +152,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @brief Get pointer for BT device alias property.
    *  @returns BT device alias pointer.
    */
-  std::shared_ptr<
-      core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
+  std::shared_ptr<core::dbus::Property<Interfaces::Adapter1::Properties::Alias>>
   Alias() {
     return properties.alias;
   }
@@ -159,13 +167,23 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     return properties.powered;
   }
 
+  /** @fn SplitMode
+   *  @brief Get pointer for BT device SplitMode property.
+   *  @returns BT device Powered pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Adapter1::Properties::SplitMode>>
+  SplitMode() {
+    return properties.splitmode;
+  }
+
   /** @fn Discovering
    *  @brief Get pointer for BT device Discovering property.
    *  @returns BT device Discovering pointer.
    */
   std::shared_ptr<
       core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
-      Discovering() {
+  Discovering() {
     return properties.discovering;
   }
 
@@ -223,7 +241,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns BT device interface added pointer.
    */
   std::shared_ptr<
-      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded,
+                         Interfaces::ObjectManager::Signals::InterfacesAdded::
+                             ArgumentType>>  //  NO LINT
       InterfacesAdded() {
     return signals.interfacesadded;
   }
@@ -233,87 +253,155 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @returns BT device interface removed pointer.
    */
   std::shared_ptr<
-      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
+      core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved,
+                         Interfaces::ObjectManager::Signals::InterfacesRemoved::
+                             ArgumentType>>  //  NO LINT
       InterfacesRemoved() {
     return signals.interfacesremoved;
   }
 
-  /** @fn GetManagedObjects
-   *  @brief Get D-bus objects managed
-   *  @returns Return D-bus objects managed
-   */
-  inline  core::dbus::Result<adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties> GetManagedObjects() {  // NO LINT
-     ADK_LOG_DEBUG("BluezAdapterClient::GetManagedObjects -->");
-     return object_manager_->invoke_method_synchronously<Interfaces::ObjectManager::Methods::GetManagedObjects,  // NO LINT
-                     adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfacesAndProperties>();  // NO LINT
-  }
-
   /** @fn SetAlias
    *  @brief Set BlueZ device alias
-   *  @returns None
+   *  @returns true if alias property is set successfully, else returns false.
    */
-  inline void SetAlias(std::string name) {
+  inline bool SetAlias(std::string name) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetAlias: %s", name.c_str());
-    properties.alias->set(name);
+
+    try {
+      properties.alias->set(name);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetAlias: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPowered
    *  @brief Set BlueZ powered flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if Powered property is set successfully, else returns false.
    */
-  inline void SetPowered(bool value) {
+  inline bool SetPowered(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPowered: %d", value);
-    properties.powered->set(value);
+
+    try {
+      properties.powered->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPowered: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn GetPowered
    *  @brief Get BlueZ powered flag
-   *  @returns current value of the BlueZ powered flag.
+   *  @param powered Pointer to return the powered status
+   *  @returns true if Powered property is retrieved successfully,
+   *           else returns false.
    */
-  inline bool GetPowered() {
+  inline bool GetPowered(bool* powered) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetPowered -->");
-    return properties.powered->get();
+
+    assert(powered != nullptr);
+
+    try {
+      *powered = properties.powered->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetPowered: %s", e.what());
+      return false;
+    }
+  }
+
+  /** @fn SetSplitMode
+   *  @brief Set A2DP split mode
+   *  @param value value to set
+   *  @returns true if splitmode property is set successfully,
+   *           else returns false.
+   */
+  inline bool SetSplitMode(bool value) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: %d", value);
+
+    try {
+      properties.splitmode->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetSplitMode: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetDiscoverable
    *  @brief Set BlueZ discoverable flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if discoverable property is set successfully,
+   *           else returns false.
    */
-  inline void SetDiscoverable(bool value) {
+  inline bool SetDiscoverable(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverable: %d", value);
-    properties.discoverable->set(value);
+
+    try {
+      properties.discoverable->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverable: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPairable
    *  @brief Set BlueZ pairable flag
    *  @param value value to set
-   *  @returns None
+   *  @returns true if pairable property is set successfully,
+   *           else returns false.
    */
-  inline void SetPairable(bool value) {
+  inline bool SetPairable(bool value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairable: %d", value);
-    properties.pairable->set(value);
+
+    try {
+      properties.pairable->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPairable: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetDiscoverableTimeout
    *  @brief Set BlueZ discoverable timeout
    *  @param value value to set
-   *  @returns None
+   *  @returns true if discoverabletimeout property is changed successfully,
+   *           else returns false.
    */
-  inline void SetDiscoverableTimeout(std::uint32_t value) {
-    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d", value);
-    properties.discoverabletimeout->set(value);
+  inline bool SetDiscoverableTimeout(std::uint32_t value) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d HERE HERE",
+                  value);
+
+    try {
+      properties.discoverabletimeout->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverableTimeout: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn SetPairableTimeout
    *  @brief Set BlueZ pairable timeout
    *  @param value value to set
-   *  @returns None
+   *  @returns true if pairabletimeout property is changed successfully,
+   *           else returns false.
    */
-  inline void SetPairableTimeout(std::uint32_t value) {
+  inline bool SetPairableTimeout(std::uint32_t value) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairableTimeout: %d", value);
-    properties.pairabletimeout->set(value);
+
+    try {
+      properties.pairabletimeout->set(value);
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::SetPairableTimeout: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn StartDiscovery
@@ -322,6 +410,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void StartDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StartDiscovery -->");
+
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StartDiscovery, void>();
     return;
@@ -329,11 +418,23 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
   /** @fn GetDiscovering
    *  @brief Get BlueZ Discovering  flag
-   *  @returns current value of the BlueZ Discovering  flag.
+   *  @param discovering Pointer to return the value of the BlueZ Discovering
+   * flag.
+   *  @returns true if discovering property is retrieved successfully,
+   *           else returns false.
    */
-  inline bool GetDiscovering () {
+  inline bool GetDiscovering(bool* discovering) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetDiscovering  -->");
-    return properties.discovering->get();
+
+    assert(discovering != nullptr);
+
+    try {
+      *discovering = properties.discovering->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetDiscovering: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn StopDiscovery
@@ -342,6 +443,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void StopDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StopDiscovery -->");
+
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StopDiscovery, void>();
     return;
@@ -359,14 +461,30 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     return;
   }
 
+  /** @fn SetAFHMap
+   *  @brief Set BT bad channels
+   *  @param bad channel map
+   *  @returns None
+   */
+  inline void SetAFHMap(std::string afhMap) {
+    ADK_LOG_DEBUG("BluezAdapterClient::SetAFHMap -->");
+    adapter_->invoke_method_asynchronously<
+        Interfaces::Adapter1::Methods::SetAFHMap, void>(afhMap);
+    return;
+  }
+
  private:
   struct {
     std::shared_ptr<
-    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded, Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType>>  //  NO LINT
-    interfacesadded;
-    std::shared_ptr<
-    core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesRemoved, Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType>>  //  NO LINT
-    interfacesremoved;
+        core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded,
+                           Interfaces::ObjectManager::Signals::InterfacesAdded::
+                               ArgumentType>>  //  NO LINT
+        interfacesadded;
+    std::shared_ptr<core::dbus::Signal<
+        Interfaces::ObjectManager::Signals::InterfacesRemoved,
+        Interfaces::ObjectManager::Signals::InterfacesRemoved::
+            ArgumentType>>  //  NO LINT
+        interfacesremoved;
   } signals;
 
   struct {
@@ -382,6 +500,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     std::shared_ptr<
         core::dbus::Property<Interfaces::Adapter1::Properties::Powered>>
         powered;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Adapter1::Properties::SplitMode>>
+        splitmode;
     std::shared_ptr<
         core::dbus::Property<Interfaces::Adapter1::Properties::Discovering>>
         discovering;
@@ -401,6 +522,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
   core::dbus::Object::Ptr object_manager_;
   core::dbus::Object::Ptr adapter_;
+  std::thread dbus_systemlistener_;
 };
 }  // namespace bluetooth
 }  // namespace connectivity

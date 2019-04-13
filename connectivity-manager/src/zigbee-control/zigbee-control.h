@@ -51,9 +51,12 @@ class ZigbeeControl {
     bool SetQapiControl(std::unique_ptr<QapiControl> qapi_ctrl);
 
  private:
+    typedef void (adk::connectivity::ZigbeeControl::*handler)(const AdkMessage &command);
+
+    std::map<AdkMessage::AdkMsgCase, handler> zigbee_message_handlers_;
     std::map<std::string, uint16_t> group_map_ = {{"all", 1}};
     bool is_coordinator_;
-    bool is_zigbee_enabled=false;
+    bool is_zigbee_enabled_ = false;
     uint16_t device_count_ = 1;
     uint16_t group_id_count_ = 2;
     int16_t last_temperature_change = 0;
@@ -63,9 +66,10 @@ class ZigbeeControl {
     uint16_t GetNextDevNum(void);
     uint16_t GetNextGroupId(void);
 
-    void SubscribeToEvents();
+    void SubscribeToAdkMessages();
     bool RediscoverDeviceAttributes(std::list<DeviceConfig> device_config_list);
 
+    void SendZigbeeError(std::string error_status);
     bool SendDeviceList();
     // Adk Message Event Handlers
     void HandleAllowDeviceJoining(const adk::msg::AdkMessage &message);
@@ -85,6 +89,8 @@ class ZigbeeControl {
 
     void HandleGetAdapterState(const adk::msg::AdkMessage &message);
 
+    // Zigbee disabled in config handler
+    void HandleZigbeeDisabledInConfig(const adk::msg::AdkMessage &message);
     // Qapi Message Event Handlers
 
     void QapiCallbackHandler(CallbackType callback_type, QapiCallbackData *callback_data);
@@ -99,7 +105,6 @@ class ZigbeeControl {
     void HandleQapiTemperatureSetResponse(QapiCallbackData *callback_data);
     void HandleQapiTemperatureChangeResponse(QapiCallbackData *callback_data);
     void HandleQapiPersistentDataNotify(QapiCallbackData *callback_data);
-
 };
 
 }  // namespace connectivity

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -27,7 +27,6 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-
 #include "rules-manager.h"
 #include <unistd.h>  // sleep()
 #include <functional>
@@ -41,6 +40,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "msgqueue.h"
 #include "rules-manager-config.h"
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
@@ -90,14 +90,13 @@ bool RulesManager::Start() {
   // Print loaded rules:
   ADK_LOG_INFO("Rules Loaded from config database:");
 
-
   for (const SignalFilter& s : set_of_rules.signal_filter_list_) {
     ADK_LOG_INFO("Message name:%s\nRules for message:", s.name_.c_str());
     for (const Rule& p : s.rule_list_) {
       if (p.rule_type == p.GENERAL) {
         ADK_LOG_INFO("Rule:%s\nSend Message:%s",
-                   json_object_to_json_string(p.match_json),
-                   p.output_proto_text.c_str());
+                     json_object_to_json_string(p.match_json),
+                     p.output_proto_text.c_str());
       }
     }
   }
@@ -114,6 +113,9 @@ bool RulesManager::Start() {
 
     self_->message_service_.Subscribe(
         msg_case, [this, signal](AdkMessage& dbus_received_message) {
+          // acquire the wakelock
+          system_wake_lock_toggle(true, kWakelockThread, 0);
+
           ADK_Message_signal handle_message;
           handle_message.adk_messsage_ = dbus_received_message;
           handle_message.rule_list_ = signal.rule_list_;
@@ -140,6 +142,7 @@ void RulesManager::WorkerEmitterThread() {
   bool quit = false;
   while (!quit) {
     // Process any signals arriving to the event Q
+    system_wake_lock_toggle(false, kWakelockThread, 0);
     auto event = self_->m_eventQ_.remove();
     if (event.stop_) {
       quit = true;
@@ -154,7 +157,7 @@ void RulesManager::WorkerEmitterThread() {
       AdkMessage::AdkMsgCase my_payload_case =
           event.adk_messsage_.adk_msg_case();
 
-       // Get the payload field descriptor from the payload case
+      // Get the payload field descriptor from the payload case
       auto my_payload_field_descriptor =
           recv_desc->FindFieldByNumber(my_payload_case);
 
@@ -163,121 +166,124 @@ void RulesManager::WorkerEmitterThread() {
           event.adk_messsage_, my_payload_field_descriptor);
 
       for (auto rule : event.rule_list_) {
-           // String to store output message
-          std::string output_message;
-          switch(rule.rule_type) {
-            // Received message - volume_rule
-            case rule.VOLUME: {
-              // Assume all the volume rule message will have mandatory volume field
-              // Get the volume field and copy the value to emitting message volume field
-              output_message = VolumeRuleMessage(message, rule);
-              break;
-            }
-            // Received message - direction_rule
-            case rule.DIRECTION: {
-              // Assume all the direction rule message will have mandatory angle field
-              // Get the angle filed and copy the value to emitting message direction field
-              output_message = DirectionRuleMessage(message, rule);
-              break;
-            }
-            // Received message - general_rule
-            case rule.GENERAL: {
-              if (!GeneralRuleMessage(message, rule)) {
-                  continue;
-              }
-              output_message = rule.output_proto_text.c_str();
-              break;
-            }
-            default:
-              ADK_LOG_INFO("Rules Manager:: Rule not defined");
-              break;
+        // String to store output message
+        std::string output_message;
+        switch (rule.rule_type) {
+          // Received message - volume_rule
+          case rule.VOLUME: {
+            // Assume all the volume rule message will have mandatory volume
+            // field
+            // Get the volume field and copy the value to emitting message
+            // volume field
+            VolumeRuleMessage(message, rule, output_message);
+            break;
           }
+          // Received message - direction_rule
+          case rule.DIRECTION: {
+            // Assume all the direction rule message will have mandatory angle
+            // field
+            // Get the angle filed and copy the value to emitting message
+            // direction field
+            DirectionRuleMessage(message, rule, output_message);
+            break;
+          }
+          // Received message - general_rule
+          case rule.GENERAL: {
+            if (!GeneralRuleMessage(message, rule)) {
+              continue;
+            }
+            output_message = rule.output_proto_text.c_str();
+            break;
+          }
+          default:
+            ADK_LOG_INFO("Rules Manager:: Rule not defined");
+            break;
+        }
 
         if (!output_message.empty()) {
           AdkMessage send_message;
-          google::protobuf::TextFormat::ParseFromString(output_message, &send_message);
+          google::protobuf::TextFormat::ParseFromString(output_message,
+                                                        &send_message);
 
           if (send_message.IsInitialized()) {
             ADK_LOG_INFO("Sending Message: %s",
-                       send_message.DebugString().c_str());
+                         send_message.DebugString().c_str());
             if (!self_->message_service_.Send(send_message)) {
               ADK_LOG_ERROR("Failed to send message");
             }
           } else {
             ADK_LOG_ERROR(
-              "Message not initialised, required fields might not have been "
-              "set");
+                "Message not initialised, required fields might not have been "
+                "set");
           }
         }
       }
     }
   }
   ADK_LOG_INFO("Exiting WorkerEmitterThread");
+  // acquire the wakelock  
 }
 
 // Method to generate emitting message with payload for general rule
-bool RulesManager::GeneralRuleMessage(const google::protobuf::Message* message, Rule rule) {
-
-    if (rule.match_json != nullptr) {
+bool RulesManager::GeneralRuleMessage(const google::protobuf::Message* message,
+                                      Rule rule) {
+  if (rule.match_json != nullptr) {
     if (!MatchMessage(message, rule.match_json)) {
       return false;
-     }
-   }
-   return true;
+    }
+  }
+  return true;
 }
 
 // Method to generate emitting message with payload (updated direction filed)
-std::string RulesManager::DirectionRuleMessage(const google::protobuf::Message *message, Rule rule) {
-
-    std::string output_proto;
-    // Get the received message direction field using reflection
-    const Reflection* refl = message->GetReflection();
-    const Descriptor* desc = message->GetDescriptor();
-    const FieldDescriptor* field = desc->FindFieldByName(kDirection);
-    if (field != nullptr) {
-      auto direction = refl->GetInt32(*message, field);
-      // Make sure direction angle between MIN=0 and MAX=359
-      if (direction < kMinAngle) {
-          direction = kMinAngle;
-      } else if (direction > kMaxAngle) {
-          direction = kMaxAngle;
-      }
-      //TODO:: replace regex with reflection to update emitting message filed
-      std::regex re("(direction:)([A-Za-z0-9]+)");
-      std::string direction_replacement("direction:" + std::to_string(direction));
-      output_proto = std::regex_replace(
-        rule.output_proto_text.c_str(), re, direction_replacement);
+void RulesManager::DirectionRuleMessage(
+    const google::protobuf::Message* message, Rule rule,
+    std::string& output_message) {
+  // Get the received message direction field using reflection
+  const Reflection* refl = message->GetReflection();
+  const Descriptor* desc = message->GetDescriptor();
+  const FieldDescriptor* field = desc->FindFieldByName(kDirection);
+  if (field != nullptr) {
+    auto direction = refl->GetInt32(*message, field);
+    // Make sure direction angle between MIN=0 and MAX=359
+    if (direction < kMinAngle) {
+      direction = kMinAngle;
+    } else if (direction > kMaxAngle) {
+      direction = kMaxAngle;
     }
-    return output_proto;
+    // TODO:: replace regex with reflection to update emitting message filed
+    std::regex re("(direction:)([A-Za-z0-9]+)");
+    std::string direction_replacement("direction:" + std::to_string(direction));
+    output_message = std::regex_replace(rule.output_proto_text.c_str(), re,
+                                        direction_replacement);
+  }
 }
 
 // Method to generate emitting message with payload (updated volume filed)
-std::string RulesManager::VolumeRuleMessage (const google::protobuf::Message* message, Rule rule) {
-
-    std::string output_proto;
-    const double percent = 100.0;
-    // Get the received message volume field using reflection
-    const Reflection* refl = message->GetReflection();
-    const Descriptor* desc = message->GetDescriptor();
-    const FieldDescriptor* field = desc->FindFieldByName(kVolume);
-    if (field != nullptr) {
-      auto volume = refl->GetDouble(*message, field);
-      // Convert volume to percent
-      int final_volume = volume * percent;
-      // Make sure volume percentage between MIN=0 and MAX=100
-      if (final_volume < kMinVolumePercent) {
-          final_volume = kMinVolumePercent;
-      } else if (final_volume > kMaxVolumePercent) {
-          final_volume = kMaxVolumePercent;
-      }
-      // TODO:: replace regex with reflection to update emitting message filed
-      std::string percentage_volume = std::to_string(final_volume);
-      std::regex re("(percent:)([A-Za-z0-9]+)");
-      std::string volume_replacement("percent:" + percentage_volume);
-      output_proto = std::regex_replace(
-        rule.output_proto_text.c_str(), re, volume_replacement);
+void RulesManager::VolumeRuleMessage(const google::protobuf::Message* message,
+                                     Rule rule, std::string& output_message) {
+  const double percent = 100.0;
+  // Get the received message volume field using reflection
+  const Reflection* refl = message->GetReflection();
+  const Descriptor* desc = message->GetDescriptor();
+  const FieldDescriptor* field = desc->FindFieldByName(kVolume);
+  if (field != nullptr) {
+    auto volume = refl->GetDouble(*message, field);
+    // Convert volume to percent
+    int final_volume = volume * percent;
+    // Make sure volume percentage between MIN=0 and MAX=100
+    if (final_volume < kMinVolumePercent) {
+      final_volume = kMinVolumePercent;
+    } else if (final_volume > kMaxVolumePercent) {
+      final_volume = kMaxVolumePercent;
     }
-    return output_proto;
+    // TODO:: replace regex with reflection to update emitting message filed
+    std::string percentage_volume = std::to_string(final_volume);
+    std::regex re("(percent:)([A-Za-z0-9]+)");
+    std::string volume_replacement("percent:" + percentage_volume);
+    output_message = std::regex_replace(rule.output_proto_text.c_str(), re,
+                                        volume_replacement);
+  }
 }
 
 void RulesManager::Stop() {

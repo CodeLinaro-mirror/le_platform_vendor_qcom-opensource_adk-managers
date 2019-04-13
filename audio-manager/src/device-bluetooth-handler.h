@@ -37,13 +37,55 @@
 #ifndef AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_
 #define AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_
 
-#include <pulse/pulseaudio.h>
+#include <thread>
 
-class DeviceController;
+#include <systemd/sd-bus.h>
 
-class BluetoothHandler {
+#include "audio-manager.h"
+#include "bt-audio.h"
+#include "bt-control.h"
+
+const char *const BLUEZ_SERVICE = "org.bluez";
+const char *const BLUEZ_SERVICE_HCI_PATH = "/org/bluez/hci0";
+const char *const BLUEZ_MEDIA1_INTF = "org.bluez.Media1";
+const char *const BLUEZ_MEDIAENDPOINT1_INTF = "org.bluez.MediaEndpoint1";
+const char *const BLUEZ_MEDIATRANSPORT1_INTF = "org.bluez.MediaTransport1";
+const char *const BLUEZ_ADAPTER1_INTF = "org.bluez.Adapter1";
+
+class BluetoothHandler : public adk::audiomanager::IController {
  public:
-    BluetoothHandler();
+    BluetoothHandler(adk::audiomanager::IAudioManager &audio_manager);
     ~BluetoothHandler();
+
+    virtual void AddListeners();
+    virtual void AddSender();
+    virtual void Init();
+    virtual void Deinit();
+
+#ifdef UNIT_TESTS
+    BtControl *GetBtControlObject() {
+        return &bt_control_;
+    }
+#endif
+
+ private:
+    sd_bus *sys_bus_ = NULL;
+    std::thread sys_dbus_thread_;
+    int thread_stop_fd_;
+    adk::audiomanager::IAudioManager &audio_manager_;
+
+    BtControl bt_control_;
+    BtAudio bt_audio_;
+    int adapter_pwr_status_ = 0;
+
+    void ProcessSysBusRequests();
+    void AddBluezAdapterPropChangeHandler();
+
+    void AdapterPowerStateChanged(int newState);
+    void InitAdapterState();
+
+    // DBus Async callback handlers
+    static int bluez_adapter_properties_changed_cb(sd_bus_message *m,
+        void *userdata, sd_bus_error *err);
 };
 #endif  //AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_

@@ -59,10 +59,15 @@ class WiFiControl {
   ~WiFiControl();
 
   /**
-   * @brief Initialise the Wi-Fi control.
+   * @brief Initialise the Wi-Fi control, start message listener thread.
    * @returns true if init is successful, else returns false.
    */
   bool Init();
+
+  /**
+   * @brief Shut down Wi-Fi control, wait for message listener thread to exit.
+   */
+  void Stop();
 
  private:
   /** Private data */

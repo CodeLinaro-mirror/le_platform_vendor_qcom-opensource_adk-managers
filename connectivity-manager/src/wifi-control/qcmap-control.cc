@@ -31,7 +31,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <iostream>
 #include <functional>
 #include <arpa/inet.h>
+#include <data/QCMAP_Client.h>
+#include "utils/utils.h"
 
+#include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
@@ -86,6 +89,7 @@ void adk::QCMAPControl::registerWlanInd(bool register_ind) {
 void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
     unsigned int msg_id, void *ind_buf, unsigned int ind_buf_len,
     void *ind_cb_data) {
+  system_wake_lock_toggle(true, adk::connectivity::kWakelockQcmap, 0);
 
   qmi_client_error_type qmi_error;
   ADK_LOG_DEBUG("QCMAPEventHandler: user_handle %d msg_id 0x%x ind_buf_len %d",
@@ -166,7 +170,84 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
       }
       break;
     }
+    case QMI_QCMAP_MSGR_BACKHAUL_STATUS_IND_V01: {
+      ADK_LOG_DEBUG("QCMAPControl::QMI_QCMAP_MSGR_BACKHAUL_STATUS_IND_V01");
+      qcmap_msgr_backhaul_status_ind_msg_v01 ind_data;
+      qmi_error = qmi_client_message_decode(
+          user_handle, QMI_IDL_INDICATION, msg_id, ind_buf, ind_buf_len,
+          &ind_data, sizeof(qcmap_msgr_backhaul_status_ind_msg_v01));
+      if (qmi_error != QMI_NO_ERR) {
+        ADK_LOG_ERROR("QCMAPControl::qmi_client_message_decode error %x",
+                      qmi_error);
+        break;
+      }
+      if (ind_data.backhaul_type_valid) {
+        switch (ind_data.backhaul_type) {
+          case QCMAP_MSGR_WWAN_BACKHAUL_V01:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = WWAN (Mobile)");
+            break;
+          case QCMAP_MSGR_USB_CRADLE_BACKHAUL_V01:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = USB Cradle");
+            break;
+          case QCMAP_MSGR_WLAN_BACKHAUL_V01:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = WLAN (WiFi)");
+            break;
+          case QCMAP_MSGR_ETHERNET_BACKHAUL_V01:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = Ethernet");
+            break;
+          case QCMAP_MSGR_BT_BACKHAUL_V01:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = BT (Tethering)");
+            break;
+          default:
+            ADK_LOG_DEBUG("QCMAPControl:: Backhaul type = <unknown>");
+            break;
+        }
+      }
+      if (ind_data.backhaul_v4_status_valid) {
+        if (ind_data.backhaul_v4_status) {
+          ADK_LOG_DEBUG("QCMAPControl:: IPV4 Connected");
+        } else {
+          ADK_LOG_DEBUG("QCMAPControl:: IPV4 Disconnected");
+        }
+      }
+      if (ind_data.backhaul_v6_status_valid) {
+        if (ind_data.backhaul_v6_status) {
+          ADK_LOG_DEBUG("QCMAPControl:: IPV6 Connected");
+        } else {
+          ADK_LOG_DEBUG("QCMAPControl:: IPV6 Disconnected");
+        }
+      }
+      // Check if the event is of interest
+      if (ind_data.backhaul_type_valid &&
+          ind_data.backhaul_type == QCMAP_MSGR_ETHERNET_BACKHAUL_V01 &&
+          (ind_data.backhaul_v4_status_valid ||
+           ind_data.backhaul_v6_status_valid)) {
+        bool ethernet_connected = false;
+        if (ind_data.backhaul_v4_status_valid && ind_data.backhaul_v4_status) {
+          ethernet_connected = true;
+        }
+        if (ind_data.backhaul_v6_status_valid && ind_data.backhaul_v6_status) {
+          ethernet_connected = true;
+        }
+        ConnectivityCommand connectivity_command;
+        if (ethernet_connected) {
+          ADK_LOG_DEBUG("QCMAPControl::Ethernet Connected");
+          connectivity_command.command = CONNECTIVITY_ETHERNET_CONNECTED;
+        } else {
+          ADK_LOG_DEBUG("QCMAPControl::Ethernet Disconnected");
+          connectivity_command.command = CONNECTIVITY_ETHERNET_DISCONNECTED;
+        }
+        //  Forward the event only when wifi-control is expecting it
+        if (data_->sendQCMAPConnectEvents) {
+          data_->wifi_control_queue->add(connectivity_command);
+        } else {
+          ADK_LOG_DEBUG("QCMAPControl::ethernet event is not forwarded");
+        }
+      }
+      break;
+    }
   }
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
 }
 
 bool adk::QCMAPControl::QCMAPControlStatus() {

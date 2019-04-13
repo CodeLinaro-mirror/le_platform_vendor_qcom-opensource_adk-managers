@@ -42,6 +42,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 #include <vector>
 
+// Wakelock name
+const std::string kWakelockName = "adk.led-manager";
+
 namespace adk {
 namespace led {
 

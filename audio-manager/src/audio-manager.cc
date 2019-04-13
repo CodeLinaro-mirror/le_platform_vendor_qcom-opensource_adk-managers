@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -28,12 +28,13 @@
  */
 
 #include "audio-manager.h"
+#include "effect-controller.h"
 #include "global-controller.h"
-
 #ifdef HAVE_SYSTEMD
 #    include <poll.h>
 #    include <sys/eventfd.h>
 #    include <systemd/sd-bus.h>
+#    include "device-bluetooth-handler.h"
 #    include "device-controller.h"
 #    include "player-controller.h"
 #    include "prompt-controller.h"
@@ -62,6 +63,8 @@ struct AudioManager::Private {
         , player_controller_(impl)
         , prompt_controller_(impl)
         , device_controller_(impl)
+        , effect_controller_(impl)
+        , device_bluetooth_handler_(impl)
 #endif
     {
         config_ = adk::config::Config::Create(CONFIG_FILENAME);
@@ -78,6 +81,8 @@ struct AudioManager::Private {
     PlayerController player_controller_;
     PromptController prompt_controller_;
     DeviceController device_controller_;
+    EffectsController effect_controller_;
+    BluetoothHandler device_bluetooth_handler_;
 
     std::thread dbus_thread_;
     sd_bus* dbus_conn_;
@@ -112,6 +117,10 @@ void* AudioManager::GetPromptControllerObject() {
 
 void* AudioManager::GetPlayerControllerObject() {
     return &(priv_->player_controller_);
+}
+
+void* AudioManager::GetBluetoothHandlerObject() {
+    return &(priv_->device_bluetooth_handler_);
 }
 #endif
 
@@ -149,16 +158,17 @@ void AudioManager::ProcessRequest() {
 }
 
 void AudioManager::Stop() {
-    priv_->global_controller_.Deinit();
 #ifdef HAVE_SYSTEMD
-    priv_->player_controller_.Deinit();
-    priv_->prompt_controller_.Deinit();
+    priv_->device_bluetooth_handler_.Deinit();
+    priv_->effect_controller_.Deinit();
     priv_->device_controller_.Deinit();
+    priv_->prompt_controller_.Deinit();
+    priv_->player_controller_.Deinit();
+    priv_->global_controller_.Deinit();
 
     eventfd_write(priv_->stop_fd_, 1ULL);
     priv_->stop_fd_ = -1;
     priv_->dbus_thread_.join();
-
     sd_bus_flush_close_unref(priv_->dbus_conn_);
 #endif
 }
@@ -174,12 +184,13 @@ void AudioManager::Start() {
     priv_->message_service_.Initialise();
 
 #ifdef HAVE_SYSTEMD
+    priv_->global_controller_.Init();
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
     priv_->device_controller_.Init();
+    priv_->effect_controller_.Init();
+    priv_->device_bluetooth_handler_.Init();
 #endif
-
-    priv_->global_controller_.Init();
 
 #ifdef HAVE_SYSTEMD
     priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
@@ -323,6 +334,8 @@ bool AudioManager::RunReceiver() {
     priv_->player_controller_.AddListeners();
     priv_->prompt_controller_.AddListeners();
     priv_->device_controller_.AddListeners();
+    priv_->effect_controller_.AddListeners();
+    priv_->device_bluetooth_handler_.AddListeners();
 #endif
     return true;
 }
@@ -334,6 +347,8 @@ void AudioManager::RunSender() {
     priv_->player_controller_.AddSender();
     priv_->prompt_controller_.AddSender();
     priv_->device_controller_.AddSender();
+    priv_->effect_controller_.AddSender();
+    priv_->device_bluetooth_handler_.AddSender();
 #endif
 }
 

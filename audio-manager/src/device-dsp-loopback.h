@@ -37,19 +37,48 @@
 #ifndef AUDIOMANAGER_SRC_DEVICE_DSPLOOPBACK_H_
 #define AUDIOMANAGER_SRC_DEVICE_DSPLOOPBACK_H_
 
+extern "C" {
+#include "mm-audio/pa_qti_loopback/pa_qti_loopback.h"
+}
+
 #include <pulse/pulseaudio.h>
+#include <list>
+#include <string>
+#include "adk/mediaplayer.h"
+
+#define MAX_SUPPORTED_SOURCE 3
+#define MAX_SUPPORTED_SINK 2
 
 class DeviceController;
 
 class DSPLoopback {
  public:
-    DSPLoopback(DeviceController& device_controller);
+    DSPLoopback(DeviceController &device_controller);
     ~DSPLoopback();
-    void CreateLoopback();
+
+    void CreateLoopback(std::string src_name, std::list<std::string> &snk_names);
     void TeardownLoopback();
+    static void sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
 
  private:
-    DeviceController& device_controller_;
+    DeviceController &device_controller_;
+
+    pa_qti_loopback_handle_t loopback_handle = PA_QTI_LOOPBACK_PATCH_HANDLE_NONE;
+    std::unique_ptr<adk::MediaPlayer> dsp_player_;
+    double volume_level;
+    uint32_t mirror_loopback_id_ = PA_INVALID_INDEX;
+
+    std::string dsp_src_ = "dsp_null_src";
+    std::string dsp_sink_ = "dsp_null_sink";
+
+    void WaitForPAOperationComplete(pa_operation *o);
+    void loopback_init_port_config(int num_srcs, struct pa_qti_loopback_port_config *src_cfg, int num_sinks, struct pa_qti_loopback_port_config *sink_cfg);
+    static void playback_callback(pa_stream *s, size_t length, void *userdata);
+    void OnStateChange(adk::MediaPlayer::State new_state);
+
+    static void pa_qti_loopback_event_detection_callback(pa_qti_loopback_event_t event, struct pa_qti_loopback_event_data event_data);
+    static void pa_loopback_load_module_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void pa_loopback_unload_module_cb(pa_context *c, int success, void *userdata);
 };
 
 #endif  //AUDIOMANAGER_SRC_DEVICE_DSPLOOPBACK_H_

@@ -41,6 +41,7 @@
 #include <systemd/sd-bus.h>
 #include <list>
 #include <string>
+#include "adk/mediaplayer.h"
 
 class DeviceController;
 
@@ -50,12 +51,18 @@ class ARMLoopback {
     ~ARMLoopback();
     void CreateLoopback(std::string src, std::list<std::string> &snk_names);
     void TeardownLoopback();
+    static void sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
+    void ModuleRemoved(uint32_t id);
 
  private:
     DeviceController &device_controller_;
     int loopback_id_ = PA_INVALID_INDEX;
-    sd_bus *bus = NULL;
+    sd_bus *bus_ = NULL;
+    std::unique_ptr<adk::MediaPlayer> player_arm_;
+    uint32_t sink_input_index_ = 0;
 
+    void OnStateChange(adk::MediaPlayer::State new_state);
+    void WaitForPAOperationComplete(pa_operation *o);
     static void simple_cb(pa_context *c, int success, void *userdata);
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
 };

@@ -60,6 +60,9 @@ const char* kBTDeviceName = "connectivity.bt.device_name";
 const char* kBTDiscoverableTimeOut = "connectivity.bt.discoverable_timeout";
 /** @brief Last connected peer device BT address*/
 const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_peer_device";
+/** @brief A2DP split mode*/
+const char* kBTA2DPSplitMode = "connectivity.bt.split_mode";
+
 }  // namespace bt
 }  // namespace keys
 /**  @} adk_config_def*/
