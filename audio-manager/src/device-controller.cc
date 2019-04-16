@@ -484,7 +484,6 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     // Update the name and index of the new BT Source
     bt_src_name_ = "";
     bt_src_id_ = PA_INVALID_INDEX;
-    bt_src_card_id_ = PA_INVALID_INDEX;
     bt_src_search_pattern1 = "";
     bt_src_search_pattern2 = "";
 
@@ -1023,6 +1022,8 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
                     ADK_LOG_INFO(LOGTAG "bt card :%" PRIu32 " removed", idx);
                     if (dc->bt_mode_ == BtMode::NON_SPLIT) {
                         dc->cards_.erase(idx);
+                        if (idx == dc->bt_src_card_id_)
+                            dc->bt_src_card_id_ = PA_INVALID_INDEX;
                     }
                     break;
                 default:
