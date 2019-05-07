@@ -159,25 +159,33 @@ void GlobalController::WaitForPAOperationComplete(pa_operation *o) {
 }
 
 void GlobalController::GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value) {
-    /// Create gpio for Mic Mute.
-    int res = FileWrite("/sys/class/gpio/export", std::to_string(gpio_num));
-    if (res < 0)
-        ADK_LOG_ERROR("Unable to open export file\n");
-
-    // Set GPIO Direction.
-    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/direction", dir);
-    if (res < 0)
-        ADK_LOG_ERROR("Unable to open gpio direction file\n");
-
-    // Set GPIO Edge.
-    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/edge", edge);
-    if (res < 0)
-        ADK_LOG_ERROR("Unable to open gpio edge file\n");
-
-    // Set GPIO Value.
-    res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/value", value);
-    if (res < 0)
+    // Check if the GPIO sysfs entry is available prior to export
+    int res = 0;
+    std::string mute_value = FileRead("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/value");
+    if (mute_value.empty()) {
         ADK_LOG_ERROR("Unable to open gpio value file\n");
+        // Create gpio for Mic Mute.
+        res = FileWrite("/sys/class/gpio/export", std::to_string(gpio_num));
+        if (res < 0)
+            ADK_LOG_ERROR("Unable to open export file\n");
+
+        // Set GPIO Direction.
+        res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/direction", dir);
+        if (res < 0)
+            ADK_LOG_ERROR("Unable to open gpio direction file\n");
+
+        // Set GPIO Edge.
+        res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/edge", edge);
+        if (res < 0)
+            ADK_LOG_ERROR("Unable to open gpio edge file\n");
+    }
+
+    if(mute_value != value) {
+        // Set GPIO Value.
+        res = FileWrite("/sys/class/gpio/gpio" + std::to_string(gpio_num) + "/value", value);
+        if (res < 0)
+            ADK_LOG_ERROR("Unable to open gpio value file\n");
+    }
 }
 
 std::string GlobalController::MapToString(std::map<std::string, std::vector<std::string>> m, std::string action) {
