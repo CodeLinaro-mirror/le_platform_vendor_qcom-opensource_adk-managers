@@ -40,17 +40,31 @@
 
 #include <systemd/sd-bus.h>
 
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <string>
 #include <thread>
 
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
+
+enum class A2dpTypes {
+    SOURCE,
+    SINK
+};
+
+typedef struct a2dp_transport_info_t {
+    A2dpTypes profile;
+    uint16_t transport_volume;  //In 0-127 scale representation of BlueZ's transport volume
+    bool abs_volume_support;
+} a2dp_transport_info;
 
 class BtControl {
  public:
@@ -82,6 +96,13 @@ class BtControl {
     void PlaybackRequestHandler(adk::MediaPlayer::State);
     void OnNext();
     void OnPrevious();
+    void OnSystemVolumeUpdated(double volume);
+    void OnTransportVolumeChange(const char *path, uint16_t volume);
+    //void PrintTransportDetails();
+    void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void UpdateBtTransport(const char *obj_path, uint16_t transport_volume);
+    void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
+    void GetSelectedSinks();
 
     bool isPropertyReady() {
         return mpris_player_prop_ready_;
@@ -228,6 +249,7 @@ class BtControl {
         sd_bus_error *err);
     static int bluez_mp1_intf_properties_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+    static int get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     std::unique_ptr<adk::MediaPlayer> player_;
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -249,9 +271,6 @@ class BtControl {
     std::map<std::string, std::string> mp1_paths_;  //objpath:playerpath
     std::set<std::string> mc1_paths_;               //objpath
     std::map<adk::MediaPlayer::Tag, std::string> track_metadata_;
-
-    //MediaTransport Codec
-    uint8_t transport_codec_;
 
     //Variables to synchronize mpris player property get/set requests
     std::mutex mpris_player_prop_mutex_;
@@ -275,6 +294,10 @@ class BtControl {
 
     std::string track_id_;
     int property_set_status_;
+    std::map<std::string, a2dp_transport_info> transports;
+    double remote_bt_snk_volume;
+    bool is_speaker_as_sink = true;
+    int sink_list_updated_event_key;
 };
 
 #endif /* AUDIOMANAGER_SRC_BT_CONTROL_H_ */

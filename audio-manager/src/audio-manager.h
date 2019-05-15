@@ -64,11 +64,22 @@ struct PlayerChanged {
     char player_name[256];
 };
 
+struct UpdateBtSinkVolume {
+    double volume;
+};
+
+struct SinkListUpdated {
+    char sinks_list[256];
+};
+
 class EventMsg {
  public:
     union EventMsgData {
         struct PlayerChanged player_changed;
+        struct UpdateBtSinkVolume update_bt_sink_volume;
+        struct SinkListUpdated sink_list_updated;
         bool split_mode;
+
         EventMsgData() {}
         ~EventMsgData() {}
     };
@@ -88,7 +99,9 @@ class IAudioManager {
         BtSourceMuted,
         BtSourceSuspended,
         BtSourcePlayResumed,
-        SplitModeStatus
+        SplitModeStatus,
+        UpdateBtSinkVolume,
+        SinkListUpdated
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,

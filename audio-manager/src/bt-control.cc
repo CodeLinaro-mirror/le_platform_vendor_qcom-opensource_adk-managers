@@ -65,6 +65,10 @@ const char *const MPRIS_PLAYER_SEEKED_MATCH =
     "type='signal',path='/org/mpris/MediaPlayer2',"
     "interface='org.mpris.MediaPlayer2.Player',member='Seeked'";
 
+const char *const UUID_A2DP[2] = {
+    "0000110a-0000-1000-8000-00805f9b34fb",
+    "0000110b-0000-1000-8000-00805f9b34fb"};  // SRC,SNK
+
 static std::string str_prop_status;
 static int int_prop_status;
 static double double_prop_status;
@@ -379,6 +383,13 @@ void BtControl::Init(sd_bus *sys_bus) {
         adk::audiomanager::IAudioManager::Event::BtSourceSuspended,
         source_suspended_event_handler);
 
+    auto sink_list_updated_event_handler = std::bind(
+        std::mem_fn(&BtControl::OnSinkListUpdate), this,
+        std::placeholders::_1);
+    sink_list_updated_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::SinkListUpdated,
+        sink_list_updated_event_handler);
+
     // create mediaplayer wrapper instance for AVRCP CT
     player_ = adk::MediaPlayer::Create(AVRCPCT_SERVICE_SUFFIX,
         adk::MediaPlayer::StreamType::ControlOnly);
@@ -397,12 +408,15 @@ void BtControl::Init(sd_bus *sys_bus) {
         player_->SetNextCb(std::bind(std::mem_fn(&BtControl::OnNext), this));
         player_->SetPreviousCb(
             std::bind(std::mem_fn(&BtControl::OnPrevious), this));
+        player_->SetOnVolumeUpdatedCb(
+            std::bind(std::mem_fn(&BtControl::OnSystemVolumeUpdated), this, std::placeholders::_1));
     }
 
     prop_change_notif_thread_ = std::move(
         std::thread(&BtControl::EmitMPRISPlayerPropChangedSignal, this));
 
     InitBluezIntfChangeHandlers();
+    GetSelectedSinks();
 }
 
 void BtControl::Deinit() {
@@ -410,6 +424,7 @@ void BtControl::Deinit() {
     audio_manager_.UnRegisterEvent(player_changed_event_key);
     audio_manager_.UnRegisterEvent(bt_src_muted_event_key);
     audio_manager_.UnRegisterEvent(bt_src_suspended_event_key);
+    audio_manager_.UnRegisterEvent(sink_list_updated_event_key);
 
     if (adapter1_state_) {
         UnregisterMPRISObject();
@@ -640,7 +655,39 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                             "org.bluez.MediaTransport1 "
                             "codec: %" PRIu8,
                             codec);
-                        btctrl->transport_codec_ = codec;
+                    } else if (name.compare("AbsVolumeSupport") == 0) {
+                        int absSupport = 0;
+                        r = parse_property_internal<int>(m, "b", &absSupport);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "AbsVolumeSupport err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 AbsVolumeSupport: %d",
+                            absSupport);
+                        const char *path = sd_bus_message_get_path(m);
+                        (btctrl->transports[path]).abs_volume_support = (absSupport) ? true : false;
+                        //                        btctrl->PrintTransportDetails();
+
+                    } else if (name.compare("Volume") == 0) {
+                        uint16_t volume = 0;
+                        r = parse_property_internal<uint16_t>(m, "q", &volume);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "UUID err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 volume: %" PRIu16,
+                            volume);
+
+                        const char *path = sd_bus_message_get_path(m);
+                        btctrl->OnTransportVolumeChange(path, volume);
                     }
                 }
                 // Skip Processing of the rest of the containers
@@ -1392,6 +1439,7 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
         const char *parent = NULL;
         const char *iface = NULL;
         const char *info = NULL;
+        a2dp_transport_info transport;
 
         r = sd_bus_message_enter_container(m, 'e', "sa{sv}");
         if (r < 0) {
@@ -1518,8 +1566,51 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                     r = sd_bus_message_read(m, "v", "y", &codec);
 
                     ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 codec: %d", codec);
+                } else if (strcmp(prop, "UUID") == 0) {
+                    const char *uuid = NULL;
+                    r = sd_bus_message_read(m, "v", "s", &uuid);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "UUID err: %s",
+                            strerror(-r));
+                    }
+                    ADK_LOG_INFO(LOGTAG "Transport UUID : %s", uuid);
 
-                    btctrl->transport_codec_ = codec;
+                    if (strcmp(UUID_A2DP[0], uuid) == 0) {
+                        transport.profile = A2dpTypes::SOURCE;
+                    } else if (strcmp(UUID_A2DP[1], uuid) == 0) {
+                        transport.profile = A2dpTypes::SINK;
+                    } else {
+                        ADK_LOG_ERROR(LOGTAG "Invalid transport UUID");
+                    }
+                }
+
+                else if (strcmp(prop, "AbsVolumeSupport") == 0) {
+                    int absSupport = 0;
+                    r = sd_bus_message_read(m, "v", "b", &absSupport);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "AbsVolumeSupport err: %s",
+                            strerror(-r));
+                    }
+
+                    transport.abs_volume_support = (absSupport) ? true : false;
+
+                } else if (strcmp(prop, "Volume") == 0) {
+                    uint16_t volume = 0;
+                    r = sd_bus_message_read(m, "v", "q", &volume);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "AbsVolumeSupport err: %s",
+                            strerror(-r));
+                    }
+
+                    ADK_LOG_INFO(LOGTAG "Initial transport volume : %" PRIu16, volume);
+                    transport.transport_volume = volume;
+
                 } else {
                     r = sd_bus_message_skip(m, "v");
                 }
@@ -1538,6 +1629,9 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                 return r;
             }
         }
+
+        if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0)
+            btctrl->transports[path] = transport;
 
         r = sd_bus_message_exit_container(m);
         if (r < 0) {
@@ -1619,7 +1713,7 @@ int BtControl::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
                 }
             } else if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 %s removed", path);
-                btctrl->transport_codec_ = 0;
+                btctrl->transports.erase(path);
             }
         }
         r = sd_bus_message_exit_container(m);
@@ -3027,4 +3121,211 @@ int BtControl::parse_property(sd_bus_message *m, const char *type, U &value) {
     mpris_player_prop_ready_ = true;
     mpris_player_prop_cv_.notify_one();
     return r;
+}
+
+void BtControl::OnSystemVolumeUpdated(double volume) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+    uint16_t tvolume = (uint16_t)round((round(volume * 100) * 1.27));
+
+    ADK_LOG_DEBUG(LOGTAG "SysVolume: %lf TVolume: %" PRIu16, volume, tvolume);
+
+    auto it = transports.begin();
+    for (; it != transports.end(); it++) {
+        ADK_LOG_DEBUG(LOGTAG "Object path: %s\n", it->first.c_str());
+        ADK_LOG_DEBUG(LOGTAG "TransportVolume: %" PRIu16 " AbsoluteSupport: %d Profile: %d",
+            it->second.transport_volume, it->second.abs_volume_support, static_cast<int>(it->second.profile));
+        A2dpTypes transport_type = it->second.profile;
+        switch (transport_type) {
+            case A2dpTypes::SINK: {
+                if (is_speaker_as_sink) {
+                    if ((it->second.abs_volume_support) && (it->second.transport_volume != tvolume)) {
+                        it->second.transport_volume = tvolume;
+
+                        UpdateBtTransport(it->first.c_str(), it->second.transport_volume);
+                    }
+                }
+            } break;
+            case A2dpTypes::SOURCE: {
+                if (!it->second.abs_volume_support) {
+                    UpdateBtPulseSinkVolume(volume);
+                }
+            } break;
+        }
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
+}
+
+void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
+    ADK_LOG_DEBUG(LOGTAG "%s Transport Path %s", __func__, path);
+
+    auto it = transports.find(path);
+
+    if (it == transports.end())
+        return;
+
+    ADK_LOG_DEBUG(LOGTAG "OldVolumeLevel: %" PRIu16 " NewVolumeLevel: %" PRIu16 " AbsoluteSupport: %d Profile: %d",
+        it->second.transport_volume, volume, it->second.abs_volume_support, static_cast<int>(it->second.profile));
+
+    A2dpTypes transport_type = it->second.profile;
+    switch (transport_type) {
+        case A2dpTypes::SINK: {
+            if ((it->second.abs_volume_support) && (it->second.transport_volume != volume)) {
+                it->second.transport_volume = volume;
+
+                if (is_speaker_as_sink) {
+                    double svolume = round((double)it->second.transport_volume / 1.27) / 100;
+                    player_->SetVolume(svolume);
+                } else {
+                    for (auto itr = transports.begin(); itr != transports.end(); itr++) {
+                        if (itr->second.profile == A2dpTypes::SOURCE) {
+                            if (itr->second.abs_volume_support) {
+                                itr->second.transport_volume = volume;
+
+                                // TODO:Update the BT Volume for the sink device
+                                remote_bt_snk_volume = round((double)itr->second.transport_volume / 1.27) / 100;
+                                UpdateBtTransport(itr->first.c_str(), itr->second.transport_volume);
+
+                            } else {
+                                double btvolume = round((double)volume / 1.27) / 100;
+                                UpdateBtPulseSinkVolume(btvolume);
+                            }
+                        }
+                    }
+                }
+            }
+        } break;
+        case A2dpTypes::SOURCE: {
+            if ((it->second.abs_volume_support) && (it->second.transport_volume != volume)) {
+                it->second.transport_volume = volume;
+                // TODO:Update the BT Volume for the sink device
+                remote_bt_snk_volume = round((double)(it->second.transport_volume) / 1.27) / 100;
+
+                if (!is_speaker_as_sink) {
+                    for (auto itr = transports.begin(); itr != transports.end(); itr++) {
+                        if (itr->second.profile == A2dpTypes::SINK) {
+                            if (itr->second.abs_volume_support) {
+                                itr->second.transport_volume = volume;
+
+                                UpdateBtTransport(itr->first.c_str(), itr->second.transport_volume);
+                            }
+                        }
+                    }
+                }
+            }
+        } break;
+    }
+}
+
+/*void BtControl::PrintTransportDetails() {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    for (auto it = transports.begin(); it != transports.end(); it++) {
+        ADK_LOG_DEBUG(LOGTAG "Object path: %s\n", it->first.c_str());
+        ADK_LOG_DEBUG(LOGTAG "TuVolume: %" PRIu16 " Abs: %d Profile: %d", it->second.transport_volume, it->second.abs_volume_support, static_cast<int>(it->second.profile));
+    }
+}*/
+
+void BtControl::OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::string sink_list(msg->data.sink_list_updated.sinks_list);
+    is_speaker_as_sink = (sink_list.find("speaker") != std::string::npos);
+    ADK_LOG_DEBUG(LOGTAG "Speaker as sink: %d", is_speaker_as_sink);
+}
+
+void BtControl::UpdateBtTransport(const char *obj_path, uint16_t transport_volume) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, obj_path, "org.freedesktop.DBus.Properties", "Set",
+        method_handler_cb, this, "ssv",
+        BLUEZ_MEDIATRANSPORT1_INTF, "Volume", "q", transport_volume);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to issue set volume property async call");
+    }
+}
+
+void BtControl::UpdateBtPulseSinkVolume(double bt_pa_snk_volume) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    msg->data.update_bt_sink_volume.volume = bt_pa_snk_volume;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, msg);
+}
+
+void BtControl::GetSelectedSinks() {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    int r = sd_bus_call_method_async(sdbus_, NULL, "com.qualcomm.qti.adk.audiomanager", "/com/qualcomm/qti/adk/audiomanager/device_controller",
+        "org.freedesktop.DBus.Properties", "Get", get_selected_sinks_cb, this, "ss", "com.qualcomm.qti.adk.audiomanager.device_controller",
+        "CurrentSinks");
+
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Error getting selected sinks: %s", strerror(-r));
+    }
+}
+
+int BtControl::get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BtControl *btctrl = static_cast<BtControl *>(userdata);
+
+    if (btctrl == nullptr)
+        return -1;
+
+    const char *contents = NULL;
+    char type;
+
+    int r = sd_bus_message_peek_type(m, &type, &contents);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to get the type of container:%s", strerror(-r));
+        return r;
+    }
+
+    r = sd_bus_message_enter_container(m, type, contents);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "container parsing err:%s", strerror(-r));
+        return r;
+    }
+
+    r = sd_bus_message_peek_type(m, &type, &contents);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to get the type of container:%s", strerror(-r));
+        return r;
+    }
+
+    if (SD_BUS_TYPE_ARRAY == type) {
+        r = sd_bus_message_enter_container(m, type, contents);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "container parsing err:%s", strerror(-r));
+            return r;
+        }
+
+        for (;;) {
+            r = sd_bus_message_read(m, "s", &contents);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s",
+                    strerror(-r));
+                break;
+            }
+
+            if (r == 0)
+                break;
+
+            ADK_LOG_DEBUG(LOGTAG "Sink is: %s", contents);
+
+            if (strcmp(contents, "speaker") == 0) {
+                btctrl->is_speaker_as_sink = true;
+                break;
+            } else {
+                btctrl->is_speaker_as_sink = false;
+            }
+        }
+        ADK_LOG_DEBUG(LOGTAG "Speaker as sink: %d", btctrl->is_speaker_as_sink);
+        r = sd_bus_message_exit_container(m);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to exit container message:%s",
+                strerror(-r));
+        }
+    }
+    r = sd_bus_message_exit_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to exit container message:%s",
+            strerror(-r));
+    }
 }
