@@ -38,6 +38,15 @@
 
 #define LOGTAG "DEVICE_CONTROLLER "
 
+typedef struct sink_volume_info {
+    pa_threaded_mainloop *mainloop_;
+    std::string name_;
+    int id_;
+    double volume_;
+    unsigned int channels_;
+    bool mute_;
+} SinkVolumeInfo;
+
 static std::string bt_src_search_pattern1, bt_src_search_pattern2;
 
 static void simple_callback(pa_context *c, int success,
@@ -159,6 +168,9 @@ void DeviceController::Init() {
         adk::audiomanager::IAudioManager::Event::SplitModeStatus,
         split_mode_event_handler);
 
+    auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
+    update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
+
     if (!PAInit())
         PAQuit();
     PARun();
@@ -168,6 +180,7 @@ void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(player_changed_event_key);
     audio_manager_.UnRegisterEvent(bt_src_unmuted_event_key);
     audio_manager_.UnRegisterEvent(split_mode_event_key);
+    audio_manager_.UnRegisterEvent(update_bt_sink_volume_event_key);
     // Unload PA's Bluetooth module that is loaded incase of Non-Split mode
     if (bt_discover_id_ != PA_INVALID_INDEX) {
         pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
@@ -176,6 +189,7 @@ void DeviceController::Deinit() {
 }
 
 void DeviceController::AddListeners() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
     // Add the Command and Status messages which are of interest to the
     // DeviceController with audio manager object
     io_event_handler_.AddIPCListeners();
@@ -490,7 +504,7 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     // Check if the current source is BT or there's a auto source option set then
     // teardown the loopback for the removed Device
     if (selected_source_ == "bluetooth") {
-        if(active_mode_ == LoopbackMode::ARM) {
+        if (active_mode_ == LoopbackMode::ARM) {
             arm_loopback_.TeardownLoopback();
         } else {
             dsp_loopback_.TeardownLoopback();
@@ -742,6 +756,8 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
             }
         }
         dc->bt_snk_state_ = si->state;
+        dc->bt_snk_volume = (double)pa_cvolume_avg(&(si->volume)) / (double)PA_VOLUME_NORM;
+        ADK_LOG_DEBUG("BtSinkVolumeSet: %lf\n", dc->bt_snk_volume);
     } else {
         //Sink not of interest
     }
@@ -1180,6 +1196,48 @@ void DeviceController::load_module_cb(pa_context *c, uint32_t idx, void *userdat
     }
     dc->bt_discover_id_ = idx;
     ADK_LOG_INFO(LOGTAG "Bluetooth discover Module load Successfull with ID %u\n", idx);
+}
+
+void DeviceController::SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (!bt_snk_name_.empty()) {
+        pa_operation *o = NULL;
+        SinkVolumeInfo sink_info;
+        pa_cvolume cv;
+
+        sink_info.mainloop_ = mainloop_;
+        double volume = msg->data.update_bt_sink_volume.volume;
+
+        pa_threaded_mainloop_lock(mainloop_);
+
+        o = pa_context_get_sink_info_by_name(context_, bt_snk_name_.c_str(), get_sink_volume_callback, &sink_info);
+        while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
+            pa_threaded_mainloop_wait(mainloop_);
+        pa_operation_unref(o);
+
+        pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
+        pa_operation_unref(pa_context_set_sink_volume_by_name(context_, bt_snk_name_.c_str(), &cv, NULL, NULL));
+
+        pa_threaded_mainloop_unlock(mainloop_);
+    } else {
+        ADK_LOG_INFO(LOGTAG "BT sink not available\n");
+    }
+}
+
+void DeviceController::get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    SinkVolumeInfo *sink_info = (SinkVolumeInfo *)userdata;
+
+    if (eol)
+        return;
+
+    sink_info->name_ = i->name;
+    sink_info->id_ = i->index;
+    sink_info->volume_ = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
+    sink_info->channels_ = i->channel_map.channels;
+    sink_info->mute_ = (i->mute) ? true : false;
+
+    pa_threaded_mainloop_signal(sink_info->mainloop_, 0);
 }
 
 DeviceController::~DeviceController() = default;
