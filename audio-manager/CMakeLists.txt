@@ -3,8 +3,15 @@ project(audio-manager)
 
 set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
 
+if(BASEMACHINE)
+    message("-- Detected BASEMACHINE = ${BASEMACHINE}")
+    add_definitions(-DBASEMACHINE_${BASEMACHINE})
+else()
+    message(FATAL_ERROR "Set BASEMACHINE type")
+endif()
+
 pkg_check_modules(PULSE REQUIRED libpulse)
-pkg_check_modules(SYSTEMD libsystemdq)
+pkg_check_modules(ADK_MEDIAPLAYER adk-mediaplayer)
 
 find_program(SQLite sqlite3)
 
@@ -26,77 +33,138 @@ if (CONFIG_AUDIO_VOLUME_SINK)
     add_definitions(-DCONFIG_AUDIO_VOLUME_SINK="${CONFIG_AUDIO_VOLUME_SINK}")
 endif()
 
-set(COMMON_SOURCES
-  src/main.cc
-  src/audio-manager.cc
-  src/global-controller.cc
-  src/effect-controller.cc
-  src/effect-controller-bassboost.cc
-  src/effect-controller-equalizer.cc
-  src/effect-controller-presetreverb.cc
-  src/effect-controller-dap.cc
-  src/effect-controller-trumpet.cc
-  src/effect-controller-virtualx-soundx.cc
-  src/effect-controller-virtualx-mcdynamics.cc
-  src/effect-controller-meloD.cc
-)
-SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
-
 if(UNIT_TESTS_ENABLED)
  add_definitions(-DUNIT_TESTS)
 endif()
 
-if(SYSTEMD_FOUND)
-  pkg_check_modules(ADK_MEDIAPLAYER adk-mediaplayer)
-  add_definitions(-DHAVE_SYSTEMD)
-  set(PLAYER_CONTROLLER_SOURCES
-    src/player-controller.cc
-    src/prompt-controller.cc
-    src/device-controller.cc
-    src/device-ioevents-handler.cc
-    src/device-arm-loopback.cc
-    src/device-dsp-loopback.cc
-    src/a2dp-nonsplit.cc
-    src/a2dp-split.cc
-    src/bt-audio.cc
-    src/bt-control.cc
-    src/device-bluetooth-handler.cc
+if("${BASEMACHINE}" MATCHES "qcs40x")
+  message("-- Building for BASEMACHINE = QCS40x(ViperTooth)")
+  pkg_check_modules(SYSTEMD libsystemdq)
+
+  set(COMMON_SOURCES
+    src/main.cc
+    src/audio-manager.cc
+    src/audio-manager-sdbus.cc
+    src/global-controller.cc
+    src/global-controller-sdbus.cc
+    src/effect-controller.cc
+    src/effect-controller-bassboost.cc
+    src/effect-controller-equalizer.cc
+    src/effect-controller-presetreverb.cc
+    src/effect-controller-dap.cc
+    src/effect-controller-trumpet.cc
+    src/effect-controller-virtualx-soundx.cc
+    src/effect-controller-virtualx-mcdynamics.cc
+    src/effect-controller-meloD.cc
+  )
+  SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
+
+  if(SYSTEMD_FOUND)
+    pkg_check_modules(ADK_MEDIAPLAYER adk-mediaplayer)
+    add_definitions(-DHAVE_SYSTEMD)
+    set(PLAYER_CONTROLLER_SOURCES
+      src/player-controller.cc
+      src/player-controller-sdbus.cc
+      src/prompt-controller.cc
+      src/device-controller.cc
+      src/device-ioevents-handler.cc
+      src/device-arm-loopback.cc
+      src/device-dsp-loopback.cc
+      src/a2dp-nonsplit.cc
+      src/a2dp-split.cc
+      src/bt-audio.cc
+      src/bt-control.cc
+      src/device-bluetooth-handler.cc
+    )
+  endif()
+
+  link_directories(
+    ${ADK_CONFIG_LIBRARY_DIRS}
+    ${PULSE_LIBRARY_DIRS}
+    ${SYSTEMD_LIBRARY_DIRS}
+    ${ADK_MEDIAPLAYER_LIBRARY_DIRS}
+  )
+
+  add_executable (
+    ${PROJECT_NAME}
+    ${COMMON_SOURCES}
+    ${PLAYER_CONTROLLER_SOURCES}
+  )
+
+  target_link_libraries (
+    ${PROJECT_NAME}
+    ${CMAKE_THREAD_LIBS_INIT}
+    ${ADK_CONFIG_LIBRARIES}
+    ${PULSE_LIBRARIES}
+    ${SYSTEMD_LIBRARIES}
+    ${ADK_MEDIAPLAYER_LIBRARIES}
+    ${ADK_MESSAGE_SERVICE_LIBRARIES}
+    paqtieffect
+    paqtiloopback
+  )
+
+  target_include_directories(
+    ${PROJECT_NAME} PUBLIC
+    ${ADK_CONFIG_INCLUDE_DIRS}
+    ${DBUSCPP_INCLUDE_DIRS}
+    ${PULSE_INCLUDE_DIRS}
+    ${SYSTEMD_INCLUDE_DIRS}
+    ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
   )
 endif()
 
-link_directories(
-  ${ADK_CONFIG_LIBRARY_DIRS}
-  ${PULSE_LIBRARY_DIRS}
-  ${SYSTEMD_LIBRARY_DIRS}
-  ${ADK_MEDIAPLAYER_LIBRARY_DIRS}
-)
+if("${BASEMACHINE}" MATCHES "IPQx")
+  message("-- Building for BASEMACHINE = IPQx(Cypress)")
 
-add_executable (
-  ${PROJECT_NAME}
-  ${COMMON_SOURCES}
-  ${PLAYER_CONTROLLER_SOURCES}
-)
+  # Check for the presence of modules needed for GDBUS
+  pkg_check_modules(GIO REQUIRED gio-2.0)
+  pkg_check_modules(GIOUNIX REQUIRED gio-unix-2.0)
+  pkg_check_modules(GLIB REQUIRED glib-2.0)
 
-target_link_libraries (
-  ${PROJECT_NAME}
-  ${CMAKE_THREAD_LIBS_INIT}
-  ${ADK_CONFIG_LIBRARIES}
-  ${PULSE_LIBRARIES}
-  ${SYSTEMD_LIBRARIES}
-  ${ADK_MEDIAPLAYER_LIBRARIES}
-  ${ADK_MESSAGE_SERVICE_LIBRARIES}
-  paqtieffect
-  paqtiloopback
-)
+  set(SOURCES
+    src/main.cc
+    src/audio-manager.cc
+    src/audio-manager-gdbus.cc
+    src/global-controller.cc
+    src/global-controller-gdbus.cc
+    src/player-controller.cc
+    src/player-controller-gdbus.cc
+    src/prompt-controller.cc)
 
-target_include_directories(
-  ${PROJECT_NAME} PUBLIC
-  ${ADK_CONFIG_INCLUDE_DIRS}
-  ${DBUSCPP_INCLUDE_DIRS}
-  ${PULSE_INCLUDE_DIRS}
-  ${SYSTEMD_INCLUDE_DIRS}
-  ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
-)
+  link_directories(
+    ${ADK_CONFIG_LIBRARY_DIRS}
+    ${PULSE_LIBRARY_DIRS}
+    ${GIO_LIBRARY_DIRS}
+    ${GLIB_LIBRARY_DIRS}
+    ${ADK_MEDIAPLAYER_LIBRARY_DIRS}
+  )
+
+  add_executable (
+    ${PROJECT_NAME}
+    ${SOURCES}
+  )
+
+  target_link_libraries (
+    ${PROJECT_NAME}
+    ${CMAKE_THREAD_LIBS_INIT}
+    ${ADK_CONFIG_LIBRARIES}
+    ${PULSE_LIBRARIES}
+    ${GIO_LIBRARIES}
+    ${GLIB_LIBRARIES}
+    ${ADK_MEDIAPLAYER_LIBRARIES}
+    ${ADK_MESSAGE_SERVICE_LIBRARIES}
+  )
+
+  target_include_directories(
+    ${PROJECT_NAME} PUBLIC
+    ${ADK_CONFIG_INCLUDE_DIRS}
+    ${PULSE_INCLUDE_DIRS}
+    ${GIO_INCLUDE_DIRS}
+    ${GLIB_INCLUDE_DIRS}
+    ${DBUSCPP_INCLUDE_DIRS}
+    ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
+  )
+endif()
 
 install(
   TARGETS ${PROJECT_NAME} RUNTIME

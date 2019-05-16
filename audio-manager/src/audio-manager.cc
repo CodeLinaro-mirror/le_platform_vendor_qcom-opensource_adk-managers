@@ -28,16 +28,14 @@
  */
 
 #include "audio-manager.h"
-#include "effect-controller.h"
 #include "global-controller.h"
-#ifdef HAVE_SYSTEMD
-#    include <poll.h>
-#    include <sys/eventfd.h>
-#    include <systemdq/sd-bus.h>
+#include "player-controller.h"
+#include "prompt-controller.h"
+
+#ifdef BASEMACHINE_qcs40x
 #    include "device-bluetooth-handler.h"
 #    include "device-controller.h"
-#    include "player-controller.h"
-#    include "prompt-controller.h"
+#    include "effect-controller.h"
 #endif
 
 #include <adk/config/config.h>
@@ -48,9 +46,9 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-
 #include "adk/log.h"
 #include "adk/message-service/adk-message-service.h"
+
 using adk::msg::AdkMessage;
 using adk::msg::AdkMessageService;
 namespace adk {
@@ -58,10 +56,8 @@ namespace audiomanager {
 
 struct AudioManager::Private {
     explicit Private(adk::audiomanager::AudioManager& impl)
-        : message_service_("audio_manager"), global_controller_(impl)
-#ifdef HAVE_SYSTEMD
-        , player_controller_(impl)
-        , prompt_controller_(impl)
+        : message_service_("audio_manager"), global_controller_(impl), player_controller_(impl), prompt_controller_(impl), am_dbus_ctx_(&impl)
+#ifdef BASEMACHINE_qcs40x
         , device_controller_(impl)
         , effect_controller_(impl)
         , device_bluetooth_handler_(impl)
@@ -73,20 +69,18 @@ struct AudioManager::Private {
     bool running_;
     std::unique_ptr<adk::config::Config> config_;
     std::map<int, std::pair<IAudioManager::Event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)>>> event_map_;
+    AudioManagerDBus am_dbus_ctx_;
 
     AdkMessageService message_service_;
     // Extend the controllers that are managed by audio manager
     GlobalController global_controller_;
-#ifdef HAVE_SYSTEMD
     PlayerController player_controller_;
     PromptController prompt_controller_;
+
+#ifdef BASEMACHINE_qcs40x
     DeviceController device_controller_;
     EffectsController effect_controller_;
     BluetoothHandler device_bluetooth_handler_;
-
-    std::thread dbus_thread_;
-    sd_bus* dbus_conn_;
-    int stop_fd_;
 #endif
 };
 
@@ -99,21 +93,7 @@ AudioManager::~AudioManager() = default;
 
 AudioManager::AudioManager()
     : priv_(new Private(*this)) {
-#ifdef HAVE_SYSTEMD
-    if (sd_bus_open_user(&priv_->dbus_conn_) < 0) {
-        ADK_LOG_ERROR("D-Bus is not Initialised\n");
-    }
-
-    if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        ADK_LOG_ERROR("Failed to acquire name on user bus\n");
-    }
-
-    int r = sd_bus_add_object_manager(priv_->dbus_conn_, NULL, "/");
-    if (r < 0) {
-        ADK_LOG_ERROR( "Failed to add object manager on root object path: %d - %s\n",
-         -r, strerror(-r));
-    }
-#endif
+    priv_->am_dbus_ctx_.AudioManagerDBusInit();
 }
 
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
@@ -130,53 +110,17 @@ void* AudioManager::GetBluetoothHandlerObject() {
 }
 #endif
 
-void AudioManager::ProcessRequest() {
-#ifdef HAVE_SYSTEMD
-    struct pollfd fds_[2];
-
-    priv_->stop_fd_ = eventfd(0, 0);
-
-    fds_[0].fd = priv_->stop_fd_;
-    fds_[0].events = POLLIN;
-
-    fds_[1].fd = sd_bus_get_fd(priv_->dbus_conn_);
-    fds_[1].events = POLLIN;
-
-    for (;;) {
-        /* Process requests */
-        int r = sd_bus_process(priv_->dbus_conn_, NULL);
-        if (r < 0) {
-            ADK_LOG_ERROR("Failed to process bus: %s\n", strerror(-r));
-        }
-
-        /* we processed a request, try to process another one, right-away */
-        if (r > 0) {
-            continue;
-        }
-
-        /// Wait for the next request to process
-        poll(fds_, 2, -1);
-        if (fds_[0].revents & POLLIN) {
-            break;
-        }
-    }
-#endif
-}
-
 void AudioManager::Stop() {
-#ifdef HAVE_SYSTEMD
-    priv_->device_bluetooth_handler_.Deinit();
-    priv_->effect_controller_.Deinit();
-    priv_->device_controller_.Deinit();
     priv_->prompt_controller_.Deinit();
     priv_->player_controller_.Deinit();
     priv_->global_controller_.Deinit();
 
-    eventfd_write(priv_->stop_fd_, 1ULL);
-    priv_->stop_fd_ = -1;
-    priv_->dbus_thread_.join();
-    sd_bus_flush_close_unref(priv_->dbus_conn_);
+#ifdef BASEMACHINE_qcs40x
+    priv_->device_bluetooth_handler_.Deinit();
+    priv_->effect_controller_.Deinit();
+    priv_->device_controller_.Deinit();
 #endif
+    priv_->am_dbus_ctx_.AudioManagerDBusDeInit();
 }
 
 void AudioManager::Start() {
@@ -188,20 +132,17 @@ void AudioManager::Start() {
     }
 
     priv_->message_service_.Initialise();
-
-#ifdef HAVE_SYSTEMD
     priv_->global_controller_.Init();
     priv_->player_controller_.Init();
     priv_->prompt_controller_.Init();
+
+#ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.Init();
     priv_->effect_controller_.Init();
     priv_->device_bluetooth_handler_.Init();
 #endif
 
-#ifdef HAVE_SYSTEMD
-    priv_->dbus_thread_ = std::move(std::thread(&AudioManager::ProcessRequest, this));
-#endif
-
+    priv_->am_dbus_ctx_.ProcessDBusRequest();
     RunReceiver();
     RunSender();
 }
@@ -336,9 +277,9 @@ bool AudioManager::RunReceiver() {
     ADK_LOG_INFO("AudioManager::RunReceiver()\n");
     // Initialise the IPC Listener with each of the Controllers interested message handlers
     priv_->global_controller_.AddListeners();
-#ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddListeners();
     priv_->prompt_controller_.AddListeners();
+#ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.AddListeners();
     priv_->effect_controller_.AddListeners();
     priv_->device_bluetooth_handler_.AddListeners();
@@ -349,9 +290,9 @@ bool AudioManager::RunReceiver() {
 void AudioManager::RunSender() {
     ADK_LOG_INFO("AudioManager::StartSender()\n");
     priv_->global_controller_.AddSender();
-#ifdef HAVE_SYSTEMD
     priv_->player_controller_.AddSender();
     priv_->prompt_controller_.AddSender();
+#ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.AddSender();
     priv_->effect_controller_.AddSender();
     priv_->device_bluetooth_handler_.AddSender();
@@ -386,10 +327,11 @@ bool AudioManager::SendMessageSignal(const msg::AdkMessage& payload) {
 }
 
 void* AudioManager::GetDBusConnection() {
-#ifdef HAVE_SYSTEMD
-    return priv_->dbus_conn_;
-#endif
-    return nullptr;
+    return priv_->am_dbus_ctx_.GetDBusConnection();
+}
+
+void* AudioManager::GetDBusThreadContext() {
+    return priv_->am_dbus_ctx_.GetDBusThreadContext();
 }
 
 }  // namespace audiomanager

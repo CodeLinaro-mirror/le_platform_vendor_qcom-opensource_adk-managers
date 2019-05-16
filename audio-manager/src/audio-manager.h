@@ -38,14 +38,13 @@
 #ifndef AUDIOMANAGER_SRC_AUDIO_MANAGER_H_
 #define AUDIOMANAGER_SRC_AUDIO_MANAGER_H_
 
+#include <pulse/pulseaudio.h>
 #include <syslog.h>
 #include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
 #include <string>
-
-#include <pulse/pulseaudio.h>
 #include "adk/messages/messages.h"
 
 #include "icontroller.h"
@@ -59,13 +58,31 @@ namespace audiomanager {
 #define AUDIOMANAGER_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager"
 #define AUDIOMANAGER_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager"
 
+typedef struct Private Private;
+class AudioManager;
+
+class AudioManagerDBus {
+ public:
+    AudioManagerDBus(AudioManager* am);
+    ~AudioManagerDBus(){};
+
+    // Methods to access parent objects members of methods
+    void AudioManagerDBusInit();
+    void AudioManagerDBusDeInit();
+    void* GetDBusConnection();
+    void* GetDBusThreadContext();
+    void ProcessDBusRequest();
+
+    std::shared_ptr<Private> priv_;
+};
+
 struct PlayerChanged {
     char unique_name[256];
     char player_name[256];
 };
 
 struct UpdateBtSinkVolume {
-     double volume;
+    double volume;
 };
 
 struct UpdateBtSinkMuteStatus {
@@ -77,7 +94,7 @@ struct SinkListUpdated {
 };
 
 struct DelayUpdateInfo {
-    uint16_t delay; // delay value in millisecs
+    uint16_t delay;  // delay value in millisecs
 };
 
 class EventMsg {
@@ -125,6 +142,8 @@ class IAudioManager {
     /// Any operation performed after Controller's Init() should always be async.
     virtual void* GetDBusConnection() = 0;
 
+    virtual void* GetDBusThreadContext() = 0;
+
     ///Writes value to a key in table.
     virtual bool Save(const std::string key, double value) = 0;
     virtual bool Save(const std::string key, int value) = 0;
@@ -158,13 +177,14 @@ class AudioManager : public IAudioManager {
 
     bool SendMessageSignal(const AdkMessage& payload) override;
 
-    void* GetDBusConnection() override;
-
     void RunSender();
     bool RunReceiver();
 
     void Stop();
     void Start();
+
+    void* GetDBusConnection() override;
+    void* GetDBusThreadContext() override;
 
     ///Writes value to a key in table.
     virtual bool Save(const std::string key, double value) override;
@@ -194,11 +214,11 @@ class AudioManager : public IAudioManager {
     void* GetBluetoothHandlerObject();
 #endif
 
+    friend class AudioManagerDBus;
+
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
-
-    void ProcessRequest();
 };
 
 }  // namespace audiomanager
