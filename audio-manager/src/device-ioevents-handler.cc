@@ -217,6 +217,7 @@ void IOEventsHandler::SinksUpdated() {
     std::string sinks_list = "";
     for (auto it = sinks.begin(); it != sinks.end(); it++) {
         sinks_list.append(*it);
+        sinks_list.append(",");
     }
 
     if (sinks_list.length() < sizeof(msg->data.sink_list_updated.sinks_list)) {

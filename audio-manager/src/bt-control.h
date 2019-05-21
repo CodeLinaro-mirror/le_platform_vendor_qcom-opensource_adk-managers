@@ -64,6 +64,7 @@ typedef struct a2dp_transport_info_t {
     A2dpTypes profile;
     uint16_t transport_volume;  //In 0-127 scale representation of BlueZ's transport volume
     bool abs_volume_support;
+    bool mute;
 } a2dp_transport_info;
 
 class BtControl {
@@ -97,11 +98,17 @@ class BtControl {
     void OnNext();
     void OnPrevious();
     void OnSystemVolumeUpdated(double volume);
+    void OnSystemMuteStatusUpdated(bool status);
     void OnTransportVolumeChange(const char *path, uint16_t volume);
+    void OnTransportMuteStatusChange(const char *path, bool status);
     //void PrintTransportDetails();
     void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void UpdateBtTransport(const char *obj_path, uint16_t transport_volume);
+
+    template <typename T>
+    void UpdateBtTransport(const char *obj_path, const char *property, const char *type, const T &value);
+
     void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
+    void UpdateBtSinkMuteStatus(bool status);
     void GetSelectedSinks();
 
     bool isPropertyReady() {
