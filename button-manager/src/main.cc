@@ -74,7 +74,7 @@ int main(int, char**) {
 
   // Check Button Manager started successfully
   if (!success) {
-      ADK_LOG_INFO("Button manager did not start correctly");
+    ADK_LOG_INFO("Button manager did not start correctly");
   }
 
   // Main loop waiting for signals

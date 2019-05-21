@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -32,6 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <chrono>
 #include <memory>
+#ifdef HAVE_UEVENT_BUTTONS
+#include <vector>
+#endif
 #include <set>
 #include <string>
 
@@ -89,7 +92,6 @@ class ButtonConfig {
    */
   ButtonEvent GetButtonEvent(
       const std::chrono::milliseconds& press_duration) const;
-
   /**
    * @brief Look up a key combination in the button map and get the
    * corresponding virtual button name used on the ADK IPC bus.
@@ -98,6 +100,20 @@ class ButtonConfig {
    */
   std::string GetButtonName(const KeyCombo& key_combo) const;
 
+#ifdef HAVE_UEVENT_BUTTONS
+  /**
+   * @brief Get the number of buttons with defined names.
+   * @returns Number of named buttons to react to.
+   */
+  unsigned int GetInputButtonsCount() const;
+
+  /**
+   * @Brief Look up the configured identifier for the given button name
+   *
+   */
+  bool GetButtonEnum(std::string& button_name, unsigned int &enum_number);
+
+#else // HAVE_UEVENT_BUTTONS
   /**
    * @brief Get the number of devices to read input events from.
    * @returns Number of input event devices.
@@ -109,6 +125,7 @@ class ButtonConfig {
    * @returns Paths to input event devices.
    */
   std::set<std::string> GetInputDevicePaths() const;
+#endif // HAVE_UEVENT_BUTTONS
 
  private:
   struct Private;
