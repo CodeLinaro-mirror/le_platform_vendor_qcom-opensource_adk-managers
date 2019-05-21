@@ -171,6 +171,9 @@ void DeviceController::Init() {
     auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
     update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
 
+    auto update_bt_sink_mute_status_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkMuteStatus), this, std::placeholders::_1);
+    update_bt_sink_mute_status_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, update_bt_sink_mute_status_event_handler);
+
     if (!PAInit())
         PAQuit();
     PARun();
@@ -181,6 +184,7 @@ void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(bt_src_unmuted_event_key);
     audio_manager_.UnRegisterEvent(split_mode_event_key);
     audio_manager_.UnRegisterEvent(update_bt_sink_volume_event_key);
+    audio_manager_.UnRegisterEvent(update_bt_sink_mute_status_event_key);
     // Unload PA's Bluetooth module that is loaded incase of Non-Split mode
     if (bt_discover_id_ != PA_INVALID_INDEX) {
         pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
@@ -1206,7 +1210,7 @@ void DeviceController::SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventM
         pa_cvolume cv;
 
         sink_info.mainloop_ = mainloop_;
-        double volume = msg->data.update_bt_sink_volume.volume;
+        double volume = msg->data.update_bt_sink_info.volume;
 
         pa_threaded_mainloop_lock(mainloop_);
 
@@ -1238,6 +1242,24 @@ void DeviceController::get_sink_volume_callback(pa_context *c, const pa_sink_inf
     sink_info->mute_ = (i->mute) ? true : false;
 
     pa_threaded_mainloop_signal(sink_info->mainloop_, 0);
+}
+
+void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (!bt_snk_name_.empty()) {
+        pa_operation *o = NULL;
+
+        bool mute = msg->data.update_bt_sink_info.mute;
+
+        pa_threaded_mainloop_lock(mainloop_);
+        o = pa_context_set_sink_mute_by_name(context_,
+            bt_snk_name_.c_str(), mute, simple_callback, this);
+        if (o)
+            pa_operation_unref(o);
+        pa_threaded_mainloop_unlock(mainloop_);
+    } else {
+        ADK_LOG_INFO(LOGTAG "BT sink not available\n");
+    }
 }
 
 DeviceController::~DeviceController() = default;

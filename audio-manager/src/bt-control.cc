@@ -39,6 +39,7 @@
 #include "device-bluetooth-handler.h"
 
 #define LOGTAG "BT_CONTROL "
+#define ACCEPTABLE_DIFFERENCE 1
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -410,6 +411,8 @@ void BtControl::Init(sd_bus *sys_bus) {
             std::bind(std::mem_fn(&BtControl::OnPrevious), this));
         player_->SetOnVolumeUpdatedCb(
             std::bind(std::mem_fn(&BtControl::OnSystemVolumeUpdated), this, std::placeholders::_1));
+        player_->SetOnMuteUpdatedCb(
+            std::bind(std::mem_fn(&BtControl::OnSystemMuteStatusUpdated), this, std::placeholders::_1));
     }
 
     prop_change_notif_thread_ = std::move(
@@ -671,6 +674,22 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         const char *path = sd_bus_message_get_path(m);
                         (btctrl->transports[path]).abs_volume_support = (absSupport) ? true : false;
                         //                        btctrl->PrintTransportDetails();
+
+                    } else if (name.compare("Muted") == 0) {
+                        int isMuted = 0;
+                        r = parse_property_internal<int>(m, "b", &isMuted);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "Mute err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 Mute: %d",
+                            isMuted);
+                        const char *path = sd_bus_message_get_path(m);
+                        btctrl->OnTransportMuteStatusChange(path, (bool)isMuted);
 
                     } else if (name.compare("Volume") == 0) {
                         uint16_t volume = 0;
@@ -1597,6 +1616,7 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                     }
 
                     transport.abs_volume_support = (absSupport) ? true : false;
+                    ADK_LOG_INFO(LOGTAG "AbsVolumeSupport: %d", transport.abs_volume_support);
 
                 } else if (strcmp(prop, "Volume") == 0) {
                     uint16_t volume = 0;
@@ -1611,7 +1631,21 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                     ADK_LOG_INFO(LOGTAG "Initial transport volume : %" PRIu16, volume);
                     transport.transport_volume = volume;
 
-                } else {
+                } else if (strcmp(prop, "Muted") == 0) {
+                    int isMuted = 0;
+                    r = sd_bus_message_read(m, "v", "b", &isMuted);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "Mute err: %s",
+                            strerror(-r));
+                    }
+
+                    ADK_LOG_INFO(LOGTAG "Initial mute status: %d", isMuted);
+                    transport.mute = (isMuted) ? true : false;
+                }
+
+                else {
                     r = sd_bus_message_skip(m, "v");
                 }
 
@@ -3139,10 +3173,10 @@ void BtControl::OnSystemVolumeUpdated(double volume) {
         switch (transport_type) {
             case A2dpTypes::SINK: {
                 if (is_speaker_as_sink) {
-                    if ((it->second.abs_volume_support) && (it->second.transport_volume != tvolume)) {
+                    if ((it->second.abs_volume_support) && (abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE)) {
                         it->second.transport_volume = tvolume;
 
-                        UpdateBtTransport(it->first.c_str(), it->second.transport_volume);
+                        UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
                     }
                 }
             } break;
@@ -3185,7 +3219,7 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
 
                                 // TODO:Update the BT Volume for the sink device
                                 remote_bt_snk_volume = round((double)itr->second.transport_volume / 1.27) / 100;
-                                UpdateBtTransport(itr->first.c_str(), itr->second.transport_volume);
+                                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
 
                             } else {
                                 double btvolume = round((double)volume / 1.27) / 100;
@@ -3208,7 +3242,7 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                             if (itr->second.abs_volume_support) {
                                 itr->second.transport_volume = volume;
 
-                                UpdateBtTransport(itr->first.c_str(), itr->second.transport_volume);
+                                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
                             }
                         }
                     }
@@ -3233,20 +3267,21 @@ void BtControl::OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> ms
     ADK_LOG_DEBUG(LOGTAG "Speaker as sink: %d", is_speaker_as_sink);
 }
 
-void BtControl::UpdateBtTransport(const char *obj_path, uint16_t transport_volume) {
+template <typename T>
+void BtControl::UpdateBtTransport(const char *obj_path, const char *property, const char *type, const T &value) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, obj_path, "org.freedesktop.DBus.Properties", "Set",
         method_handler_cb, this, "ssv",
-        BLUEZ_MEDIATRANSPORT1_INTF, "Volume", "q", transport_volume);
+        BLUEZ_MEDIATRANSPORT1_INTF, property, type, value);
     if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue set volume property async call");
+        ADK_LOG_ERROR(LOGTAG "Failed to issue set property async call");
     }
 }
 
 void BtControl::UpdateBtPulseSinkVolume(double bt_pa_snk_volume) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-    msg->data.update_bt_sink_volume.volume = bt_pa_snk_volume;
+    msg->data.update_bt_sink_info.volume = bt_pa_snk_volume;
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, msg);
 }
 
@@ -3328,4 +3363,68 @@ int BtControl::get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_e
         ADK_LOG_ERROR(LOGTAG "Failed to exit container message:%s",
             strerror(-r));
     }
+}
+
+void BtControl::OnSystemMuteStatusUpdated(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s Mute: %d", __func__, status);
+
+    auto it = transports.begin();
+    for (; it != transports.end(); it++) {
+        ADK_LOG_DEBUG(LOGTAG "Object path: %s\n", it->first.c_str());
+        ADK_LOG_DEBUG(LOGTAG "OldStatus: %d NewStatus: %d Profile: %d",
+            it->second.mute, status, static_cast<int>(it->second.profile));
+
+        if (it->second.profile == A2dpTypes::SINK) {
+            if (is_speaker_as_sink) {
+                if (it->second.mute != status) {
+                    it->second.mute = status;
+
+                    UpdateBtTransport<bool>(it->first.c_str(), "Muted", "b", it->second.mute);
+                }
+            }
+        }
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
+}
+
+void BtControl::OnTransportMuteStatusChange(const char *path, bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s Transport Path %s", __func__, path);
+
+    auto it = transports.find(path);
+    if (it == transports.end())
+        return;
+
+    ADK_LOG_DEBUG(LOGTAG "OldStatus: %d NewStatus: %d Profile: %d", it->second.mute, status, static_cast<int>(it->second.profile));
+
+    A2dpTypes transport_type = it->second.profile;
+    switch (transport_type) {
+        case A2dpTypes::SINK:
+            break;
+        case A2dpTypes::SOURCE: {
+            if (it->second.mute != status) {
+                it->second.mute = status;
+
+                if (!is_speaker_as_sink) {
+                    for (auto itr = transports.begin(); itr != transports.end(); itr++) {
+                        if (itr->second.profile == A2dpTypes::SINK) {
+                            if (itr->second.mute != status) {
+                                itr->second.mute = status;
+
+                                UpdateBtTransport<bool>(itr->first.c_str(), "Muted", "b", itr->second.mute);
+                            }
+                        }
+                    }
+                }
+                UpdateBtSinkMuteStatus(it->second.mute);
+            }
+        } break;
+    }
+}
+
+void BtControl::UpdateBtSinkMuteStatus(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    msg->data.update_bt_sink_info.mute = status;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, msg);
 }
