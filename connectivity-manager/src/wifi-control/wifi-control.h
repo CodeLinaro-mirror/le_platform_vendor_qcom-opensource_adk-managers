@@ -35,10 +35,19 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "connectivity-queue.h"
 #include "wifi-scan.h"
 
+#include <memory>
+
 using adk::msg::AdkMessage;
 using adk::msg::AdkMessageService;
 
-#include <memory>
+// Forward declare the network-state-machine-class to avoid circular dependency
+namespace adk {
+namespace connectivity {
+namespace nsm {
+struct NetworkStateMachine;
+} // adk
+} // connectivity
+} // nsm
 
 /**
  * @class WiFiControl
@@ -54,20 +63,185 @@ class WiFiControl {
  public:
   WiFiControl();
   WiFiControl(AdkMessageService* message_service,
-              std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
+              const std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> &queue);
 
   ~WiFiControl();
 
   /**
+   * @fn Init
    * @brief Initialise the Wi-Fi control, start message listener thread.
+   * @param state_machine network state machine object pointer.
    * @returns true if init is successful, else returns false.
    */
-  bool Init();
+  bool Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> &state_machine);
 
   /**
+   * @fn Stop
    * @brief Shut down Wi-Fi control, wait for message listener thread to exit.
    */
   void Stop();
+
+  enum {
+    MLAN_NOT_ACTIVE = 0,
+    MLAN_LEAD       = 1,
+    MLAN_SLAVE      = 2
+  };
+
+  typedef int MlanState;
+
+  /**
+   * @fn Disable
+   * @brief Disable Wi-Fi in the device
+   * @returns None
+   */
+  void Disable();
+
+  /**
+   * @fn EnableInOnboardMode
+   * @brief Enable Wi-Fi in onboarding mode
+   * @returns None
+   */
+  void EnableInOnboardMode();
+
+  /**
+   * @fn Connect
+   * @brief Connect Wi-Fi in STA mode
+   * @returns None
+   */
+  void Connect();
+
+  /**
+   * @fn SetOnboardedMode
+   * @brief Set Wi-Fi onboarded mode
+   * @returns None
+   */
+  void SetOnboardedMode();
+
+  /**
+   * @fn SendMlanOnboardingStatus
+   * @brief Send MLAN onboarding status
+   * @returns None
+   */
+  void SendMlanOnboardingStatus();
+
+  /**
+   * @fn StartWaitingForOnboardCompleteMessage
+   * @brief Start Onboarding complete message
+   * @returns None
+   */
+  void StartWaitingForOnboardCompleteMessage();
+
+  /**
+   * @fn StaReconnectToHomeAP
+   * @brief Reconnect with home-AP
+   * @returns None
+   */
+  void StaReconnectToHomeAP();
+
+  /**
+   * @fn EnableInHomeStaMlanApMode
+   * @brief Enable Wi-Fi in STA (to home-AP) + MLAN AP mode
+   * @returns None
+   */
+  void EnableInHomeStaMlanApMode();
+
+  /**
+   * @fn EnableInHomeStaMode
+   * @brief Enable Wi-Fi in STA mode for connecting to home-AP
+   * @returns None
+   */
+  void EnableInHomeStaMode();
+
+  /**
+   * @fn EnableInMlanStaMode
+   * @brief Enable Wi-Fi in MLAN STA mode for connecting to MLAN AP
+   * @returns None
+   */
+  void EnableInMlanStaMode();
+
+  /**
+   * @fn StopMlanOnboarding
+   * @brief Stop MLAN onboardng
+   * @returns None
+   */
+  void StopMlanOnboarding();
+
+  /**
+   * @fn SetStaMlanApMode
+   * @brief Set MLAN AP mode
+   * @returns None
+   */
+  void SetStaMlanApMode();
+
+  /**
+   * @fn StopMlan
+   * @brief Stop MLAN mode
+   * @returns None
+   */
+  void StopMlan();
+
+  /**
+   * @fn StartMlanSlave
+   * @brief Start MLAN slave mode
+   * @returns None
+   */
+  void StartMlanSlave();
+
+  /**
+   * @fn StartMlanLead
+   * @brief Start MLAN lead mode
+   * @returns None
+   */
+  void StartMlanLead();
+
+  /**
+   * @fn SetMlanSlaveConnected
+   * @brief Set MLAN slave connected
+   * @returns None
+   */
+  void SetMlanSlaveConnected();
+
+  /**
+   * @fn ResetMlanState
+   * @brief Reset MLAN state
+   * @returns None
+   */
+  void ResetMlanState();
+
+  /**
+   * @fn StartMlanOnboarding
+   * @brief Start MLAN onboarding
+   * @returns None
+   */
+  void StartMlanOnboarding();
+
+  /**
+   * @fn IsEnabled
+   * @brief Get Wi-Fi enabled status
+   * @returns true if Wi-Fi is enabled, else returns false
+   */
+  bool IsEnabled();
+
+  /**
+   * @fn IsOnboarded
+   * @brief Get Wi-Fi onboarded status
+   * @returns true if Wi-Fi is onboarded, else returns false
+   */
+  bool IsOnboarded();
+
+  /**
+   * @fn IsMlanLeadEnabled
+   * @brief Get Wi-Fi MLAN lead status
+   * @returns true if Wi-Fi MLAN lead is enabled, else returns false
+   */
+  bool IsMlanLeadEnabled();
+
+  /**
+   * @fn IsMlanSlaveEnabled
+   * @brief Get Wi-Fi MLAN slave status
+   * @returns true if Wi-Fi MLAN slave is enabled, else returns false
+   */
+  bool IsMlanSlaveEnabled();
 
  private:
   /** Private data */

@@ -67,64 +67,57 @@ const char* kWiFiOnboardAPHTCapability = "connectivity.wifi.onboard_ap_ht_capab"
 /** @brief Onboard AP ignore broadcast SSID*/
 const char* kWiFiOnboardAPIgnoreBroadcastSSID = "connectivity.wifi.onboard_ap_ignore_broadcast_ssid";
 
-/** @brief MLAN AP enable (enabled on soundbar)*/
-const char* kWiFiMLANAPEnable = "connectivity.wifi.mlan_ap_enable";
 /** @brief MLAN AP SSID Prefix*/
-const char* kWiFiMLANAPSSIDPrefix = "connectivity.wifi.mlan_ap_ssid_prefix";
+const char* kWiFiMlanAPSSIDPrefix = "connectivity.wifi.mlan_ap_ssid_prefix";
 /** @brief MLAN AP Password*/
-const char* kWiFiMLANAPPassword = "connectivity.wifi.mlan_ap_password";
+const char* kWiFiMlanAPPassword = "connectivity.wifi.mlan_ap_password";
 /** @brief MLAN AP HW mode*/
-const char* kWiFiMLANAPHWMode = "connectivity.wifi.mlan_ap_hw_mode";
+const char* kWiFiMlanAPHWMode = "connectivity.wifi.mlan_ap_hw_mode";
 /** @brief MLAN AP channel*/
-const char* kWiFiMLANAPChannel = "connectivity.wifi.mlan_ap_channel";
+const char* kWiFiMlanAPChannel = "connectivity.wifi.mlan_ap_channel";
 /** @brief MLAN AP HT Capability*/
-const char* kWiFiMLANAPHTCapability = "connectivity.wifi.mlan_ap_ht_capab";
+const char* kWiFiMlanAPHTCapability = "connectivity.wifi.mlan_ap_ht_capab";
 /** @brief MLAN AP Beacon Interval (in ms)*/
-const char* kWiFiMLANAPBeaconInterval = "connectivity.wifi.mlan_ap_beacon_interval";
+const char* kWiFiMlanAPBeaconInterval = "connectivity.wifi.mlan_ap_beacon_interval";
 /** @brief MLAN AP Country Code*/
-const char* kWiFiMLANAPCountryCode = "connectivity.wifi.mlan_ap_country_code";
+const char* kWiFiMlanAPCountryCode = "connectivity.wifi.mlan_ap_country_code";
 /** @brief MLAN AP DTIM Period*/
-const char* kWiFiMLANAPDTIMPeriod = "connectivity.wifi.mlan_ap_dtim_period";
+const char* kWiFiMlanAPDTIMPeriod = "connectivity.wifi.mlan_ap_dtim_period";
 /** @brief MLAN AP IEEE 802.11ac enable*/
-const char* kWiFiMLANAP80211acEnable = "connectivity.wifi.mlan_ap_ieee80211ac";
+const char* kWiFiMlanAP80211acEnable = "connectivity.wifi.mlan_ap_ieee80211ac";
 /** @brief MLAN AP IEEE 802.11n enable*/
-const char* kWiFiMLANAP80211nEnable = "connectivity.wifi.mlan_ap_ieee80211n";
+const char* kWiFiMlanAP80211nEnable = "connectivity.wifi.mlan_ap_ieee80211n";
 /** @brief MLAN AP IEEE 802.11h enable*/
-const char* kWiFiMLANAP80211hEnable = "connectivity.wifi.mlan_ap_ieee80211h";
+const char* kWiFiMlanAP80211hEnable = "connectivity.wifi.mlan_ap_ieee80211h";
 /** @brief MLAN AP IEEE 802.11d enable*/
-const char* kWiFiMLANAP80211dEnable = "connectivity.wifi.mlan_ap_ieee80211d";
+const char* kWiFiMlanAP80211dEnable = "connectivity.wifi.mlan_ap_ieee80211d";
 /** @brief MLAN AP WMM Enable*/
-const char* kWiFiMLANAPWMMEnable = "connectivity.wifi.mlan_ap_wmm_enable";
+const char* kWiFiMlanAPWMMEnable = "connectivity.wifi.mlan_ap_wmm_enable";
 /** @brief MLAN AP maximum number of stations*/
-const char* kWiFiMLANAPMaxNumStations = "connectivity.wifi.mlan_ap_max_num_sta";
+const char* kWiFiMlanAPMaxNumStations = "connectivity.wifi.mlan_ap_max_num_sta";
 /** @brief MLAN AP max Tx power(in dBm)*/
-const char* kWiFiMLANAPMaxTxPower = "connectivity.wifi.mlan_ap_tx_power";
+const char* kWiFiMlanAPMaxTxPower = "connectivity.wifi.mlan_ap_tx_power";
 /** @brief MLAN AP Ignore broadcast SSID*/
-const char* kWiFiMLANAPIgnoreBroadcastSSID = "connectivity.wifi.mlan_ap_ignore_broadcast_ssid";
+const char* kWiFiMlanAPIgnoreBroadcastSSID = "connectivity.wifi.mlan_ap_ignore_broadcast_ssid";
 
+/** @brief Onboarding complete timeout (in seconds)*/
+const char* kWiFiOnboardingCompleteTimeout = "connectivity.wifi.onboarding_complete_timeout";
 /** @brief STA Connect Timeout (in seconds)*/
 const char* kWiFiSTAConnectTimeout = "connectivity.wifi.sta_connect_timeout";
-/** @brief STA Home-AP auto connect*/
-const char* kWiFiSTAHomeAPAutoConnect = "connectivity.wifi.sta_home_ap_auto_connect";
-
 /** @brief MLAN AP gateway address*/
-const char* kWiFiMLANAPGatewayAddr = "connectivity.wifi.mlan_ap_gateway_address";
+const char* kWiFiMlanAPGatewayAddr = "connectivity.wifi.mlan_ap_gateway_address";
 /** @brief MLAN AP netmask*/
-const char* kWiFiMLANAPNetmask = "connectivity.wifi.mlan_ap_netmask";
+const char* kWiFiMlanAPNetmask = "connectivity.wifi.mlan_ap_netmask";
 /** @brief MLAN AP DHCP start address*/
-const char* kWiFiMLANAPDHCPStartAddress = "connectivity.wifi.mlan_ap_dhcp_start_address";
+const char* kWiFiMlanAPDHCPStartAddress = "connectivity.wifi.mlan_ap_dhcp_start_address";
 /** @brief MLAN AP DHCP end address*/
-const char* kWiFiMLANAPDHCPEndAddress = "connectivity.wifi.mlan_ap_dhcp_end_address";
+const char* kWiFiMlanAPDHCPEndAddress = "connectivity.wifi.mlan_ap_dhcp_end_address";
 /** @brief MLAN AP DHCP lease time*/
-const char* kWiFiMLANAPDHCPLeaseTime = "connectivity.wifi.mlan_ap_dhcp_lease_time";
-
+const char* kWiFiMlanAPDHCPLeaseTime = "connectivity.wifi.mlan_ap_dhcp_lease_time";
 /** @brief Wi-Fi Onboarded internal status*/
 const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";
-/** @brief Wi-Fi STA Home-AP connected internal status*/
-const char* kWiFiSTAHomeAPConnected = "connectivity.states.wifi_sta_home_ap_connected";
-/** @brief Wi-Fi STA MLAN lead internal status*/
-const char* kWiFiMLANLead = "connectivity.states.wifi_mlan_lead";
-
+/** @brief Wi-Fi MLAN internal status*/
+const char* kWiFiMlanState = "connectivity.states.wifi_mlan_state";
 /** @brief Path of wpa_supplicant conf file*/
 const char* kWpaSupplicantConfFile = "/etc/misc/wifi/wpa_supplicant.conf";
 

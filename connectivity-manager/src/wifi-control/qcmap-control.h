@@ -144,12 +144,6 @@ class QCMAPControl final {
     bool setNATTypeToPortRestricted();
 
     /**
-     * @brief Enable/disable QCMAP asynchronous connect events
-     * @returns none
-     */
-    void enableQCMAPConnectEvents(bool enable);
-
-    /**
      * @brief SetLANConfig
      * @returns true if LAN configuration is successful, else returns false
      */

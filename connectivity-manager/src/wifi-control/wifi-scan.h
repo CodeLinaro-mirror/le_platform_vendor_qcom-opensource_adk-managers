@@ -57,9 +57,9 @@ struct ScanInfo {
  * @brief Perform Wi-Fi scan
  * @param[in] interface Interface to be used for performing the scan.
  * @param[in] scanList  Pointer to return the scan list.
- * @returns 0 if scan is successful, else returns 1.
+ * @returns True if scan is successful, else returns false.
  */
-int performWiFiScan(const char *interface, std::vector<ScanInfo> *scanList);
+bool performWiFiScan(const char *interface, std::vector<ScanInfo> *scanList);
 
 /**
  * @brief Print the Wi-Fi scan list

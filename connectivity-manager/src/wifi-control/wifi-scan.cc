@@ -459,25 +459,25 @@ static void printJsonScanlist(const std::vector<ScanInfo> &scanList) {
 }
 
 // Perform Wi-Fi scan
-int performWiFiScan(const char *interfaceName,
+bool performWiFiScan(const char *interfaceName,
     std::vector<ScanInfo> *scanList) {
   unsigned int index = if_nametoindex(interfaceName);
 
   if (index == 0) {
     ADK_LOG_ERROR("Error getting interface index for %s: %d-%s", interfaceName,
         errno, strerror(errno));
-    return 1;
+    return false;
   }
 
   nl_sock *sock = nl_socket_alloc();
   if (!sock) {
     ADK_LOG_ERROR("[main] create socket failed");
-    return 1;
+    return false;
   }
   performScan(sock, index, scanList);
 
   nl_socket_free(sock);
-  return 0;
+  return true;
 }
 
 // Print scan results

@@ -46,7 +46,6 @@ struct adk::QCMAPControl::Private {
   // QCMAP Client object
   QCMAP_Client *qcmap_client;
   std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> wifi_control_queue;
-  bool sendQCMAPConnectEvents;
 };
 
 adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
@@ -64,8 +63,7 @@ adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCo
                       unsigned int, void *, unsigned int, void *)>::cb);
 
   data_->qcmap_client = new QCMAP_Client(call_back);
-  data_->wifi_control_queue = queue;
-  data_->sendQCMAPConnectEvents = true;
+  data_->wifi_control_queue = queue;;
   registerWlanInd(true);
 }
 
@@ -144,25 +142,19 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
       if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_CONNECTED_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Connected");
 
-        //  Forward the connect event only when wifi-control is expecting it
-        if (data_->sendQCMAPConnectEvents) {
-          ConnectivityCommand connectivity_command;
-          connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_CONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
-        } else {
-          ADK_LOG_DEBUG("QCMAPControl::connect event is not forwarded");
-        }
+        //  Forward the connected indication to Wi-Fi control
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_CONNECTED;
+        data_->wifi_control_queue->add(connectivity_command);
+
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DISCONNECTED_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Disconnected");
 
-        //  Forward the disconnect event only when wifi-control is expecting it
-        if (data_->sendQCMAPConnectEvents) {
-          ConnectivityCommand connectivity_command;
-          connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
-        } else {
-          ADK_LOG_DEBUG("QCMAPControl::disconnect event is not forwarded");
-        }
+        //  Forward the disconnected indication to Wi-Fi control
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED;
+        data_->wifi_control_queue->add(connectivity_command);
+
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_ASSOCIATION_FAIL_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Association Failed");
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DHCP_IP_ASSIGNMENT_FAIL_V01) {
@@ -236,12 +228,6 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         } else {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Disconnected");
           connectivity_command.command = CONNECTIVITY_ETHERNET_DISCONNECTED;
-        }
-        //  Forward the event only when wifi-control is expecting it
-        if (data_->sendQCMAPConnectEvents) {
-          data_->wifi_control_queue->add(connectivity_command);
-        } else {
-          ADK_LOG_DEBUG("QCMAPControl::ethernet event is not forwarded");
         }
       }
       break;
@@ -465,7 +451,3 @@ bool adk::QCMAPControl::activateLAN() {
   return result;
 }
 
-void adk::QCMAPControl::enableQCMAPConnectEvents(bool enable) {
-  ADK_LOG_ERROR("QCMAPControl::enableQCMAPConnectEvents(): %d", enable);
-  data_->sendQCMAPConnectEvents = enable;
-}

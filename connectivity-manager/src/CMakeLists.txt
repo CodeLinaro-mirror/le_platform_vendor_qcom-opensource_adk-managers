@@ -55,10 +55,12 @@ add_executable (
   
   main.cc
   connectivity-manager.cc
+  network-state-machine/network-state-machine.cc
   wifi-control/wifi-control.cc
   wifi-control/qcmap-control.cc
   wifi-control/wifi-scan.cc
   coex-control/coex-control.cc
+  utils/timer.cc
   utils/utils.cc
 )
 

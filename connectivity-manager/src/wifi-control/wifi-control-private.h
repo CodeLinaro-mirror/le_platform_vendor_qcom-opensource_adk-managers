@@ -1,0 +1,546 @@
+/*
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_WIFI_CONTROL_PRIVATE_H_
+#define CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_WIFI_CONTROL_PRIVATE_H_
+
+#include "adk/message-service/adk-message-service.h"
+#include "wifi-control.h"
+#include "connectivity-manager.h"
+#include "connectivity-queue.h"
+#include "qcmap-control.h"
+#include "utils/utils.h"
+#include "network-state-machine/network-state-machine.h"
+#include "wifi-scan.h"
+#include "utils/timer.h"
+
+#include <adk/config/config.h>
+#include <memory>
+
+using adk::config::Config;
+using adk::msg::AdkMessage;
+using adk::msg::AdkMessageService;
+
+/**
+ * @class WiFiControl
+ * @brief Class containing the Wi-Fi control functionality.
+ * Handles the ADK commands received over the message queue
+ * from the connectivity manager and emits the appropriate status signals
+ * on the ADK IPC bus.
+ */
+namespace adk {
+namespace connectivity {
+namespace wifi {
+
+//  Private data structure for Wi-Fi Control
+class WiFiControl::Private {
+ public:
+  Private(AdkMessageService *connectivity,
+          std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+      : message_service_(connectivity),
+        connectivity_queue(queue)
+      {}
+  // Connectivity queue over which the Wifi control receives Messages from
+  // Connectivity Manager
+  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
+
+  // Message listener thread for processing commands from the connectivity queue
+  std::thread rx_thread_;
+
+  //  Connectivity Manager object for sending status signals
+  AdkMessageService *message_service_;
+
+  //  QCMAP Control object
+  std::unique_ptr<QCMAPControl> qcmap_control_;
+
+  // Database config file handlers
+  std::unique_ptr<Config> connectivity_wifi_config_;
+  std::unique_ptr<Config> device_config_;
+  std::unique_ptr<Config> connectivity_states_config_;
+
+  //  Connect timeout - how long to wait for STA connect indication (default
+  //  setting)
+  int sta_connect_timeout_sec_ = 15;
+
+  //  Onboarding complete timeout - how long to wait for mobile-app/peer device
+  //  to complete the onboarding process
+  int onboading_complete_timeout_sec_ = 60;
+
+  ConnectivityCommand received_command_;
+
+  // Network state machine handler
+  std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> state_machine_;
+
+  // Timer task handler for Wi-Fi control
+  std::shared_ptr<Timer::Task> timer_task_;
+
+  /**
+   * @fn ControlRXThread
+   * @brief Wi-Fi control receive thread (for ADK-IPC messages)
+   * @returns none
+   */
+  void ControlRXThread();
+
+  /**
+   * @fn PerformDisable
+   * @brief Disable Wi-Fi by invoking QCMAP API
+   * @returns true if Wi-Fi is disabled, else returns false
+   */
+  bool PerformDisable();
+
+  /**
+   * @fn PerformOnboarding
+   * @brief Start Wi-Fi onboarding
+   * @returns true if Wi-Fi onboarding is started, else returns false
+   */
+  bool PerformOnboarding();
+
+  /**
+   * @fn StaConnectedIndWaitTimeout
+   * @brief Timeout handler for Wi-Fi (STA mode) connection indication
+   * @returns none
+   */
+  void StaConnectedIndWaitTimeout();
+
+  /**
+   * @fn OnboardingCompleteTimeout
+   * @brief Timeout handler for Wi-Fi complete onboarding message
+   * @returns none
+   */
+  void OnboardingCompleteTimeout();
+
+  /**
+   * @fn PerformSetHomeStaMlanApMode
+   * @brief Set Wi-Fi STA (for home-AP) and AP mode
+   * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
+   */
+  bool PerformSetHomeStaMlanApMode();
+
+  /**
+   * @fn PerformSetHomeStaMode
+   * @brief Set Wi-Fi STA (for home-AP)
+   * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
+   */
+  bool PerformSetHomeStaMode();
+
+  /**
+   * @fn StartStaReconnectToHomeAP
+   * @brief Reconnect to home-AP (STA mode re-connection)
+   * @returns True if Wi-Fi re-connection is started successfully, else false
+   */
+  bool StartStaReconnectToHomeAP();
+
+  /**
+   * @fn PerformSetMlanSlaveMode
+   * @brief Set MLAN slave mode for reconnection to MLAN AP
+   * @returns True if Wi-Fi re-connection is started successfully, else false
+   */
+  bool PerformSetMlanSlaveMode();
+
+  /**
+   * @fn PerformWaitingForOnboardCompleteMessage
+   * @brief Start timer for waiting for onboard complete message
+   * @returns None
+   */
+  void PerformWaitingForOnboardCompleteMessage();
+
+  /**
+   * @fn ResetControlTimer
+   * @brief Reset Wi-Fi control timer
+   * @returns None
+   */
+  void ResetControlTimer();
+
+  /**
+   * @fn SetEnableState
+   * @brief Set Wi-Fi enable state in config file
+   * @param state input state
+   * @returns True if updating config file is successful, else returns false
+   */
+  bool SetEnableState(const bool state);
+
+  /**
+   * @fn SetOnboardState
+   * @brief Set Wi-Fi onboarded state in config file
+   * @param state input state
+   * @returns True if updating config file is successful, else returns false
+   */
+  bool SetOnboardState(const bool state);
+
+  /**
+   * @fn UpdateOnboardAPConfig
+   * @brief Set Wi-Fi onboard AP configuration in /etc/misc/wifi/ files
+   * @param sta_mode_active flag to keep sta mode
+   * @returns True if updating config file is successful, else returns false
+   */
+  bool UpdateOnboardAPConfig(const bool sta_mode_active);
+
+  /**
+   * @fn UpdateMlanAPConfig
+   * @brief Set Wi-Fi MLAN AP configuration in /etc/misc/wifi/ files
+   * @returns True if updating config file is successful, else returns false
+   */
+  bool UpdateMlanAPConfig();
+
+  /**
+   * @fn UpdateMlanAPTxPower
+   * @brief Update Wi-Fi Tx power for MLAN AP
+   * @returns True if updating config file is successful, else returns false
+   */
+  bool UpdateMlanAPTxPower();
+
+  /**
+   * @fn SendEnableStatus
+   * @brief Send Wi-Fi enable status message in ADK-IPC bus
+   * @param status enable status in the message
+   * @returns None
+   */
+  void SendEnableStatus(const bool status);
+
+  /**
+   * @fn SendDisableStatus
+   * @brief Send Wi-Fi disable status message in ADK-IPC bus
+   * @param status disable status in the message
+   * @returns None
+   */
+  void SendDisableStatus(const bool status);
+
+  /**
+   * @fn SendConnectStatus
+   * @brief Send Wi-Fi connect status message in ADK-IPC bus
+   * @param status connection status in the message
+   * @param ssid SSID (of remote-AP) of the Wi-Fi connection
+   * @returns None
+   */
+  void SendConnectStatus(const bool status, const std::string &ssid);
+
+  /**
+   * @fn SendConnectingStatus
+   * @brief Send Wi-Fi connecting status message in ADK-IPC bus
+   * @param ssid SSID (of remote-AP) of the Wi-Fi connection
+   * @returns None
+   */
+  void SendConnectingStatus(const std::string &ssid);
+
+  /**
+   * @fn SendOnboardingStatus
+   * @brief Send Wi-Fi onboarding status message in ADK-IPC bus
+   * @param status status in the message
+   * @returns None
+   */
+  void SendOnboardingStatus(const bool status);
+
+  /**
+   * @fn SendOnboardStatus
+   * @brief Send Wi-Fi onboard status message in ADK-IPC bus
+   * @param status status in the message
+   * @param ssid SSID (of remote-AP) of the Wi-Fi connection
+   * @returns None
+   */
+  void SendOnboardStatus(const bool status, const std::string &ssid);
+
+  /**
+   * @fn SendScanResults
+   * @brief Send Wi-Fi onboard status message in ADK-IPC bus
+   * @param status status in the message
+   * @param scanList Wi-Fi scan list
+   * @returns None
+   */
+  void SendScanResults(const bool status,
+                       const std::vector<ScanInfo> &scanList);
+
+  /**
+   * @fn SendEthernetConnected
+   * @brief Send Wi-Fi ethernet connected status message in ADK-IPC bus
+   * @returns None
+   */
+  void SendEthernetConnected();
+
+  /**
+   * @fn SendEthernetDisconnected
+   * @brief Send Wi-Fi ethernet disconnected status message in ADK-IPC bus
+   * @returns None
+   */
+  void SendEthernetDisconnected();
+
+  /**
+   * @fn BackupHomeWPASupplicantConf
+   * @brief Take a back-up of the wpa_supplicant conf file for home-AP connection
+   * @returns None
+   */
+  bool BackupHomeWPASupplicantConf();
+
+  /**
+   * @fn RestoreHomeWPASupplicantConf
+   * @brief Restore the backed-up wpa_supplicant conf file for home-AP connection
+   * @returns None
+   */
+  bool RestoreHomeWPASupplicantConf();
+
+  /**
+   * @fn BackupMlanWPASupplicantConf
+   * @brief Take a back-up of the wpa_supplicant conf file for MLAN connection
+   * @returns None
+   */
+  bool BackupMlanWPASupplicantConf();
+
+  /**
+   * @fn RestoreMlanWPASupplicantConf
+   * @brief Restore the backed-up wpa_supplicant conf file for MLAN connection
+   * @returns None
+   */
+  bool RestoreMlanWPASupplicantConf();
+
+  /**
+   * @fn StaConnecting
+   * @brief STA mode Connecting
+   * @returns None
+   */
+  void StaConnecting();
+
+  /**
+   * @fn StaConnectGetCommonParams
+   * @brief Get the common parameters from a Wi-Fi connect ADK-IPC message
+   * @param input_data Input ADK-IPC message
+   * @param ssid Pointer to return the SSID from the ADK-IPC message
+   * @param passphrase Pointer to return the password in the ADK-IPC message
+   * @returns true if mandatory parameters are found, else returns false
+   */
+  bool StaConnectGetCommonParams(
+      adk::msg::AdkMessage input_data, std::string *ssid,
+      std::string *passphrase);
+
+  /**
+   * @fn StaConnect
+   * @brief STA Connect
+   * @param ssid SSID of the remote-AP
+   * @param password Password of the remote-AP
+   * @param connect_with_wps_router Flag for establishing a WPS connection
+   * @returns true if connection is initiated successfully, else false
+   */
+  bool StaConnect(const std::string &ssid,
+                  const std::string &password,
+                  bool  connect_with_wps_router);
+
+  /**
+   * @fn SendMlanStartOnboardingStatus
+   * @brief Send MLAN onboarding start message in ADK-IPC bus
+   * @param status status of the onboarding start message
+   * @param ssid SSID of the remote-AP for MLAN onboarding
+   * @returns None
+   */
+  void SendMlanStartOnboardingStatus(const bool status,
+                                     const std::string &ssid);
+
+  /**
+   * @fn SendMlanStopOnboardingStatus
+   * @brief Send MLAN onboarding stop message in ADK-IPC bus
+   * @param status status of the onboarding stop message
+   * @returns None
+   */
+  void SendMlanStopOnboardingStatus(const bool status);
+
+  /**
+   * @fn SendMlanStartLeadStatus
+   * @brief Send MLAN lead status in ADK-IPC bus
+   * @param status status of the MLAN lead status message
+   * @param mlan_ap_ssid MLAN AP SSID
+   * @param mlan_ap_password MLAN AP password
+   * @returns None
+   */
+  void SendMlanStartLeadStatus(const bool status,
+                               const std::string &mlan_ap_ssid,
+                               const std::string &mlan_ap_password);
+
+  /**
+   * @fn GetEnableState
+   * @brief Get Wi-Fi enable state from the ADK config file
+   * @param state Pointer to return the Wi-Fi enable state
+   * @returns True if config file is read successfully, else returns false
+   */
+  bool GetEnableState(bool *state);
+
+  /**
+   * @fn GetOnboardState
+   * @brief Get Wi-Fi onboarded state from the ADK config file
+   * @param state Pointer to return the Wi-Fi onboarded state
+   * @returns True if config file is read successfully, else returns false
+   */
+  bool GetOnboardState(bool *state);
+
+  /**
+   * @fn GetMlanAPCredentials
+   * @brief Get Wi-Fi MLAN AP credentials from the ADK config file
+   * @param ret_ssid Pointer to return the SSID of the MLAN AP
+   * @param ret_password Pointer to return the password of the MLAN AP
+   * @returns True if config file is read successfully, else returns false
+   */
+  bool GetMlanAPCredentials(std::string *ret_ssid,
+                            std::string *ret_password);
+
+  /**
+   * @fn SendMlanAPGetCredentialsStatus
+   * @brief Send Wi-Fi MLAN AP credentials in ADK-IPC bus
+   * @param status status variable in the ADK-IPC message
+   * @param mlan_ap_ssid MLAN AP SSID
+   * @param mlan_ap_password MLAN AP password
+   * @returns True if sending message is successful, else returns false
+   */
+  void SendMlanAPGetCredentialsStatus(const bool status,
+                                      const std::string &mlan_ap_ssid,
+                                      const std::string &mlan_ap_password);
+
+  /**
+   * @fn SendMlanStopStatus
+   * @brief Send Wi-Fi MLAN stop status message in ADK-PC
+   * @param status status variable in the ADK-IPC message
+   * @returns None
+   */
+  void SendMlanStopStatus(const bool status);
+
+  /**
+   * @fn SendMlanStartSlaveStatus
+   * @brief Send Wi-Fi MLAN start status message in ADK-PC
+   * @param status status variable in the ADK-IPC message
+   * @param ssid SSID of MLAN slave
+   * @returns None
+   */
+  void SendMlanStartSlaveStatus(const bool status, const std::string &ssid);
+
+  /**
+   * @fn SendMlanStopSlaveStatus
+   * @brief Send Wi-Fi MLAN stop slave status message in ADK-PC
+   * @param status status variable in the ADK-IPC message
+   * @returns None
+   */
+  void SendMlanStopSlaveStatus(const bool status);
+
+  /**
+   * @fn GetStaConnectionSSID
+   * @brief Get the STA mode connection SSID (of remote-AP) from wpa_supplicant file
+   * @param ssid_ptr Pointer to return the SSID
+   * @returns if SSID is read successfully from wpa_supplicant conf file
+   */
+  bool GetStaConnectionSSID(std::string *ssid_ptr);
+
+  /**
+   * @fn Activate
+   * @brief Activate Wi-Fi after changing modes
+   * @returns if activate is successful, else returns false
+   */
+  bool Activate(void);
+
+  /**
+   * @fn SetMlanState
+   * @brief Set MLAN state in ADK configuration file
+   * @param state MLAN state value to be written
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanState(const MlanState state);
+
+  /**
+   * @fn GetMlanState
+   * @brief Get MLAN state from ADK configuration file
+   * @param state Ponter to return the MLAN state
+   * @returns if reading config file is successful, else returns false
+   */
+  bool GetMlanState(MlanState *state);
+
+  /**
+   * @fn UpdateAPLANConfiguration
+   * @brief Update Wi-Fi network configuration by invoking QCMAP API
+   * @returns if updating network config is successful, else returns false
+   */
+  bool UpdateAPLANConfiguration();
+
+  /**
+   * @fn GetMlanAPGatewayIPAddr
+   * @brief Get MLAN AP gateway IP address from ADK config file
+   * @ap_gateway_addr Pointer to return the IP address
+   * @returns if reading config is successful, else returns false
+   */
+  bool GetMlanAPGatewayIPAddr(std::string *ap_gateway_addr);
+
+  /**
+   * @fn GetMlanAPNetmask
+   * @brief Get MLAN AP netmask address from ADK config file
+   * @ap_netmask Pointer to return the netmask
+   * @returns if reading config is successful, else returns false
+   */
+  bool GetMlanAPNetmask(std::string *ap_netmask);
+
+  /**
+   * @fn GetMlanDHCPStartAddr
+   * @brief Get MLAN DHCP start address from ADK config file
+   * @ap_dhcp_start_addr Pointer to return the DHCP start address
+   * @returns if reading config is successful, else returns false
+   */
+  bool GetMlanDHCPStartAddr(std::string *ap_dhcp_start_addr);
+
+  /**
+   * @fn GetMlanDHCPEndAddr
+   * @brief Get MLAN DHCP start address from ADK config file
+   * @ap_dhcp_end_addr Pointer to return the DHCP end address
+   * @returns if reading config is successful, else returns false
+   */
+  bool GetMlanDHCPEndAddr(std::string *ap_dhcp_end_addr);
+
+  /**
+   * @fn GetMlanDHCPLeaseTime
+   * @brief Get MLAN DHCP lease time from ADK config file
+   * @ap_dhcp_lease_time Pointer to return the DHCP lease time
+   * @returns if reading config is successful, else returns false
+   */
+  bool GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time);
+
+  /**
+   * @fn UpdateWPASupplicantConfFile
+   * @brief Update wpa_supplicant conf file with the input parameters
+   * @ssid SSID (of remote-AP) value to be written into wpa_supplicant_conf file
+   * @password Password (of remote-AP) value to be written into wpa_supplicant_conf file
+   * @returns if updating is successful, else returns false
+   */
+  bool UpdateWPASupplicantConfFile(const std::string &ssid,
+                                   const std::string &password);
+
+  /**
+   * @fn EscapeForShell
+   * @brief Remove special\escape characters for system cmd execution
+   * @param user_input Input string for processing (removing the special characters)
+   * @returns None
+   */
+  //  Escape the special\escape characters for system cmd execution
+  void EscapeForShell(std::string &user_input);
+
+};
+
+}  // wifi
+}  // namespace connectivity
+}  // namespace adk
+#endif  // CONNECTIVITY_MANAGER_SRC_WIFI_CONTROL_WIFI_CONTROL_PRIVATE_H_
