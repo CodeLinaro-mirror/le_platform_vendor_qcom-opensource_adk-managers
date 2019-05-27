@@ -33,8 +33,9 @@
 #include "device-controller.h"
 
 ARMLoopback::ARMLoopback(
+    adk::audiomanager::IAudioManager &audio_manager,
     DeviceController &device_controller)
-    : device_controller_(device_controller) {
+    : audio_manager_(audio_manager), device_controller_(device_controller) {
     sd_bus_open_system(&bus_);
     int r = sd_bus_request_name(bus_, "com.qualcomm.qti.adk.audiomanager.devicecontroller.arm", 0);
     if (r < 0) {
@@ -67,6 +68,10 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         if (!(pa_bt_dev_name == "")) {
             std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music";
             pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this));
+            //Post the delay update event
+            std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+            msg->data.delay_update.delay = 1800;
+            audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::DelayUpdate, msg);
         }
     } else if (src_name == "hdmi-in") {
         r = sd_bus_call_method(bus_,

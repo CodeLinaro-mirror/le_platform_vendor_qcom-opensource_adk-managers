@@ -42,12 +42,13 @@
 #include <list>
 #include <string>
 #include "adk/mediaplayer.h"
+#include "audio-manager.h"
 
 class DeviceController;
 
 class ARMLoopback {
  public:
-    ARMLoopback(DeviceController &device_controller);
+    ARMLoopback(adk::audiomanager::IAudioManager &audio_manager, DeviceController &device_controller);
     ~ARMLoopback();
     void CreateLoopback(std::string src, std::list<std::string> &snk_names);
     void TeardownLoopback();
@@ -55,6 +56,7 @@ class ARMLoopback {
     void ModuleRemoved(uint32_t id);
 
  private:
+    adk::audiomanager::IAudioManager &audio_manager_;
     DeviceController &device_controller_;
     int loopback_id_ = PA_INVALID_INDEX;
     sd_bus *bus_ = NULL;

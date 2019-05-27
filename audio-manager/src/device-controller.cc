@@ -61,7 +61,7 @@ DeviceController::DeviceController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager)
     , io_event_handler_(audio_manager, *this)
-    , arm_loopback_(*this)
+    , arm_loopback_(audio_manager, *this)
     , dsp_loopback_(*this) {
 }
 
