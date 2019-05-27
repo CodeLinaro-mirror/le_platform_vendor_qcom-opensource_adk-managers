@@ -60,6 +60,10 @@ const char *const BT_INTF_PROP_CHANGED_MATCH =
     "interface='org.freedesktop.DBus.Properties',"
     "member='PropertiesChanged'";
 
+const char *const MPRIS_INTF_PROP_CHANGED_MATCH =
+    "type='signal',path='/org/mpris/MediaPlayer2',"
+    "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'";
+
 const char *const AVRCPCT_SERVICE_SUFFIX = "am_a2dp_sink";
 
 const char *const MPRIS_PLAYER_SEEKED_MATCH =
@@ -69,11 +73,6 @@ const char *const MPRIS_PLAYER_SEEKED_MATCH =
 const char *const UUID_A2DP[2] = {
     "0000110a-0000-1000-8000-00805f9b34fb",
     "0000110b-0000-1000-8000-00805f9b34fb"};  // SRC,SNK
-
-static std::string str_prop_status;
-static int int_prop_status;
-static double double_prop_status;
-static int64_t int64_prop_status;
 
 template <typename T>
 int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
@@ -363,6 +362,11 @@ void BtControl::Init(sd_bus *sys_bus) {
                 "err: %s",
                 strerror(-r));
         }
+
+        r = sd_bus_add_match(sdbus_, NULL, MPRIS_INTF_PROP_CHANGED_MATCH, mpris_properties_changed_cb, this);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to add match for MPRIS PropertiesChanged\n");
+        }
     }
 
     auto player_changed_event_handler = std::bind(
@@ -420,10 +424,10 @@ void BtControl::Init(sd_bus *sys_bus) {
             std::bind(std::mem_fn(&BtControl::OnSystemVolumeUpdated), this, std::placeholders::_1));
         player_->SetOnMuteUpdatedCb(
             std::bind(std::mem_fn(&BtControl::OnSystemMuteStatusUpdated), this, std::placeholders::_1));
+        player_->SetOnRateChangeRequestCallback(
+            std::bind(std::mem_fn(&BtControl::OnPlaybackRateUpdateRequest), this, std::placeholders::_1));
+        player_->SetSupportedRateRange(-5.0, 5.0);
     }
-
-    prop_change_notif_thread_ = std::move(
-        std::thread(&BtControl::EmitMPRISPlayerPropChangedSignal, this));
 
     InitBluezIntfChangeHandlers();
     GetSelectedSinks();
@@ -440,12 +444,6 @@ void BtControl::Deinit() {
     if (adapter1_state_) {
         UnregisterMPRISObject();
     }
-
-    run_prop_notif_thread_ = false;
-    mpris_player_prop_updated_ = true;
-    emit_mpris_prop_cv_.notify_one();
-    if (prop_change_notif_thread_.joinable())
-        prop_change_notif_thread_.join();
 }
 
 void BtControl::HandlePowerOn() {
@@ -478,6 +476,14 @@ void BtControl::UpdateActivePlayerEvent(
     active_mpris_player_ = msg->data.player_changed.unique_name;
     ADK_LOG_INFO(LOGTAG "Player changed new player is : %s : uniquename: %s",
         msg->data.player_changed.player_name, active_mpris_player_.c_str());
+
+    if (!active_mpris_player_.empty()) {
+        int r = sd_bus_call_method_async(sdbus_, NULL, active_mpris_player_.c_str(),
+            MPRIS_PLAYER_PATH, "org.freedesktop.DBus.Properties", "GetAll",
+            active_player_get_all_cb, this, "s",
+            MPRIS_PLAYER_INTF);
+    }
+    ADK_LOG_DEBUG(LOGTAG "EXIT %s", __func__);
 }
 
 void BtControl::HandleBtSourceMuteEvent(
@@ -503,7 +509,6 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
 
     if ((strcmp(interface, BLUEZ_MEDIAPLAYER1_INTF) == 0)
         || (strcmp(interface, BLUEZ_MEDIACONTROL1_INTF) == 0)
-        || (strcmp(interface, MPRIS_PLAYER_INTF) == 0)
         || (strcmp(interface, BLUEZ_DEVICE1_INTF) == 0)
         || (strcmp(interface, BLUEZ_MEDIATRANSPORT1_INTF) == 0)) {
         const char *contents = NULL;
@@ -607,13 +612,6 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         }
                         btctrl->BluezInterfaceUpdated();
                     }
-                } else if (0 == strcmp(interface, MPRIS_PLAYER_INTF)) {
-                    //Emit properties changed signal if mpris player
-                    std::lock_guard<std::mutex> lk(
-                        btctrl->emit_mpris_prop_mutex_);
-                    btctrl->mpris_player_prop_updated_ = true;
-                    btctrl->updated_mrpis_property_ = name;
-                    btctrl->emit_mpris_prop_cv_.notify_one();
                 } else if (0 == strcmp(interface, BLUEZ_DEVICE1_INTF)) {
                     if (name.compare("Connected") == 0) {
                         int connected = 0;
@@ -1017,7 +1015,7 @@ void BtControl::OnPrevious() {
 }
 
 void BtControl::RegisterMPRISObject() {  //Should happen only on Adapter ON
-    ADK_LOG_DEBUG(LOGTAG "%%s", __func__);
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     if (sys_bus_) {
         // The mpris root vtable object, implements the org.mpris.MediaPlayer2 intf
@@ -1151,7 +1149,7 @@ void BtControl::RegisterMPRISObject() {  //Should happen only on Adapter ON
                         break;
                     }
 
-                    res = BtControl::append_default_mpris_properties(msg);
+                    res = append_default_mpris_properties(msg);
                     if (res < 0) {
                         ADK_LOG_ERROR(LOGTAG
                             "Failed to append mpris properties: "
@@ -1224,40 +1222,6 @@ void BtControl::UnregisterMPRISObject() {
         sd_bus_message_unref(msg);
 }
 
-void BtControl::EmitMPRISPlayerPropChangedSignal() {
-    ADK_LOG_DEBUG(LOGTAG "%s emit thread:%ld", __func__, std::this_thread::get_id());
-
-    while (run_prop_notif_thread_) {
-        std::unique_lock<std::mutex> lk(emit_mpris_prop_mutex_);
-        mpris_player_prop_updated_ = false;
-        emit_mpris_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyUpdated, this));
-
-        //Emit properties changed signal if mpris player
-        if (!(active_mpris_player_.empty()) && sys_bus_ && mpris_player_slot_) {
-            int r = 0;
-            if (updated_mrpis_property_.empty()) {
-                r = sd_bus_emit_signal(sys_bus_, active_mpris_player_.c_str(),
-                    MPRIS_PLAYER_INTF, "Seeked", "x", seeked_position_);
-                if (r < 0)
-                    ADK_LOG_ERROR(LOGTAG "Failed to emit Seeked signal: %s",
-                        strerror(-r));
-            } else {
-                r = sd_bus_emit_properties_changed(sys_bus_, MPRIS_PLAYER_PATH,
-                    MPRIS_PLAYER_INTF, updated_mrpis_property_.c_str(), NULL);
-                if (r < 0)
-                    ADK_LOG_ERROR(LOGTAG
-                        "Failed to emit Property %s Changed signal: %s",
-                        updated_mrpis_property_.c_str(), strerror(-r));
-            }
-        }
-        ADK_LOG_DEBUG(LOGTAG "%s emitted property: %s update", __func__,
-            updated_mrpis_property_.c_str());
-        updated_mrpis_property_ = "";
-        mpris_player_prop_updated_ = false;
-    }
-    ADK_LOG_DEBUG(LOGTAG "%s exit", __func__);
-}
-
 void BtControl::PostMPRISPlaybackControlCmd(std::string command) {
     const char *cmd = command.c_str();
     ADK_LOG_DEBUG(LOGTAG "%s cmd:%s", __func__, cmd);
@@ -1281,7 +1245,7 @@ int BtControl::AppendCurrentMetadata(sd_bus_message *reply) {
     if (r < 0)
         return r;
 
-    for (auto it : track_metadata_) {
+    for (auto it : btProxyPlayerProps.trackMetadata_) {
         switch (it.first) {
             case adk::MediaPlayer::Tag::CoverArt:
                 tag = "mpris:artUrl";
@@ -1845,23 +1809,89 @@ int BtControl::bluez_mp1_intf_properties_cb(sd_bus_message *m, void *userdata,
     return 1;
 }
 
+int BtControl::mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *err) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BtControl *btctrl = static_cast<BtControl *>(userdata);
+
+    if (btctrl == nullptr)
+        return 0;
+
+    const char *name = sd_bus_message_get_sender(m);
+
+    std::string unique_name(name);
+
+    ADK_LOG_NOTICE(LOGTAG "!!!Property Changed for dbus_name = %s ActivePlayerUniqueName = %s\n", name, btctrl->active_mpris_player_.c_str());
+
+    const char *contents = NULL;
+    const char *interface = NULL;
+    char type;
+
+    int r = sd_bus_message_read_basic(m, 's', &interface);
+
+    if (strcmp(interface, "org.mpris.MediaPlayer2.Player") == 0) {
+        if ((!btctrl->active_mpris_player_.empty()) && (btctrl->mpris_player_slot_)) {
+            if (unique_name.compare(btctrl->active_mpris_player_) == 0) {
+                r = sd_bus_message_peek_type(m, &type, &contents);
+
+                if (SD_BUS_TYPE_ARRAY == type) {
+                    r = sd_bus_message_enter_container(m, type, contents);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG "array container parsing err: %s", strerror(-r));
+                        return 0;
+                    }
+
+                    for (;;) {
+                        r = sd_bus_message_peek_type(m, &type, &contents);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG "peek type parsing err: %s", strerror(-r));
+                            break;
+                        }
+                        r = sd_bus_message_enter_container(m, type, contents);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG "dict container parsing err: %s", strerror(-r));
+                            break;
+                        }
+
+                        r = sd_bus_message_read_basic(m, 's', &contents);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG "error parsing property name err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        if (r == 0)
+                            break;
+
+                        r = btctrl->parse_mpris_property(m, contents);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG "Error parsing property value: %s", strerror(-r));
+                            return 0;
+                        }
+                        r = sd_bus_emit_properties_changed(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
+                            MPRIS_PLAYER_INTF, contents, NULL);
+                        if (r < 0)
+                            ADK_LOG_ERROR(LOGTAG "Failed to emit Property %s Changed signal: %s", contents, strerror(-r));
+
+                        r = sd_bus_message_exit_container(m);
+                    }
+                    r = sd_bus_message_exit_container(m);
+                }
+            }
+        }
+    }
+
+    return 0;
+}
+
 int BtControl::property_set_cb(sd_bus_message *msg, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-    std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = true;
-
     const sd_bus_error *e = sd_bus_message_get_error(msg);
     if (e) {
         ADK_LOG_ERROR(LOGTAG "%s error %s:", __func__, e->message);
-        btctrl->property_set_status_ = -1;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
     }
-
-    btctrl->property_set_status_ = 0;
-    btctrl->mpris_player_prop_cv_.notify_one();
     return 0;
 }
 
@@ -1873,22 +1903,36 @@ int BtControl::append_default_mpris_properties(sd_bus_message *msg) {
         return r;
 
     append_mpris_property<const char *>(msg, "PlaybackStatus", "s", "stopped");
+    btProxyPlayerProps.playbackStatus_ = "stopped";
     append_mpris_property<const char *>(msg, "LoopStatus", "s", "None");
+    btProxyPlayerProps.loopStatus_ = "None";
     append_mpris_property<double>(msg, "Rate", "d", 1.0);
+    btProxyPlayerProps.rate_ = 1.0;
     append_mpris_property<int>(msg, "Shuffle", "b", 1);
+    btProxyPlayerProps.shuffle_ = 1;
 
     append_default_metadata(msg);
 
     append_mpris_property<double>(msg, "Volume", "d", 1.0);
+    btProxyPlayerProps.volume_ = 1.0;
     append_mpris_property<int64_t>(msg, "Position", "x", 0);
+    btProxyPlayerProps.position_ = 0;
     append_mpris_property<double>(msg, "MinimumRate", "d", 1.0);
+    btProxyPlayerProps.minRate_ = 1.0;
     append_mpris_property<double>(msg, "MaximumRate", "d", 1.0);
+    btProxyPlayerProps.maxRate_ = 1.0;
     append_mpris_property<int>(msg, "CanGoNext", "b", 1);
+    btProxyPlayerProps.bCanNext_ = 1;
     append_mpris_property<int>(msg, "CanGoPrevious", "b", 1);
+    btProxyPlayerProps.bCanPrev_ = 1;
     append_mpris_property<int>(msg, "CanPlay", "b", 1);
+    btProxyPlayerProps.bCanPlay_ = 1;
     append_mpris_property<int>(msg, "CanPause", "b", 1);
+    btProxyPlayerProps.bCanPause_ = 1;
     append_mpris_property<int>(msg, "CanSeek", "b", 1);
+    btProxyPlayerProps.bCanSeek_ = 1;
     append_mpris_property<int>(msg, "CanControl", "b", 1);
+    btProxyPlayerProps.bCanControl_ = 1;
 
     r = sd_bus_message_close_container(msg);
     ADK_LOG_DEBUG(LOGTAG "%s exit", __func__);
@@ -1913,21 +1957,7 @@ int BtControl::append_default_metadata(sd_bus_message *msg) {
     if (r < 0)
         return r;
 
-    append_mpris_property<const char *>(msg, "xesam:title", "s", "Title");
-    append_mpris_array_property(msg, "xesam:artist", "as", "Artist");
-    append_mpris_property<const char *>(msg, "xesam:album", "s", "Album");
-    append_mpris_array_property(msg, "xesam:genre", "as", "Genre");
-    append_mpris_property<const char *>(msg, "xesam:url", "s", "Url");
-    append_mpris_property<const char *>(msg, "mpris:artUrl", "s", "ArtUrl");
-    append_mpris_property<const char *>(msg, "xesam:audioChannels", "s",
-        "AudioChannels");
-
-    append_mpris_property<int64_t>(msg, "mpris:length", "x", 10000000);
-    append_mpris_property<int32_t>(msg, "xesam:audioBitrate", "i", 32);
-    append_mpris_property<double>(msg, "xesam:audioSampleRate", "d", 44100.0);
-
-    append_mpris_property<const char *>(msg, "mpris:trackid", "o",
-        "/TrackId/0");
+    append_mpris_property<const char *>(msg, "mpris:trackid", "o", "/TrackId/0");
 
     r = sd_bus_message_close_container(msg);
     if (r < 0)
@@ -1989,8 +2019,7 @@ int BtControl::method_stop(sd_bus_message *m, void *userdata,
 
 int BtControl::method_play(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
-    //    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    ADK_LOG_DEBUG(LOGTAG "%s thread:%ld", __func__, std::this_thread::get_id());
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
     btctrl->PostMPRISPlaybackControlCmd("Play");
@@ -2029,7 +2058,7 @@ int BtControl::method_seek(sd_bus_message *m, void *userdata,
             break;
         }
 
-        r = sd_bus_call(btctrl->sys_bus_, msg, 0, &error, NULL);
+        r = sd_bus_call(btctrl->sdbus_, msg, 0, &error, NULL);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to issue Seek method call: %s",
                 error.message);
@@ -2081,7 +2110,7 @@ int BtControl::method_set_position(sd_bus_message *m, void *userdata,
             break;
         }
 
-        r = sd_bus_call(btctrl->sys_bus_, msg, 0, &error, NULL);
+        r = sd_bus_call(btctrl->sdbus_, msg, 0, &error, NULL);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to issue SetPosition method call: %s",
                 error.message);
@@ -2132,7 +2161,7 @@ int BtControl::method_open_uri(sd_bus_message *m, void *userdata,
             break;
         }
 
-        r = sd_bus_call(btctrl->sys_bus_, msg, 0, &error, NULL);
+        r = sd_bus_call(btctrl->sdbus_, msg, 0, &error, NULL);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to issue OpenUri method call: %s",
                 error.message);
@@ -2156,6 +2185,13 @@ int BtControl::mpris_player_seeked(sd_bus_message *m, void *userdata,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
+
+    if (btctrl == nullptr)
+        return 0;
+
+    const char *name = sd_bus_message_get_sender(m);
+
+    std::string unique_name(name);
     int64_t position;
 
     int r = sd_bus_message_read_basic(m, 'x', &position);
@@ -2164,11 +2200,15 @@ int BtControl::mpris_player_seeked(sd_bus_message *m, void *userdata,
     } else {
         ADK_LOG_INFO(LOGTAG "position: %ld", position);
 
-        btctrl->seeked_position_ = position;
-        std::lock_guard<std::mutex> lk(btctrl->emit_mpris_prop_mutex_);
-        btctrl->mpris_player_prop_updated_ = true;
-        btctrl->updated_mrpis_property_ = "";
-        btctrl->emit_mpris_prop_cv_.notify_one();
+        btctrl->btProxyPlayerProps.position_ = position;
+        if ((!btctrl->active_mpris_player_.empty()) && (btctrl->mpris_player_slot_)) {
+            if (unique_name.compare(btctrl->active_mpris_player_) == 0) {
+                r = sd_bus_emit_signal(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
+                    MPRIS_PLAYER_INTF, "Seeked", "x", btctrl->btProxyPlayerProps.position_);
+                if (r < 0)
+                    ADK_LOG_ERROR(LOGTAG "Failed to emit signal: %s", strerror(-r));
+            }
+        }
     }
     return 0;
 }
@@ -2176,52 +2216,21 @@ int BtControl::mpris_player_seeked(sd_bus_message *m, void *userdata,
 int BtControl::property_get_playback_status(sd_bus *bus, const char *path,
     const char *interface, const char *property, sd_bus_message *reply,
     void *userdata, sd_bus_error *error) {
-    ADK_LOG_DEBUG(LOGTAG "%s thread:%ld", __func__, std::this_thread::get_id());
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", playback_status_get_cb,
-        btctrl, "ss", MPRIS_PLAYER_INTF, "PlaybackStatus");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue PlaybackStatus.Get async call");
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued PlaybackStatus.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    ADK_LOG_INFO(LOGTAG "%s appending playback status: %s", __func__,
-        str_prop_status.c_str());
-    return sd_bus_message_append(reply, "s", str_prop_status.c_str());
+    std::string playbackStatus = btctrl->btProxyPlayerProps.playbackStatus_;
+    return sd_bus_message_append(reply, "s", playbackStatus.c_str());
 }
 
 int BtControl::property_get_loop_status(sd_bus *bus, const char *path,
     const char *interface, const char *property, sd_bus_message *reply,
     void *userdata, sd_bus_error *error) {
-    ADK_LOG_DEBUG(LOGTAG "%s thread:%ld", __func__, std::this_thread::get_id());
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", loopstatus_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "LoopStatus");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued LoopStatus.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "s", str_prop_status.c_str());
+    std::string loopStatus = btctrl->btProxyPlayerProps.loopStatus_;
+    return sd_bus_message_append(reply, "s", loopStatus.c_str());
 }
 
 int BtControl::property_set_loop_status(sd_bus *bus, const char *path,
@@ -2231,9 +2240,6 @@ int BtControl::property_set_loop_status(sd_bus *bus, const char *path,
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
     const char *loop_status;
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
 
     int r = sd_bus_message_read(reply, "s", &loop_status);
     if (r < 0) {
@@ -2249,12 +2255,9 @@ int BtControl::property_set_loop_status(sd_bus *bus, const char *path,
         "ssv", MPRIS_PLAYER_INTF, "LoopStatus", "s", loop_status);
 
     if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus set method call %s",
-            error->message);
-        return r;
+        ADK_LOG_ERROR(LOGTAG "Failed to issue LoopStatus set method call %s", error->message);
     }
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return btctrl->property_set_status_;
+    return r;
 }
 
 int BtControl::property_get_rate(sd_bus *bus, const char *path,
@@ -2263,23 +2266,8 @@ int BtControl::property_get_rate(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", rate_get_cb, btctrl, "ss",
-        MPRIS_PLAYER_INTF, "Rate");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Rate.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued Rate.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "d", double_prop_status);
+    double rate = btctrl->btProxyPlayerProps.rate_;
+    return sd_bus_message_append(reply, "d", rate);
 }
 
 int BtControl::property_set_rate(sd_bus *bus, const char *path,
@@ -2289,9 +2277,6 @@ int BtControl::property_set_rate(sd_bus *bus, const char *path,
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
     double rate;
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
 
     int r = sd_bus_message_read(reply, "d", &rate);
     if (r < 0) {
@@ -2307,12 +2292,9 @@ int BtControl::property_set_rate(sd_bus *bus, const char *path,
         "ssv", MPRIS_PLAYER_INTF, "Rate", "d", rate);
 
     if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Rate set method call %s",
-            error->message);
-        return r;
+        ADK_LOG_ERROR(LOGTAG "Failed to issue Rate set method call %s", error->message);
     }
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return btctrl->property_set_status_;
+    return r;
 }
 
 int BtControl::property_get_shuffle(sd_bus *bus, const char *path,
@@ -2321,23 +2303,8 @@ int BtControl::property_get_shuffle(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", shuffle_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "Shuffle");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Shuffle.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued Shuffle.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool shuffle = static_cast<bool>(btctrl->btProxyPlayerProps.shuffle_);
+    return sd_bus_message_append(reply, "b", shuffle);
 }
 
 int BtControl::property_set_shuffle(sd_bus *bus, const char *path,
@@ -2347,9 +2314,6 @@ int BtControl::property_set_shuffle(sd_bus *bus, const char *path,
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
     int shuffle;
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
 
     int r = sd_bus_message_read(reply, "b", &shuffle);
     if (r < 0) {
@@ -2365,39 +2329,18 @@ int BtControl::property_set_shuffle(sd_bus *bus, const char *path,
         "ssv", MPRIS_PLAYER_INTF, "Shuffle", "b", shuffle);
 
     if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Shuffle set method call %s",
-            error->message);
-        return r;
+        ADK_LOG_ERROR(LOGTAG "Failed to issue Shuffle set method call %s", error->message);
     }
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return btctrl->property_set_status_;
+    return r;
 }
 
 int BtControl::property_get_metadata(sd_bus *bus, const char *path,
     const char *interface, const char *property, sd_bus_message *reply,
     void *userdata, sd_bus_error *error) {
-    ADK_LOG_DEBUG(LOGTAG "%s thread:%ld ", __func__, std::this_thread::get_id());
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (nullptr == btctrl) {
-        ADK_LOG_ERROR(LOGTAG "%s btctrl is null", __func__);
-    }
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", metadata_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "Metadata");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Metadata.Get async call");
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued Metadata.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    r = btctrl->AppendCurrentMetadata(reply);
+    int r = btctrl->AppendCurrentMetadata(reply);
     ADK_LOG_DEBUG(LOGTAG "%s exit", __func__);
     return r;
 }
@@ -2408,23 +2351,8 @@ int BtControl::property_get_volume(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", volume_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "Volume");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Volume.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued Volume.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "d", double_prop_status);
+    double volume = btctrl->btProxyPlayerProps.volume_;
+    return sd_bus_message_append(reply, "d", volume);
 }
 
 int BtControl::property_set_volume(sd_bus *bus, const char *path,
@@ -2434,9 +2362,6 @@ int BtControl::property_set_volume(sd_bus *bus, const char *path,
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
     double volume;
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
 
     int r = sd_bus_message_read(reply, "d", &volume);
     if (r < 0) {
@@ -2454,9 +2379,7 @@ int BtControl::property_set_volume(sd_bus *bus, const char *path,
         ADK_LOG_ERROR(LOGTAG "Failed to issue Rate set method call %s",
             error->message);
     }
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return btctrl->property_set_status_;
+    return r;
 }
 
 int BtControl::property_get_position(sd_bus *bus, const char *path,
@@ -2465,23 +2388,8 @@ int BtControl::property_get_position(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", position_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "Position");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue Position.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued Position.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "x", int64_prop_status);
+    int64_t position = btctrl->btProxyPlayerProps.position_;
+    return sd_bus_message_append(reply, "x", position);
 }
 
 int BtControl::property_get_min_rate(sd_bus *bus, const char *path,
@@ -2490,23 +2398,8 @@ int BtControl::property_get_min_rate(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", minrate_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "MinimumRate");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue MinimumRate.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued MinimumRate.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "d", double_prop_status);
+    double minRate = btctrl->btProxyPlayerProps.minRate_;
+    return sd_bus_message_append(reply, "d", minRate);
 }
 
 int BtControl::property_get_max_rate(sd_bus *bus, const char *path,
@@ -2515,23 +2408,8 @@ int BtControl::property_get_max_rate(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", maxrate_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "MaximumRate");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue MaximumRate.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued MaximumRate.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "d", double_prop_status);
+    double maxRate = btctrl->btProxyPlayerProps.maxRate_;
+    return sd_bus_message_append(reply, "d", maxRate);
 }
 
 int BtControl::property_get_can_go_next(sd_bus *bus, const char *path,
@@ -2540,23 +2418,8 @@ int BtControl::property_get_can_go_next(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_go_nxt_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "CanGoNext");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanGoNext.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanGoNext.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanNext = static_cast<bool>(btctrl->btProxyPlayerProps.bCanNext_);
+    return sd_bus_message_append(reply, "b", bCanNext);
 }
 
 int BtControl::property_get_can_go_previous(sd_bus *bus, const char *path,
@@ -2565,23 +2428,8 @@ int BtControl::property_get_can_go_previous(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_go_prev_get_cb,
-        btctrl, "ss", MPRIS_PLAYER_INTF, "CanGoPrevious");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanGoPrevious.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanGoPrevious.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanPrev = static_cast<bool>(btctrl->btProxyPlayerProps.bCanPrev_);
+    return sd_bus_message_append(reply, "b", bCanPrev);
 }
 
 int BtControl::property_get_can_play(sd_bus *bus, const char *path,
@@ -2590,23 +2438,8 @@ int BtControl::property_get_can_play(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_play_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "CanPlay");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanPlay.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanPlay.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanPlay = static_cast<bool>(btctrl->btProxyPlayerProps.bCanPlay_);
+    return sd_bus_message_append(reply, "b", bCanPlay);
 }
 
 int BtControl::property_get_can_pause(sd_bus *bus, const char *path,
@@ -2615,23 +2448,8 @@ int BtControl::property_get_can_pause(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_pause_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "CanPause");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanPause.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanPause.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanPause = static_cast<bool>(btctrl->btProxyPlayerProps.bCanPause_);
+    return sd_bus_message_append(reply, "b", bCanPause);
 }
 
 int BtControl::property_get_can_seek(sd_bus *bus, const char *path,
@@ -2640,23 +2458,8 @@ int BtControl::property_get_can_seek(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_seek_get_cb, btctrl,
-        "ss", MPRIS_PLAYER_INTF, "CanSeek");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanSeek.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanSeek.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanSeek = static_cast<bool>(btctrl->btProxyPlayerProps.bCanSeek_);
+    return sd_bus_message_append(reply, "b", bCanSeek);
 }
 
 int BtControl::property_get_can_control(sd_bus *bus, const char *path,
@@ -2665,117 +2468,12 @@ int BtControl::property_get_can_control(sd_bus *bus, const char *path,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    std::unique_lock<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-    btctrl->mpris_player_prop_ready_ = false;
-
-    int r = sd_bus_call_method_async(btctrl->sdbus_, NULL,
-        btctrl->active_mpris_player_.c_str(), MPRIS_PLAYER_PATH,
-        "org.freedesktop.DBus.Properties", "Get", can_control_get_cb,
-        btctrl, "ss", MPRIS_PLAYER_INTF, "CanControl");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to issue CanControl.Get async call");
-
-        return r;
-    } else
-        ADK_LOG_INFO(LOGTAG "Issued CanControl.Get async call");
-
-    btctrl->mpris_player_prop_cv_.wait(lk, std::bind(&BtControl::isPropertyReady, btctrl));
-    return sd_bus_message_append(reply, "b", int_prop_status);
+    bool bCanControl = static_cast<bool>(btctrl->btProxyPlayerProps.bCanControl_);
+    return sd_bus_message_append(reply, "b", bCanControl);
 }
 
-int BtControl::playback_status_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
+int BtControl::parse_mpris_metadata(sd_bus_message *m) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<const char *>(m, "s", str_prop_status);
-    ADK_LOG_INFO(LOGTAG "Playback Status: %s", str_prop_status.c_str());
-    return r;
-}
-
-int BtControl::loopstatus_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-    int r = btctrl->parse_property<const char *>(m, "s", str_prop_status);
-    ADK_LOG_INFO(LOGTAG "Loop Status: %s", str_prop_status.c_str());
-    return r;
-}
-
-int BtControl::shuffle_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "Shuffle: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::rate_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<double>(m, "d", double_prop_status);
-    ADK_LOG_INFO(LOGTAG "Rate: %lf", double_prop_status);
-    return r;
-}
-
-int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-    std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-
-    if (btctrl == NULL) {
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    const sd_bus_error *e = sd_bus_message_get_error(m);
-    if (e) {
-        ADK_LOG_ERROR(LOGTAG "%s errno:%d error:%s", __func__,
-            sd_bus_error_get_errno(e), e->message);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
 
     const char *contents = NULL;
     char type;
@@ -2783,10 +2481,9 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
     int r = sd_bus_message_peek_type(m, &type, &contents);
 
     r = sd_bus_message_enter_container(m, type, contents);
+
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "Failed to enter variant %s", strerror(-r));
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
         return r;
     }
 
@@ -2794,26 +2491,22 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
 
     if (SD_BUS_TYPE_ARRAY == type) {
         r = sd_bus_message_enter_container(m, type, contents);
-
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "container parsing err: %s", strerror(-r));
-            btctrl->mpris_player_prop_ready_ = true;
-            btctrl->mpris_player_prop_cv_.notify_one();
-            return r;
+            ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-r));
+            return 0;
         }
-
         for (;;) {
             r = sd_bus_message_peek_type(m, &type, &contents);
-
             if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "parsing err: %s", strerror(-r));
+                ADK_LOG_ERROR(LOGTAG "error peek: %s",
+                    strerror(-r));
                 break;
             }
 
             r = sd_bus_message_enter_container(m, type, contents);
-
             if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "parsing err: %s", strerror(-r));
+                ADK_LOG_ERROR(LOGTAG "error enter container: %s",
+                    strerror(-r));
                 break;
             }
 
@@ -2840,7 +2533,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_id_ = contents;
+                track_id_ = contents;
             } else if (name.compare("mpris:artUrl") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
 
@@ -2849,7 +2542,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::CoverArt] = contents;
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::CoverArt] = contents;
             } else if (name.compare("mpris:length") == 0) {
                 int64_t track_len;
                 r = parse_property_internal<int64_t>(m, "x", &track_len);
@@ -2859,8 +2552,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Duration] =
-                    std::to_string(track_len);
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Duration] = std::to_string(track_len);
 
             } else if (name.compare("xesam:title") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
@@ -2870,7 +2562,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Title] = contents;
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Title] = contents;
             } else if (name.compare("xesam:album") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
 
@@ -2879,29 +2571,48 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Album] = contents;
-            } else if (name.compare("xesam:artist") == 0) {
-                r = parse_array_property<const char *>(m, &contents);
-
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Album] = contents;
+            } else if ((name.compare("xesam:artist") == 0) || (name.compare("xesam:genre") == 0)) {
+                std::string str = "";
+                r = sd_bus_message_enter_container(m, 'v', "as");
                 if (r < 0) {
-                    ADK_LOG_ERROR(LOGTAG "error parsing xesam:artist msg: %s",
+                    ADK_LOG_ERROR(LOGTAG "error entering variant container: %s",
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Artist] = contents;
-                ADK_LOG_INFO(LOGTAG "xesam:artist : %s",
-                    btctrl->track_metadata_[adk::MediaPlayer::Tag::Artist].c_str());
-            } else if (name.compare("xesam:genre") == 0) {
-                r = parse_array_property<const char *>(m, &contents);
 
+                r = sd_bus_message_enter_container(m, 'a', "s");
                 if (r < 0) {
-                    ADK_LOG_ERROR(LOGTAG "error parsing xesam:genre msg: %s",
+                    ADK_LOG_ERROR(LOGTAG "error entering array container: %s",
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Genre] = contents;
-                ADK_LOG_INFO(LOGTAG "xesam:genre : %s",
-                    btctrl->track_metadata_[adk::MediaPlayer::Tag::Genre].c_str());
+                for (;;) {
+                    r = sd_bus_message_read_basic(m, 's', &contents);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG "error parsing artist name: %s",
+                            strerror(-r));
+                        break;
+                    }
+
+                    if (r == 0)
+                        break;
+                    if (str.length())
+                        str.append(",");
+                    str.append(contents);
+                }
+                r = sd_bus_message_exit_container(m);
+                r = sd_bus_message_exit_container(m);
+
+                if (name.compare("xesam:artist") == 0) {
+                    btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Artist] = str;
+                    ADK_LOG_INFO(LOGTAG "xesam:artist : %s",
+                        btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Artist].c_str());
+                } else {
+                    btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Genre] = str;
+                    ADK_LOG_INFO(LOGTAG "xesam:genre : %s",
+                        btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Genre].c_str());
+                }
             } else if (name.compare("xesam:audioBitrate") == 0) {
                 int32_t tmp;
                 r = parse_property_internal<int32_t>(m, "i", &tmp);
@@ -2911,8 +2622,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::AudioBitrate] =
-                    std::to_string(tmp);
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::AudioBitrate] = std::to_string(tmp);
             } else if (name.compare("xesam:audioChannels") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
 
@@ -2921,7 +2631,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Channels] = contents;
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Channels] = contents;
             } else if (name.compare("xesam:url") == 0) {
                 r = parse_property_internal<const char *>(m, "s", &contents);
 
@@ -2930,7 +2640,7 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::Url] = contents;
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::Url] = contents;
             } else if (name.compare("xesam:audioSampleRate") == 0) {
                 double tmp;
                 r = parse_property_internal<double>(m, "d", &tmp);
@@ -2940,219 +2650,29 @@ int BtControl::metadata_get_cb(sd_bus_message *m, void *userdata,
                         strerror(-r));
                     break;
                 }
-                btctrl->track_metadata_[adk::MediaPlayer::Tag::SampleRate] =
-                    std::to_string(tmp);
+                btProxyPlayerProps.trackMetadata_[adk::MediaPlayer::Tag::SampleRate] = std::to_string(tmp);
             } else {
                 /// Skip Processing of the rest of the properties
                 r = sd_bus_message_skip(m, "v");
             }
-
             r = sd_bus_message_exit_container(m);
         }
         r = sd_bus_message_exit_container(m);
-
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "parsing err: %s", strerror(-r));
-        }
     } else {
-        ADK_LOG_ERROR(LOGTAG "Not an array container %d %s", type, strerror(-r));
+        ADK_LOG_ERROR(LOGTAG "Not an array container");
     }
 
-    btctrl->mpris_player_prop_ready_ = true;
-    btctrl->mpris_player_prop_cv_.notify_one();
+    r = sd_bus_message_exit_container(m);
 
-    return r;
-}
-
-int BtControl::volume_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<double>(m, "d", double_prop_status);
-    ADK_LOG_INFO(LOGTAG "Volume: %lf", double_prop_status);
-    return r;
-}
-
-int BtControl::position_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int64_t>(m, "x", int64_prop_status);
-    ADK_LOG_INFO(LOGTAG "Position: %" PRId64 "", int64_prop_status);
-    return r;
-}
-
-int BtControl::minrate_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<double>(m, "d", double_prop_status);
-    ADK_LOG_INFO(LOGTAG "MinRate: %lf", double_prop_status);
-    return r;
-}
-
-int BtControl::maxrate_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<double>(m, "d", double_prop_status);
-    ADK_LOG_INFO(LOGTAG "MinRate: %lf", double_prop_status);
-    return r;
-}
-
-int BtControl::can_go_nxt_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanGoNext: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::can_go_prev_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanGoPrevious: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::can_play_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanPlay: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::can_pause_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanPause: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::can_seek_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanSeek: %d", int_prop_status);
-    return r;
-}
-
-int BtControl::can_control_get_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    if (btctrl == NULL) {
-        std::lock_guard<std::mutex> lk(btctrl->mpris_player_prop_mutex_);
-        btctrl->mpris_player_prop_ready_ = true;
-        btctrl->mpris_player_prop_cv_.notify_one();
-        return -1;
-    }
-
-    int r = btctrl->parse_property<int>(m, "b", int_prop_status);
-    ADK_LOG_INFO(LOGTAG "CanControl: %d", int_prop_status);
     return r;
 }
 
 template <typename T, typename U>
 int BtControl::parse_property(sd_bus_message *m, const char *type, U &value) {
-    std::lock_guard<std::mutex> lk(mpris_player_prop_mutex_);
     const sd_bus_error *e = sd_bus_message_get_error(m);
     if (e) {
         ADK_LOG_ERROR(LOGTAG "%s errno:%d error:%s", __func__,
             sd_bus_error_get_errno(e), e->message);
-        mpris_player_prop_ready_ = true;
-        mpris_player_prop_cv_.notify_one();
         return -1;
     }
 
@@ -3160,8 +2680,6 @@ int BtControl::parse_property(sd_bus_message *m, const char *type, U &value) {
     int r = parse_property_internal<T>(m, type, &tmp_value);
     value = tmp_value;
 
-    mpris_player_prop_ready_ = true;
-    mpris_player_prop_cv_.notify_one();
     return r;
 }
 
@@ -3260,14 +2778,6 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
     }
 }
 
-/*void BtControl::PrintTransportDetails() {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    for (auto it = transports.begin(); it != transports.end(); it++) {
-        ADK_LOG_DEBUG(LOGTAG "Object path: %s\n", it->first.c_str());
-        ADK_LOG_DEBUG(LOGTAG "TuVolume: %" PRIu16 " Abs: %d Profile: %d", it->second.transport_volume, it->second.abs_volume_support, static_cast<int>(it->second.profile));
-    }
-}*/
-
 void BtControl::OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     std::string sink_list(msg->data.sink_list_updated.sinks_list);
@@ -3281,7 +2791,7 @@ void BtControl::OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) 
     // Get the Transports info from Transport list and update the delay for the transport associated to A2DpSink
     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
         if (itr->second.profile == A2dpTypes::SINK) {
-                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", delay*10);
+            UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", delay * 10);
         }
     }
 }
@@ -3300,7 +2810,7 @@ void BtControl::UpdateBtTransport(const char *obj_path, const char *property, co
 void BtControl::UpdateBtPulseSinkVolume(double bt_pa_snk_volume) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-    msg->data.update_bt_sink_info.volume = bt_pa_snk_volume;
+    msg->data.update_bt_sink_volume.volume = bt_pa_snk_volume;
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, msg);
 }
 
@@ -3382,6 +2892,7 @@ int BtControl::get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_e
         ADK_LOG_ERROR(LOGTAG "Failed to exit container message:%s",
             strerror(-r));
     }
+    return 0;
 }
 
 void BtControl::OnSystemMuteStatusUpdated(bool status) {
@@ -3405,6 +2916,28 @@ void BtControl::OnSystemMuteStatusUpdated(bool status) {
     }
 
     ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
+}
+
+void BtControl::OnPlaybackRateUpdateRequest(double rate) {
+    if (rate > 1.0) {
+        // Call BlueZ's MediaPlayer Interface FastForward Method as a passthrough and dont update the rate.
+        int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
+            bluez_player_obj_path_.c_str(), bluez_player_intf_.c_str(),
+            "FastForward", method_handler_cb, NULL, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to post FastForward call on intf: %s, path: %s",
+                bluez_player_intf_.c_str(), bluez_player_obj_path_.c_str());
+        }
+    } else if (rate <= -1.0) {
+        // Call BlueZ's MediaPLayer Interface Rewind method as a Passthrough and dont update the rate.
+        int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
+            bluez_player_obj_path_.c_str(), bluez_player_intf_.c_str(),
+            "Rewind", method_handler_cb, NULL, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to post Rewind call on intf: %s, path: %s",
+                bluez_player_intf_.c_str(), bluez_player_obj_path_.c_str());
+        }
+    }
 }
 
 void BtControl::OnTransportMuteStatusChange(const char *path, bool status) {
@@ -3444,6 +2977,199 @@ void BtControl::OnTransportMuteStatusChange(const char *path, bool status) {
 void BtControl::UpdateBtSinkMuteStatus(bool status) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-    msg->data.update_bt_sink_info.mute = status;
+    msg->data.update_bt_sink_mute_status.mute = status;
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, msg);
+}
+
+int BtControl::active_player_get_all_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+    BtControl *btctrl = static_cast<BtControl *>(userdata);
+
+    if (btctrl == nullptr)
+        return -1;
+
+    const sd_bus_error *e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR(LOGTAG "error %s:", e->message);
+        return -1;
+    }
+
+    const char *contents = NULL;
+    char type;
+    int r = sd_bus_message_peek_type(m, &type, &contents);
+
+    if (SD_BUS_TYPE_ARRAY == type) {
+        r = sd_bus_message_enter_container(m, type, contents);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "array container parsing err: %s", strerror(-r));
+            return r;
+        }
+
+        for (;;) {
+            r = sd_bus_message_peek_type(m, &type, &contents);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "peek type parsing err: %s", strerror(-r));
+                break;
+            }
+            r = sd_bus_message_enter_container(m, type, contents);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "dict container parsing err: %s", strerror(-r));
+                break;
+            }
+
+            r = sd_bus_message_read_basic(m, 's', &contents);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "error parsing property name err: %s",
+                    strerror(-r));
+                break;
+            }
+
+            if (r == 0)
+                break;
+
+            r = btctrl->parse_mpris_property(m, contents);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Error parsing property value: %s", strerror(-r));
+                break;
+            }
+
+            r = sd_bus_message_exit_container(m);
+        }
+        r = sd_bus_message_exit_container(m);
+    }
+
+    if (btctrl->mpris_player_slot_) {
+        r = sd_bus_emit_properties_changed_strv(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
+            MPRIS_PLAYER_INTF, NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal: %s", strerror(-r));
+    }
+
+    return r;
+}
+
+int BtControl::parse_mpris_property(sd_bus_message *m, const char *property) {
+    ADK_LOG_DEBUG(LOGTAG "%s Property: %s", __func__, property);
+
+    std::lock_guard<std::mutex> mpris_prop_lock(mpris_prop_mtx);
+
+    std::string name(property);
+    int r = 0;
+
+    if (name.compare("PlaybackStatus") == 0) {
+        const char *status = NULL;
+        r = parse_property_internal<const char *>(m, "s", &status);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        btProxyPlayerProps.playbackStatus_ = status;
+        ADK_LOG_DEBUG(LOGTAG "PlaybackStatus: %s", btProxyPlayerProps.playbackStatus_.c_str());
+
+    } else if (name.compare("LoopStatus") == 0) {
+        const char *status = NULL;
+        r = parse_property_internal<const char *>(m, "s", &status);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        btProxyPlayerProps.loopStatus_ = status;
+        ADK_LOG_DEBUG(LOGTAG "LoopStatus: %s", btProxyPlayerProps.loopStatus_.c_str());
+
+    } else if (name.compare("Rate") == 0) {
+        r = parse_property_internal<double>(m, "d", &btProxyPlayerProps.rate_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "Rate: %lf", btProxyPlayerProps.rate_);
+
+    } else if (name.compare("Shuffle") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.shuffle_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "Shuffle: %d", btProxyPlayerProps.shuffle_);
+
+    } else if (name.compare("Volume") == 0) {
+        r = parse_property_internal<double>(m, "d", &btProxyPlayerProps.volume_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "Volume: %lf", btProxyPlayerProps.volume_);
+
+    } else if (name.compare("Position") == 0) {
+        r = parse_property_internal<int64_t>(m, "x", &btProxyPlayerProps.position_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "Position: %" PRId64, btProxyPlayerProps.position_);
+
+    } else if (name.compare("MinimumRate") == 0) {
+        r = parse_property_internal<double>(m, "d", &btProxyPlayerProps.minRate_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "MinimumRate: %lf", btProxyPlayerProps.minRate_);
+
+    } else if (name.compare("MaximumRate") == 0) {
+        r = parse_property_internal<double>(m, "d", &btProxyPlayerProps.maxRate_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "MaximumRate: %lf", btProxyPlayerProps.maxRate_);
+
+    } else if (name.compare("CanGoNext") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanNext_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanGoNext: %d", btProxyPlayerProps.bCanNext_);
+
+    } else if (name.compare("CanGoPrevious") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanPrev_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanGoPrevious: %d", btProxyPlayerProps.bCanPrev_);
+
+    } else if (name.compare("CanPlay") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanPlay_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanPlay: %d", btProxyPlayerProps.bCanPlay_);
+
+    } else if (name.compare("CanPause") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanPause_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanPause: %d", btProxyPlayerProps.bCanPause_);
+
+    } else if (name.compare("CanSeek") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanSeek_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanSeek: %d", btProxyPlayerProps.bCanSeek_);
+
+    } else if (name.compare("CanControl") == 0) {
+        r = parse_property_internal<int>(m, "b", &btProxyPlayerProps.bCanControl_);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+        ADK_LOG_DEBUG(LOGTAG "CanControl: %d", btProxyPlayerProps.bCanControl_);
+
+    } else if (name.compare("Metadata") == 0) {
+        btProxyPlayerProps.trackMetadata_.clear();
+        r = parse_mpris_metadata(m);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Error parsing property %s err: %s", name.c_str(), strerror(-r));
+        }
+    } else {
+        // Skip Processing of the rest of the containers data of variant type
+        r = sd_bus_message_skip(m, "v");
+    }
+
+    return r;
 }

@@ -1210,7 +1210,7 @@ void DeviceController::SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventM
         pa_cvolume cv;
 
         sink_info.mainloop_ = mainloop_;
-        double volume = msg->data.update_bt_sink_info.volume;
+        double volume = msg->data.update_bt_sink_volume.volume;
 
         pa_threaded_mainloop_lock(mainloop_);
 
@@ -1249,7 +1249,7 @@ void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::Ev
     if (!bt_snk_name_.empty()) {
         pa_operation *o = NULL;
 
-        bool mute = msg->data.update_bt_sink_info.mute;
+        bool mute = msg->data.update_bt_sink_mute_status.mute;
 
         pa_threaded_mainloop_lock(mainloop_);
         o = pa_context_set_sink_mute_by_name(context_,
