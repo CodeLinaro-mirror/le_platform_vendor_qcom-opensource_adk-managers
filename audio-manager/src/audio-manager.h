@@ -64,8 +64,11 @@ struct PlayerChanged {
     char player_name[256];
 };
 
-struct UpdateBtSinkInfo {
-    double volume;
+struct UpdateBtSinkVolume {
+     double volume;
+};
+
+struct UpdateBtSinkMuteStatus {
     bool mute;
 };
 
@@ -74,17 +77,18 @@ struct SinkListUpdated {
 };
 
 struct DelayUpdateInfo {
-	uint16_t delay; // delay value in millisecs
+    uint16_t delay; // delay value in millisecs
 };
 
 class EventMsg {
  public:
     union EventMsgData {
         struct PlayerChanged player_changed;
-        struct UpdateBtSinkInfo update_bt_sink_info;
+        struct UpdateBtSinkVolume update_bt_sink_volume;
+        struct UpdateBtSinkMuteStatus update_bt_sink_mute_status;
         struct SinkListUpdated sink_list_updated;
-	struct DelayUpdateInfo delay_update;
-	bool split_mode;
+        struct DelayUpdateInfo delay_update;
+        bool split_mode;
 
         EventMsgData() {}
         ~EventMsgData() {}
