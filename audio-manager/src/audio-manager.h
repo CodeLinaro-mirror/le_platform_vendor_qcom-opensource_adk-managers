@@ -73,13 +73,18 @@ struct SinkListUpdated {
     char sinks_list[256];
 };
 
+struct DelayUpdateInfo {
+	uint16_t delay; // delay value in millisecs
+};
+
 class EventMsg {
  public:
     union EventMsgData {
         struct PlayerChanged player_changed;
         struct UpdateBtSinkInfo update_bt_sink_info;
         struct SinkListUpdated sink_list_updated;
-        bool split_mode;
+	struct DelayUpdateInfo delay_update;
+	bool split_mode;
 
         EventMsgData() {}
         ~EventMsgData() {}
@@ -103,7 +108,8 @@ class IAudioManager {
         SplitModeStatus,
         UpdateBtSinkVolume,
         SinkListUpdated,
-        UpdateBtSinkMuteStatus
+        UpdateBtSinkMuteStatus,
+        DelayUpdate
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,

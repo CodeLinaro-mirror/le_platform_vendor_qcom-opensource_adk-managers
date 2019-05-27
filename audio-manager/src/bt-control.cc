@@ -391,6 +391,13 @@ void BtControl::Init(sd_bus *sys_bus) {
         adk::audiomanager::IAudioManager::Event::SinkListUpdated,
         sink_list_updated_event_handler);
 
+    auto delay_update_event_handler = std::bind(
+        std::mem_fn(&BtControl::OnDelayUpdate), this,
+        std::placeholders::_1);
+    delay_update_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::DelayUpdate,
+        delay_update_event_handler);
+
     // create mediaplayer wrapper instance for AVRCP CT
     player_ = adk::MediaPlayer::Create(AVRCPCT_SERVICE_SUFFIX,
         adk::MediaPlayer::StreamType::ControlOnly);
@@ -428,6 +435,7 @@ void BtControl::Deinit() {
     audio_manager_.UnRegisterEvent(bt_src_muted_event_key);
     audio_manager_.UnRegisterEvent(bt_src_suspended_event_key);
     audio_manager_.UnRegisterEvent(sink_list_updated_event_key);
+    audio_manager_.UnRegisterEvent(delay_update_event_key);
 
     if (adapter1_state_) {
         UnregisterMPRISObject();
@@ -3265,6 +3273,17 @@ void BtControl::OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> ms
     std::string sink_list(msg->data.sink_list_updated.sinks_list);
     is_speaker_as_sink = (sink_list.find("speaker") != std::string::npos);
     ADK_LOG_DEBUG(LOGTAG "Speaker as sink: %d", is_speaker_as_sink);
+}
+
+void BtControl::OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    uint16_t delay = msg->data.delay_update.delay;
+    // Get the Transports info from Transport list and update the delay for the transport associated to A2DpSink
+    for (auto itr = transports.begin(); itr != transports.end(); itr++) {
+        if (itr->second.profile == A2dpTypes::SINK) {
+                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", delay*10);
+        }
+    }
 }
 
 template <typename T>

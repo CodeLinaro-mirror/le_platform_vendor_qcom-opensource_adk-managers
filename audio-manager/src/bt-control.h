@@ -103,6 +103,7 @@ class BtControl {
     void OnTransportMuteStatusChange(const char *path, bool status);
     //void PrintTransportDetails();
     void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
     template <typename T>
     void UpdateBtTransport(const char *obj_path, const char *property, const char *type, const T &value);
@@ -305,6 +306,7 @@ class BtControl {
     double remote_bt_snk_volume;
     bool is_speaker_as_sink = true;
     int sink_list_updated_event_key;
+    int delay_update_event_key;
 };
 
 #endif /* AUDIOMANAGER_SRC_BT_CONTROL_H_ */
