@@ -2039,7 +2039,6 @@ int BtControl::method_seek(sd_bus_message *m, void *userdata,
     }
 
     sd_bus_message *msg = NULL;
-    sd_bus_error error = SD_BUS_ERROR_NULL;
 
     do {
         r = sd_bus_message_new_method_call(btctrl->sdbus_, &msg,
@@ -2058,17 +2057,16 @@ int BtControl::method_seek(sd_bus_message *m, void *userdata,
             break;
         }
 
-        r = sd_bus_call(btctrl->sdbus_, msg, 0, &error, NULL);
+        r = sd_bus_call_async(btctrl->sdbus_, NULL, msg, method_handler_cb, NULL, 0);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to issue Seek method call: %s",
-                error.message);
+            ADK_LOG_ERROR(LOGTAG "Failed to issue Seek method call");
             break;
         }
+
     } while (0);
 
     if (NULL != msg)
         sd_bus_message_unref(msg);
-    sd_bus_error_free(&error);
 
     if (r < 0) {
         return -1;
@@ -2091,7 +2089,6 @@ int BtControl::method_set_position(sd_bus_message *m, void *userdata,
     }
 
     sd_bus_message *msg = NULL;
-    sd_bus_error error = SD_BUS_ERROR_NULL;
 
     do {
         r = sd_bus_message_new_method_call(btctrl->sdbus_, &msg,
@@ -2100,7 +2097,7 @@ int BtControl::method_set_position(sd_bus_message *m, void *userdata,
 
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG
-                "Failed to create method call message object for Seek");
+                "Failed to create method call message object for SetPosition");
             break;
         }
 
@@ -2110,17 +2107,16 @@ int BtControl::method_set_position(sd_bus_message *m, void *userdata,
             break;
         }
 
-        r = sd_bus_call(btctrl->sdbus_, msg, 0, &error, NULL);
+        r = sd_bus_call_async(btctrl->sdbus_, NULL, msg, method_handler_cb, NULL, 0);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to issue SetPosition method call: %s",
-                error.message);
+            ADK_LOG_ERROR(LOGTAG "Failed to issue SetPosition method call");
             break;
         }
+
     } while (0);
 
     if (NULL != msg)
         sd_bus_message_unref(msg);
-    sd_bus_error_free(&error);
 
     if (r < 0) {
         return -1;
@@ -2919,6 +2915,7 @@ void BtControl::OnSystemMuteStatusUpdated(bool status) {
 }
 
 void BtControl::OnPlaybackRateUpdateRequest(double rate) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     if (rate > 1.0) {
         // Call BlueZ's MediaPlayer Interface FastForward Method as a passthrough and dont update the rate.
         int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
