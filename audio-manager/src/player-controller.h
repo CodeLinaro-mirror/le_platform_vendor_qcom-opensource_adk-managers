@@ -65,6 +65,7 @@ class PlayerController : public adk::audiomanager::IController {
  private:
     std::string active_player_;
     std::map<std::string, std::string> player_list_;
+    double rate_ = 1.0;
 
     adk::audiomanager::IAudioManager &audio_manager_;
 
@@ -74,6 +75,8 @@ class PlayerController : public adk::audiomanager::IController {
     void HandleAudioTrackPause(const AdkMessage &command);
     void HandleAudioTrackStop(const AdkMessage &command);
     void HandleAudioTrackPlayPause(const AdkMessage &command);
+    void HandleAudioTrackFastForward(const AdkMessage &command);
+    void HandleAudioTrackRewind(const AdkMessage &command);
 
     void TrackNext();
     void TrackPrevious();
@@ -81,6 +84,8 @@ class PlayerController : public adk::audiomanager::IController {
     void TrackPause();
     void TrackStop();
     void TrackPlayToggle();
+    void TrackFastForward();
+    void TrackRewind();
 
     void UpdateTrackPlayStatus(const char *status);
     void UpdatePlayerChange(std::string player_name);
@@ -97,6 +102,8 @@ class PlayerController : public adk::audiomanager::IController {
     static int properties_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
     static int playback_status_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int get_rate_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 };
 #endif  // AUDIOMANAGER_SRC_PLAYER_CONTROLLER_H_

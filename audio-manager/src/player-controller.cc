@@ -62,6 +62,10 @@ void PlayerController::AddListeners() {
         std::bind(&PlayerController::HandleAudioTrackStop, this, _1));
     audio_manager_.AddMessageListener(AdkMessage::kAudioTrackPlayPauseToggle,
         std::bind(&PlayerController::HandleAudioTrackPlayPause, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackFastForward,
+        std::bind(&PlayerController::HandleAudioTrackFastForward, this, _1));
+    audio_manager_.AddMessageListener(AdkMessage::kAudioTrackRewind,
+        std::bind(&PlayerController::HandleAudioTrackRewind, this, _1));
 }
 
 void PlayerController::AddSender() {
@@ -95,6 +99,16 @@ void PlayerController::HandleAudioTrackStop(const AdkMessage &command) {
 void PlayerController::HandleAudioTrackPlayPause(const AdkMessage &command) {
     ADK_LOG_DEBUG(LOGTAG "HandleAudioTrackPlayPause\n");
     TrackPlayToggle();
+}
+
+void PlayerController::HandleAudioTrackFastForward(const AdkMessage &command) {
+    ADK_LOG_DEBUG(LOGTAG "HandleAudioTrackFastForward\n");
+    TrackFastForward();
+}
+
+void PlayerController::HandleAudioTrackRewind(const AdkMessage &command) {
+    ADK_LOG_DEBUG(LOGTAG "HandleAudioTrackRewind\n");
+    TrackRewind();
 }
 
 static int method_handler_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
@@ -179,6 +193,28 @@ void PlayerController::TrackPlayToggle() {
     }
 }
 
+void PlayerController::TrackFastForward() {
+    int ret = 0;
+    double rate = rate_+1.0;
+    if (sdbus_ && active_player_.length()) {
+        ret = sd_bus_call_method_async(sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+                            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
+        if (ret < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to issue Set Rate Call on Active player: %s\n", active_player_.c_str());
+    }
+}
+
+void PlayerController::TrackRewind() {
+    int ret = 0;
+    double rate = (rate_)?-1.0:rate_-1.0;
+    if (sdbus_ && active_player_.length()) {
+        ret = sd_bus_call_method_async(sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+                            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
+        if (ret < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to issue Set Rate Call on Active player: %s\n", active_player_.c_str());
+    }
+}
+
 void PlayerController::UpdateTrackPlayStatus(const char *status) {
     AdkMessage message;
     auto mutable_message = message.mutable_audio_player_status_update();
@@ -210,6 +246,43 @@ void PlayerController::UpdatePlayerChange(std::string unique_name) {
     strcpy(msg->data.player_changed.player_name, player_name.c_str());
     strcpy(msg->data.player_changed.unique_name, unique_name.c_str());
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::PlayerChanged, msg);
+}
+
+int PlayerController::get_rate_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    const sd_bus_error *e;
+    sd_bus_slot *slot = NULL;
+    PlayerController *pc = static_cast<PlayerController *>(userdata);
+    int ret = 0;
+
+    if (pc == NULL)
+        return -1;
+    e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR(LOGTAG "Rate get failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
+        return -1;
+    }
+
+    do {
+        double rate;
+        std::string unique_name(sd_bus_message_get_sender(m));
+        if (pc->active_player_.compare(unique_name) == 0) {
+            ret = sd_bus_message_enter_container(m, 'v', "d");
+            if (ret < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+                break;
+            }
+
+            ret = sd_bus_message_read_basic(m, 'd', &rate);
+            if (ret < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+                break;
+            }
+            ret = sd_bus_message_exit_container(m);
+            pc->rate_ = rate;
+        }
+    } while (false);
+    return ret;
 }
 
 int PlayerController::playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
@@ -280,6 +353,14 @@ int PlayerController::AddPlayerToList(std::string player_name, bool async) {
                     "org.mpris.MediaPlayer2.Player", "PlaybackStatus");
                 if (ret < 0)
                     ADK_LOG_ERROR(LOGTAG "Failed to issue Player status Get async call:\n");
+
+                ret = sd_bus_call_method_async(sdbus_, NULL,
+                    player_name.c_str(), "/org/mpris/MediaPlayer2",
+                    "org.freedesktop.DBus.Properties", "Get", get_rate_cb, this, "ss",
+                    "org.mpris.MediaPlayer2.Player", "Rate");
+                if (ret < 0)
+                    ADK_LOG_ERROR(LOGTAG "Failed to issue Get Rate async call:\n");
+
             } else {
                 ret = sd_bus_call_method(
                     sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
@@ -317,6 +398,37 @@ int PlayerController::AddPlayerToList(std::string player_name, bool async) {
                 // If the player status is playing, set the player as the current player
                 if (strcmp(playback_status, "Playing") == 0) {
                     UpdatePlayerChange(unique_name);
+                    sd_bus_message_unref(m);
+                    // Get an update on Current Player's playback rate
+                    ret = sd_bus_call_method(
+                        sdbus_, player_name.c_str(), "/org/mpris/MediaPlayer2",
+                        "org.freedesktop.DBus.Properties", "Get", &error, &m, "ss",
+                        "org.mpris.MediaPlayer2.Player", "Rate");
+                    if (ret < 0) {
+                        ADK_LOG_ERROR(LOGTAG "Failed to issue method call %s\n", error.message);
+                        break;
+                    }
+
+                    // Parse the response message to get the status
+                    double rate;
+
+                    ret = sd_bus_message_enter_container(m, 'v', "d");
+                    if (ret < 0) {
+                        ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+                        break;
+                    }
+
+                    ret = sd_bus_message_read_basic(m, 'd', &rate);
+                    if (ret < 0) {
+                        ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+                        break;
+                    }
+                    ret = sd_bus_message_exit_container(m);
+                    if (ret < 0) {
+                        ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+                        break;
+                    }
+                    rate_ = rate;
                 }
 
                 player_list_[unique_name] = player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START);
@@ -497,8 +609,11 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         if ((strcmp(contents, "Playing") == 0) && (pc->active_player_ != unique_name)) {
                             pc->UpdatePlayerChange(unique_name);
+                            // Get the playback Rate of updated active player
+                            sd_bus_call_method_async(pc->sdbus_, NULL, unique_name.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+                            "Get", PlayerController::get_rate_cb, pc, "ss", "org.mpris.MediaPlayer2.Player", "Rate");
                         }
-						if (pc->active_player_.compare(unique_name) == 0) {
+                        if (pc->active_player_.compare(unique_name) == 0) {
                             pc->UpdateTrackPlayStatus(contents);
                         }
 
@@ -511,6 +626,20 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         if (pc->active_player_.compare(unique_name) == 0)
                             pc->UpdateTrackMetadataChange();
+                    } else if  (name.compare("Rate") == 0) {
+                        ADK_LOG_DEBUG(LOGTAG "Got %s Property change\n", name.c_str());
+                        if (pc->active_player_.compare(unique_name) == 0) {
+                            // update the current rate of the active player
+                            double rate = 1.0;
+                             r = sd_bus_message_enter_container(m, type, contents);
+                            if (r < 0)
+                                break;
+                            r = sd_bus_message_read_basic(m, 'd', &rate);
+                            if (r < 0)
+                                break;
+                            r = sd_bus_message_exit_container(m);
+                            pc->rate_ = rate;
+                        }
                     }
                     // Skip Processing of the rest of the containers data of variant
                     // type
