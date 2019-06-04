@@ -60,7 +60,7 @@ class LedManager {
   LedManager();
   ~LedManager();
   // configuration file
-  std::unique_ptr<LedConfig>
+  std::shared_ptr<LedConfig>
       led_config_; /**< LED configuration used by LED Manager */
   AdkMessageService message_service_;
 };
@@ -84,7 +84,7 @@ class LedManager {
 
 class LedMgrService {
  public:
-  typedef std::shared_ptr<LedMgrService>
+  typedef std::unique_ptr<LedMgrService>
       Ptr;  //!< Needed by resolve_service_on_bus()
   LedMgrService();
   ~LedMgrService();
@@ -100,7 +100,7 @@ class LedMgrService {
   void HandleDirectionPattern(const AdkMessage &command);
   void HandleReverseDirectionPattern(const AdkMessage &command);
   void HandleIndicatePercentPattern(const AdkMessage &command);
-  std::unique_ptr<LedManager> priv_;
+  std::shared_ptr<LedManager> priv_;
 
   std::map<AdkMessage::AdkMsgCase, handler> led_messages_;
 

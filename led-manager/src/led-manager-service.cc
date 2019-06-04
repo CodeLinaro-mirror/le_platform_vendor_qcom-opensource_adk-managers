@@ -67,6 +67,7 @@ LedMgrService::~LedMgrService() = default;
 
 // Set up the ADK IPC commands to act on
 LedMgrService::LedMgrService() : priv_(new LedManager()) {
+  if (priv_->led_config_) {
   led_messages_.emplace(AdkMessage::kLedStartPattern,
                         &LedMgrService::HandleStartPattern);
   led_messages_.emplace(AdkMessage::kLedStopPattern,
@@ -77,6 +78,9 @@ LedMgrService::LedMgrService() : priv_(new LedManager()) {
                         &LedMgrService::HandleReverseDirectionPattern);
   led_messages_.emplace(AdkMessage::kLedIndicatePercentPattern,
                         &LedMgrService::HandleIndicatePercentPattern);
+  } else {
+    ADK_LOG_ERROR("No LED config loaded; not subscribing to ADK Messages");
+  }
 }
 
 // Helper function to get a given key's value if it exists
@@ -99,7 +103,7 @@ FindValueForKey(std::string key, int *value,
 
 void LedMgrService::HandleStartPattern(const AdkMessage& command) {
   if (command.led_start_pattern().has_pattern()) {
-    int pattern = command.led_start_pattern().pattern();
+          int pattern = command.led_start_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
       priv_->led_config_->GetPattern(pattern).Start();
     } else {
@@ -126,19 +130,25 @@ void LedMgrService::HandleStopPattern(const AdkMessage& command) {
 bool LedMgrService::Start() {
   // Match the namespace of the listened signal to Led (i.e arg0="Led")
 
-  priv_->message_service_.Initialise();
+  if (!priv_->message_service_.Initialise()) {
+    ADK_LOG_INFO("Could not initialise ADK message service for LED");
+    return false;
+  }
   priv_->message_service_.Subscribe(
       "led",
       [this](AdkMessage command) {
-        system_wake_lock_toggle(true, kWakelockMessage, 0);
+      system_wake_lock_toggle(true, kWakelockMessage, 0);
         // Private implementation of the LedMgrService event handler to
         // process command signal
         auto iter = led_messages_.find(command.adk_msg_case());
+      //  std::cout << "Find " << command.adk_msg_case() << std::endl;
         if (iter != led_messages_.end()) {
+        //  std::cout << "Should call a fn here %x" << reinterpret_cast<void*>(this->*iter->second) << std::endl;
           (this->*iter->second)(command);
         }
         system_wake_lock_toggle(false, kWakelockMessage, 0);
       });
+  return true;
 }
 
 // Handler function for the "reverse_direction_pattern" IPC message
@@ -242,39 +252,39 @@ int main(void) {
   LedMgrService led_manager;
 
   // Launch a ADK connection for this service
-  led_manager.Start();
+  if (led_manager.Start()) {
   bool success;
   // Main loop waiting for signals
   bool waiting_for_signals = true;
-  while (waiting_for_signals) {
-    // Block until a signal arrives
-    int signal_number;
-    system_wake_lock_toggle(false, adk::led::kWakelockMain, 0);
-    int error = sigwait(&signal_set, &signal_number);
-    system_wake_lock_toggle(true, adk::led::kWakelockMain, 0);
-    // Check there was no error
-    if (error) {
+    while (waiting_for_signals) {
+      // Block until a signal arrives
+      int signal_number;
+      system_wake_lock_toggle(false, adk::led::kWakelockMain, 0);
+      int error = sigwait(&signal_set, &signal_number);
+      system_wake_lock_toggle(true, adk::led::kWakelockMain, 0);
+      // Check there was no error
+      if (error) {
         ADK_LOG_INFO("WARN: Error %d while waiting for process signals", error);
-      success = false;
-      break;
-    }
+        success = false;
+        break;
+      }
 
-    // Check which signal it was
-    switch (signal_number) {
-    case SIGINT:
-    case SIGTERM:
-      // Exit loop, terminate gracefully
-      waiting_for_signals = false;
-      break;
+      // Check which signal it was
+      switch (signal_number) {
+      case SIGINT:
+      case SIGTERM:
+        // Exit loop, terminate gracefully
+        waiting_for_signals = false;
+        break;
 
-    default:
-      ADK_LOG_INFO("ERROR: Received unexpected process signal");
-      waiting_for_signals = false;
-      success = false;
-      break;
+      default:
+        ADK_LOG_INFO("ERROR: Received unexpected process signal");
+        waiting_for_signals = false;
+        success = false;
+        break;
+      }
     }
   }
-
   led_manager.Stop();
   RemoveAllWakelocks();
   return EXIT_SUCCESS;
