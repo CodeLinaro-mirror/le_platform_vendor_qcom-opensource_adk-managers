@@ -147,7 +147,7 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
         }
     }
     // adding DAP effect in list
-    r = sd_bus_message_append(reply, "{ss}", "DAP", DAP_UUID);
+    r = sd_bus_message_append(reply, "{ss}", DAP_UUID, "DAP");
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("failed to append message r = %d\n ", r);
@@ -155,16 +155,25 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
     }
 
     // adding virtualx effect in list
-        r = sd_bus_message_append(reply, "{ss}", "Virtualx MCDynamics",
-            VIRTUALX_MCDYNAMICS_UUID);
+    r = sd_bus_message_append(reply, "{ss}",
+        VIRTUALX_MCDYNAMICS_UUID, "Virtualx MCDynamics");
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("failed to append message r = %d\n ", r);
         return sd_bus_send(NULL, reply, NULL);
     }
 
-    r = sd_bus_message_append(reply, "{ss}", "Virtualx Soundx",
-        VIRTUALX_SOUNDX_UUID);
+    r = sd_bus_message_append(reply, "{ss}",
+        VIRTUALX_SOUNDX_UUID, "Virtualx Soundx");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
+
+    // adding melod to list
+    r = sd_bus_message_append(reply, "{ss}",
+        MELOD_UUID, "meloD");
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("failed to append message r = %d\n ", r);
@@ -261,6 +270,10 @@ void EffectsController::Init() {
     virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
     // virtualx_mcdynamics_->Init();
     // moving this call after virtualx_sink_ is updated
+
+    ADK_LOG_DEBUG("meloD \n ");
+    meloD_ = std::make_shared<meloD>(this);
+    meloD_->Init();
 #endif
     ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
 }
