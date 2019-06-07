@@ -2896,14 +2896,26 @@ void BtControl::OnSystemMuteStatusUpdated(bool status) {
         ADK_LOG_DEBUG(LOGTAG "OldStatus: %d NewStatus: %d Profile: %d",
             it->second.mute, status, static_cast<int>(it->second.profile));
 
-        if (it->second.profile == A2dpTypes::SINK) {
-            if (is_speaker_as_sink) {
-                if (it->second.mute != status) {
-                    it->second.mute = status;
+        A2dpTypes transport_type = it->second.profile;
+        switch (transport_type) {
+            case A2dpTypes::SINK: {
+                if (is_speaker_as_sink) {
+                    if (it->second.mute != status) {
+                        it->second.mute = status;
 
-                    UpdateBtTransport<bool>(it->first.c_str(), "Muted", "b", it->second.mute);
+                        UpdateBtTransport<bool>(it->first.c_str(), "Muted", "b", it->second.mute);
+                    }
                 }
-            }
+
+            } break;
+            case A2dpTypes::SOURCE: {
+                if (!it->second.abs_volume_support) {
+                    if (it->second.mute != status) {
+                        it->second.mute = status;
+                        UpdateBtSinkMuteStatus(it->second.mute);
+                    }
+                }
+            } break;
         }
     }
 
