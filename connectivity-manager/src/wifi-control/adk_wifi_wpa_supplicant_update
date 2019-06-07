@@ -48,8 +48,6 @@ done
 file="/etc/misc/wifi/wpa_supplicant.conf"
 
 #hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
-local key_mgmt
-local psk
 
 if [ -z "$key" ]; then
 	key_mgmt="NONE"
