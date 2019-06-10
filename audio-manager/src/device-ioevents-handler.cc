@@ -210,6 +210,24 @@ void IOEventsHandler::SinksUpdated() {
     for (; i < tmp; i++) {
         audio_manager_.Save(kSelectedSinks + std::to_string(i) + kSelectedSinkName, std::string());
     }
+
+    //Post the sink updated event with updated sink list
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    std::list<std::string> &sinks = device_controller_.GetSelectedSinks();
+    std::string sinks_list = "";
+    for (auto it = sinks.begin(); it != sinks.end(); it++) {
+        sinks_list.append(*it);
+        sinks_list.append(",");
+    }
+
+    if (sinks_list.length() < sizeof(msg->data.sink_list_updated.sinks_list)) {
+        std::size_t length = sinks_list.copy(msg->data.sink_list_updated.sinks_list, sinks_list.length());
+        msg->data.sink_list_updated.sinks_list[length] = '\0';
+        ADK_LOG_DEBUG("Sinks list: %s", msg->data.sink_list_updated.sinks_list);
+        audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::SinkListUpdated, msg);
+    } else {
+        ADK_LOG_ERROR("Size of destination string is less than source string");
+    }
 }
 
 void IOEventsHandler::HandleSourceSet(const adk::msg::AdkMessage &command) {

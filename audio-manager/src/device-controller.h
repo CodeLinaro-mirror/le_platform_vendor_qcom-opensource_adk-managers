@@ -97,6 +97,8 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
@@ -137,6 +139,9 @@ class DeviceController : public adk::audiomanager::IController {
     int player_changed_event_key;
     int bt_src_unmuted_event_key;
     int split_mode_event_key;
+    int update_bt_sink_volume_event_key;
+    int update_bt_sink_mute_status_event_key;
+    double bt_snk_volume;
 
     //Static Configurations
     BtMode bt_mode_;
@@ -204,6 +209,7 @@ class DeviceController : public adk::audiomanager::IController {
     static void load_module_cb2(pa_context *c, uint32_t idx, void *userdata);
     static void get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
     static void get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
+    static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

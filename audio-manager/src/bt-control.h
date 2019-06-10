@@ -40,17 +40,50 @@
 
 #include <systemd/sd-bus.h>
 
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <string>
 #include <thread>
 
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
+
+enum class A2dpTypes {
+    SOURCE,
+    SINK
+};
+
+typedef struct MprisProxyProperties_ {
+    std::string playbackStatus_;
+    std::string loopStatus_;
+    double rate_;
+    int shuffle_;
+    std::map<adk::MediaPlayer::Tag, std::string> trackMetadata_;
+    double volume_;
+    int64_t position_;
+    double minRate_;
+    double maxRate_;
+    int bCanNext_;
+    int bCanPrev_;
+    int bCanPlay_;
+    int bCanPause_;
+    int bCanSeek_;
+    int bCanControl_;
+} MprisProxyProperties;
+
+typedef struct a2dp_transport_info_t {
+    A2dpTypes profile;
+    uint16_t transport_volume;  //In 0-127 scale representation of BlueZ's transport volume
+    bool abs_volume_support;
+    bool mute;
+} a2dp_transport_info;
 
 class BtControl {
  public:
@@ -82,26 +115,35 @@ class BtControl {
     void PlaybackRequestHandler(adk::MediaPlayer::State);
     void OnNext();
     void OnPrevious();
+    void OnSystemVolumeUpdated(double volume);
+    void OnSystemMuteStatusUpdated(bool status);
+    void OnPlaybackRateUpdateRequest(double rate);
+    void OnTransportVolumeChange(const char *path, uint16_t volume);
+    void OnTransportMuteStatusChange(const char *path, bool status);
+    //void PrintTransportDetails();
+    void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
-    bool isPropertyReady() {
-        return mpris_player_prop_ready_;
-    }
+    template <typename T>
+    void UpdateBtTransport(const char *obj_path, const char *property, const char *type, const T &value);
 
-    bool isPropertyUpdated() {
-        return mpris_player_prop_updated_;
-    }
+    void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
+    void UpdateBtSinkMuteStatus(bool status);
+    void GetSelectedSinks();
+
     //AVRCP TG
     void RegisterMPRISObject();
     void UnregisterMPRISObject();
-    void EmitMPRISPlayerPropChangedSignal();
     void PostMPRISPlaybackControlCmd(std::string command);
     int AppendCurrentMetadata(sd_bus_message *reply);
 
     template <typename T, typename U>
     int parse_property(sd_bus_message *m, const char *type, U &value);
 
-    static int append_default_mpris_properties(sd_bus_message *msg);
-    static int append_default_metadata(sd_bus_message *msg);
+    int append_default_mpris_properties(sd_bus_message *msg);
+    int append_default_metadata(sd_bus_message *msg);
+    int parse_mpris_property(sd_bus_message *m, const char *property);
+    int parse_mpris_metadata(sd_bus_message *m);
     //AVRCP TG Callback functions
     static int method_next(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
@@ -186,37 +228,6 @@ class BtControl {
     static int property_set_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 
-    static int playback_status_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int loopstatus_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int rate_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int shuffle_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int metadata_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int volume_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int position_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int minrate_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int maxrate_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_go_nxt_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_go_prev_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_play_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_pause_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_seek_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int can_control_get_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-
     static int get_managed_objects_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 
@@ -227,6 +238,13 @@ class BtControl {
     static int bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
     static int bluez_mp1_intf_properties_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *err);
+
+    static int get_selected_sinks_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int active_player_get_all_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 
     std::unique_ptr<adk::MediaPlayer> player_;
@@ -249,23 +267,8 @@ class BtControl {
     std::map<std::string, std::string> mp1_paths_;  //objpath:playerpath
     std::set<std::string> mc1_paths_;               //objpath
     std::map<adk::MediaPlayer::Tag, std::string> track_metadata_;
-
-    //MediaTransport Codec
-    uint8_t transport_codec_;
-
-    //Variables to synchronize mpris player property get/set requests
-    std::mutex mpris_player_prop_mutex_;
-    std::condition_variable mpris_player_prop_cv_;
-    bool mpris_player_prop_ready_;
-
-    //Variables to handle mpris player property change notification and player track seeked update
-    std::mutex emit_mpris_prop_mutex_;
-    std::condition_variable emit_mpris_prop_cv_;
-    std::string updated_mrpis_property_;
-    int64_t seeked_position_;
-    bool mpris_player_prop_updated_;
-    std::thread prop_change_notif_thread_;
-    volatile bool run_prop_notif_thread_ = true;
+    MprisProxyProperties btProxyPlayerProps;
+    std::mutex mpris_prop_mtx;
 
     //MPRIS properties
     std::string active_mpris_player_;  //unique name
@@ -274,7 +277,11 @@ class BtControl {
     int bt_src_suspended_event_key;
 
     std::string track_id_;
-    int property_set_status_;
+    std::map<std::string, a2dp_transport_info> transports;
+    double remote_bt_snk_volume;
+    bool is_speaker_as_sink = true;
+    int sink_list_updated_event_key;
+    int delay_update_event_key;
 };
 
 #endif /* AUDIOMANAGER_SRC_BT_CONTROL_H_ */
