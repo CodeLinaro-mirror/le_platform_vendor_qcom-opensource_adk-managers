@@ -195,10 +195,10 @@ void PlayerController::TrackPlayToggle() {
 
 void PlayerController::TrackFastForward() {
     int ret = 0;
-    double rate = rate_+1.0;
+    double rate = (rate_ < 0) ? 1.0 : rate_ + 1.0;
     if (sdbus_ && active_player_.length()) {
         ret = sd_bus_call_method_async(sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
-                            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
+            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
         if (ret < 0)
             ADK_LOG_ERROR(LOGTAG "Failed to issue Set Rate Call on Active player: %s\n", active_player_.c_str());
     }
@@ -206,10 +206,10 @@ void PlayerController::TrackFastForward() {
 
 void PlayerController::TrackRewind() {
     int ret = 0;
-    double rate = (rate_)?-1.0:rate_-1.0;
+    double rate = (rate_ > 0) ? -1.0 : rate_ - 1.0;
     if (sdbus_ && active_player_.length()) {
         ret = sd_bus_call_method_async(sdbus_, NULL, active_player_.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
-                            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
+            "Set", method_handler_cb, this, "ssv", "org.mpris.MediaPlayer2.Player", "Rate", "d", rate);
         if (ret < 0)
             ADK_LOG_ERROR(LOGTAG "Failed to issue Set Rate Call on Active player: %s\n", active_player_.c_str());
     }
@@ -611,7 +611,7 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
                             pc->UpdatePlayerChange(unique_name);
                             // Get the playback Rate of updated active player
                             sd_bus_call_method_async(pc->sdbus_, NULL, unique_name.c_str(), "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
-                            "Get", PlayerController::get_rate_cb, pc, "ss", "org.mpris.MediaPlayer2.Player", "Rate");
+                                "Get", PlayerController::get_rate_cb, pc, "ss", "org.mpris.MediaPlayer2.Player", "Rate");
                         }
                         if (pc->active_player_.compare(unique_name) == 0) {
                             pc->UpdateTrackPlayStatus(contents);
@@ -626,12 +626,16 @@ int PlayerController::properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         if (pc->active_player_.compare(unique_name) == 0)
                             pc->UpdateTrackMetadataChange();
-                    } else if  (name.compare("Rate") == 0) {
+                    } else if (name.compare("Rate") == 0) {
                         ADK_LOG_DEBUG(LOGTAG "Got %s Property change\n", name.c_str());
                         if (pc->active_player_.compare(unique_name) == 0) {
                             // update the current rate of the active player
                             double rate = 1.0;
-                             r = sd_bus_message_enter_container(m, type, contents);
+                            r = sd_bus_message_peek_type(
+                                m, &type, &contents);
+                            if (r < 0)
+                                break;
+                            r = sd_bus_message_enter_container(m, type, contents);
                             if (r < 0)
                                 break;
                             r = sd_bus_message_read_basic(m, 'd', &rate);
