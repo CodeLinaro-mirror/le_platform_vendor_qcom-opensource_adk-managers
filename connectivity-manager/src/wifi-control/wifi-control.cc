@@ -857,6 +857,8 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
 
   // Re-connect with home-AP
   StaConnecting();
+
+  return true;
 }
 
 //  Set Wi-Fi STA mode for Home-AP connection
@@ -894,6 +896,8 @@ bool WiFiControl::Private::PerformSetHomeStaMode() {
 
   // Re-connect with home-AP
   StaConnecting();
+
+  return true;
 }
 
 //  Set MLAN Slave mode
@@ -2077,6 +2081,7 @@ bool WiFiControl::Private::BackupHomeWPASupplicantConf() {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     return false;
   }
+  return true;
 }
 
 //  Restore the backup home AP wpa_supplicant_conf file
@@ -2090,6 +2095,7 @@ bool WiFiControl::Private::RestoreHomeWPASupplicantConf() {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     return false;
   }
+  return true;
 }
 
 //  Take a backup of the MLAN wpa_supplicant conf file
@@ -2103,6 +2109,7 @@ bool WiFiControl::Private::BackupMlanWPASupplicantConf() {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     return false;
   }
+  return true;
 }
 
 //  Restore the backup MLAN wpa_supplicant_conf file
@@ -2116,6 +2123,7 @@ bool WiFiControl::Private::RestoreMlanWPASupplicantConf() {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     return false;
   }
+  return true;
 }
 
 //  STA connect with the input AP
@@ -2206,12 +2214,10 @@ bool WiFiControl::Private::StartStaReconnectToHomeAP() {
 
 //  Wait for STA connection establishment
 void WiFiControl::Private::StaConnecting() {
-  int count;
-  bool ret = false;
-
-  auto sta_connect_timeout = std::chrono::duration_cast<Timer::duration>(std::chrono::seconds{sta_connect_timeout_sec_});
 
   ADK_LOG_DEBUG("Wi-Fi-Control::StaConnecting()");
+
+  auto sta_connect_timeout = std::chrono::duration_cast<Timer::duration>(std::chrono::seconds{sta_connect_timeout_sec_});
 
   std::string ssid;
   GetStaConnectionSSID(&ssid);
