@@ -33,31 +33,49 @@ wifi_hostapd_conf="/etc/misc/wifi/hostapd.conf"
 wifi_sta_mode_hostapd_conf="/etc/misc/wifi/sta_mode_hostapd.conf"
 wifi_wpa_supplicant_conf="/etc/misc/wifi/wpa_supplicant.conf"
 
-#Location of conf files for modification by ADK application
-data_hostapd_conf="/data/hostapd.conf"
-data_sta_mode_hostapd_conf="/data/sta_mode_hostapd.conf"
+#Location of backed-up original conf files
+data_hostapd_conf_orig="/data/hostapd_orig.conf"
+data_sta_mode_hostapd_conf_orig="/data/sta_mode_hostapd_orig.conf"
+
+#Location of tmp conf files for modifications by ADK
+tmp_data_hostapd_conf="/tmp/hostapd_temp.conf"
+tmp_sta_mode_hostapd_conf="/tmp/sta_mode_hostapd_temp.conf"
+
+#Location of backed-up wpa_supplicant conf files
 data_home_wpa_supplicant_conf="/data/wpa_supplicant_home.conf"
 data_mlan_wpa_supplicant_conf="/data/wpa_supplicant_mlan.conf"
 
 
-# Backup current hostapd.conf file into /data folder for modification
-backup_hostapd_conf() {
-	cmp -s $wifi_hostapd_conf $data_hostapd_conf || cp $wifi_hostapd_conf $data_hostapd_conf
+# Backup original hostapd.conf from /etc/misc/wifi file into /data folder
+# This is only done during the very first boot
+backup_orig_hostapd_conf() {
+	[ ! -f $data_hostapd_conf_orig ] && cp $wifi_hostapd_conf $data_hostapd_conf_orig
 }
 
-# Restore /data/hostapd.conf into /etc/ folder after modification
-restore_hostapd_conf() {
-	cmp -s $data_hostapd_conf $wifi_hostapd_conf || cp $data_hostapd_conf $wifi_hostapd_conf
+# Copy the original hostapd.conf file into /data folder for modification
+create_temp_hostapd_conf() {
+	cp $data_hostapd_conf_orig $tmp_data_hostapd_conf
 }
 
-# Backup current sta_mode_hostapd.conf file into /data folder for modification
-backup_sta_mode_hostapd_conf() {
-	cmp -s $wifi_sta_mode_hostapd_conf $data_sta_mode_hostapd_conf || cp $wifi_sta_mode_hostapd_conf $data_sta_mode_hostapd_conf
+# Copy the modified hostapd.conf into /etc/wifi/misc folder after modification
+commit_hostapd_conf() {
+	cmp -s $tmp_data_hostapd_conf $wifi_hostapd_conf || cp $tmp_data_hostapd_conf $wifi_hostapd_conf
 }
 
-# Restore /data/sta_mode_hostapd.conf into /etc/ folder after modification
-restore_sta_mode_hostapd_conf() {
-	cmp -s  $data_sta_mode_hostapd_conf $wifi_sta_mode_hostapd_conf || cp $data_sta_mode_hostapd_conf $wifi_sta_mode_hostapd_conf
+# Backup original sta_mode_hostapd.conf file into /data folder
+# This is only done during the very first boot
+backup_orig_sta_mode_hostapd_conf() {
+	[ ! -f $data_sta_mode_hostapd_conf_orig ] && cp $wifi_sta_mode_hostapd_conf $data_sta_mode_hostapd_conf_orig
+}
+
+# Copy the original sta_mode_hostapd.conf file  into /data folder for modification
+create_temp_sta_mode_hostapd_conf() {
+	cp $data_sta_mode_hostapd_conf_orig $tmp_sta_mode_hostapd_conf
+}
+
+# Copy the modified sta_mode_hostapd.conf into /etc/wifi/misc folder after modification
+commit_sta_mode_hostapd_conf() {
+	cmp -s $tmp_sta_mode_hostapd_conf $wifi_sta_mode_hostapd_conf || cp $tmp_sta_mode_hostapd_conf $wifi_sta_mode_hostapd_conf
 }
 
 # Backup current wpa_supplicant.conf (when connected to home-AP) file into /data folder
@@ -105,28 +123,24 @@ configure_ap_ssid() {
         local ssid="$1"
         local file="$2"
         local param
-        #local hexSSid
 
         # Name of the entry for hostapd vs wpa_supplicant
         [ -z "$file" ] && param=ssid2 || param=ssid
 
-        # Use hex format so we don't need to care about escaping the string
-        #hexSsid=$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')
-        #sed -i "s/^$param=.*/$param=$hexSsid/" "$file"
-        sed -i "s/^$param=.*/$param=$ssid/" "$file"
+        configure_param "$param" "$ssid" "$file"
 
         # Disable password
         sed -i "s/^wpa=/#wpa=/" "$file"
 }
 
-configure_mlan_ap_ssid_and_password() {
+configure_ap_ssid_and_password() {
 
         local ssid="$1"
         local password="$2"
         local file="$3"
-        local psk
 
         configure_ap_ssid "$ssid" "$file"
+
         configure_param "wpa_passphrase" "$2" "$file"
 
         # Enable security
@@ -134,27 +148,31 @@ configure_mlan_ap_ssid_and_password() {
 }
 
 # Backup, modify and restore hostapd.conf
-if [ "$1" = "backup_hostapd_conf" ]; then
-	backup_hostapd_conf
-elif [ "$1" = "onboard_ap_ssid" ]; then
-	configure_ap_ssid $2 $data_hostapd_conf
-elif [ "$1" = "onboard_ap_param" ]; then
-	configure_param $2 $3 $data_hostapd_conf
-elif [ "$1" = "restore_hostapd_conf" ]; then
-	restore_hostapd_conf
+if [ "$1" = "backup_orig_hostapd_conf" ]; then
+	backup_orig_hostapd_conf
+elif [ "$1" = "create_temp_hostapd_conf" ]; then
+	create_temp_hostapd_conf
+elif [ "$1" = "ssid_hostapd_conf" ]; then
+	configure_ap_ssid $2 $tmp_data_hostapd_conf
+elif [ "$1" = "ssid_and_password_hostapd_conf" ]; then
+	configure_ap_ssid_and_password $2 $3 $tmp_data_hostapd_conf
+elif [ "$1" = "param_hostapd_conf" ]; then
+	configure_param $2 $3 $tmp_data_hostapd_conf
+elif [ "$1" = "commit_hostapd_conf" ]; then
+	commit_hostapd_conf
 # Backup, modify and restore sta_mode_hostapd.conf
-elif [ "$1" = "backup_sta_mode_hostapd_conf" ]; then
-	backup_sta_mode_hostapd_conf
-elif [ "$1" = "onboard_ap_sta_ssid" ]; then
-	configure_ap_ssid $2 $data_sta_mode_hostapd_conf
-elif [ "$1" = "onboard_ap_sta_param" ]; then
-	configure_param $2 $3 $data_sta_mode_hostapd_conf
-elif [ "$1" = "mlan_ap_param" ]; then
-	configure_param $2 $3 $data_sta_mode_hostapd_conf
-elif [ "$1" = "mlan_ap_ssid_and_password" ]; then
-	configure_mlan_ap_ssid_and_password $2 $3 $data_sta_mode_hostapd_conf
-elif [ "$1" = "restore_sta_mode_hostapd_conf" ]; then
-	restore_sta_mode_hostapd_conf
+elif [ "$1" = "backup_orig_sta_mode_hostapd_conf" ]; then
+	backup_orig_sta_mode_hostapd_conf
+elif [ "$1" = "create_temp_sta_mode_hostapd_conf" ]; then
+	create_temp_sta_mode_hostapd_conf
+elif [ "$1" = "ssid_sta_mode_hostapd_conf" ]; then
+	configure_ap_ssid $2 $tmp_sta_mode_hostapd_conf
+elif [ "$1" = "ssid_and_password_sta_mode_hostapd_conf" ]; then
+	configure_ap_ssid_and_password $2 $3 $tmp_sta_mode_hostapd_conf
+elif [ "$1" = "param_sta_mode_hostapd_conf" ]; then
+	configure_param $2 $3 $tmp_sta_mode_hostapd_conf
+elif [ "$1" = "commit_sta_mode_hostapd_conf" ]; then
+	commit_sta_mode_hostapd_conf
 # Backup, modify and restore wpa_supplicant.conf
 elif [ "$1" = "backup_home_wpa_supplicant_conf" ]; then
 	backup_home_wpa_supplicant_conf
