@@ -107,6 +107,7 @@ int PresetReverb::Init() {
           __func__);
     }
   }
+  return 0;
 }
 
 int PresetReverb::Create() {

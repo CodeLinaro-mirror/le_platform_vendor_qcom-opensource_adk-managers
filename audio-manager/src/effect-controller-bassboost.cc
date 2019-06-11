@@ -97,6 +97,7 @@ int Bassboost::Init() {
       ADK_LOG_DEBUG("Bassboost::%s VTable creation success \n", __func__);
     }
   }
+  return 0;
 }
 
 // Cretae, creates effect handle for bassboost effect
