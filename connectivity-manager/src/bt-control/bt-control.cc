@@ -72,6 +72,7 @@ dbus::Bus::Ptr the_system_bus() {
 // Structure for device parameters
 typedef struct DeviceParameters {
   core::dbus::types::ObjectPath object_path;
+  bool connecting;
   bool connected;
   bool paired;
   std::string name;
@@ -162,6 +163,9 @@ class BTControl::Private {
   //  Update BT connected state in device_data
   void UpdateBTConnectedState(const std::string &btaddress, const bool status);
 
+  //  Update BT connecting state in device_data
+  void UpdateBTConnectingState(const std::string &btaddress, const bool status);
+
   //  Update BT paired state in device_data
   void UpdateBTPairedState(const std::string &btaddress, const bool status);
 
@@ -198,6 +202,12 @@ class BTControl::Private {
 
   //  Get the device data
   DeviceParameters *GetDeviceData(const std::string &address);
+
+  // Count how many connected devices there are
+  int GetConnectedDeviceCount();
+
+  // Count how many devices we are connecting to
+  int GetConnectingDeviceCount();
 };
 
 // BTControl service
@@ -449,6 +459,29 @@ void BTControl::Private::BTControlRXThread() {
           connected_msg->set_status("disabled");
         }
 
+        bool discoverable;
+        if (!adapter_interface->GetDiscoverable(&discoverable)) {
+          ADK_LOG_ERROR("BTControl::GetDiscoverable call failed - btdaemon may not be up");
+          SendBTErrorResponse("btdaemon_GetDiscoverable_call_failed", "");
+          break;
+        }
+        connected_msg->set_discoverable(discoverable);
+
+        // Currently, if the adapter is enabled it is also connectable
+        connected_msg->set_connectable(powered);
+
+        bool discovering;
+        if (!adapter_interface->GetDiscovering(&discovering)) {
+          ADK_LOG_ERROR("BTControl::GetDiscovering call failed - btdaemon may not be up");
+          SendBTErrorResponse("btdaemon_GetDiscovering_call_failed", "");
+          break;
+        }
+        connected_msg->set_discovering(discovering);
+
+        // If there are any pending connections the we are connecting
+        connected_msg->set_connecting(GetConnectingDeviceCount());
+        connected_msg->set_connected_count(GetConnectedDeviceCount());
+
         //  Creation of mutable object initializes the AdkMessage obejct
         if (send_message.IsInitialized()) {
           ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE: connectivity_bt_state()");
@@ -636,6 +669,8 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
+        // Note that we have initiated a connection
+        UpdateBTConnectingState(address, true);
         //  Connect the BT device
         device_params->device_interface->Connect();
 
@@ -874,6 +909,7 @@ void BTControl::Private::BTControlRXThread() {
         } else {
           ADK_LOG_ERROR("BTControl::connectivity_bt_discoverable() message not Initialised");
         }
+
         break;
       }
 
@@ -901,6 +937,7 @@ void BTControl::Private::BTControlRXThread() {
           // Send a notification that the scan has stopped
           SendBTScanStoppedStatus();
         }
+
         break;
       }
 
@@ -943,6 +980,7 @@ void BTControl::Private::BTControlRXThread() {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():update device params");
 
         device_params->connected = (connected == "true") ? true : false;
+        device_params->connecting = false;
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
 
@@ -978,8 +1016,12 @@ void BTControl::Private::BTControlRXThread() {
               ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
                             address.c_str());
 
+              // Note that we have initiated a connection
+              UpdateBTConnectingState(address, true);
+
               //  Connect with the last connected BT device
               device_params->device_interface->Connect();
+
               break;
             }
           }
@@ -1131,6 +1173,7 @@ void BTControl::Private::BTControlRXThread() {
 
         ADK_LOG_DEBUG("BTControl::address: %s connected: %s", address.c_str(),
                       connected.c_str());
+        UpdateBTConnectingState(address, false);
 
         if (connected == "true") {
           //  Update the peer device connected address in database
@@ -1288,6 +1331,46 @@ void BTControl::Private::SetBTDiscoverable() {
   adapter_interface->SetDiscoverable(true);
 }
 
+int BTControl::Private::GetConnectingDeviceCount() {
+  int count = 0;
+
+  ADK_LOG_DEBUG("BTControl::GetConnectingDeviceCount");
+
+  DeviceData::iterator it = device_data.begin();
+  for (it = device_data.begin(); it != device_data.end(); ++it) {
+    DeviceDataMap *map_it = *it;
+
+    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
+         ++tor) {
+      if (tor->second->connecting) {
+        ++count;
+      }
+    }
+  }
+  ADK_LOG_DEBUG("BTControl counted %d connecting devices", count);
+  return count;
+}
+
+int BTControl::Private::GetConnectedDeviceCount() {
+  int count = 0;
+
+  ADK_LOG_DEBUG("BTControl::GetConnectedDeviceCount");
+
+  DeviceData::iterator it = device_data.begin();
+  for (it = device_data.begin(); it != device_data.end(); ++it) {
+    DeviceDataMap *map_it = *it;
+
+    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
+         ++tor) {
+      if (tor->second->connected) {
+        ++count;
+      }
+    }
+  }
+  ADK_LOG_DEBUG("BTControl counted %d connected devices", count);
+  return count;
+}
+
 //  Get the device object path for the input address
 DeviceParameters *BTControl::Private::GetDeviceData(
     const std::string &address) {
@@ -1307,7 +1390,7 @@ DeviceParameters *BTControl::Private::GetDeviceData(
       }
     }
   }
-  ADK_LOG_ERROR("BTControl::Device: %s not found in device_data",
+  ADK_LOG_DEBUG("BTControl::Device: %s not found in device_data",
                 address.c_str());
   return nullptr;
 }
@@ -1519,6 +1602,23 @@ void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
             device_params->object_path);
     RegisterDeviceInterfaceCallbacks(address, device_params->device_interface);
   }
+}
+
+//  Update the BT connecting state
+void BTControl::Private::UpdateBTConnectingState(const std::string &address,
+                                                 const bool status) {
+  ADK_LOG_DEBUG("BTControl::UpdateBTConnectingState():address:%s status:%d",
+                address.c_str(), status);
+
+  DeviceParameters *device_params = GetDeviceData(address);
+  if (device_params == nullptr) {
+    ADK_LOG_ERROR("BTControl::btaddr: %s device not available",
+                  address.c_str());
+    return;
+  }
+
+  //  Update the connected status
+  device_params->connecting = status;
 }
 
 //  Update the BT connect state

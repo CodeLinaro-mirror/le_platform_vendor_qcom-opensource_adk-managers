@@ -374,7 +374,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *           else returns false.
    */
   inline bool SetDiscoverableTimeout(std::uint32_t value) {
-    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d HERE HERE",
+    ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverableTimeout: %d",
                   value);
 
     try {
@@ -414,6 +414,27 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::StartDiscovery, void>();
     return;
+  }
+
+  /** @fn GetDiscoverable
+   *  @brief Get BlueZ Discoverable  flag
+   *  @param discoverable Pointer to return the value of the BlueZ Discoverable
+   *  flag.
+   *  @returns true if discoverable property is retrieved successfully,
+   *           else returns false.
+   */
+  inline bool GetDiscoverable (bool* discoverable) {
+    ADK_LOG_DEBUG("BluezAdapterClient::GetDiscoverable  -->");
+
+    assert(discoverable != nullptr);
+
+    try {
+      *discoverable =  properties.discoverable->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetDiscoverable: %s", e.what());
+      return false;
+    }
   }
 
   /** @fn GetDiscovering

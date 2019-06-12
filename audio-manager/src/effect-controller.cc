@@ -350,13 +350,12 @@ void EffectsController::get_sink_info_callback(pa_context *c,
 
 int EffectsController::PARun() {
   int r = 1;
-  if(mainloop_)
+  if(mainloop_){
     r = pa_threaded_mainloop_start(mainloop_);
-  if (r < 0)
-    ADK_LOG_ERROR("EffectsController::%s pa_threaded_mainloop_start() failed\n",
+    if (r < 0)
+       ADK_LOG_ERROR("EffectsController::%s pa_threaded_mainloop_start() failed\n",
                   __func__);
-  else
-    ADK_LOG_DEBUG("EffectsController::%s success\n", __func__);
+  }
   return r;
 }
 
