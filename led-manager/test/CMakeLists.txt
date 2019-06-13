@@ -26,18 +26,15 @@ if (GTEST_FOUND)
 	target_include_directories(
 		led-manager-lib PUBLIC
 		${ADK_CONFIG_INCLUDE_DIRS}
-	)
+        ${CMAKE_SOURCE_DIR}
+        ${ADK_IPC_INCLUDE_DIRS}
+        ${DBUSCPP_INCLUDE_DIRS}
+    )
                 
     add_executable(
        ${PROJECT_NAME}
        led-test.cc
     )
-
-	target_include_directories(
-  		${PROJECT_NAME} PUBLIC
-  		${CMAKE_SOURCE_DIR}
-		${ADK_CONFIG_INCLUDE_DIRS}
-	)
 
 	add_custom_command(
 	    OUTPUT ${CONFIG_LED_DB}
