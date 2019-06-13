@@ -238,9 +238,9 @@ void EffectsController::Init() {
     }
   }
 
-  ADK_LOG_DEBUG("Dap Effect Supported\n ");
-  dap_ = std::make_shared<Dap>(this);
-  dap_->Init();
+  // ADK_LOG_DEBUG("Dap Effect Supported\n ");
+  //dap_ = std::make_shared<Dap>(this);
+  //dap_->Init();
 
   // ADK_LOG_DEBUG("VirtualXSoundX \n ");
   // virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
