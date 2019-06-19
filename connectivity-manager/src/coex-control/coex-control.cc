@@ -191,7 +191,7 @@ bool CoexControl::Init() {
 
   //  Start Coex Control listener thread
   data_->rx_thread_ = std::thread([this]() { data_->CoexControlThread(data_->bt_control, map); });
-
+  return true;
 }
 
 void CoexControl::Stop() {
