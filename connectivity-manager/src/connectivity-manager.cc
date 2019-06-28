@@ -110,7 +110,7 @@ bool adk::ConnectivityManager::Start()
 
 //  TO-DO: stop signal listener and emitter
 void adk::ConnectivityManager::Stop() {
-  data_->wifi_control_->Stop();
+  data_->wifi_control_->Exit();
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   data_->bt_control_->Stop();

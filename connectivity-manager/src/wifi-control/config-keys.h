@@ -118,6 +118,12 @@ const char* kWiFiMlanAPDHCPLeaseTime = "connectivity.wifi.mlan_ap_dhcp_lease_tim
 const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";
 /** @brief Wi-Fi MLAN internal status*/
 const char* kWiFiMlanState = "connectivity.states.wifi_mlan_state";
+
+/** @brief Ethernet up timeout */
+// Wait for the timeout (in seconds) to detect the Ethernet connection status
+// during boot.
+const char* kEthernetUpTimeout = "connectivity.ethernet.reset_grace_period";
+
 /** @brief Path of wpa_supplicant conf file*/
 const char* kWpaSupplicantConfFile = "/etc/misc/wifi/wpa_supplicant.conf";
 

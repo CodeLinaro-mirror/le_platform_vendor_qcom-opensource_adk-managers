@@ -83,14 +83,10 @@ class WiFiControl::Private {
   std::unique_ptr<Config> connectivity_wifi_config_;
   std::unique_ptr<Config> device_config_;
   std::unique_ptr<Config> connectivity_states_config_;
+  std::unique_ptr<Config> connectivity_ethernet_config_;
 
-  //  Connect timeout - how long to wait for STA connect indication (default
-  //  setting)
-  int sta_connect_timeout_sec_ = 15;
-
-  //  Onboarding complete timeout - how long to wait for mobile-app/peer device
-  //  to complete the onboarding process
-  int onboading_complete_timeout_sec_ = 60;
+  // Flag to maintain Ethernet connection status
+  bool ethernet_connected_;
 
   ConnectivityCommand received_command_;
 
@@ -99,6 +95,13 @@ class WiFiControl::Private {
 
   // Timer task handler for Wi-Fi control
   std::shared_ptr<Timer::Task> timer_task_;
+
+   /**
+   * @fn InitStates
+   * @brief Initialise the network state machine states
+   * @returns None
+   */
+  void InitStates();
 
   /**
    * @fn ControlRXThread
@@ -135,12 +138,6 @@ class WiFiControl::Private {
    */
   void OnboardingCompleteTimeout();
 
-  /**
-   * @fn PerformSetHomeStaMlanApMode
-   * @brief Set Wi-Fi STA (for home-AP) and AP mode
-   * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
-   */
-  bool PerformSetHomeStaMlanApMode();
 
   /**
    * @fn PerformSetHomeStaMode
@@ -148,6 +145,20 @@ class WiFiControl::Private {
    * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
    */
   bool PerformSetHomeStaMode();
+
+  /**
+   * @fn PerformSetMlanApMode
+   * @brief Set Wi-Fi in MLAN AP mode
+   * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
+   */
+  bool PerformSetMlanApMode();
+
+  /**
+   * @fn PerformSetHomeStaMlanApMode
+   * @brief Set Wi-Fi in STA + MLAN AP mode
+   * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
+   */
+  bool PerformSetHomeStaMlanApMode();
 
   /**
    * @fn StartStaReconnectToHomeAP
@@ -204,16 +215,19 @@ class WiFiControl::Private {
   /**
    * @fn UpdateMlanAPConfig
    * @brief Set Wi-Fi MLAN AP configuration in /etc/misc/wifi/ files
+   * @param sta_mode Flag to indicate which Wi-Fi conf file
+                     (sta_mode_hostpad.conf/hostpad.conf) needs to be updated
    * @returns True if updating config file is successful, else returns false
    */
-  bool UpdateMlanAPConfig();
+  bool UpdateMlanAPConfig(bool sta_mode);
 
   /**
    * @fn UpdateMlanAPTxPower
    * @brief Update Wi-Fi Tx power for MLAN AP
+   * @param wlan_interface Wi-Fi interface for setting the Tx power
    * @returns True if updating config file is successful, else returns false
    */
-  bool UpdateMlanAPTxPower();
+  bool UpdateMlanAPTxPower(const std::string &wlan_interface);
 
   /**
    * @fn SendEnableStatus
