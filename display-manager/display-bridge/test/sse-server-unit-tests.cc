@@ -47,9 +47,9 @@ class SSEServerSocketTest : public ::testing::Test {
   SSEServer sse_server_;
   int server_fd;
   void mock_callback(std::string callback) {
-    EXPECT_STRCASEEQ(kQueryString.c_str(), callback.c_str());
+   ASSERT_STRCASEEQ(kQueryString.c_str(), callback.c_str());
   }
-  const int kPortNo = 9010;
+  const int kPortNo = 9000;
   const std::string kQueryString = "display=playback";
 
  protected:
@@ -59,7 +59,7 @@ class SSEServerSocketTest : public ::testing::Test {
     // Set the callback that the SSEServer should use when it receives a new
     // connection
     sse_server_.SetNewConnectionCallback(f_ptr);
-    EXPECT_TRUE(sse_server_.StartServer(false));
+    ASSERT_TRUE(sse_server_.StartServer(false));
   }
 
   virtual void TearDown() { EXPECT_TRUE(sse_server_.StopServer()); }
@@ -101,22 +101,27 @@ TEST_F(SSEServerSocketTest, TestConnectionCallbackFromWebApplication) {
   struct sockaddr_in serv_addr;
 
   portno = kPortNo;
-  EXPECT_GE((sockfd = socket(AF_INET, SOCK_STREAM, 0)), 0);
+  ASSERT_GE((sockfd = socket(AF_INET, SOCK_STREAM, 0)), 0);
 
   serv_addr.sin_family = AF_INET;
   serv_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
   serv_addr.sin_port = htons(portno);
   memset(serv_addr.sin_zero, '0', sizeof(serv_addr.sin_zero));
-
-  EXPECT_GE(connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)),
+  int connect_return;
+  EXPECT_GE(connect_return = connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)),
             0);
+  if(connect_return <0)
+  {
+    std::cout << errno <<std::endl;
+    ASSERT_EQ(errno, 0);
+  }
 
   std::string connect_header = "GET /?" + kQueryString +
                                " HTTP/1.1\r\n"
                                "Host: lx-abrosans:9024\r\n"
                                "Connection: keep-alive\r\n";
 
-  write(sockfd, connect_header.c_str(), strlen(connect_header.c_str()));
+ ASSERT_GE(write(sockfd, connect_header.c_str(), strlen(connect_header.c_str())), 0);
 }
 
 TEST_F(SSEServerSocketTest, TestSendEvent) {
@@ -124,14 +129,14 @@ TEST_F(SSEServerSocketTest, TestSendEvent) {
   struct sockaddr_in serv_addr;
 
   portno = kPortNo;
-  EXPECT_GE((sockfd = socket(AF_INET, SOCK_STREAM, 0)), 0);
+  ASSERT_GE((sockfd = socket(AF_INET, SOCK_STREAM, 0)), 0);
 
   serv_addr.sin_family = AF_INET;
   serv_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
   serv_addr.sin_port = htons(portno);
   memset(serv_addr.sin_zero, '0', sizeof(serv_addr.sin_zero));
 
-  EXPECT_GE(connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)),
+  ASSERT_GE(connect(sockfd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)),
             0);
 
   std::string connect_header = "GET /?" + kQueryString +

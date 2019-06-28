@@ -98,16 +98,16 @@ struct uevent_action_s {
 // Private implementation methods and variables
 class ButtonManager::Private {
  public:
-  explicit Private(posix::FileSystemInterface* file_system)
-      : message_service_("button_manager"),
+  explicit Private(AdkMessageService* message_service_ptr,posix::FileSystemInterface* file_system)
+      :
         file_system_(file_system),
         running_(false),
-        processing_keys_(true) {}
+        processing_keys_(true) {message_service_ = message_service_ptr;}
 
   void EventHandler();
 
   ButtonConfig button_config_;
-  AdkMessageService message_service_;
+  AdkMessageService* message_service_;
   posix::FileSystemInterface* file_system_;
   std::thread event_handler_thread_;
   bool running_;
@@ -137,8 +137,8 @@ class ButtonManager::Private {
   std::map<uint16_t, std::chrono::milliseconds> key_press_times_;
 };
 
-ButtonManager::ButtonManager(posix::FileSystemInterface* file_system)
-    : self_(new Private(file_system)) {
+ButtonManager::ButtonManager(adk::msg::AdkMessageService* message_service_ptr, posix::FileSystemInterface* file_system)
+    : self_(new Private(message_service_ptr,file_system)) {
   self_->button_config_.LoadConfigFrom(kConfigDatabaseFilePath);
 }
 
@@ -149,6 +149,12 @@ bool ButtonManager::Run() {
  // Check not already running
   if (self_->running_) {
     ADK_LOG_WARNING("ButtonManager::Run called when already running");
+    return false;
+  }
+
+  // Check parameters passed in constructor were valid
+  if (self_->message_service_ == nullptr) {
+    ADK_LOG_ERROR("ButtonManager constructed with invalid parameters");
     return false;
   }
 
@@ -192,7 +198,7 @@ bool ButtonManager::Run() {
   }
 
   // Start the message service on the IPC
-  if (!self_->message_service_.Initialise()) {
+  if (!self_->message_service_->Initialise()) {
     return false;
   }
 
@@ -704,7 +710,7 @@ void ButtonManager::Private::SendButtonEvent(ButtonEvent button_event,
       break;
   }
 
-  message_service_.Send(send_message);
+  message_service_->Send(send_message);
   auto dbus_args =
       adk::msg::oneof_id_to_dbus_args.at(send_message.adk_msg_case());
 

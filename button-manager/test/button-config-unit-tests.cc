@@ -44,7 +44,7 @@ class ButtonConfigPreDatabaseLoadTest : public ::testing::Test {
 };
 
 TEST_F(ButtonConfigPreDatabaseLoadTest, GetInputDevicePathHasDefault) {
-  EXPECT_NE("", button_config_.GetInputDevicePath());
+  EXPECT_EQ(0, button_config_.GetInputDevicePaths().size());
 }
 
 TEST_F(ButtonConfigPreDatabaseLoadTest, GetButtonNameReturnsNothing) {

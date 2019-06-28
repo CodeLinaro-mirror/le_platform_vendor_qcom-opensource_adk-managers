@@ -33,6 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 
 #include "file-system-interface.h"
+#include <adk/message-service/adk-message-service.h>
 
 namespace adk {
 namespace button {
@@ -56,7 +57,7 @@ class ButtonManager {
    * the /dev/input subsystem, monitor for events, etc.
    * @param[in] file_system Pointer to the Linux file system interface.
    */
-  explicit ButtonManager(posix::FileSystemInterface* file_system);
+  explicit ButtonManager(adk::msg::AdkMessageService* message_service_ptr, posix::FileSystemInterface* file_system);
 
   ~ButtonManager();
 
