@@ -37,7 +37,7 @@
 #ifndef AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 #define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "adk/log.h"
 #include "audio-manager.h"

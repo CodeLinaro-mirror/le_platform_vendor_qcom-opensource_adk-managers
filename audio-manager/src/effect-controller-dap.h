@@ -43,7 +43,7 @@
 #include "audio-manager.h"
 
 #define CONTEXT "EffectsControllerDap"
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #define DAP_UUID "109ddea4d91c4969a2346fbe2ad0ef3a"
 #define DAP_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH "/" DAP_UUID

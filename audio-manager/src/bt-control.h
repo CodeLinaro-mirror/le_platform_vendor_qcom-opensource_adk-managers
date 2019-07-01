@@ -38,7 +38,7 @@
 #ifndef AUDIOMANAGER_SRC_BT_CONTROL_H_
 #define AUDIOMANAGER_SRC_BT_CONTROL_H_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include <cmath>
 #include <condition_variable>

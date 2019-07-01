@@ -56,7 +56,7 @@ extern "C" {
 #endif
 
 #define CONTEXT "EffectsControllerEqualizer"
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #define EQUALIZER_UUID "2698691200164124579377530216521319727"
 #define EQUALIZER_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"EQUALIZER_UUID
