@@ -276,6 +276,22 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     }
   }
 
+  /** @fn GetAlias
+   *  @brief Get BlueZ device alias
+   *  @returns true if alias property is retrieved successfully, else returns false.
+   */
+  inline bool GetAlias(std::string &alias) {
+    ADK_LOG_DEBUG("BluezAdapterClient::GetAlias");
+
+    try {
+      alias = properties.alias->get();
+      return true;
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetAlias: %s", e.what());
+      return false;
+    }
+  }
+
   /** @fn SetPowered
    *  @brief Set BlueZ powered flag
    *  @param value value to set
