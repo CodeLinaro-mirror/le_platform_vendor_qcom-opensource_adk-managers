@@ -73,7 +73,11 @@ INSERT INTO "config_table" VALUES('ui.led.wave_pattern.0.timeout','000','1',24,0
 INSERT INTO "config_table" VALUES('ui.led.wave_pattern.0.group','0','0',29,0,0);
 
 
-INSERT INTO "config_table" VALUES('ui.led.pattern.count','1','1',1,0,0);
+INSERT INTO "config_table" VALUES('ui.led.static_pattern.count','1','1',1,0,0);
+INSERT INTO "config_table" VALUES('ui.led.static_pattern.0.on_rgb','#000040','#808080',18,0,0);
+INSERT INTO "config_table" VALUES('ui.led.static_pattern.0.group','0','0',29,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.count','6','6',1,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.0.type','pulse','pulse',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.0.index','0','0',31,0,0);
@@ -89,6 +93,9 @@ INSERT INTO "config_table" VALUES('ui.led.pattern.3.index','0','0',31,0,0);
 
 INSERT INTO "config_table" VALUES('ui.led.pattern.4.type','wave','wave',30,0,0);
 INSERT INTO "config_table" VALUES('ui.led.pattern.4.index','0','0',31,0,0);
+
+INSERT INTO "config_table" VALUES('ui.led.pattern.5.type','static','static',30,0,0);
+INSERT INTO "config_table" VALUES('ui.led.pattern.5.index','0','0',31,0,0);
 
 
 

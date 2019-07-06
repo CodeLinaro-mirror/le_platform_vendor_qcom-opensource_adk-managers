@@ -113,6 +113,41 @@ class LedPattern {
 };
 
 /**
+  * @class StaticLEDPattern
+  *
+  * @brief StaticLEDPattern sets all LEDs in the pattern group
+  *
+  *  It is configured from the configuration file with the following options:
+  *
+  * ui.led.static_pattern.\<Pattern Num>.on_rgb = RGB colour for the LEDs
+  *belongs to>\n
+  * ui.led.static_pattern.\<Pattern Num>.group = \<Functional group this pattern
+  *belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+class StaticLEDPattern : public LedPattern {
+ public:
+  /** @fn StaticLEDPattern
+   *  @brief Creates a Static LED pattern
+   *  @param t_rgb specify the RGB value to set the LEDs to
+   *  @param group The group to which this LED pattern belongs
+   */
+
+    StaticLEDPattern(RGB t_rgb,
+                    std::shared_ptr<AppFunctionInterface> group);
+  ~StaticLEDPattern();
+
+  void Start();  //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern (does nothing)
+
+ private:
+  RGB rgb_;
+};
+
+
+/**
   * @class BasicLEDPattern
   *
   * @brief BasicLEDPattern is a basic pattern.

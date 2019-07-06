@@ -187,6 +187,26 @@ void BasicLEDPattern::ThreadFn() {
   system_wake_lock_toggle(false, kWakelockGroup, 0);
 }
 
+StaticLEDPattern::StaticLEDPattern(RGB t_rgb,
+                                std::shared_ptr<AppFunctionInterface> group)
+    : rgb_(t_rgb),
+      LedPattern(group) {
+}
+
+StaticLEDPattern::~StaticLEDPattern() {}
+
+// Stop any currently running patterns on this pattern's
+// group and then start this pattern.
+void StaticLEDPattern::Start() {
+  group_->StopPattern(this);
+  // Inform our group that we are starting
+  group_->StartPattern(this);
+  group_->GetLedGroup()->Set(rgb_);
+}
+
+void StaticLEDPattern::Stop() {
+}
+
 PulseLEDPattern::~PulseLEDPattern() {}
 
 PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,

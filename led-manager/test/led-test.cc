@@ -1116,6 +1116,50 @@ TEST(BasicTests, BasicTest2GroupsStop1BeforeTheOther) {
     ASSERT_GT(led2->transition_times_.size(), led1->transition_times_.size());
 }
 
+TEST(StaticTypeTests, StaticTest1Pattern) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::LedPattern* pat1;
+    adk::led::RGB col1(0xff, 0x00, 0xff); // Magenta
+    adk::led::RGB col2(0x00, 0xff, 0x00); // Green
+
+    int max_leds = 16;
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::StaticLEDPattern(col1, gp1);
+    pat1->Start();
+    pat1->Stop();
+    delete (pat1);
+
+    pat1 = new adk::led::StaticLEDPattern(col2, gp1);
+    pat1->Start();
+    pat1->Stop();
+    delete (pat1);
+
+
+    // Confirm that the LEDs are initially set to col1
+    for (int i = 0; i< max_leds; i++) {
+      ASSERT_EQ(leds[i]->transition_cols_[0].red_, col1.red_);
+      ASSERT_EQ(leds[i]->transition_cols_[0].green_, col1.green_);
+      ASSERT_EQ(leds[i]->transition_cols_[0].blue_, col1.blue_);
+    }
+    // Confirm that the LEDs are next set to col2
+    for (int i = 0; i< max_leds; i++) {
+      ASSERT_EQ(leds[i]->transition_cols_[1].red_, col2.red_);
+      ASSERT_EQ(leds[i]->transition_cols_[1].green_, col2.green_);
+      ASSERT_EQ(leds[i]->transition_cols_[1].blue_, col2.blue_);
+    }
+}
+
+
 TEST(ConfigTests, ConfirmDbLoadsCorrectly) {
     std::unique_ptr<adk::led::LedConfig> led_config_ =
             std::move(adk::led::LedConfig::Create());
