@@ -29,12 +29,227 @@
 
 #include "adk/log.h"
 #include "device-controller.h"
+#include "sd-bus-utility.h"
 
 #include <condition_variable>
 #include <regex>
 #include <tuple>
 
+#define LOGTAG "DEVICE_IO_EVENT_HANDLER "
+
 using namespace std::placeholders;
+
+#define ZONES_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".zones"
+#define ZONE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".zone_configuration"
+#define PROFILE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".profile_configuration"
+#define ZONES_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/zones"
+
+static int property_get_zone_count(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    Zones *zInfo = static_cast<Zones *>(userdata);
+    return sd_bus_message_append(reply, "q", zInfo->zoneCount);
+}
+
+static int property_get_available_zones(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    Zones *zInfo = static_cast<Zones *>(userdata);
+    uint16_t zone_count = zInfo->zoneCount;
+    ADK_LOG_INFO(LOGTAG "ZoneCount: %" PRIu16 " ", zone_count);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "(a{sv})");
+    if (r < 0)
+        return r;
+    for (uint16_t i = 1; i <= zone_count; i++) {
+        ZoneConfig *zConfig = zInfo->zoneList[i];
+
+        if (zConfig) {
+            r = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "a{sv}");
+            if (r < 0)
+                return r;
+            r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{sv}");
+            if (r < 0)
+                return r;
+            append_property<uint16_t>(reply, "Id", "q", zConfig->zoneId);
+            append_property<const char *>(reply, "ZoneName", "s", zConfig->userName.c_str());
+            append_property<bool>(reply, "IntraI2SZone", "b", zConfig->isIntraI2SZone);
+
+            r = sd_bus_message_close_container(reply);
+            if (r < 0)
+                return r;
+            r = sd_bus_message_close_container(reply);
+            if (r < 0)
+                return r;
+        } else {
+            ADK_LOG_ERROR("Invalid ZoneConfig pointer\n");
+        }
+    }
+
+    return sd_bus_message_close_container(reply);
+}
+
+static int set_selected_profile(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    uint16_t profile_id;
+    int r = sd_bus_message_read(m, "q", &profile_id);
+    if (r < 0)
+        return r;
+    if ((profile_id > 0) && (profile_id <= zConfig->profileCount) && (profile_id != zConfig->activeProfileId)) {
+        zConfig->activeProfileId = profile_id;
+        uint16_t zoneId = zConfig->zoneId;
+        zConfig->parent->io_evnt->UpdateProfileConfig(zoneId);
+    } else {
+        ADK_LOG_INFO(LOGTAG "No profile available for given id or same profile selected\n");
+    }
+    return sd_bus_reply_method_return(m, NULL);
+}
+
+static int property_get_profile_count(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    return sd_bus_message_append(reply, "q", zConfig->profileCount);
+}
+
+static int property_get_active_profile_id(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    return sd_bus_message_append(reply, "q", zConfig->activeProfileId);
+}
+
+static int property_get_available_profiles(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    uint16_t profile_count = zConfig->profileCount;
+    ADK_LOG_INFO(LOGTAG "ProfileCount: %" PRIu16 " ", profile_count);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "(a{sv})");
+    if (r < 0)
+        return r;
+    for (uint16_t i = 1; i <= profile_count; i++) {
+        ProfileConfig *pConfig = zConfig->profiles[i];
+
+        if (pConfig) {
+            r = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "a{sv}");
+            if (r < 0)
+                return r;
+            r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{sv}");
+            if (r < 0)
+                return r;
+            append_property<uint16_t>(reply, "Id", "q", i);
+            append_property<const char *>(reply, "ProfileName", "s", pConfig->userName.c_str());
+            append_property<uint16_t>(reply, "ChannelCount", "q", pConfig->userConfigs[0]->count);
+            append_array_property<std::string>(reply, "ChannelList", "as", pConfig->userConfigs[0]->channelList);
+
+            r = sd_bus_message_close_container(reply);
+            if (r < 0)
+                return r;
+            r = sd_bus_message_close_container(reply);
+            if (r < 0)
+                return r;
+        } else {
+            ADK_LOG_ERROR("Invalid ProfileConfig pointer\n");
+        }
+    }
+
+    return sd_bus_message_close_container(reply);
+}
+
+static int set_selected_user_config(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ProfileConfig *pConfig = static_cast<ProfileConfig *>(userdata);
+    uint16_t user_config_id;
+    int r = sd_bus_message_read(m, "q", &user_config_id);
+    if (r < 0)
+        return r;
+    if ((user_config_id <= pConfig->userConfigCount) && (user_config_id != pConfig->activeUserConfigId)) {
+        pConfig->activeUserConfigId = user_config_id;
+        uint16_t zoneId = pConfig->parent->zoneId;
+        pConfig->parent->parent->io_evnt->UpdateUserConfig(zoneId);
+
+    } else {
+        ADK_LOG_INFO(LOGTAG "No user config available for given id or same user configuration selected\n");
+    }
+    return sd_bus_reply_method_return(m, NULL);
+}
+
+static int property_get_config_count(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ProfileConfig *pConfig = static_cast<ProfileConfig *>(userdata);
+    return sd_bus_message_append(reply, "q", pConfig->userConfigCount);
+}
+
+static int property_get_active_config_id(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ProfileConfig *pConfig = static_cast<ProfileConfig *>(userdata);
+    return sd_bus_message_append(reply, "q", pConfig->activeUserConfigId);
+}
+
+static int property_get_available_configs(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ProfileConfig *pConfig = static_cast<ProfileConfig *>(userdata);
+    uint16_t user_config_count = pConfig->userConfigCount;
+    ADK_LOG_INFO(LOGTAG "UserConfigCount: %" PRIu16 " ", user_config_count);
+
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "(a{sv})");
+    if (r < 0)
+        return r;
+    for (uint16_t i = 0; i <= user_config_count; i++) {
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "a{sv}");
+        if (r < 0)
+            return r;
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{sv}");
+        if (r < 0)
+            return r;
+        append_property<uint16_t>(reply, "Id", "q", i);
+        append_property<const char *>(reply, "ConfigName", "s", pConfig->userConfigs[i]->name.c_str());
+        append_property<uint16_t>(reply, "ChannelCount", "q", pConfig->userConfigs[i]->count);
+        append_array_property<std::string>(reply, "ChannelList", "as", pConfig->userConfigs[i]->channelList);
+
+        r = sd_bus_message_close_container(reply);
+        if (r < 0)
+            return r;
+        r = sd_bus_message_close_container(reply);
+        if (r < 0)
+            return r;
+    }
+
+    return sd_bus_message_close_container(reply);
+}
+
+// The vtable implements Zones interface
+static const sd_bus_vtable zones_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_PROPERTY("ZoneCount", "q", property_get_zone_count, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_PROPERTY("Zones", "a(a{sv})", property_get_available_zones, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_VTABLE_END};
+
+// The vtable implements Zone Configuration interface
+static const sd_bus_vtable zone_config_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("SetProfile", "q", NULL, set_selected_profile, 0),
+    SD_BUS_PROPERTY("ProfileCount", "q", property_get_profile_count, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_PROPERTY("ActiveProfileId", "q", property_get_active_profile_id, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("Profiles", "a(a{sv})", property_get_available_profiles, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_VTABLE_END};
+
+// The vtable implements Hardware/Profile Configuration interface
+static const sd_bus_vtable profile_config_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("SetConfig", "q", NULL, set_selected_user_config, 0),
+    SD_BUS_PROPERTY("UserConfigCount", "q", property_get_config_count, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_PROPERTY("ActiveConfigId", "q", property_get_active_config_id, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("UserConfigs", "a(a{sv})", property_get_available_configs, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_VTABLE_END};
 
 #ifdef HAVE_SYSTEMD
 #    define DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/device_controller"
@@ -301,12 +516,309 @@ void IOEventsHandler::Init() {
         }
     }
 #endif
+
+    LoadZoneConfig();
+    if (RegisterZonesObject()) {
+        for (int i = 1; i <= zone_controller->zoneCount; i++) {
+            if (RegisterZoneConfigObject(i)) {
+                RegisterProfileConfigObject(i);
+            }
+        }
+    }
+}
+
+void IOEventsHandler::Deinit() {
+    if (zone_controller) {
+        delete zone_controller;
+        zone_controller = nullptr;
+    }
 }
 
 void IOEventsHandler::AddIPCListeners() {
     audio_manager_.AddMessageListener(AdkMessage::kAudioSourceSet, std::bind(&IOEventsHandler::HandleSourceSet, this, std::placeholders::_1));
     audio_manager_.AddMessageListener(AdkMessage::kAudioSourceNext, std::bind(&IOEventsHandler::HandleSourceNext, this, std::placeholders::_1));
     audio_manager_.AddMessageListener(AdkMessage::kAudioSourcePrev, std::bind(&IOEventsHandler::HandleSourcePrev, this, std::placeholders::_1));
+}
+
+bool IOEventsHandler::RegisterZonesObject() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_ && zone_controller) {
+        ADK_LOG_INFO(LOGTAG "%s", ZONES_DBUS_OBJ_PATH);
+
+        int r = sd_bus_add_object_vtable(dbus_conn_,
+            NULL,
+            ZONES_DBUS_OBJ_PATH,  // object path
+            ZONES_DBUS_IF_NAME,   // interface name
+            zones_vtable,
+            zone_controller);
+        if (r < 0) {
+            ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+            return false;
+        }
+    } else {
+        ADK_LOG_ERROR("Invalid DBus or Zones pointer\n");
+        return false;
+    }
+
+    return true;
+}
+
+bool IOEventsHandler::RegisterZoneConfigObject(uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = zone_controller->zoneList[zone_id];
+    if (dbus_conn_ && zConfig) {
+        zone_obj_path = std::string(ZONES_DBUS_OBJ_PATH) + "/" + std::to_string(zone_id);
+        ADK_LOG_INFO(LOGTAG "%s", zone_obj_path.c_str());
+
+        int r = sd_bus_add_object_vtable(dbus_conn_,
+            NULL,
+            zone_obj_path.c_str(),     // object path
+            ZONE_CONFIG_DBUS_IF_NAME,  // interface name
+            zone_config_vtable,
+            zConfig);
+        if (r < 0) {
+            ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+            return false;
+        }
+    } else {
+        ADK_LOG_ERROR("Invalid DBus or ZoneConfig pointer\n");
+        return false;
+    }
+    return true;
+}
+
+void IOEventsHandler::RegisterProfileConfigObject(uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = zone_controller->zoneList[zone_id];
+    if (zConfig) {
+        uint16_t profile_count = zConfig->profileCount;
+        for (int i = 1; i <= profile_count; i++) {
+            ProfileConfig *pConfig = zConfig->profiles[i];
+
+            if (dbus_conn_ && pConfig) {
+                profile_obj_path = zone_obj_path + "/" + std::to_string(i);
+                ADK_LOG_INFO(LOGTAG "%s", profile_obj_path.c_str());
+
+                int r = sd_bus_add_object_vtable(dbus_conn_,
+                    NULL,
+                    profile_obj_path.c_str(),     // object path
+                    PROFILE_CONFIG_DBUS_IF_NAME,  // interface name
+                    profile_config_vtable,
+                    pConfig);
+                if (r < 0) {
+                    ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+                }
+            } else {
+                ADK_LOG_ERROR("Invalid DBus or ProfileConfig pointer\n");
+            }
+        }
+    } else {
+        ADK_LOG_ERROR("Invalid ZoneConfig pointer\n");
+    }
+}
+
+void IOEventsHandler::LoadZoneConfig() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    std::string key = "";
+    zone_controller = new Zones(this);
+
+    key = kZonesCount;
+    if (!audio_manager_.Load(key, (int *)&zone_controller->zoneCount)) {
+        ADK_LOG_DEBUG(LOGTAG "Unable to load zone count");
+    }
+    for (uint16_t i = 1; i <= zone_controller->zoneCount; i++) {
+        ZoneConfig *zConfig = new ZoneConfig(zone_controller);
+
+        zConfig->zoneId = i;
+
+        key = kZone + std::to_string(i) + kZoneName;
+        if (!audio_manager_.Load(key, &zConfig->userName)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load user name for zone%d", i);
+        }
+
+        key = kZone + std::to_string(i) + kZoneIntraI2S;
+        if (!audio_manager_.Load(key, &zConfig->isIntraI2SZone)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone status for zone %d", i);
+        }
+
+        if (zConfig->isIntraI2SZone) {
+            key = kZone + std::to_string(i) + kZoneIntraI2SChCnt;
+            if (!audio_manager_.Load(key, (int *)&zConfig->intraI2SZoneChannelCount)) {
+                ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone channel count for zone%d", i);
+            }
+
+            key = kZone + std::to_string(i) + kZoneIntraI2SChList;
+            std::string label0;
+            for (int w = 0; w < zConfig->intraI2SZoneChannelCount; w++) {
+                if (audio_manager_.Load(key, w, "intra_i2s_ch_label", &label0)) {
+                    zConfig->intraI2SZoneChannelList.push_back(label0);
+                } else {
+                    ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone channel list for zone%d", i);
+                }
+            }
+
+            if (!zConfig->intraI2SZoneChannelCount) {
+                zConfig->intraI2SZoneChannelCount = 2;
+                zConfig->intraI2SZoneChannelList.push_back("front-left");
+                zConfig->intraI2SZoneChannelList.push_back("front-right");
+            }
+        }
+
+        key = kZone + std::to_string(i) + kProfilesCnt;
+        if (!audio_manager_.Load(key, (int *)&zConfig->profileCount)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load profile count for zone%d", i);
+        }
+        key = kZone + std::to_string(i) + kActiveProfileId;
+        if (!audio_manager_.Load(key, (int *)&zConfig->activeProfileId)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load active profile id for zone%d", i);
+        }
+        for (uint16_t j = 1; j <= zConfig->profileCount; j++) {
+            ProfileConfig *pConfig = new ProfileConfig(zConfig);
+            ChannelConfigInfo *dConfig = new ChannelConfigInfo;
+
+            key = kZone + std::to_string(i) + kProfile + std::string("_") + std::to_string(j) + kProfileName;
+            if (!audio_manager_.Load(key, &pConfig->userName)) {
+                ADK_LOG_DEBUG(LOGTAG "Unable to load channel count for zone%d profile%d", i, j);
+            }
+
+            key = kZone + std::to_string(i) + kProfile + std::string("_") + std::to_string(j) + kChCnt;
+            if (!audio_manager_.Load(key, (int *)&dConfig->count)) {
+                ADK_LOG_DEBUG(LOGTAG "Unable to load channel count for zone%d profile%d", i, j);
+            }
+
+            dConfig->name = "default";
+            key = kZone + std::to_string(i) + kProfile + std::string("_") + std::to_string(j) + kChList;
+
+            std::string label1;
+            for (int x = 0; x < dConfig->count; x++) {
+                if (audio_manager_.Load(key, x, "ch_label", &label1)) {
+                    dConfig->channelList.push_back(label1);
+                } else {
+                    ADK_LOG_DEBUG(LOGTAG "Unable to load channel list for zone%d profile%d", i, j);
+                    dConfig->count = 0;
+                    break;
+                }
+            }
+
+            if (!dConfig->count) {
+                dConfig->count = 2;
+                dConfig->channelList.push_back("front-left");
+                dConfig->channelList.push_back("front-right");
+            }
+
+            key = kZone + std::to_string(i) + kProfile + std::to_string(j) + kUserConfigCnt;
+            if (!audio_manager_.Load(key, (int *)&pConfig->userConfigCount)) {
+                ADK_LOG_DEBUG(LOGTAG "Unable to load user config count for zone%d profile%d", i, j);
+            }
+
+            key = kZone + std::to_string(i) + kProfile + std::to_string(j) + kActiveUserConfigId;
+            if (!audio_manager_.Load(key, (int *)&pConfig->activeUserConfigId)) {
+                ADK_LOG_DEBUG(LOGTAG "Unable to load active user config id for zone%d profile%d", i, j);
+            }
+
+            pConfig->userConfigs.emplace(0, dConfig);
+
+            for (uint16_t k = 1; k <= pConfig->userConfigCount; k++) {
+                ChannelConfigInfo *cConfig = new ChannelConfigInfo;
+                key = kZone + std::to_string(i) + kProfile + std::to_string(j) + kUserConfig + std::to_string(k) + kChCnt;
+                if (!audio_manager_.Load(key, (int *)&cConfig->count)) {
+                    ADK_LOG_DEBUG(LOGTAG "Unable to load channel count for zone%d profile%d userConfig%d", i, j, k);
+                }
+
+                key = kZone + std::to_string(i) + kProfile + std::to_string(j) + kUserConfig + std::to_string(k) + kUserConfigName;
+                if (!audio_manager_.Load(key, &cConfig->name)) {
+                    ADK_LOG_DEBUG(LOGTAG "Unable to load config name for zone%d profile%d userConfig%d", i, j, k);
+                }
+
+                key = kZone + std::to_string(i) + kProfile + std::to_string(j) + kUserConfig + std::to_string(k) + kChList;
+                std::string label2;
+                for (int y = 0; y < cConfig->count; y++) {
+                    if (audio_manager_.Load(key, y, "ch_label", &label2)) {
+                        cConfig->channelList.push_back(label2);
+                    } else {
+                        ADK_LOG_DEBUG(LOGTAG "Unable to load channel list for zone%d profile%d userConfig%d", i, j, k);
+                        cConfig->count = 0;
+                        break;
+                    }
+                }
+
+                if (!cConfig->count) {
+                    cConfig->count = 2;
+                    cConfig->channelList.push_back("front-left");
+                    cConfig->channelList.push_back("front-right");
+                }
+                pConfig->userConfigs.emplace(k, cConfig);
+            }
+            zConfig->profiles.emplace(j, pConfig);
+        }
+        zone_controller->zoneList.emplace(i, zConfig);
+    }
+}
+
+void IOEventsHandler::UpdateProfileConfig(uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
+    ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[0];
+
+    std::string zone_path = std::string(ZONES_DBUS_OBJ_PATH) + "/" + std::to_string(zone_id);
+    std::string zone_key = kZone + std::to_string(zone_id) + kActiveProfileId;
+
+    device_controller_.UpdateHWChannelConfig(config, zone_id);
+
+    if (!audio_manager_.Save(zone_key, profile_id)) {
+        ADK_LOG_DEBUG(LOGTAG "Failed to save active profile id\n");
+    }
+
+    if (dbus_conn_)
+        sd_bus_emit_properties_changed(dbus_conn_, zone_path.c_str(), ZONE_CONFIG_DBUS_IF_NAME, "ActiveProfileId", NULL);
+}
+
+void IOEventsHandler::UpdateUserConfig(uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
+    uint16_t user_id = zone_controller->zoneList[zone_id]->profiles[profile_id]->activeUserConfigId;
+    ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[user_id];
+
+    std::string profile_path = std::string(ZONES_DBUS_OBJ_PATH) + "/" + std::to_string(zone_id) + "/" + std::to_string(profile_id);
+    std::string profile_key = kZone + std::to_string(zone_id) + kProfile + std::to_string(profile_id) + kActiveUserConfigId;
+
+    device_controller_.UpdateUserChannelConfig(config, zone_id);
+
+    if (!audio_manager_.Save(profile_key, user_id)) {
+        ADK_LOG_DEBUG(LOGTAG "Failed to save active user id\n");
+    }
+
+    if (dbus_conn_)
+        sd_bus_emit_properties_changed(dbus_conn_, profile_path.c_str(), PROFILE_CONFIG_DBUS_IF_NAME, "ActiveConfigId", NULL);
+}
+
+ChannelConfigInfo *IOEventsHandler::GetActiveProfileConfiguration(uint16_t zone_id) {
+    uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
+    ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[0];
+    return config;
+}
+
+uint16_t IOEventsHandler::GetZoneCount() {
+    return zone_controller->zoneCount;
+}
+
+bool IOEventsHandler::IsIntraI2SZone(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->isIntraI2SZone;
+}
+
+uint16_t IOEventsHandler::GetIntraI2SZoneChannelCount(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->intraI2SZoneChannelCount;
+}
+
+std::vector<std::string> IOEventsHandler::GetIntraI2SZoneChannelList(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->intraI2SZoneChannelList;
+}
+
+ChannelConfigInfo *IOEventsHandler::GetActiveUserConfiguration(uint16_t zone_id) {
+    uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
+    uint16_t user_id = zone_controller->zoneList[zone_id]->profiles[profile_id]->activeUserConfigId;
+    ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[user_id];
+    return config;
 }
 
 IOEventsHandler::~IOEventsHandler() = default;

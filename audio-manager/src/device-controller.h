@@ -99,12 +99,15 @@ class DeviceController : public adk::audiomanager::IController {
     void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void UpdateQahwConfiguration();
+    void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
+    void UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
+    void UpdateIntraI2SZoneConfig(uint16_t zone_id);
 
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
-    void SetBtProxySinkId(int id);
-    void SetBtPxoxySinkInputId(int input_id, int sink_id);
     void OnPAConnection();
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -122,6 +125,7 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::string selected_source_;
     std::list<std::string> selected_sinks_;
+    std::map<std::string, std::list<std::string>> groups_;
 
     std::unique_ptr<adk::MediaPlayer> player_;
 
@@ -168,16 +172,20 @@ class DeviceController : public adk::audiomanager::IController {
 
     int bt_proxy_sink_id_ = PA_INVALID_INDEX;
     int bt_proxy_sink_input_id_ = PA_INVALID_INDEX;
-    int bt_remap_owner_id_ = PA_INVALID_INDEX; 
+    int bt_remap_owner_id_ = PA_INVALID_INDEX;
+
+    uint32_t user_config_remap_module_id = PA_INVALID_INDEX;
+    uint32_t downmix_remap_module_id = PA_INVALID_INDEX;
+
     bool PAInit();
     void PAQuit(int ret = 0);
     int PARun();
 
     void SetUpPADefaults();
     void LoadSinkGraph();
-    void WaitForPAOperationComplete(pa_operation *o); 
-    void MoveSinkInput(std::string sink_name); 
-    
+    void WaitForPAOperationComplete(pa_operation *o);
+    void MoveSinkInput(std::string sink_name);
+
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
 
@@ -207,6 +215,10 @@ class DeviceController : public adk::audiomanager::IController {
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
     static void load_module_cb1(pa_context *c, uint32_t idx, void *userdata);
     static void load_module_cb2(pa_context *c, uint32_t idx, void *userdata);
+    static void load_module_user_config_remap(pa_context *c, uint32_t idx, void *userdata);
+    static void load_module_downmix_remap(pa_context *c, uint32_t idx, void *userdata);
+    static void unload_module_user_config_remap(pa_context *c, int success, void *userdata);
+    static void unload_module_downmix_remap(pa_context *c, int success, void *userdata);
     static void get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
     static void get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
     static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata);

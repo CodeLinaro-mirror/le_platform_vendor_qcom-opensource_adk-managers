@@ -420,47 +420,46 @@ void DeviceController::BluetoothSinkDeviceSuspended(std::string bt_snk_name, uin
 }
 
 void DeviceController::LoadSinkGraph() {
-  ADK_LOG_INFO("Line: %d %s called!", __LINE__, __func__);
-  std::string modarg = "";
-  modarg =
-      "sink_name=offload0_remap remix=no master=offload0 channels=2 "
-      "master_channel_map=front-left,front-right "
-      "channel_map=front-left,front-right";
-  WaitForPAOperationComplete(
-      pa_context_load_module(context_, "module-remap-sink", modarg.c_str(),
-                             load_module_cb2, this));
-  modarg = "sink_name=bt_proxy";
-  WaitForPAOperationComplete(
-      pa_context_load_module(context_, "module-null-sink", modarg.c_str(),
-                             load_module_cb2, this));
-  modarg =
-      "sink_name=bt_proxy_remap remix=no master=bt_proxy channels=2 "
-      "master_channel_map=front-left,front-right "
-      "channel_map=front-left,front-right";
-  WaitForPAOperationComplete(
-      pa_context_load_module(context_, "module-remap-sink", modarg.c_str(),
-                             load_module_cb2, this));
-  modarg = "slaves=offload0_remap,bt_proxy_remap sink_name=splitter_music";
-  WaitForPAOperationComplete(
-      pa_context_load_module(context_, "module-combine-sink", modarg.c_str(),
-                             load_module_cb2, this));
-  pa_context_set_default_sink(
-      context_, "module-combine-sink", NULL, this);
+    ADK_LOG_INFO("Line: %d %s called!", __LINE__, __func__);
+    std::string modarg = "";
+    modarg =
+        "sink_name=offload0_remap remix=no master=offload0 channels=2 "
+        "master_channel_map=front-left,front-right "
+        "channel_map=front-left,front-right";
+    WaitForPAOperationComplete(
+        pa_context_load_module(context_, "module-remap-sink", modarg.c_str(),
+            load_module_cb2, this));
+    modarg = "sink_name=bt_proxy";
+    WaitForPAOperationComplete(
+        pa_context_load_module(context_, "module-null-sink", modarg.c_str(),
+            load_module_cb2, this));
+    modarg =
+        "sink_name=bt_proxy_remap remix=no master=bt_proxy channels=2 "
+        "master_channel_map=front-left,front-right "
+        "channel_map=front-left,front-right";
+    WaitForPAOperationComplete(
+        pa_context_load_module(context_, "module-remap-sink", modarg.c_str(),
+            load_module_cb2, this));
+    modarg = "slaves=offload0_remap,bt_proxy_remap sink_name=splitter_music";
+    WaitForPAOperationComplete(
+        pa_context_load_module(context_, "module-combine-sink", modarg.c_str(),
+            load_module_cb2, this));
+    pa_context_set_default_sink(
+        context_, "module-combine-sink", NULL, this);
 }
 
 void DeviceController::BluetoothSinkDeviceRemoved(std::string bt_snk_name,
     uint32_t index) {
     ADK_LOG_INFO(LOGTAG "%s : %s id:%" PRIu32, __func__, bt_snk_name.c_str(), index);
-    if(bt_snk_name_.compare(bt_snk_name) == 0){
-      std::string modarg = "sink_name=bt_proxy_remap remix=yes master=bt_proxy channels=2 master_channel_map=front-left,front-right channel_map=front-left,front-right";
-      pa_context_load_module(context_,"module-remap-sink", modarg.c_str(), load_module_cb1, this);
+    if (bt_snk_name_.compare(bt_snk_name) == 0) {
+        std::string modarg = "sink_name=bt_proxy_remap remix=no master=bt_proxy channels=2 master_channel_map=front-left,front-right channel_map=front-left,front-right";
+        pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_cb1, this);
     }
 
     bt_snk_name_ = "";
     bt_snk_id_ = PA_INVALID_INDEX;
     std::get<0>(bt_snk_card_info_) = PA_INVALID_INDEX;
     std::get<1>(bt_snk_card_info_) = "";
-
 }
 
 void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
@@ -532,51 +531,78 @@ pa_threaded_mainloop *DeviceController::GetPAMainloop() {
     return NULL;
 }
 #endif
-void DeviceController::get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata)
-{
-  DeviceController *dc = static_cast<DeviceController *>(userdata);
-  if(eol){
-    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
-    return;
-   }
-  if(i){
-    ADK_LOG_ERROR("bt_proxy_sink id %d\n", i->index);
-    dc->SetBtProxySinkId(i->index);
-  }
-  pa_threaded_mainloop_signal(dc->GetPAMainloop(), false); 
 
+void DeviceController::get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG " %s eol:%d\n", __func__, eol);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    std::string prop_key = "device.bus =";
+    std::string bus_name;
+    if (i) {
+        if (i->proplist) {
+            std::string proplist = pa_proplist_to_string_sep(i->proplist, ",");
+
+            if (proplist.size()) {
+                std::size_t prop_pos = proplist.find(prop_key);
+                if (prop_pos != std::string::npos) {
+                    std::size_t value_start_pos = prop_pos + prop_key.size() + 1;
+                    std::size_t value_end_pos = proplist.find(",", value_start_pos);
+                    if (value_end_pos != std::string::npos) {
+                        bus_name = proplist.substr(value_start_pos, value_end_pos - value_start_pos - 1);
+                    } else {
+                        bus_name = proplist.substr(value_start_pos, proplist.size() - value_start_pos - 1);
+                    }
+                }
+            }
+            ADK_LOG_INFO(LOGTAG "proplist of sink %s : group:%s", i->name, bus_name.c_str());
+            if (bus_name.size()) {
+                dc->groups_[bus_name].push_back(i->name);
+            }
+        }
+        // Get the Sink-Id for the bt-proxy
+        std::string snk_name = i->name;
+        if (snk_name.compare(kBtProxySinkName) == 0) {
+            ADK_LOG_INFO(LOGTAG "bt_proxy_sink id %d\n", i->index);
+            dc->bt_proxy_sink_id_ = i->index;
+        }
+
+        else if (snk_name.compare("user_config_remap") == 0) {
+            ADK_LOG_INFO(LOGTAG "user_config_remap_module_id %d", i->owner_module);
+            dc->user_config_remap_module_id = i->owner_module;
+        }
+
+        else if (snk_name.compare("downmix_remap") == 0) {
+            ADK_LOG_INFO(LOGTAG "downmix_remap_module_id %d", i->owner_module);
+            dc->downmix_remap_module_id = i->owner_module;
+        }
+
+        else {
+        }
+    }
+
+    if (eol) {
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+        return;
+    }
 }
 
-void DeviceController::get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata)
-{
-   DeviceController *dc = static_cast<DeviceController *>(userdata);
-   if(eol){
-     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
-     return;
-   } 
-   if(i){
-      ADK_LOG_ERROR("bt_proxy sink input id %d sink connected %d\n", i->index, i->sink);
-      dc->SetBtPxoxySinkInputId(i->index, i->sink);
-   }
+void DeviceController::get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (eol) {
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+        return;
+    }
+    if (i) {
+        // Get the Sink-input id associated to the BT Sink
+        if (i->sink == dc->bt_proxy_sink_id_) {
+            ADK_LOG_INFO("bt_proxy sink input id %d sink connected %d\n", i->index, i->sink);
+            dc->bt_proxy_sink_input_id_ = i->index;
+        }
+    }
 }
 
-void DeviceController::SetBtProxySinkId(int id)
-{
-  bt_proxy_sink_id_ = id;
-}
-void  DeviceController::SetBtPxoxySinkInputId(int input_id, int sink_id)
-{
-  if(sink_id == bt_proxy_sink_id_){
-    ADK_LOG_ERROR("bt_proxy_sink_id_ %d sink connected %d\n", bt_proxy_sink_id_, input_id);
-    bt_proxy_sink_input_id_ = input_id;
-    pa_threaded_mainloop_signal(mainloop_, false);
-  }
-}
-
-void DeviceController::MoveSinkInput(std::string sink_name)
-{
-  ADK_LOG_INFO("sink_name.c_str() %s bt_proxy_sink_input_id_ %d\n",sink_name.c_str(), bt_proxy_sink_input_id_);
-  pa_context_move_sink_input_by_name(context_, bt_proxy_sink_input_id_, sink_name.c_str(), pa_simple_cb, this);
+void DeviceController::MoveSinkInput(std::string sink_name) {
+    ADK_LOG_INFO("sink_name.c_str() %s bt_proxy_sink_input_id_ %d\n", sink_name.c_str(), bt_proxy_sink_input_id_);
+    pa_context_move_sink_input_by_name(context_, bt_proxy_sink_input_id_, sink_name.c_str(), pa_simple_cb, this);
 }
 void DeviceController::WaitForPAOperationComplete(pa_operation *o) {
     pa_threaded_mainloop_lock(mainloop_);
@@ -585,12 +611,6 @@ void DeviceController::WaitForPAOperationComplete(pa_operation *o) {
     pa_operation_unref(o);
     pa_threaded_mainloop_unlock(mainloop_);
     return;
-}
-
-void DeviceController::SetUpPADefaults(){
-    /*LoadSinkGraph();*/
-    WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, kBtProxySinkName, get_sink_info_cb, this));
-    WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
 }
 
 void DeviceController::context_state_callback(pa_context *c, void *userdata) {
@@ -618,8 +638,6 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
 
             std::thread th(&DeviceController::OnPAConnection, dc);
             th.detach();
-			std::thread th_set_defaults(&DeviceController::SetUpPADefaults, dc);
-            th_set_defaults.detach();
         } break;
         case PA_CONTEXT_TERMINATED:
             dc->PAQuit(0);
@@ -635,6 +653,11 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
 }
 
 void DeviceController::OnPAConnection() {
+    /*LoadSinkGraph();*/
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
+    WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
+
     //Predict the Mode for current Sink configuration + selected source
     LoopbackMode mode = LoopbackMode::DSP;
     if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
@@ -654,6 +677,8 @@ void DeviceController::OnPAConnection() {
 
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
+
+    UpdateQahwConfiguration();
 }
 
 bool DeviceController::PAInit() {
@@ -671,7 +696,7 @@ bool DeviceController::PAInit() {
         return false;
     }
     pa_context_set_state_callback(context_, context_state_callback, this);
-    if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN , NULL) < 0) {
+    if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
         ADK_LOG_ERROR(LOGTAG "%s pa_context_connect() failed: %s\n", __func__,
             pa_strerror(pa_context_errno(context_)));
         return false;
@@ -889,8 +914,8 @@ void DeviceController::pa_sink_input_new_cb(pa_context *c, const pa_sink_input_i
                 adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
         }
     }
-    if(dc->bt_remap_owner_id_ == si->owner_module){
-        ADK_LOG_INFO(LOGTAG "@@@@@@@@@@@@@@@@%s: index:%" PRIu32 " name: %s owner_module %d", __func__, si->index, si->name, si->owner_module); 
+    if (dc->bt_remap_owner_id_ == si->owner_module) {
+        ADK_LOG_INFO(LOGTAG "@@@@@@@@@@@@@@@@%s: index:%" PRIu32 " name: %s owner_module %d", __func__, si->index, si->name, si->owner_module);
         dc->bt_proxy_sink_input_id_ = si->index;
     }
 }
@@ -1191,7 +1216,6 @@ void DeviceController::load_module_cb2(pa_context *c, uint32_t idx, void *userda
     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
 }
 
-
 void DeviceController::load_module_cb(pa_context *c, uint32_t idx, void *userdata) {
     DeviceController *dc = static_cast<DeviceController *>(userdata);
     if (idx == PA_INVALID_INDEX) {
@@ -1200,6 +1224,52 @@ void DeviceController::load_module_cb(pa_context *c, uint32_t idx, void *userdat
     }
     dc->bt_discover_id_ = idx;
     ADK_LOG_INFO(LOGTAG "Bluetooth discover Module load Successfull with ID %u\n", idx);
+}
+
+void DeviceController::load_module_user_config_remap(pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "User Config Remap Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+        return;
+    }
+    ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
+    dc->user_config_remap_module_id = idx;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::load_module_downmix_remap(pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "Downmix Remap Module load Failure %s\n", pa_strerror(pa_context_errno(c)));
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+        return;
+    }
+    ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
+    dc->downmix_remap_module_id = idx;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::unload_module_user_config_remap(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
+    }
+    dc->user_config_remap_module_id = PA_INVALID_INDEX;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::unload_module_downmix_remap(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
+    }
+    dc->downmix_remap_module_id = PA_INVALID_INDEX;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
 }
 
 void DeviceController::SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
@@ -1259,6 +1329,199 @@ void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::Ev
         pa_threaded_mainloop_unlock(mainloop_);
     } else {
         ADK_LOG_INFO(LOGTAG "BT sink not available\n");
+    }
+}
+
+void DeviceController::UpdateQahwConfiguration() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    uint16_t zoneCount = io_event_handler_.GetZoneCount();
+    for (uint16_t i = 1; i <= zoneCount; i++) {
+        UpdateHWChannelConfig(io_event_handler_.GetActiveProfileConfiguration(i), i);
+        if (io_event_handler_.IsIntraI2SZone(i)) {
+            UpdateIntraI2SZoneConfig(i);
+        }
+    }
+}
+
+void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
+    int r;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *m = NULL;
+    sd_bus *pa_add_bus;
+    std::string obj_path("/org/pulseaudio/ext/qahw/primary");
+    uint16_t channel_count = config->count;
+    std::vector<std::string> channel_list = config->channelList;
+    std::string bus_name = "";
+
+    if (io_event_handler_.IsIntraI2SZone(zone_id)) {
+        if ((channel_count) % 2) {
+            channel_count += 1;
+            channel_list.push_back("aux31");
+        }
+
+        uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SZoneChannelCount(zone_id);
+        std::vector<std::string> intra_zone_list = io_event_handler_.GetIntraI2SZoneChannelList(zone_id);
+
+        if (i2s_channel_count) {
+            channel_count += 2;
+            if (i2s_channel_count == 2) {
+                channel_list.insert(channel_list.end(), intra_zone_list.begin(), intra_zone_list.end());
+            } else {
+                channel_list.insert(channel_list.end(), intra_zone_list.end() - 2, intra_zone_list.end());
+            }
+        }
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s Channel Count: %" PRIu16 " ZoneId: %" PRIu16, __func__, channel_count, zone_id);
+
+    if (channel_count == 0)
+        return;
+
+    // Create an Address bus to communicate with PA dbus interface directly
+    do {
+        r = sd_bus_new(&pa_add_bus);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
+                strerror(-r));
+            break;
+        }
+        r = sd_bus_set_address(pa_add_bus,
+            "unix:path=/var/run/pulse/dbus-socket");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
+            break;
+        }
+        r = sd_bus_set_anonymous(pa_add_bus, 1);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
+                strerror(-r));
+            break;
+        }
+        if (sd_bus_start(pa_add_bus) < 0) {
+            ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
+            break;
+        }
+
+        r = sd_bus_message_new_method_call(pa_add_bus, &m,
+            "org.pulseaudio.Server",
+            obj_path.c_str(),
+            "org.PulseAudio.Ext.Qahw.Module", "SetChannelConfig");
+
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG
+                "Failed to create method call message object for channel_config "
+                "error %d - %s\n",
+                r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_open_container(m, SD_BUS_TYPE_STRUCT, "suas");
+        if (r < 0)
+            break;
+
+        bus_name = "I2S" + std::to_string(zone_id);
+
+        r = sd_bus_message_append(m, "s", bus_name.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to append bus group %d - %s", r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_append(m, "u", (uint32_t)channel_count);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to append channel count %d - %s", r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, "s");
+        if (r < 0)
+            break;
+
+        for (auto it = channel_list.begin(); it != channel_list.end(); it++) {
+            r = sd_bus_message_append_basic(m, 's', ((*it).c_str()));
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to append channel list %d - %s", r, strerror(-r));
+                return;
+            }
+        }
+
+        r = sd_bus_message_close_container(m);
+        if (r < 0)
+            break;
+        r = sd_bus_message_close_container(m);
+        if (r < 0)
+            break;
+
+        r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);
+
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG
+                "%s sd_bus_call_method failed error %d - %s:%s\n",
+                __func__, r, strerror(-r), error.message);
+            break;
+        }
+
+        UpdateUserChannelConfig(io_event_handler_.GetActiveUserConfiguration(zone_id), zone_id);
+    } while (0);
+
+    if (NULL != m)
+        sd_bus_message_unref(m);
+    sd_bus_error_free(&error);
+    sd_bus_flush_close_unref(pa_add_bus);
+}
+
+void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s Channel Count: %" PRIu16 " user_config_remap_module_id %d", __func__, config->count, user_config_remap_module_id);
+
+    if ((config->count) && (user_config_remap_module_id != PA_INVALID_INDEX)) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
+
+        std::string snk_name = "offload0";
+        std::string modarg = "sink_name=user_config_remap remix=no master=" + snk_name + " ";
+        std::string channels = "channels=" + std::to_string(config->count) + " ";
+        std::string channel_map = "channel_map=";
+        std::string master_channel_map = "master_channel_map=";
+        std::vector<std::string> list = config->channelList;
+
+        for (auto i = 0; i < list.size(); i++) {
+            master_channel_map.append(list[i]);
+            channel_map.append(list[i]);
+            if (i == (list.size() - 1)) {
+                break;
+            }
+            master_channel_map.append(",");
+            channel_map.append(",");
+        }
+
+        modarg = modarg + channels + master_channel_map + " " + channel_map;
+        ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_user_config_remap, this));
+    }
+}
+
+void DeviceController::UpdateIntraI2SZoneConfig(uint16_t zone_id) {
+    uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SZoneChannelCount(zone_id);
+    ADK_LOG_INFO(LOGTAG "%s IntraZone Channel Count:%" PRIu16 " downmix_remap_module_id %d", __func__, i2s_channel_count, downmix_remap_module_id);
+
+    if ((i2s_channel_count) && (downmix_remap_module_id != PA_INVALID_INDEX)) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_, downmix_remap_module_id, unload_module_downmix_remap, this));
+
+        std::string snk_name = "offload0-downmix";
+        std::string modarg = "sink_name=downmix_remap remix=no master=" + snk_name + " channels=2 channel_map=front-left,front-right ";
+        std::string master_channel_map = "master_channel_map=";
+        std::vector<std::string> list = io_event_handler_.GetIntraI2SZoneChannelList(zone_id);
+
+        for (auto i = list.size() - 2; i < list.size(); i++) {
+            master_channel_map.append(list[i]);
+            if (i == (list.size() - 1)) {
+                break;
+            }
+            master_channel_map.append(",");
+        }
+
+        modarg = modarg + master_channel_map;
+        ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_downmix_remap, this));
     }
 }
 
