@@ -38,7 +38,7 @@
 #define AUDIOMANAGER_SRC_A2DP_NONSPLIT_H_
 
 #include <pulse/pulseaudio.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "adk/log.h"
 #include "audio-manager.h"

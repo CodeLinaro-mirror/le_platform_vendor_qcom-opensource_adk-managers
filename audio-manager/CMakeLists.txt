@@ -4,7 +4,7 @@ project(audio-manager)
 set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
 
 pkg_check_modules(PULSE REQUIRED libpulse)
-pkg_check_modules(SYSTEMD libsystemd)
+pkg_check_modules(SYSTEMD libsystemdq)
 
 find_program(SQLite sqlite3)
 

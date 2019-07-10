@@ -52,7 +52,7 @@ extern "C" {
 #endif
 
 #define CONTEXT "EffectsControllerBassboost"
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #define BASSBOOST_UUID "743083044550518559381340216521319727"
 #define BASSBOOST_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"BASSBOOST_UUID

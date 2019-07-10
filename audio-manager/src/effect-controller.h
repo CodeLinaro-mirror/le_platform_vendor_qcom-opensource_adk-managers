@@ -55,7 +55,7 @@
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 #define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH"/effects"
 #define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME".effects"
 
