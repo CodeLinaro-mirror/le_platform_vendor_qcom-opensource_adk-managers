@@ -88,6 +88,9 @@ class WiFiControl::Private {
   // Flag to maintain Ethernet connection status
   bool ethernet_connected_;
 
+  // Flag to maintain Wi-Fi STA connection status
+  bool sta_connected_;
+
   ConnectivityCommand received_command_;
 
   // Network state machine handler
@@ -137,7 +140,6 @@ class WiFiControl::Private {
    * @returns none
    */
   void OnboardingCompleteTimeout();
-
 
   /**
    * @fn PerformSetHomeStaMode
@@ -302,6 +304,13 @@ class WiFiControl::Private {
    * @returns None
    */
   void SendEthernetDisconnected();
+
+  /**
+   * @fn SendNetworkInfo
+   * @brief Send current network (Wi-Fi/Ethernet) info message into ADK-IPC bus
+   * @returns None
+   */
+  void SendNetworkInfo();
 
   /**
    * @fn BackupHomeWPASupplicantConf
@@ -549,8 +558,110 @@ class WiFiControl::Private {
    * @param user_input Input string for processing (removing the special characters)
    * @returns None
    */
-  //  Escape the special\escape characters for system cmd execution
   void EscapeForShell(std::string &user_input);
+
+  /**
+   * @fn Onboarded
+   * @brief Get the onboarded (Wi-Fi STA connected to home-AP) state
+   * @returns True if onboarded, else returns false
+   */
+  bool Onboarded();
+
+  /**
+   * @fn MlanLeadEnabled
+   * @brief Get the MLAN AP enabled state
+   * @returns True if MLAN AP is enabled, else returns false
+   */
+  bool MlanLeadEnabled();
+
+  /**
+   * @fn MlanSlaveEnabled
+   * @brief Get the MLAN slave enabled state
+   * @returns True if MLAN slave is enabled, else returns false
+   */
+  bool MlanSlaveEnabled();
+
+  /**
+   * @fn Enabled
+   * @brief Get the Wi-Fi enabled state
+   * @returns True if Wi-Fi is enabled, else returns false
+   */
+  bool Enabled();
+
+  /**
+   * @fn GetIPAddress
+   * @brief Get IP address for the input interface
+   * @conn_interface Interface
+   * @returns IP address
+   */
+  std::string GetIPAddress(const std::string &conn_interface);
+
+  /**
+   * @fn GetMacAddress
+   * @brief Get MAC address for the input interface
+   * @conn_interface Interface
+   * @returns MAC address
+   */
+  std::string GetMacAddress(const std::string &conn_interface);
+
+  /**
+   * @fn GetStaConnectedSSID
+   * @brief Get the SSID of AP to which the device STA mode is connected
+   * @returns SSID
+   */
+  std::string GetStaConnectedSSID();
+
+  /**
+   * @fn GetStaConnectedBSSID
+   * @brief Get the BSSID of AP to which the device STA mode is connected
+   * @returns BSSID
+   */
+  std::string GetStaConnectedBSSID();
+
+  /**
+   * @fn GetStaConnectedFrequency
+   * @brief Get the channel frequency of the STA mode connection
+   * @returns frequency in MHz
+   */
+  int GetStaConnectedFrequency();
+
+  /**
+   * @fn GetStaConnectedRSSI
+   * @brief Get the RSSI of the STA mode connection
+   * @returns RSSI in dBm
+   */
+  int GetStaConnectedRSSI();
+
+  /**
+   * @fn GetStaConnectedEncryption
+   * @brief Get the Encryption in AP to which the device STA mode is connected
+   * @returns Encryption in "key_mgmt(group cipher)" format
+   */
+  std::string GetStaConnectedEncryption();
+
+  /**
+   * @fn GetAPModeFrequency
+   * @brief Get the device AP mode frequency for the input interface
+   * @conn_interface Interface
+   * @returns frequency in MHz
+   */
+  int GetAPModeFrequency(const std::string &conn_interface);
+
+  /**
+   * @fn GetAPModeSSID
+   * @brief Get the device AP mode SSID for the input interface
+   * @conn_interface Interface
+   * @returns SSID
+   */
+  std::string GetAPModeSSID(const std::string &conn_interface);
+
+  /**
+   * @fn GetAPModeBSSID
+   * @brief Get the device AP mode BSSID for the input interface
+   * @conn_interface Interface
+   * @returns BSSID
+   */
+  std::string GetAPModeBSSID(const std::string &conn_interface);
 
 };
 
