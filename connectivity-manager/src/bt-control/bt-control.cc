@@ -175,6 +175,10 @@ class BTControl::Private {
   // Update the last connected peer device address in config file
   bool BTUpdateLastConnectedPeerDevice(const std::string &peer_address);
 
+  //Update the BT name
+  bool UpdateBTName(const std::string &name,
+                    std::string &error_message);
+
   //  Register for device interface callbacks
   void RegisterDeviceInterfaceCallbacks(
       const std::string &bt_address,
@@ -1188,6 +1192,54 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      case CONNECTIVITY_BT_GET_NAME_CMD: {
+        ADK_LOG_DEBUG("BTControl::GetName");
+
+        std::string name;
+        if(!adapter_interface->GetAlias(name)) {
+          ADK_LOG_ERROR("BTControl::Getalias call failed");
+          SendBTErrorResponse("btdaemon_GetAlias_call_failed", "");
+          break;
+        }
+
+        AdkMessage send_message;
+        auto name_msg = send_message.mutable_connectivity_bt_name();
+        name_msg->set_name(name);
+
+        if (!message_service_->Send(send_message)) {
+          ADK_LOG_ERROR("BTControl:: Error: Failed to send btname message");
+        }
+        break;
+      }
+
+      case CONNECTIVITY_BT_SET_NAME_CMD: {
+        ADK_LOG_DEBUG("BTControl::SetName");
+
+        if(!received_command.payload_adk_ipc.connectivity_bt_setname().has_name()) {
+          ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT name included in message");
+          SendBTErrorResponse("no_bt_name_in_message", "");
+          break;
+        }
+
+        std::string name = received_command.payload_adk_ipc.connectivity_bt_setname().name();
+        std::string error_message;
+        if(!UpdateBTName(name, error_message)) {
+          //ADK_LOG output in UpdateBTName(...)
+          SendBTErrorResponse(error_message, "");
+          break;
+        }
+
+        AdkMessage reply_message;
+        auto name_msg = reply_message.mutable_connectivity_bt_name();
+        name_msg->set_name(name);
+
+        if (!message_service_->Send(reply_message)) {
+          ADK_LOG_ERROR("BTControl:: Error: Failed to send message");
+        }
+
+        break;
+      }
+
       default:
         ADK_LOG_ERROR("BTControl::Command not yet supported: %d",
                       received_command.command);
@@ -1244,10 +1296,10 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
           //  Read the remote device name if it's empty
           if (device_params->name.empty()) {
             ADK_LOG_DEBUG("BTControl::Read device name");
-	    std::string name;
-	    if (device_params->device_interface->GetRemoteName(&name)) {
+            std::string name;
+            if (device_params->device_interface->GetRemoteName(&name)) {
               device_params->name;
-             }
+            }
           }
 
           //  Add the address and name in the paired list
@@ -1315,6 +1367,44 @@ bool BTControl::Private::BTUpdateLastConnectedPeerDevice(const std::string &peer
     return false;
   }
 }
+
+// Update the name of the BT adapter.
+bool BTControl::Private::UpdateBTName(const std::string &name,
+                                      std::string &error_message) {
+  std::string current_name;
+  // Retrieve current name in case of failure to write to DB
+  // to avoid adapter and DB having different values
+  if(!adapter_interface->GetAlias(current_name)) {
+    ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to read name from adapter");
+    error_message = "failed_to_set_adapter_name";
+    return false;
+  }
+
+  if(current_name == name) {
+    return true;
+  }
+
+  if(!adapter_interface->SetAlias(name)) {
+    ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to write name to adapter");
+    error_message = "failed_to_set_adapter_name";
+    return false;
+  }
+
+  if (!connectivity_bt_config->Write(
+    name, adk::Connectivity::keys::bt::kBTDeviceName)) {
+    ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to write name to DB");
+
+    if(!adapter_interface->SetAlias(current_name)) {
+      ADK_LOG_ERROR("BTControl::UpdateBTName()::DB and adapter name out of sync");
+    }
+
+    error_message = "failed_to_set_adapter_name";
+    return false;
+  }
+
+  return true;
+}
+
 
 //  Set BT as discoverable/pairable
 void BTControl::Private::SetBTDiscoverable() {
