@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.0)
 project(button-manager)
 
 add_definitions(-DCONFIG_PATH="${CONFIG_BUTTON_DB}")
+add_definitions(-DTEST_FILE_PIPE="${CONFIG_BUTTON_FILE_PIPE}")
 
 if (HAVE_UEVENT_BUTTONS)
   add_definitions(-DHAVE_UEVENT_BUTTONS)
