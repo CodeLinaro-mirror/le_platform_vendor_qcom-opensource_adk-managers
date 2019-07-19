@@ -76,10 +76,10 @@ class WiFiControl {
   bool Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> &state_machine);
 
   /**
-   * @fn Stop
-   * @brief Shut down Wi-Fi control, wait for message listener thread to exit.
+   * @fn Exit
+   * @brief Exit Wi-Fi control
    */
-  void Stop();
+  void Exit();
 
   enum {
     MLAN_NOT_ACTIVE = 0,
@@ -95,6 +95,13 @@ class WiFiControl {
    * @returns None
    */
   void Disable();
+
+  /**
+   * @fn Stop
+   * @brief Stop Wi-Fi activities
+   * @returns None
+   */
+  void Stop();
 
   /**
    * @fn EnableInOnboardMode
@@ -139,8 +146,15 @@ class WiFiControl {
   void StaReconnectToHomeAP();
 
   /**
+   * @fn EnableInMlanApMode
+   * @brief Enable Wi-Fi in MLAN AP mode
+   * @returns None
+   */
+  void EnableInMlanApMode();
+
+  /**
    * @fn EnableInHomeStaMlanApMode
-   * @brief Enable Wi-Fi in STA (to home-AP) + MLAN AP mode
+   * @brief Enable Wi-Fi in STA (home-AP) + MLAN AP mode
    * @returns None
    */
   void EnableInHomeStaMlanApMode();
@@ -167,13 +181,6 @@ class WiFiControl {
   void StopMlanOnboarding();
 
   /**
-   * @fn SetStaMlanApMode
-   * @brief Set MLAN AP mode
-   * @returns None
-   */
-  void SetStaMlanApMode();
-
-  /**
    * @fn StopMlan
    * @brief Stop MLAN mode
    * @returns None
@@ -189,10 +196,17 @@ class WiFiControl {
 
   /**
    * @fn StartMlanLead
-   * @brief Start MLAN lead mode
+   * @brief Start MLAN lead mode in AP mode
    * @returns None
    */
   void StartMlanLead();
+
+  /**
+   * @fn StartHomeStaMlanLead
+   * @brief Start STA (home-AP connection) + MLAN lead mode in AP mode
+   * @returns None
+   */
+  void StartHomeStaMlanLead();
 
   /**
    * @fn SetMlanSlaveConnected
@@ -242,6 +256,13 @@ class WiFiControl {
    * @returns true if Wi-Fi MLAN slave is enabled, else returns false
    */
   bool IsMlanSlaveEnabled();
+
+  /**
+   * @fn IsEthernetUp
+   * @brief Get Ethernet connection status
+   * @returns true if Ethernet is connected, else returns false
+   */
+  bool IsEthernetUp();
 
  private:
   /** Private data */

@@ -225,9 +225,11 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         if (ethernet_connected) {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Connected");
           connectivity_command.command = CONNECTIVITY_ETHERNET_CONNECTED;
+          data_->wifi_control_queue->add(connectivity_command);
         } else {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Disconnected");
           connectivity_command.command = CONNECTIVITY_ETHERNET_DISCONNECTED;
+          data_->wifi_control_queue->add(connectivity_command);
         }
       }
       break;

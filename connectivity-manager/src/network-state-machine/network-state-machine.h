@@ -35,10 +35,18 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <chrono>
 
-#define BOOST_MPL_CFG_NO_PREPROCESSED_HEADERS
-#define BOOST_MPL_LIMIT_VECTOR_SIZE 50
-#define BOOST_MPL_LIMIT_MAP_SIZE 50
+// Boost library supports only up to 50 state transitions (rows), so increase
+// it to 100 as connectivity-manager NSM requires more than 50 transitions.
+// See /usr/include/boost/mpl/vector/vector50 for info on how the default
+// is set to 50.
+// We follow similar approach (in the below code) to extend it further.
 #include <boost/mpl/vector/vector50.hpp>
+#include <boost/preprocessor/iterate.hpp>
+namespace boost { namespace mpl {
+#   define BOOST_PP_ITERATION_PARAMS_1 \
+    (3,(51, 100, <boost/mpl/vector/aux_/numbered.hpp>))
+#   include BOOST_PP_ITERATE()
+}}
 
 #include <boost/function.hpp>
 #include <boost/smart_ptr.hpp>
@@ -163,6 +171,18 @@ struct WiFiMlanStartLeadEvent : public BaseEvent {};
 struct WiFiMlanStartSlaveEvent : public BaseEvent {};
 
 /**
+ * @struct EthernetConnectedEvent
+ * @brief Ethernet connected event for the network state machine.
+ */
+struct EthernetConnectedEvent : public BaseEvent {};
+
+/**
+ * @struct EthernetDisconnectedEvent
+ * @brief Ethernet disconnected event for the network state machine.
+ */
+struct EthernetDisconnectedEvent : public BaseEvent {};
+
+/**
  * @struct WiFiErrorEvent
  * @brief Wi-Fi error event for the network state machine.
  */
@@ -194,10 +214,28 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   /**
+   * @Init
+   * @brief Init state for network state machine.
+   * It enters into this state as the default state during reset
+   */
+  struct Init: public msm::front::state<> {
+    const char * name() const { return "Init"; }
+
+    template <class Event, class Fsm>
+    void on_entry(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::Init_on_entry()");
+    }
+
+    template <class Event, class Fsm>
+    void on_exit(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::Init_on_exit()");
+    }
+  };
+
+  /**
    * @WiFiDisabled
    * @brief WiFiDisabled state for network state machine.
-   * It enters into this state as the default state during reset or
-   * when Wi-Fi gets disabled by the user.
+   * It enters into this state when Wi-Fi gets disabled.
    */
   struct WiFiDisabled: public msm::front::state<> {
     const char * name() const { return "WiFiDisabled"; }
@@ -254,23 +292,23 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
-   * @WiFiHomeStaMlanAp
-   * @brief WiFiHomeStaMlanAp state for network state machine.
+   * @WiFiHomeSta_WiFiMlanAp
+   * @brief WiFiHomeSta_WiFiMlanAp state for network state machine.
    * It enters into this state (typically for soundbar) when Wi-Fi (STA mode)
    * is onboarded (connected)to home-AP + device has started
    * a MLAN AP for the satellite speakers.
    */
-  struct WiFiHomeStaMlanAp: public msm::front::state<> {
-    const char * name() const { return "WiFiHomeStaMlanAp"; }
+  struct WiFiHomeSta_WiFiMlanAp: public msm::front::state<> {
+    const char * name() const { return "WiFiHomeSta_WiFiMlanAp"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
-      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeStaMlanAp_on_entry()");
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSta_WiFiMlanAp_on_entry()");
     }
 
     template <class Event, class Fsm>
     void on_exit(Event const&, Fsm &fsm) {
-      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeStaMlanAp_on_exit()");
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSta_WiFiMlanAp_on_exit()");
     }
   };
 
@@ -298,6 +336,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * @brief WiFiMlanSta state for network state machine.
    * It enters into this state (typically satellite speaker) after onboarded/
    * connected to MLAN AP (soundbar network).
+   *
+   * NOTE: we're not supporting satellite speaker to be connected over Ethernet
+   * to soundbar for now. Hence, we're not checking for Ethernet connectivity
+   * in this state.
+   *
    */
   struct WiFiMlanSta: public msm::front::state<> {
     const char * name() const { return "WiFiMlanSta"; }
@@ -313,8 +356,71 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
   };
 
+  /**
+   * @EthernetHome
+   * @brief EthernetHome state for network state machine.
+   * It enters into this state (typically soundbar speaker) when Ethernet
+   * is connected to home router (AP).
+   */
+  struct EthernetHome: public msm::front::state<> {
+    const char * name() const { return "EthernetHome"; }
+
+    template <class Event, class Fsm>
+    void on_entry(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_on_entry()");
+    }
+
+    template <class Event, class Fsm>
+    void on_exit(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_on_exit()");
+    }
+  };
+
+  /**
+   * @EthernetHome_WiFiMlanAp
+   * @brief EthernetHome_WiFiMlanAp state for network state machine.
+   * It enters into this state (typically soundbar speaker) when Ethernet
+   * is connected to home network + MLAN AP
+   *
+   */
+  struct EthernetHome_WiFiMlanAp: public msm::front::state<> {
+    const char * name() const { return "EthernetHome_WiFiMlanAp"; }
+
+    template <class Event, class Fsm>
+    void on_entry(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_WiFiMlanAp_on_entry()");
+    }
+
+    template <class Event, class Fsm>
+    void on_exit(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_WiFiMlanAp_on_exit()");
+    }
+  };
+
+  /**
+   * @WiFiMlanAp
+   * @brief WiFiMlanAp state for network state machine.
+   * It enters into this state (typically soundbar speaker) when the device is
+   * enabled in MLAN AP mode, but without onboarded to home-AP over Wi-Fi
+   * and Ethernet not connected.
+   *
+   */
+  struct WiFiMlanAp: public msm::front::state<> {
+    const char * name() const { return "WiFiMlanAp"; }
+
+    template <class Event, class Fsm>
+    void on_entry(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanAp_on_entry()");
+    }
+
+    template <class Event, class Fsm>
+    void on_exit(Event const&, Fsm &fsm) {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanAp_on_exit()");
+    }
+  };
+
   // Initialisation state (after a device reset)
-  typedef WiFiDisabled initial_state;
+  typedef Init initial_state;
 
   // Boost MSM actions
 
@@ -327,6 +433,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiDisable()");
       fsm.wifi_control_->Disable();
+    }
+  };
+
+  /**
+   * @actionWiFiStop
+   * @brief Stop Wi-Fi activities during the state transition.
+   */
+  struct actionWiFiStop {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStop()");
+      fsm.wifi_control_->Stop();
     }
   };
 
@@ -375,6 +493,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInHomeStaMlanApMode()");
       fsm.wifi_control_->EnableInHomeStaMlanApMode();
+    }
+  };
+
+  /**
+   * @actionWiFiEnableInMlanApMode
+   * @brief Re-enable Wi-Fi in MLAN AP mode
+   */
+  struct actionWiFiEnableInMlanApMode{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInMlanApMode()");
+      fsm.wifi_control_->EnableInMlanApMode();
     }
   };
 
@@ -448,6 +578,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanOnboardingStop()");
       fsm.wifi_control_->StopMlanOnboarding();
+    }
+  };
+
+  /**
+   * @actionWiFiHomeStaMlanLeadStart
+   * @brief Wi-Fi STA (home-AP) + Mlan start lead action during the state transition.
+   */
+  struct actionWiFiHomeStaMlanLeadStart {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiHomeStaMlanLeadStart()");
+      fsm.wifi_control_->StartHomeStaMlanLead();
     }
   };
 
@@ -532,7 +674,6 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   struct IsWiFiEnabled {
     template <class Fsm,class Evt,class SourceState,class TargetState>
       bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        ADK_LOG_DEBUG("NetworkStateMachineInternal::IsWiFiEnabled()");
         return fsm.wifi_control_->IsEnabled();
       }
   };
@@ -544,7 +685,6 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   struct IsWiFiOnboarded {
     template <class Fsm,class Evt,class SourceState,class TargetState>
       bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        ADK_LOG_DEBUG("NetworkStateMachineInternal::IsWiFiOnboarded()");
         return fsm.wifi_control_->IsOnboarded();
       }
   };
@@ -556,7 +696,6 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   struct IsWiFiMlanSlave {
     template <class Fsm,class Evt,class SourceState,class TargetState>
       bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        ADK_LOG_DEBUG("NetworkStateMachineInternal::IsWiFiMlanSlave()");
         return fsm.wifi_control_->IsMlanSlaveEnabled();
       }
   };
@@ -568,173 +707,330 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   struct IsWiFiMlanLead {
     template <class Fsm,class Evt,class SourceState,class TargetState>
       bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        ADK_LOG_DEBUG("NetworkStateMachineInternal::IsWiFiMlanLead()");
         return fsm.wifi_control_->IsMlanLeadEnabled();
       }
   };
 
+  /**
+   * @IsWiFiMlanEnabled
+   * @brief Guard on Wi-Fi MLAN enabled (lead/slave enabled).
+   */
+  struct IsWiFiMlanEnabled {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
+        return (fsm.wifi_control_->IsMlanLeadEnabled() || fsm.wifi_control_->IsMlanSlaveEnabled());
+      }
+  };
+
+  /**
+   * @IsEthernetUp
+   * @brief Guard on Ethernet up (connected in the device)
+   */
+  struct IsEthernetUp {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
+        return fsm.wifi_control_->IsEthernetUp();
+      }
+  };
 
   /**
    * @transition_table
    * @brief Boost MSM state transition table.
    */
-  struct transition_table : mpl::vector<
 
-  // msmf::Row<Start,   Event,  Next,
+  // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
+  struct transition_table : mpl::vector68<
+
+  // msmf::Row<Start, Event, Next,
   //           Action,
   //           Guard>
 
-    // WIFI_DISABLED state
-     msmf::Row<WiFiDisabled, WiFiEnableEvent,  WiFiMlanSta,
+    // INIT state
+     msmf::Row<Init, WiFiEnableEvent, WiFiMlanSta,
                actionWiFiEnableInMlanSlaveMode,
                IsWiFiMlanSlave >,
 
-     msmf::Row<WiFiDisabled, WiFiEnableEvent,  WiFiOnboarding,
+     msmf::Row<Init, WiFiEnableEvent, WiFiOnboarding,
                actionWiFiEnableInOnboardingMode,
-               euml::And_<euml::Not_<IsWiFiOnboarded>, euml::Not_<IsWiFiMlanSlave>> >,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, euml::Not_<IsWiFiOnboarded>>, euml::Not_<IsWiFiMlanEnabled>> >,
 
-     msmf::Row<WiFiDisabled,  WiFiEnableEvent,  WiFiHomeSta,
+     msmf::Row<Init, WiFiEnableEvent, WiFiHomeSta,
                actionWiFiEnableInHomeStaMode,
-               euml::And_<euml::And_<IsWiFiOnboarded, euml::Not_<IsWiFiMlanLead>>, euml::Not_<IsWiFiMlanSlave>> >,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, euml::Not_<IsWiFiMlanEnabled>> >,
 
-     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiHomeStaMlanAp,
+     msmf::Row<Init, WiFiEnableEvent, WiFiHomeSta_WiFiMlanAp,
                actionWiFiEnableInHomeStaMlanApMode,
-               euml::And_<euml::And_<IsWiFiOnboarded, IsWiFiMlanLead>, euml::Not_<IsWiFiMlanSlave>> >,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, IsWiFiMlanLead> >,
 
-     // This self transition/action is to make sure that Wi-Fi is kept disabled after a reset
-     // if it was disabled before.
-     msmf::Row<WiFiDisabled, WiFiDisableEvent, WiFiDisabled,
+     msmf::Row<Init, WiFiEnableEvent, EthernetHome,
+               actionWiFiStop,
+               euml::And_<IsEthernetUp, euml::Not_<IsWiFiMlanEnabled>> >,
+
+     msmf::Row<Init, WiFiEnableEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               euml::And_<IsEthernetUp, IsWiFiMlanLead> >,
+
+     msmf::Row<Init, WiFiEnableEvent, WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<euml::Not_<IsWiFiOnboarded>, IsWiFiMlanLead> > >,
+
+    // This transition is to ensure that Wi-Fi gets disabled during boot
+    // (if it was disabled before) before changing the state
+     msmf::Row<Init, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
-               msmf::none   >,
+               IsEthernetUp >,
+
+    // This transition is to ensure that Wi-Fi gets disabled during boot if it
+    // was disabled before
+     msmf::Row<Init, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               euml::Not_<IsEthernetUp> >,
+
+    // WIFI_DISABLED state
+     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiMlanSta,
+               actionWiFiEnableInMlanSlaveMode,
+               IsWiFiMlanSlave >,
+
+     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiOnboarding,
+               actionWiFiEnableInOnboardingMode,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, euml::Not_<IsWiFiOnboarded>>, euml::Not_<IsWiFiMlanEnabled>> >,
+
+     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiHomeSta,
+               actionWiFiEnableInHomeStaMode,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, euml::Not_<IsWiFiMlanEnabled>> >,
+
+     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiHomeSta_WiFiMlanAp,
+               actionWiFiEnableInHomeStaMlanApMode,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, IsWiFiMlanLead> >,
+
+     msmf::Row<WiFiDisabled, WiFiEnableEvent, WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<euml::Not_<IsWiFiOnboarded>, IsWiFiMlanLead> > >,
+
+     msmf::Row<WiFiDisabled, EthernetConnectedEvent, EthernetHome,
+               msmf::none,
+               msmf::none >,
 
      // WIFI_ONBOARDING state
-     msmf::Row<WiFiOnboarding,   WiFiConnectEvent,   msmf::none,
+     msmf::Row<WiFiOnboarding, WiFiConnectEvent, msmf::none,
                actionWiFiConnect,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiOnboarding,  WiFiConnectedEvent,  msmf::none,
+     msmf::Row<WiFiOnboarding, WiFiConnectedEvent, msmf::none,
                actionWiFiStartOnboardCompTimer,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiOnboarding,   WiFiCompleteOnboardingEvent,  WiFiHomeSta,
-               actionWiFiEnableInHomeStaMode,
-               euml::Not_<IsWiFiMlanLead>    >,
+     msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
+               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMode>>,
+               euml::Not_<IsWiFiMlanLead> >,
 
-     msmf::Row<WiFiOnboarding,   WiFiCompleteOnboardingEvent,  WiFiHomeStaMlanAp,
-               actionWiFiEnableInHomeStaMlanApMode,
+     msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta_WiFiMlanAp,
+               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMlanApMode>>,
                IsWiFiMlanLead  >,
 
-     msmf::Row<WiFiOnboarding,  WiFiMlanStartSlaveEvent,  WiFiMlanSta,
+     msmf::Row<WiFiOnboarding, WiFiMlanStartSlaveEvent, WiFiMlanSta,
                actionWiFiMlanSlaveStart,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiOnboarding,   WiFiDisableEvent,  WiFiDisabled,
+     msmf::Row<WiFiOnboarding, EthernetConnectedEvent, EthernetHome,
+               actionWiFiStop,
+               euml::Not_<IsWiFiMlanEnabled> >,
+
+     msmf::Row<WiFiOnboarding, EthernetConnectedEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               IsWiFiMlanLead >,
+
+     msmf::Row<WiFiOnboarding, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
-               msmf::none   >,
+               IsEthernetUp >,
+
+     msmf::Row<WiFiOnboarding, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               euml::Not_<IsEthernetUp> >,
 
      // WIFI_HOME_STA state
-     msmf::Row<WiFiHomeSta,  WiFiConnectedEvent, WiFiHomeSta,
-               actionWiFiOnboarded,
-               euml::Not_<IsWiFiOnboarded>   >,
-
      msmf::Row<WiFiHomeSta, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
                msmf::none >,
 
-     msmf::Row<WiFiHomeSta,  WiFiMlanStartLeadEvent, WiFiHomeStaMlanAp,
-               actionWiFiMlanLeadStart,
-               msmf::none   >,
+     msmf::Row<WiFiHomeSta, WiFiMlanStartLeadEvent, WiFiHomeSta_WiFiMlanAp,
+               actionWiFiHomeStaMlanLeadStart,
+               msmf::none >,
 
-     msmf::Row<WiFiHomeSta,  WiFiMlanStartSlaveEvent, WiFiMlanSta,
+     msmf::Row<WiFiHomeSta, WiFiMlanStartSlaveEvent, WiFiMlanSta,
                actionWiFiMlanSlaveStart,
-               msmf::none   >,
+               msmf::none >,
 
      msmf::Row<WiFiHomeSta, WiFiOnboardEvent, WiFiOnboarding,
                actionWiFiEnableInOnboardingMode,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiHomeSta,  WiFiDisableEvent,  WiFiDisabled,
+     msmf::Row<WiFiHomeSta, EthernetConnectedEvent, EthernetHome,
+               actionWiFiStop,
+               msmf::none >,
+
+     msmf::Row<WiFiHomeSta, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
-               msmf::none   >,
+               IsEthernetUp >,
+
+     msmf::Row<WiFiHomeSta, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               euml::Not_<IsEthernetUp> >,
 
      // WIFI_HOME_STA_MLAN_AP state
-     msmf::Row<WiFiHomeStaMlanAp,  WiFiConnectedEvent,  WiFiHomeStaMlanAp,
-               actionWiFiOnboarded,
-               euml::Not_<IsWiFiOnboarded> >,
-
-     msmf::Row<WiFiHomeStaMlanAp,  WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
                msmf::none >,
 
-     msmf::Row<WiFiHomeStaMlanAp, WiFiMlanStopEvent, WiFiHomeSta,
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiMlanStopEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInHomeStaMode>>,
-               IsWiFiOnboarded >,
+               msmf::none >,
 
-     msmf::Row<WiFiHomeStaMlanAp,  WiFiOnboardEvent,  WiFiOnboarding,
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiOnboardEvent, WiFiOnboarding,
                actionWiFiEnableInOnboardingMode,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiHomeStaMlanAp,  WiFiDisableEvent,  WiFiDisabled,
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, EthernetConnectedEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               msmf::none >,
+
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiDisableEvent, WiFiDisabled,
                actionWiFiDisable,
-               msmf::none   >,
+               msmf::none >,
 
      // WIFI_MLAN_ONBOARDING state
-     msmf::Row<WiFiMlanOnboarding,    WiFiConnectedEvent,           msmf::none,
+     msmf::Row<WiFiMlanOnboarding, WiFiConnectedEvent, msmf::none,
                actionWiFiMlanOnboardingConnected,
-               msmf::none   >,
+               msmf::none >,
 
-     msmf::Row<WiFiMlanOnboarding,    WiFiConnectionTimedoutEvent,  WiFiHomeSta,
-               actionWiFiReconnectToHomeAp,
-               euml::And_<IsWiFiOnboarded, euml::Not_<IsWiFiMlanLead>> >,
-
-     msmf::Row<WiFiMlanOnboarding,    WiFiConnectionTimedoutEvent,  WiFiHomeStaMlanAp,
-               actionWiFiReconnectToHomeAp,
-               euml::And_<IsWiFiOnboarded, IsWiFiMlanLead> >,
-
-     msmf::Row<WiFiMlanOnboarding,    WiFiMlanOnboardingStopEvent,  WiFiOnboarding,
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, WiFiOnboarding,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiEnableInOnboardingMode>>,
-               euml::Not_<IsWiFiOnboarded>  >,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<euml::Not_<IsWiFiMlanLead>, euml::Not_<IsWiFiOnboarded>>> >,
 
-     msmf::Row<WiFiMlanOnboarding,    WiFiMlanOnboardingStopEvent,  WiFiHomeSta,
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiReconnectToHomeAp>>,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiOnboarded>  >,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiOnboarded>> >,
 
-     msmf::Row<WiFiMlanOnboarding,    WiFiMlanOnboardingStopEvent,  WiFiHomeStaMlanAp,
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, WiFiHomeSta_WiFiMlanAp,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiReconnectToHomeAp>>,
-               euml::And_<IsWiFiMlanLead, IsWiFiOnboarded> >,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<IsWiFiMlanLead, IsWiFiOnboarded>> >,
 
-     msmf::Row<WiFiMlanOnboarding,  WiFiOnboardEvent,  WiFiOnboarding,
-               actionWiFiEnableInOnboardingMode,
-               msmf::none   >,
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, WiFiMlanAp,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiEnableInMlanApMode>>,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<IsWiFiMlanLead, euml::Not_<IsWiFiOnboarded>>> >,
 
-     msmf::Row<WiFiMlanOnboarding, WiFiDisableEvent,  WiFiDisabled,
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, EthernetHome,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiStop>>,
+               euml::And_<IsEthernetUp, euml::Not_<IsWiFiMlanLead>> >,
+
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanOnboardingStopEvent, EthernetHome_WiFiMlanAp,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiEnableInMlanApMode>>,
+               euml::And_<IsEthernetUp, IsWiFiMlanLead> >,
+
+     msmf::Row<WiFiMlanOnboarding, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
-               msmf::none   >,
+               IsEthernetUp >,
+
+     msmf::Row<WiFiMlanOnboarding, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               euml::Not_<IsEthernetUp> >,
 
      // WIFI_MLAN_STA state
-     msmf::Row<WiFiMlanSta,   WiFiConnectedEvent,  msmf::none,
+     msmf::Row<WiFiMlanSta, WiFiConnectedEvent, msmf::none,
                actionWiFiMlanSlaveConnected,
-               euml::Not_<IsWiFiMlanSlave>    >,
-
-     msmf::Row<WiFiMlanSta,  WiFiConnectionTimedoutEvent,  WiFiHomeSta,
-               actionWiFiReconnectToHomeAp,
-               IsWiFiOnboarded >,
+               euml::Not_<IsWiFiMlanSlave> >,
 
      msmf::Row<WiFiMlanSta, WiFiMlanStopEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiReconnectToHomeAp>>,
+               euml::And_<IsWiFiOnboarded, euml::Not_<IsEthernetUp>> >,
+
+     msmf::Row<WiFiMlanSta, WiFiMlanStopEvent, WiFiOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInOnboardingMode>>,
+               euml::And_<euml::Not_<IsWiFiOnboarded>, euml::Not_<IsEthernetUp>> >,
+
+     msmf::Row<WiFiMlanSta, WiFiMlanStopEvent, EthernetHome,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiStop>>,
+               IsEthernetUp >,
+
+     msmf::Row<WiFiMlanSta, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               msmf::none >,
+
+     // ETHERNET_LAN state
+     msmf::Row<EthernetHome, EthernetDisconnectedEvent, WiFiOnboarding,
+               actionWiFiEnableInOnboardingMode,
+               euml::And_<IsWiFiEnabled, euml::Not_<IsWiFiOnboarded>> >,
+
+     msmf::Row<EthernetHome, EthernetDisconnectedEvent, WiFiHomeSta,
+               actionWiFiEnableInHomeStaMode,
+               euml::And_<IsWiFiEnabled, IsWiFiOnboarded> >,
+
+     msmf::Row<EthernetHome, EthernetDisconnectedEvent, WiFiDisabled,
+               msmf::none,
+               euml::Not_<IsWiFiEnabled> >,
+
+     msmf::Row<EthernetHome, WiFiMlanStartLeadEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiMlanLeadStart,
+               msmf::none >,
+
+     msmf::Row<EthernetHome, WiFiMlanStartSlaveEvent, WiFiMlanSta,
+               actionWiFiMlanSlaveStart,
+               msmf::none >,
+
+     msmf::Row<EthernetHome, WiFiDisableEvent, EthernetHome,
+               actionWiFiDisable,
+               msmf::none >,
+
+     msmf::Row<EthernetHome, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               msmf::none >,
+
+     msmf::Row<EthernetHome, WiFiEnableEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               IsWiFiMlanLead >,
+
+     // ETHERNET_LAN_WIFI_MLAN_AP state
+     msmf::Row<EthernetHome_WiFiMlanAp, EthernetDisconnectedEvent, WiFiHomeSta_WiFiMlanAp,
+               actionWiFiEnableInHomeStaMlanApMode,
                IsWiFiOnboarded >,
 
-     msmf::Row<WiFiMlanSta, WiFiMlanStopEvent,  WiFiOnboarding,
-               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInOnboardingMode>>,
-               euml::Not_<IsWiFiOnboarded>  >,
+     msmf::Row<EthernetHome_WiFiMlanAp, EthernetDisconnectedEvent, WiFiMlanAp,
+               msmf::none,
+               euml::Not_<IsWiFiOnboarded> >,
 
-     msmf::Row<WiFiMlanSta,  WiFiOnboardEvent, WiFiOnboarding,
-               actionWiFiEnableInOnboardingMode,
-               msmf::none   >,
-
-     msmf::Row<WiFiMlanSta,  WiFiDisableEvent,  WiFiDisabled,
+     msmf::Row<EthernetHome_WiFiMlanAp, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
-               msmf::none   >
+               msmf::none >,
+
+     msmf::Row<EthernetHome_WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               msmf::none >,
+
+     msmf::Row<EthernetHome_WiFiMlanAp, WiFiMlanStopEvent, EthernetHome,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiStop>>,
+               msmf::none >,
+
+
+     // WIFI_MLAN_AP state
+     msmf::Row<WiFiMlanAp, WiFiOnboardEvent, WiFiOnboarding,
+               actionWiFiEnableInOnboardingMode,
+               msmf::none >,
+
+     msmf::Row<WiFiMlanAp, EthernetConnectedEvent, EthernetHome_WiFiMlanAp,
+               msmf::none,
+               msmf::none >,
+
+     msmf::Row<WiFiMlanAp, WiFiDisableEvent, WiFiDisabled,
+               actionWiFiDisable,
+               msmf::none >,
+
+     msmf::Row<WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               msmf::none >,
+
+     msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiDisabled,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiDisable>>,
+               msmf::none >
 
   // There are a few "global" internal transitions handled via
   // no_transition to avoid copying the same Row over and over.

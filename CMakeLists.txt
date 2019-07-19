@@ -16,6 +16,10 @@ set(GTEST_DIR "" CACHE PATH "Path to googletest source directory (containing GTe
 
 set(CONFIG_BUTTON_DB "adk.button.db" CACHE STRING "Path to the button-manager config database")
 set(CONFIG_LED_DB "adk.led.db" CACHE STRING "Path to the led-manager config database")
+# Set specific options for target platforms
+# If we are using UEVENT for the button notification, set this to ON
+# If it is set of OFF then the button manager will use dev/input events
+option(HAVE_UEVENT_BUTTONS OFF)
 
 # Compilation options
 set(CMAKE_CXX_STANDARD 14)

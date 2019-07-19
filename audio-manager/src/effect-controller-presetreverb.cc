@@ -64,7 +64,6 @@ PresetReverb::PresetReverb(EffectsController *effect_controller)
       std::pair<std::string, uint32_t>("MediumHall", REVERB_PRESET_MEDIUMHALL),
       std::pair<std::string, uint32_t>("LargeHall", REVERB_PRESET_LARGEHALL),
       std::pair<std::string, uint32_t>("Plate", REVERB_PRESET_PLATE),
-      std::pair<std::string, uint32_t>("Last", REVERB_PRESET_LAST),
   };
   cur_preset_ = REVERB_PRESET_NONE;
   enabled_ = 0;
@@ -411,6 +410,11 @@ int PresetReverb::property_set_currentpreset(
     return sd_bus_reply_method_return(reply, NULL);
   }
   r = pr->SetCurPreset(preset);
+  if (pr->effect_controller_->GetDbusConn()) {
+    sd_bus_emit_properties_changed(pr->effect_controller_->GetDbusConn(),
+                                   PRESETREVERB_DBUS_OBJ_PATH,
+                                   PRESETREVERB_DBUS_IF_NAME, "CurrentPreset", NULL);
+  }
   return sd_bus_reply_method_return(reply, NULL);
 }
 

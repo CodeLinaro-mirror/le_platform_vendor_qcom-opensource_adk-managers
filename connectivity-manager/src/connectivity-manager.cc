@@ -110,7 +110,7 @@ bool adk::ConnectivityManager::Start()
 
 //  TO-DO: stop signal listener and emitter
 void adk::ConnectivityManager::Stop() {
-  data_->wifi_control_->Stop();
+  data_->wifi_control_->Exit();
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   data_->bt_control_->Stop();
@@ -307,6 +307,16 @@ bool adk::ConnectivityManager::Private::StartSignalListeners() {
                                ConnectivityCommand connectivity_command;
                                connectivity_command.command =
                                    CONNECTIVITY_WIFI_MLAN_STOP;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue_->add(connectivity_command);
+                             });
+
+    proto_service_.Subscribe(AdkMessage::kConnectivityGetNetworkInfo,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                               CONNECTIVITY_GET_NETWORK_INFO_CMD;
                                connectivity_command.payload_adk_ipc = command;
                                wifi_control_queue_->add(connectivity_command);
                              });

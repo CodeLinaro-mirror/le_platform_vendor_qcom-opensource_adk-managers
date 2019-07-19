@@ -4,6 +4,10 @@ project(button-manager)
 
 add_definitions(-DCONFIG_PATH="${CONFIG_BUTTON_DB}")
 
+if (HAVE_UEVENT_BUTTONS)
+  add_definitions(-DHAVE_UEVENT_BUTTONS)
+endif()
+
 link_directories(
   ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}

@@ -72,8 +72,7 @@ Equalizer::Equalizer(EffectsController *effect_controller)
       std::pair<std::string, uint32_t>("Jazz", EQ_PRESET_JAZZ),
       std::pair<std::string, uint32_t>("Pop", EQ_PRESET_POP),
       std::pair<std::string, uint32_t>("Rock", EQ_PRESET_ROCK),
-      std::pair<std::string, uint32_t>("Fx-Booster", EQ_PRESET_FX_BOOSTER),
-      std::pair<std::string, uint32_t>("Last", EQ_PRESET_LAST)};
+  };
   is_offload_ = false;
   is_custom_ = false;
   cur_preset_ = 0;

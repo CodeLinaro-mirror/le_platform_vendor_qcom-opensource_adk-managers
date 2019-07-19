@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -44,12 +44,20 @@ namespace button {
 /** @brief Configuration keys for the Button manager*/
 namespace keys {
 
-/** @brief Sets the input device path to monitor for events*/
+#ifdef HAVE_UEVENT_BUTTONS
+        /** @brief Sets the names of uevents to acts on */
+const char* kInputButtonsCount = "ui.button.input_buttons.count";
+const char* kInputButton = "ui.button.input_buttons";
+const char* kInputButtonName = "name";
+const char* kInputButtonEnum = "enum";
+#else // HAVE_UEVENT_BUTTONS
+        /** @brief Sets the input device path to monitor for events*/
 const char* kInputDevicesCount = "ui.button.input_devices.count";
 /** @brief Sets the input device path to monitor for events*/
 const char* kInputDevices = "ui.button.input_devices";
 /** @brief Sets the input device path to monitor for events*/
 const char* kInputDevicesSubPath = "path";
+#endif // HAVE_UEVENT_BUTTONS
 /** @brief The threshold in ms over which a button press is considered a long
  * press. Anything shorter is a short press*/
 const char* kLongPressDuration = "ui.button.long_press_duration";
@@ -65,13 +73,13 @@ const char* kCombinations = "ui.button.combinations";
 const char* kCombinationsSubKeyCount = "key_count";
 /** @brief SubKey for the key id*/
 const char* kCombinationsSubKey = "key_";
-/** @brief SubKey for the Logical QSAP button ID to assign to this key
+/** @brief SubKey for the Logical ADK button ID to assign to this key
  * combination*/
 const char* kCombinationsLogicalButton = "logical_button";
 /** @brief SubKey for the Number of entries in the IPC name mapping table*/
 const char* kMappingsCount = "ui.button.mappings.count";
 /** @brief	The IPC name table itself (maps logical button IDs to their
- * names used on the QSAP IPC bus), where <n> is in the range
+ * names used on the ADK Message), where <n> is in the range
  * (0 ≤ n < ui.button.mappings.count), i.e. a zero-based index*/
 const char* kMappings = "ui.button.mappings";
 /** @brief SubKey for the Logical button ID that this mapping is for*/

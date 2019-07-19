@@ -217,7 +217,12 @@ void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
   }
 }
 
-void LedMgrService::Stop() {}
+void LedMgrService::Stop() {
+  // Ensure all threads are stopped
+  for (int i=0; i< priv_->led_config_->GetPatternCount(); i++) {
+    priv_->led_config_->GetPattern(i).Stop();
+  }
+}
 
 }  // namespace led
 }  // namespace adk

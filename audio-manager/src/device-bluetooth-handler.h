@@ -39,7 +39,7 @@
 
 #include <thread>
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "audio-manager.h"
 #include "bt-audio.h"

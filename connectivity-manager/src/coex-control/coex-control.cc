@@ -99,6 +99,12 @@ class CoexControl::Private {
   std::unique_ptr<Config> connectivity_coex_config;
   std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control;
 
+  // Current AFH map
+  // Initialising with all 0s as this is an invalid value for setting AFH map
+  // therefore first comparison won't block valid afh map from being applied.
+  // See ValidateBTChannelCount(...) for valid map conditions.
+  uint8_t current_afhMap[AFH_MAP_SIZE] = { 0 };
+
   //  Coex control receiver thread
   void CoexControlThread(std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control,
                             Afh_Map &map);
@@ -117,6 +123,9 @@ class CoexControl::Private {
 
   // Check BT channels status
   bool ValidateBTChannelCount(uint8_t afhMap[]);
+
+  // Check if BT channels have changed
+  bool HasBTAFHMapChanged(uint8_t afhMap[]);
 
   int channelFrequency;
   // Wi-Fi default BT Channel Avoidance Width Mhz
@@ -280,6 +289,7 @@ void CoexControl::Private::CoexControlThread(std::shared_ptr<adk::connectivity::
       // WiFi Disconnected - No coex
       case CONNECTIVITY_WIFI_DISABLED:
       {
+        ADK_LOG_DEBUG("CoexControl:: WiFi Disabled");
         if (received_command.payload_adk_ipc.connectivity_wifi_disabled()
                 .status() == "success") {
           // Free all the BT channels blocked by WiFi coex
@@ -322,7 +332,6 @@ void CoexControl::Private::CoexControlThread(std::shared_ptr<adk::connectivity::
         }
         UpdateMapWithSetAfhMap(map);
         SetCoexBTAFHMap(map.afhMap, bt_control);
-
       }
       break;
 
@@ -348,17 +357,16 @@ void CoexControl::Private::SetCoexBTAFHMap(uint8_t afhMap[],
   std::string str;
   std::string coex_afhMap;
 
-  if (ValidateBTChannelCount(afhMap)) {
-    ADK_LOG_DEBUG("CoexControl::SetCoexBTAFHMap");
-    for (int index=0; index<=AFH_MAP_SIZE-1; index++) {
-      ADK_LOG_DEBUG("AfhMap send %d -> %d", index+1, afhMap[index]);
-      str = std::to_string(afhMap[index]);
-      coex_afhMap += str  + ',';
+  // Only update when map has been changed
+  if (HasBTAFHMapChanged(afhMap)) {
+    if (ValidateBTChannelCount(afhMap)) {
+      for (int index=0; index<=AFH_MAP_SIZE-1; index++) {
+        str = std::to_string(afhMap[index]);
+        coex_afhMap += str  + ',';
+      }
+      ADK_LOG_DEBUG("CoexControl::SetCoexBTAFHMap value: %s", coex_afhMap.c_str());
+      bt_control->SetBTAFHMap(coex_afhMap);
     }
-    ADK_LOG_DEBUG("CoexControl::SetCoexBTAFHMap value: %s", coex_afhMap.c_str());
-    bt_control->SetBTAFHMap(coex_afhMap);
-  } else {
-    ADK_LOG_DEBUG("CoexControl::SetCoexBTAFHMap No AFH Map set - Less than 20 channels avaiable for BT");
   }
 }
 
@@ -413,7 +421,6 @@ void CoexControl::Private::UpdateMapWithSetAfhMap(Afh_Map &map) {
 // Atleast 20 channel should be available for BT
 bool CoexControl::Private::ValidateBTChannelCount(uint8_t afhMap[]) {
 
-  ADK_LOG_DEBUG("CoexControl::ValidateBTChannelCount");
   int available_channel_count = 0;
   bool status = true;
   uint8_t bitCount_afhMap;
@@ -437,6 +444,18 @@ bool CoexControl::Private::ValidateBTChannelCount(uint8_t afhMap[]) {
     status = false;
   }
   return(status);
+}
+
+// Check that AFH map has changed since it was last called
+bool CoexControl::Private::HasBTAFHMapChanged(uint8_t afhMap[]) {
+
+  bool map_has_changed = (memcmp(afhMap, current_afhMap, AFH_MAP_SIZE) != 0);
+
+  if (map_has_changed) {
+    memcpy(current_afhMap, afhMap, AFH_MAP_SIZE);
+  }
+
+  return map_has_changed;
 }
 
 } //  namespace coex

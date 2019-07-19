@@ -67,14 +67,14 @@ int main(int, char**) {
     std::exit(EXIT_FAILURE);
   }
   adk::posix::FileSystem file_system_;
-
-  ButtonManager service(&file_system_);
+  adk::msg::AdkMessageService message_service("button_manager");
+  ButtonManager service(&message_service,&file_system_);
   // Launch a ADK connection for this service
   bool success = service.Run();
 
   // Check Button Manager started successfully
   if (!success) {
-      ADK_LOG_INFO("Button manager did not start correctly");
+    ADK_LOG_INFO("Button manager did not start correctly");
   }
 
   // Main loop waiting for signals

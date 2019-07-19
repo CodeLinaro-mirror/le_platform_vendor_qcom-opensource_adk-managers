@@ -84,6 +84,8 @@ Led *Led::Create(unsigned int phys_gpio, bool gpio_is_active_high) {
 }
 
 Led::~Led() {
+  // Set LED off when the class is destroyed
+   Set(false);
   // unexport the gpio_
   std::string unexport_str = "/sys/class/gpio/unexport";
   std::ofstream unexportgpio(unexport_str.c_str());  // Open unexport file
@@ -97,6 +99,8 @@ Led::~Led() {
 
 Led::Led(unsigned int phys_gpio, bool gpio_is_active_high)
     : gpio_(phys_gpio), active_high_(gpio_is_active_high) {
+  // Turn LED off at start
+  Set(false);
 }
 
 bool Led::Set(bool enable) {
@@ -136,6 +140,8 @@ bool Led::Set(bool enable) {
 RGBLed *RGBLed::Create(std::string FilePath) { return new RGBLed(FilePath); }
 
 RGBLed::~RGBLed() {
+  // Set the RGBLed off when it is destroyed
+  Set(false);
   // Close the RGB files
   setvalgpio_r.close();
   setvalgpio_g.close();
@@ -153,6 +159,9 @@ RGBLed::RGBLed(std::string FilePath) : RGBLEDFilePath_(FilePath) {
 
   col = RGBLEDFilePath_ + "_b/brightness";
   setvalgpio_b.open(col.c_str(), std::ios::app | std::ios::out);
+
+  // Set the RGBLed off when it is created
+  Set(false);
 }
 
 bool RGBLed::Set(bool en) {

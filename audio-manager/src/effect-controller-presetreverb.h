@@ -55,7 +55,7 @@ extern "C" {
 #endif
 
 #define CONTEXT "EffectsControllerPresetReverb"
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #define PRESETREVERB_UUID  "28550051741838317939398820216521319727"
 #define PRESETREVERB_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"PRESETREVERB_UUID
