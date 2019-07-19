@@ -665,6 +665,42 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
   };
 
+  /**
+   * @actionSendWiFiEnabled
+   * @brief Send Wi-Fi enabled status
+   */
+  struct actionSendWiFiEnabled {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiEnabled()");
+      fsm.wifi_control_->SendEnabledStatus(true);
+    }
+  };
+
+  /**
+   * @actionSendWiFiDisabled
+   * @brief Send Wi-Fi disabled status
+   */
+  struct actionSendWiFiDisabled {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiDisabled()");
+      fsm.wifi_control_->SendDisabledStatus(true);
+    }
+  };
+
+  /**
+   * @actionSendWiFiEnableFailed
+   * @brief Send Wi-Fi enable failed status
+   */
+  struct actionSendWiFiEnableFailed {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiEnableFailed()");
+      fsm.wifi_control_->SendEnabledStatus(false);
+    }
+  };
+
   // Boost MSM Guards
 
   /**
@@ -739,7 +775,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector68<
+  struct transition_table : mpl::vector77<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -811,6 +847,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none,
                msmf::none >,
 
+    // Send the current Wi-Fi disabled state if a new disable event is received
+     msmf::Row<WiFiDisabled, WiFiDisableEvent, WiFiDisabled,
+               actionSendWiFiDisabled,
+               msmf::none >,
+
      // WIFI_ONBOARDING state
      msmf::Row<WiFiOnboarding, WiFiConnectEvent, msmf::none,
                actionWiFiConnect,
@@ -848,6 +889,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiOnboarding, WiFiEnableEvent, WiFiOnboarding,
+               actionSendWiFiEnabled,
+               msmf::none >,
+
      // WIFI_HOME_STA state
      msmf::Row<WiFiHomeSta, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
@@ -877,6 +923,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiHomeSta, WiFiEnableEvent, WiFiHomeSta,
+               actionSendWiFiEnabled,
+               msmf::none >,
+
      // WIFI_HOME_STA_MLAN_AP state
      msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
@@ -896,6 +947,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiDisableEvent, WiFiDisabled,
                actionWiFiDisable,
+               msmf::none >,
+
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiEnableEvent, WiFiHomeSta_WiFiMlanAp,
+               actionSendWiFiEnabled,
                msmf::none >,
 
      // WIFI_MLAN_ONBOARDING state
@@ -935,6 +991,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiMlanOnboarding, WiFiEnableEvent, WiFiMlanOnboarding,
+               actionSendWiFiEnabled,
+               msmf::none >,
+
      // WIFI_MLAN_STA state
      msmf::Row<WiFiMlanSta, WiFiConnectedEvent, msmf::none,
                actionWiFiMlanSlaveConnected,
@@ -954,6 +1015,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiMlanSta, WiFiDisableEvent, WiFiDisabled,
                actionWiFiDisable,
+               msmf::none >,
+
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiMlanSta, WiFiEnableEvent, WiFiMlanSta,
+               actionSendWiFiEnabled,
                msmf::none >,
 
      // ETHERNET_LAN state
@@ -989,6 +1055,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiEnableInMlanApMode,
                IsWiFiMlanLead >,
 
+    // Wi-Fi enable shouldn't be allowed if Ethernet is connected and if MLAN lead is not enabled
+     msmf::Row<EthernetHome, WiFiEnableEvent, EthernetHome,
+               actionSendWiFiEnableFailed,
+               euml::Not_<IsWiFiMlanLead> >,
+
      // ETHERNET_LAN_WIFI_MLAN_AP state
      msmf::Row<EthernetHome_WiFiMlanAp, EthernetDisconnectedEvent, WiFiHomeSta_WiFiMlanAp,
                actionWiFiEnableInHomeStaMlanApMode,
@@ -1010,6 +1081,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiStop>>,
                msmf::none >,
 
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<EthernetHome_WiFiMlanAp, WiFiEnableEvent, EthernetHome_WiFiMlanAp,
+               actionSendWiFiEnabled,
+               msmf::none >,
 
      // WIFI_MLAN_AP state
      msmf::Row<WiFiMlanAp, WiFiOnboardEvent, WiFiOnboarding,
@@ -1030,6 +1105,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiDisabled,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiDisable>>,
+               msmf::none >,
+
+    // Send the current Wi-Fi enabled state if a new enable event is received
+     msmf::Row<WiFiMlanAp, WiFiEnableEvent, WiFiMlanAp,
+               actionSendWiFiEnabled,
                msmf::none >
 
   // There are a few "global" internal transitions handled via

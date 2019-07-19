@@ -686,6 +686,17 @@ void WiFiControl::SendMlanOnboardingStatus() {
   data_->SendMlanStartOnboardingStatus(true, ssid);
 }
 
+// Send the current Wi-Fi Enabled status
+void WiFiControl::SendEnabledStatus(bool enabled) {
+  data_->SendEnableStatus(enabled);
+}
+
+// Send the current Wi-Fi Disabled status
+void WiFiControl::SendDisabledStatus(bool disabled) {
+  data_->SendDisableStatus(disabled);
+}
+
+
 //  Wi-Fi Stop MLAN Onboarding
 void WiFiControl::StopMlanOnboarding() {
   ADK_LOG_DEBUG("Wi-Fi-Control::StopMlanOnboarding()");
