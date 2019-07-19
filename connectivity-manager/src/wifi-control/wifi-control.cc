@@ -869,6 +869,9 @@ bool WiFiControl::Private::PerformDisable() {
 bool WiFiControl::Private::PerformOnboarding() {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformOnboarding()");
 
+  //  Reset NSM timers
+  ResetControlTimer();
+
   //  Set Onboard AP + STA configuration
   if (UpdateOnboardAPConfig(true)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard AP config successful");

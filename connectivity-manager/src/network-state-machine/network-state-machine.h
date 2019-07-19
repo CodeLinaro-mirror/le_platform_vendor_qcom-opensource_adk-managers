@@ -775,7 +775,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector77<
+  struct transition_table : mpl::vector78<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -888,6 +888,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
      msmf::Row<WiFiOnboarding, WiFiDisableEvent, WiFiDisabled,
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
+
+    msmf::Row<WiFiOnboarding, WiFiOnboardEvent, WiFiOnboarding,
+              actionWiFiEnableInOnboardingMode,
+              msmf::none >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
      msmf::Row<WiFiOnboarding, WiFiEnableEvent, WiFiOnboarding,
