@@ -623,7 +623,7 @@ void ButtonManager::Private::ProcessInput(const struct input_event& event) {
 // Check if there is a mapping for the key and if so, record the press and time
 void ButtonManager::Private::HandleKeyPress(
     uint16_t key_code, const std::chrono::milliseconds& press_time) {
-  ADK_LOG_DEBUG("key pressed code: %04x, pressed at %d", key_code, press_time);
+  ADK_LOG_DEBUG("key pressed code: %04x, pressed at %lld", key_code, press_time.count());
 
   if (!button_config_.MapContains(key_code)) {
     ADK_LOG_DEBUG("keycode not in combo");
@@ -646,7 +646,7 @@ void ButtonManager::Private::HandleKeyPress(
 // Calculate press duration, look up event and send it on the ADK IPC bus.
 void ButtonManager::Private::HandleKeyRelease(
   uint16_t key_code, const std::chrono::milliseconds& release_time) {
-  ADK_LOG_DEBUG("Handle key release 1 at %d", release_time);
+  ADK_LOG_DEBUG("Handle key release 1 at %lld", release_time.count());
   if (keys_pressed_.count(key_code) == 0) {
     ADK_LOG_DEBUG("Handle key release, no keys pressed");
     // No previous press for this key, ignore
@@ -654,7 +654,6 @@ void ButtonManager::Private::HandleKeyRelease(
   }
 
   if (processing_keys_) {
-    ADK_LOG_DEBUG("Handle key, in processing_keys_ ");
     // Calculate initial press time of combination
     auto press_time = key_press_times_[key_code];
     for (auto& key : keys_pressed_) {
@@ -668,7 +667,7 @@ void ButtonManager::Private::HandleKeyRelease(
     auto press_duration = release_time - press_time;
     auto button_event = button_config_.GetButtonEvent(press_duration);
     auto button_name = button_config_.GetButtonName(keys_pressed_);
-    ADK_LOG_DEBUG("Emit ADK event duration %d (released at  %d) for %s", press_duration, release_time, button_name.c_str());
+    ADK_LOG_DEBUG("Emit ADK event duration %lld (released at  %lld) for %s", press_duration.count(), release_time.count(), button_name.c_str());
     // Send event out on ADK IPC bus
     SendButtonEvent(button_event, button_name);
 
