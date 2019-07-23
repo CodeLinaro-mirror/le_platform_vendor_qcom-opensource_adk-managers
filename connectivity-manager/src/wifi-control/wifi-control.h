@@ -132,6 +132,22 @@ class WiFiControl {
   void SendMlanOnboardingStatus();
 
   /**
+   * @fn SendEnabledStatus
+   * @brief Send Wi-Fi enabled status
+   * @enabled Enabled status
+   * @returns None
+   */
+  void SendEnabledStatus(bool enabled);
+
+  /**
+   * @fn SendDisabledStatus
+   * @brief Send Wi-Fi disabled status
+   * @disabled Disabled status
+   * @returns None
+   */
+  void SendDisabledStatus(bool disabled);
+
+  /**
    * @fn StartWaitingForOnboardCompleteMessage
    * @brief Start Onboarding complete message
    * @returns None
