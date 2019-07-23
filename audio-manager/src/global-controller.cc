@@ -955,8 +955,8 @@ void GlobalController::SetUpPADefaults() {
     WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=AM_VoiceUI_session_sink", GlobalController::load_module_cb, this));
 
     // Create NULL Source and Sink for DSP Mirroring for policy handling, have to update device controller code upon change in the device names used !
-    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=dsp_null_src", GlobalController::load_module_cb, this));
-    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=dsp_null_src format=u8 channels=1 rate=4000 latency_time=2000", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink format=u8 channels=1 rate=4000", GlobalController::load_module_cb, this));
 
     // Set previous default source and sink.
     WaitForPAOperationComplete(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));
