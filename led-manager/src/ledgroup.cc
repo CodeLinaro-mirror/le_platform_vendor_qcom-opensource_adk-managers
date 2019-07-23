@@ -123,11 +123,11 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
     if (forwards) {
       index--;
       if (index < 0) {
-        index = led_list_.size() - 1;
+        index = ((int)led_list_.size()) - 1;
       }
     } else {
       index++;
-      if (index >= led_list_.size()) {
+      if (index >= (int)led_list_.size()) {
         index = 0;
       }
     }
@@ -144,7 +144,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       }
     } else {
       index++;
-      if (index >= led_list_.size()) {
+      if (index >= (int)led_list_.size()) {
         index = 0;
       }
     }
@@ -161,7 +161,7 @@ void LedGroup::SetTrail(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       }
     } else {
       index++;
-      if (index >= led_list_.size()) {
+      if (index >= (int)led_list_.size()) {
         index = 0;
       }
     }
@@ -197,7 +197,6 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
 
   int index = 0;
   int index2;
-  int max = led_list_.size() - 1;
   /* After the scale_and_round, symmetry_pos could be 1.0, which leads to out of bounds array access */
   symmetry_index %= led_list_.size();
 
@@ -208,7 +207,6 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   ADK_LOG_DEBUG("Set head, pos %f, head_length = %d, body len %d", head1_pos, head_length, body_length);
 
   int state = kPlotHead;
-  int temp;
   int tmp_count = 0;
   
   index = head1_index;
@@ -236,7 +234,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       index2 = symmetry_index + dist;
       if (index2 < 0) {
         index2 += led_list_.size();
-      } else if(index2 >= led_list_.size()) {
+      } else if(index2 >= (int)led_list_.size()) {
         index2 -= led_list_.size();
       }
     }
@@ -250,7 +248,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       index += led_list_.size() / 2;
       if (index < 0) {
         index += led_list_.size();
-      } else if(index >= led_list_.size()) {
+      } else if(index >= (int)led_list_.size()) {
         index -= led_list_.size();
       }
     } else {
@@ -283,7 +281,7 @@ void LedGroup::Set2Trails(RGB head_rgb, RGB body_rgb, RGB back_rgb,
       }
       break;
     }
-  } while (tmp_count <= led_list_.size()/2);
+  } while (tmp_count <= ((int)led_list_.size())/2);
 }
 
 // Draw a sort of sine wave pattern
@@ -300,7 +298,7 @@ void LedGroup::SetWave(RGB first, RGB second,
 
   RGB col(0,0,0);
 
-  for (int i = 0; i < led_list_.size(); ++i) {
+  for (int i = 0; i < (int)led_list_.size(); ++i) {
     angle = (kDegreesInACircle * i) / led_list_.size();
     if (peak_distance != 0) {
         angle = angle / peak_distance;
@@ -335,14 +333,13 @@ void LedGroup::SetQuad(RGB first, RGB second, RGB back,
   int body_index = head_index - head_length;
 
   int max = led_list_.size() - 1;
-  int half = led_list_.size() / 2;
 
   RGB col(0,0,0);
 
   // Draw a quarter but replicate the design accross both symmetries
   // For each LED[i], also draw LED[(max-i)]
   // and LED[max/2 -i] and LED[max/2 + i]
-  for (int i = 0; i < led_list_.size() / 4; ++i) {
+  for (int i = 0; i < ((int)led_list_.size()) / 4; ++i) {
       if (i >= head_index ) {
            col = back;
       } else if (i >= body_index) {

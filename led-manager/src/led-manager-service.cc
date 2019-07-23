@@ -83,24 +83,6 @@ LedMgrService::LedMgrService() : priv_(new LedManager()) {
   }
 }
 
-// Helper function to get a given key's value if it exists
-static bool
-FindValueForKey(std::string key, int *value,
-                const ipc::Emitter::AdkMessageSignalPayload &command) {
-  auto payload_map = std::get<2>(command);
-
-  if (payload_map.find(key) == payload_map.end()) {
-    return false;
-  } else {
-    std::string payload(payload_map.find(key)->second.as<std::string>());
-
-    int val(std::stoi(payload));
-
-    *value = val;
-  }
-  return true;
-}
-
 void LedMgrService::HandleStartPattern(const AdkMessage& command) {
   if (command.led_start_pattern().has_pattern()) {
           int pattern = command.led_start_pattern().pattern();
@@ -257,10 +239,10 @@ int main(void) {
   LedMgrService led_manager;
 
   // Launch a ADK connection for this service
-  if (led_manager.Start()) {
-  bool success;
+  bool success = true;
+  if ((success = led_manager.Start())) {
   // Main loop waiting for signals
-  bool waiting_for_signals = true;
+    bool waiting_for_signals = true;
     while (waiting_for_signals) {
       // Block until a signal arrives
       int signal_number;
@@ -292,5 +274,5 @@ int main(void) {
   }
   led_manager.Stop();
   RemoveAllWakelocks();
-  return EXIT_SUCCESS;
+  return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

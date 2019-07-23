@@ -126,7 +126,7 @@ bool Led::Set(bool enable) {
   // open gpio_ sysfs file
   std::ofstream setvalgpio(setval_str.c_str(), std::ofstream::out);
 
-  if (!setvalgpio.is_open() < 0) {
+  if (!setvalgpio.is_open()) {
     ADK_LOG_INFO("Could not Set GPIO %s", setval_str.c_str());
     return false;
   }

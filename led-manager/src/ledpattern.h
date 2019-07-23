@@ -84,9 +84,9 @@ class LedPattern {
   virtual ~LedPattern();
 
   virtual void Start() = 0;  //!< Start the LED pattern
-  virtual void StartTarget(unsigned int target) {}  //!< Start the LED
+  virtual void StartTarget(unsigned int /* target */) { }  //!< Start the LED
                                       // pattern with target parameter
-  virtual void StartPercent(unsigned int percent) {}  //!< Start the LED
+  virtual void StartPercent(unsigned int /* percent */ ) { }  //!< Start the LED
                                       // pattern with percentage parameter
   virtual void Stop() = 0;  //!< Stop the LED pattern from running
 

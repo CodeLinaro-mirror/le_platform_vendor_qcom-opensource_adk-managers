@@ -58,20 +58,20 @@ LedPattern::~LedPattern() {}
 BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
                                  unsigned int t_delay, int repetitions,
                                  std::shared_ptr<AppFunctionInterface> group)
-    : on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
+    : LedPattern(group), on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
+      on_rgb_(0, 0, 0), off_rgb_(0, 0, 0), use_rgb_(false),
       repeat_count_init_(repetitions), current_state_(IS_IDLE),
-      thread_started_(false), LedPattern(group),
-      on_rgb_(0, 0, 0), off_rgb_(0, 0, 0), use_rgb_(false) {
+      thread_started_(false) {
 }
 
 BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
                                 unsigned int t_delay, int repetitions,
                                 RGB t_on_rgb, RGB t_off_rgb,
                                 std::shared_ptr<AppFunctionInterface> group)
-    : on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
-      on_rgb_(t_on_rgb), off_rgb_(t_off_rgb),
+    : LedPattern(group), on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
+      on_rgb_(t_on_rgb), off_rgb_(t_off_rgb), use_rgb_(true),
       repeat_count_init_(repetitions), current_state_(IS_IDLE),
-      thread_started_(false), LedPattern(group), use_rgb_(true) {
+      thread_started_(false) {
 }
 
 BasicLEDPattern::~BasicLEDPattern() {}
@@ -189,8 +189,8 @@ void BasicLEDPattern::ThreadFn() {
 
 StaticLEDPattern::StaticLEDPattern(RGB t_rgb,
                                 std::shared_ptr<AppFunctionInterface> group)
-    : rgb_(t_rgb),
-      LedPattern(group) {
+    : LedPattern(group),
+      rgb_(t_rgb) {
 }
 
 StaticLEDPattern::~StaticLEDPattern() {}
@@ -217,15 +217,16 @@ PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,
                                  int t_repeat,
                                  RGB final_rgb,
                                  std::shared_ptr<AppFunctionInterface> group)
-    : first_rgb_(first_rgb), second_rgb_(second_rgb),
+    : LedPattern(group),
+      first_rgb_(first_rgb), second_rgb_(second_rgb),
+      final_rgb_(final_rgb),
       first_hold_time_(t_first_hold),
       first_transition_time_(t_first_transition),
       second_hold_time_(t_second_hold),
       second_transition_time_(t_second_transition),
       repeat_count_(t_repeat),
-      final_rgb_(final_rgb),
       current_state_(IS_IDLE),
-      thread_started_(false), LedPattern(group) {
+      thread_started_(false)  {
   if (first_hold_time_ < std::chrono::milliseconds(0)) {
     first_hold_time_ = std::chrono::milliseconds(0);
   }
@@ -406,11 +407,15 @@ TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                                  bool body_grows, int t_repeat_count,
                                  RGB final_rgb,
                                  std::shared_ptr<AppFunctionInterface> group)
-    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
+    : LedPattern(group),
+      head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
+      final_rgb_(final_rgb),
+      initial_angle_(initial_angle),
+      repeat_count_(t_repeat_count),
+      rps_(rps),
       head_size_(head_size), body_size_(body_size),
-      initial_angle_(initial_angle), rps_(rps), body_grows_(body_grows),
-      repeat_count_(t_repeat_count), final_rgb_(final_rgb),
-      thread_started_(false), LedPattern(group) {
+      body_grows_(body_grows),
+      thread_started_(false) {
   initial_angle_ %= kDegreesInACircle;
   if (repeat_count_ < 0) {
       repeat_count_ = 0;
@@ -517,11 +522,13 @@ DirectionLEDPattern::DirectionLEDPattern(
     float rps,
     int offset_angle,
     std::shared_ptr<AppFunctionInterface> group)
-    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
-      head_size_(head_size), body_size_(body_size),
-      body_grows_(body_grows), rps_(rps),
+    : LedPattern(group),
+      head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       offset_angle_(offset_angle),
-      thread_started_(false), LedPattern(group) {
+      rps_(rps),
+      head_size_(head_size), body_size_(body_size),
+      body_grows_(body_grows),
+      thread_started_(false) {
   // Normalise the offset angle and make it positive
   offset_angle_ %= kDegreesInACircle;
   if (offset_angle_ < 0) {
@@ -652,11 +659,13 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
     float rps,
     int offset_angle,
     std::shared_ptr<AppFunctionInterface> group)
-    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
-      head_size_(head_size), body_size_(body_size),
-      rps_(rps),
+    : LedPattern(group),
+      head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       offset_angle_(offset_angle),
-      thread_started_(false), LedPattern(group) {
+      rps_(rps),
+      head_size_(head_size),
+      body_size_(body_size),
+      thread_started_(false) {
   // Normalise the offset angle and make it positive
   offset_angle_ %= kDegreesInACircle;
   if (offset_angle_ < 0) {
@@ -710,7 +719,6 @@ void ReverseDirectionLEDPattern::ThreadFn() {
   int current_angle = target_angle_;  // avoid rounding errors by tracking the current angle in degrees
   float current_head_size = head_size_;
 
-  int opposite_angle = target_angle_;
   target_angle_ += kDegreesInASemicircle;
   target_angle_ %= kDegreesInACircle;
   double pos1; // = opposite_angle / (double)kDegreesInACircle;
@@ -782,11 +790,12 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
                                  int t_timeout, bool clockwise,
                                  RGB final_rgb,
                                  std::shared_ptr<AppFunctionInterface> group)
-    : head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(0, 0, 0),
+    : LedPattern(group),
+      head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(0, 0, 0),
+      final_rgb_(final_rgb),
       initial_angle_(initial_angle),
       timeout_(t_timeout), clockwise_(clockwise),
-      final_rgb_(final_rgb),
-      thread_started_(false), LedPattern(group) {
+      thread_started_(false) {
   initial_angle_ %= kDegreesInACircle;
   if (timeout_ < 0) {
       timeout_ = 0;
@@ -875,11 +884,13 @@ WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
         double peak_spacing, double rps, int initial_angle,
         int timeout_ms,
         std::shared_ptr<AppFunctionInterface> group)
-    : first_rgb_(first_rgb), second_rgb_(second_rgb), final_rgb_(final_rgb),
-      peak_spacing_(peak_spacing), rps_ (rps),
+    : LedPattern(group),
+      first_rgb_(first_rgb), second_rgb_(second_rgb), final_rgb_(final_rgb),
       initial_angle_(initial_angle),
       timeout_ms_(timeout_ms),
-      thread_started_(false), LedPattern(group) {
+      rps_(rps),
+      peak_spacing_(peak_spacing),
+      thread_started_(false) {
   thread_started_ = false;
   stop_thread_ = false;
   if (initial_angle < 0) {
@@ -972,11 +983,12 @@ QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
         double rps,
         int repetitions,
         std::shared_ptr<AppFunctionInterface> group)
-    : first_rgb_(first_rgb), second_rgb_(second_rgb), back_rgb_(back_rgb),
+    : LedPattern(group),
+      first_rgb_(first_rgb), second_rgb_(second_rgb), back_rgb_(back_rgb),
       head_size_(head_size), second_offset_(second_offset),
       rps_ (rps),
       repetitions_(repetitions),
-      thread_started_(false), LedPattern(group) {
+      thread_started_(false) {
   // Initialise the thread state variables including the flag to stop
   // the LED pattern thread.
   thread_started_ = false;
@@ -1050,7 +1062,6 @@ void QuadLEDPattern::ThreadFn() {
   // Then from head to head - head_length to head_rgb
   // Then set the rest until 0 to body_rgb.
 
-  int animation_sm = 0; // 0 = moving to target, 1 = moving back to origin
   double head_pos = 0.0;
   int frame_wait = 0;  // Used to pause the animation
 

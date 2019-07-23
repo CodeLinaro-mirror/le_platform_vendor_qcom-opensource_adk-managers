@@ -607,7 +607,7 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
 
   std::unique_ptr<LedConfig> new_LedConfig(new LedConfig());
 
-  int num_leds, num_patterns, num_groups, num_pattern_maps;
+  int num_leds, num_groups, num_pattern_maps;
 
   bool success = led_config->Read(&num_leds, keys::kLedCount);
   if (!success) {
@@ -683,8 +683,6 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
       groups[group_]->AddLed(new_led);  // Assign this LED to its specified group
     }
   }
-
-  int rgb_offset = new_LedConfig->led_list_.size();
 
   success = led_config->Read(&num_leds, keys::kRgbLedCount);
   if (!success) {
