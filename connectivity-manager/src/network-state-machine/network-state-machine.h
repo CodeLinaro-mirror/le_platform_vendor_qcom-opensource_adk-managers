@@ -189,6 +189,21 @@ struct EthernetDisconnectedEvent : public BaseEvent {};
 struct WiFiErrorEvent: public BaseEvent {};
 
 /**
+ * Network states
+ */
+enum NetworkState {
+                    kNSMInit,
+                    kNSMWiFiDisabled,
+                    kNSMWiFiOnboarding,
+                    kNSMWiFiHomeSta,
+                    kNSMWiFiHomeSta_WiFiMlanAp,
+                    kNSMWiFiMlanOnboarding,
+                    kNSMWiFiMlanSta,
+                    kNSMEthernetHome,
+                    kNSMEthernetHome_WiFiMlanAp,
+                    kNSMWiFiMlanAp };
+
+/**
  * @struct NetworkStateMachineInternal
  * @brief Class containing the NetworkStateMachine using boost MSM.
  * Handles states for Wi-Fi onboarding, MLAN group formation,
@@ -201,6 +216,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * @param[in] wifi_control Pointer to Wi-Fi control object.
    */
   NetworkStateMachineInternal(std::shared_ptr<adk::connectivity::wifi::WiFiControl> wifi_control);
+
+  /**
+   * @brief Get the current network state machine state
+   * @param[out] Current network state machine state
+   */
+  NetworkState GetCurrentState();
 
   /**
    * @brief Destructor for network state machine
@@ -219,11 +240,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * It enters into this state as the default state during reset
    */
   struct Init: public msm::front::state<> {
-    const char * name() const { return "Init"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::Init_on_entry()");
+      fsm.current_state_ = kNSMInit;
     }
 
     template <class Event, class Fsm>
@@ -238,11 +259,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * It enters into this state when Wi-Fi gets disabled.
    */
   struct WiFiDisabled: public msm::front::state<> {
-    const char * name() const { return "WiFiDisabled"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiDisabled_on_entry()");
+      fsm.current_state_ = kNSMWiFiDisabled;
     }
 
     template <class Event, class Fsm>
@@ -258,11 +279,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * to home-AP.
    */
   struct WiFiOnboarding: public msm::front::state<> {
-    const char * name() const { return "WiFiOnboarding"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiOnboarding_on_entry()");
+      fsm.current_state_ = kNSMWiFiOnboarding;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -278,11 +300,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * to home-AP.
    */
   struct WiFiHomeSta: public msm::front::state<> {
-    const char * name() const { return "WiFiHomeSta"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSTA_on_entry()");
+      fsm.current_state_ = kNSMWiFiHomeSta;
     }
 
     template <class Event, class Fsm>
@@ -299,11 +321,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * a MLAN AP for the satellite speakers.
    */
   struct WiFiHomeSta_WiFiMlanAp: public msm::front::state<> {
-    const char * name() const { return "WiFiHomeSta_WiFiMlanAp"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSta_WiFiMlanAp_on_entry()");
+      fsm.current_state_ = kNSMWiFiHomeSta_WiFiMlanAp;
     }
 
     template <class Event, class Fsm>
@@ -318,11 +340,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * It enters into this state for onboarding to a MLAN (soundbar) network.
    */
   struct WiFiMlanOnboarding: public msm::front::state<> {
-    const char * name() const { return "WiFiMlanOnboardingStart"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanOnboardingStart_on_entry()");
+      fsm.current_state_ = kNSMWiFiMlanOnboarding;
     }
 
     template <class Event, class Fsm>
@@ -343,11 +365,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    *
    */
   struct WiFiMlanSta: public msm::front::state<> {
-    const char * name() const { return "WiFiMlanSta"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanSta_on_entry()");
+      fsm.current_state_ = kNSMWiFiMlanSta;
     }
 
     template <class Event, class Fsm>
@@ -363,11 +385,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * is connected to home router (AP).
    */
   struct EthernetHome: public msm::front::state<> {
-    const char * name() const { return "EthernetHome"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_on_entry()");
+      fsm.current_state_ = kNSMEthernetHome;
     }
 
     template <class Event, class Fsm>
@@ -384,11 +406,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    *
    */
   struct EthernetHome_WiFiMlanAp: public msm::front::state<> {
-    const char * name() const { return "EthernetHome_WiFiMlanAp"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_WiFiMlanAp_on_entry()");
+      fsm.current_state_ = kNSMEthernetHome_WiFiMlanAp;
     }
 
     template <class Event, class Fsm>
@@ -406,11 +428,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    *
    */
   struct WiFiMlanAp: public msm::front::state<> {
-    const char * name() const { return "WiFiMlanAp"; }
 
     template <class Event, class Fsm>
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanAp_on_entry()");
+      fsm.current_state_ = kNSMWiFiMlanAp;
     }
 
     template <class Event, class Fsm>
@@ -1131,6 +1153,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
   // Wi-Fi control object pointer
   std::shared_ptr<adk::connectivity::wifi::WiFiControl> wifi_control_;
+  NetworkState current_state_;
 };
 
 /**

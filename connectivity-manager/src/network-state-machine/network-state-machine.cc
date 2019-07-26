@@ -38,6 +38,10 @@ NetworkStateMachineInternal::NetworkStateMachineInternal(std::shared_ptr<adk::co
   ADK_LOG_DEBUG("NetworkStateMachineInternal::start()");
 }
 
+NetworkState NetworkStateMachineInternal::GetCurrentState() {
+  return current_state_;
+}
+
 // Network state machine is defined in network-state-machine.h file)
 NetworkStateMachine::NetworkStateMachine(std::shared_ptr<adk::connectivity::wifi::WiFiControl> wifi_control) :
   msm::back::state_machine<adk::connectivity::nsm::NetworkStateMachineInternal>(wifi_control) {}

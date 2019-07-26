@@ -245,6 +245,15 @@ class WiFiControl {
    */
   void StartMlanOnboarding();
 
+
+  /**
+   * @fn SendNetworkInfo
+   * @brief Send network info
+   * @returns None
+   */
+  void SendNetworkInfo();
+
+
   /**
    * @fn IsEnabled
    * @brief Get Wi-Fi enabled status
