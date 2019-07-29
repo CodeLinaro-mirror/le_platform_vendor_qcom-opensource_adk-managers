@@ -88,6 +88,13 @@ struct DeviceInterfaces {
         static const bool readable = true;
         static const bool writable = false;
       };
+      struct DisconnectReason {
+        static std::string name() { return "DisconnectReason"; }
+        typedef Device1 Interface;
+        typedef std::uint32_t ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
       struct Class {
         static std::string name() { return "Class"; }
         typedef Device1 Interface;

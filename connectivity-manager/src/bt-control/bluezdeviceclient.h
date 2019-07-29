@@ -80,6 +80,8 @@ class BluezDeviceClient {
         object_->get_property<DeviceInterfaces::Device1::Properties::Connected>();
     properties.Class =
         object_->get_property<DeviceInterfaces::Device1::Properties::Class>();
+    properties.disconnectreason =
+        object_->get_property<DeviceInterfaces::Device1::Properties::DisconnectReason>();
   }
 
   ~BluezDeviceClient() {
@@ -243,6 +245,23 @@ class BluezDeviceClient {
       }
   }
 
+  /** @fn GetDisconnectReason
+   *  @brief Get code for last disconnect
+   *  @param reason Reference for disconnect reason code
+   *  @returns true if name property value is retrieved successfully, else returns false.
+   */
+  inline bool GetDisconnectReason(uint32_t &reason) {
+  ADK_LOG_DEBUG("BluezAdapterClient::GetDisconnectReason -->");
+
+  try {
+    reason = properties.disconnectreason->get();
+    return true;
+  } catch (const std::runtime_error& e) {
+    ADK_LOG_ERROR("BluezAdapterClient::name: %s", e.what());
+    return false;
+  }
+ }
+
  private:
   struct {
     std::shared_ptr<
@@ -260,6 +279,9 @@ class BluezDeviceClient {
     std::shared_ptr<
         core::dbus::Property<DeviceInterfaces::Device1::Properties::Class>>
         Class;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::DisconnectReason>>
+        disconnectreason;
   } properties;
 
   core::dbus::Object::Ptr object_;
