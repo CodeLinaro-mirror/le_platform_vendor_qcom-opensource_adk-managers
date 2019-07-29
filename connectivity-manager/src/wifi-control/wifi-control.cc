@@ -68,6 +68,28 @@ namespace adk {
 namespace connectivity {
 namespace wifi {
 
+// Wi-Fi interfaces for various modes
+// TBD: this might change when we support dual radio
+
+// STA mode is always over wlan0 interface
+const char *kStaInterface          = "wlan0";
+
+// Scan is always over wlan0 interface
+const char *kScanInterface         = "wlan0";
+
+// Onboard Soft-AP is always over wlan1 interface
+const char *kOnboardAPInterface    = "wlan1";
+
+// MLAN Soft-AP is over wlan1 interface if HomeSta is also active
+const char *kMlanAPWithHomeStaInterface    = "wlan1";
+
+// MLAN Soft-AP is over wlan0 interface if HomeSta is not active
+const char *kMlanAPWithoutHomeStaInterface = "wlan0";
+
+// Ethernet interface
+const char *kEthernetInterface = "eth0";
+
+
 //  Wi-Fi Control service
 WiFiControl::WiFiControl(
     AdkMessageService *connectivity_manager,
@@ -87,8 +109,6 @@ WiFiControl::~WiFiControl() {
 }
 
 bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> &state_machine) {
-  bool wifi_enabled;
-  bool onboarded;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Init()");
 
@@ -298,7 +318,7 @@ void WiFiControl::Private::ControlRXThread() {
 
         // Wi-Fi scan event need not be passed to NSM, so handle it here itself
 
-        const char *scan_interface = "wlan0";
+        const char *scan_interface = kScanInterface;
         std::vector<ScanInfo> in_scan_list;
 
         bool wifi_enabled;
@@ -539,8 +559,6 @@ void WiFiControl::EnableInOnboardMode() {
     //  Send the response
     data_->SendOnboardingStatus(true);
 
-    // Send the network info when starting to onboard
-    data_->SendNetworkInfo();
   } else {
     data_->SendOnboardingStatus(false);
     data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
@@ -825,6 +843,14 @@ void WiFiControl::ResetMlanState() {
   data_->SetMlanState(MLAN_NOT_ACTIVE);
 }
 
+//  Send network info
+void WiFiControl::SendNetworkInfo() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendNetworkInfo()");
+
+  data_->SendNetworkInfo();
+}
+
+
 // Return Wi-Fi enabled state
 bool WiFiControl::IsEnabled() {
   return data_->Enabled();
@@ -1003,7 +1029,7 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
   // MLAN AP would be in wlan1 interface if both STA+AP modes are enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
-  if (!UpdateMlanAPTxPower("wlan1" )) {
+  if (!UpdateMlanAPTxPower(kMlanAPWithHomeStaInterface)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
     return false;
   }
@@ -1054,7 +1080,7 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
   // MLAN AP would be in wlan0 interface if only AP mode is enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
-  if (!UpdateMlanAPTxPower("wlan0")) {
+  if (!UpdateMlanAPTxPower(kMlanAPWithoutHomeStaInterface)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
     return false;
   }
@@ -2264,23 +2290,31 @@ void WiFiControl::Private::SendNetworkInfo() {
   AdkMessage send_message;
   std::string conn_interface;
 
+  // Get the current NSM state
+  adk::connectivity::nsm::NetworkState nsm_state = state_machine_->GetCurrentState();
+
   auto msg = send_message.mutable_connectivity_network_info();
   auto home_connection = msg->mutable_home_connection();
   auto mlan_connection = msg->mutable_mlan_connection();
+  auto onboarding = msg->mutable_onboarding();
   auto bridge = msg->mutable_bridge();
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending network info");
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending network info for NSM state:%d", nsm_state);
 
   //  Creation of mutable object initializes the AdkMessage obejct
   if (send_message.IsInitialized()) {
     //  Set the home connection parameters
     if(home_connection->IsInitialized()) {
       // Get Ethernet parameters if connected
-      if (ethernet_connected_) {
+
+      // Etherent connectivity is only allowed with the home-router
+      if (ethernet_connected_ ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome_WiFiMlanAp ) {
         home_connection->set_connectivity("ethernet");
 
         // Ethernet is always on "eth0" interface
-        conn_interface = "eth0";
+        conn_interface = kEthernetInterface;
         home_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2288,14 +2322,14 @@ void WiFiControl::Private::SendNetworkInfo() {
 
         //  Set MAC address
         home_connection->set_mac_address(GetMacAddress(conn_interface));
-      } else if (sta_connected_ && !MlanSlaveEnabled() && Enabled()) {
-
-        // Home-STA connection is only when STA is connected but not when
-        // MLAN STA is not enabled
+      } else if (sta_connected_ && (
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding ||
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta ||
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp)) {
         home_connection->set_connectivity("wifi");
 
         // STA mode connection is always on "wlan0" interface
-        conn_interface = "wlan0";
+        conn_interface = kStaInterface;
         home_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2326,19 +2360,19 @@ void WiFiControl::Private::SendNetworkInfo() {
 
     //  Set the MLAN connection parameters
     if(mlan_connection->IsInitialized()) {
-      if (MlanLeadEnabled() && Enabled()) {
+      if (nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome_WiFiMlanAp ||
+          nsm_state == adk::connectivity::nsm::kNSMWiFiMlanAp ) {
         // MLAN AP is always over wifi
         mlan_connection->set_connectivity("wifi");
         mlan_connection->set_mode("AP");
 
-        // The MLAN AP will be over "wlan0" interface if ethernet is connected or
-        // if not yet onboarded (STA mode connected to home-AP).
-
+        // The MLAN AP will be over "wlan1" interface if connected to home network over Wi-Fi
         // TODO: this might change when we have the dual radio support
-        if (ethernet_connected_ || !Onboarded()) {
-          conn_interface = "wlan0";
+        if (nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp) {
+          conn_interface = kMlanAPWithHomeStaInterface;
         } else {
-          conn_interface = "wlan1";
+          conn_interface = kMlanAPWithoutHomeStaInterface;
         }
         mlan_connection->set_interface(conn_interface);
 
@@ -2357,13 +2391,13 @@ void WiFiControl::Private::SendNetworkInfo() {
         // Set AP mode frequency
         mlan_connection->set_frequency(GetAPModeFrequency(conn_interface));
 
-      } else if (sta_connected_ && MlanSlaveEnabled() && Enabled()) {
+      } else if (sta_connected_ && nsm_state == adk::connectivity::nsm::kNSMWiFiMlanSta ) {
         // MLAN STA is always over wifi!
         mlan_connection->set_connectivity("wifi");
         mlan_connection->set_mode("STA");
 
         // Mlan STA mode connection is always on "wlan0" interface
-        conn_interface = "wlan0";
+        conn_interface = kStaInterface;
         mlan_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2400,6 +2434,37 @@ void WiFiControl::Private::SendNetworkInfo() {
 
       // Set IP address
       bridge->set_ip_address(GetIPAddress(conn_interface));
+    }
+
+    if(onboarding->IsInitialized()) {
+      if (nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding) {
+        // Onboarding is only over Wi-Fi for now
+        onboarding->set_connectivity("wifi");
+
+        // The Onboarding AP is always over "wlan1" interface
+        conn_interface = kOnboardAPInterface;
+        onboarding->set_interface(conn_interface);
+
+        // Set IP address
+        onboarding->set_ip_address(GetIPAddress(conn_interface));
+
+        // Set MAC address
+        onboarding->set_mac_address(GetMacAddress(conn_interface));
+
+        // Set AP mode SSID
+        onboarding->set_ssid(GetAPModeSSID(conn_interface));
+
+        // Set AP mode BSSID
+        onboarding->set_bssid(GetAPModeBSSID(conn_interface));
+
+        // There's no encryption for Onboard AP
+        onboarding->set_encryption("OPEN");
+
+        // Set AP mode frequency
+        onboarding->set_frequency(GetAPModeFrequency(conn_interface));
+      }else {
+        onboarding->set_connectivity("disabled");
+      }
     }
 
     if (!message_service_->Send(send_message)) {
@@ -2905,7 +2970,7 @@ std::string WiFiControl::Private::GetMacAddress(const std::string &conn_interfac
   cmd = "ifconfig";
   cmd += " " + conn_interface;
 
-  if (conn_interface.compare("eth0")) {
+  if (conn_interface.compare(kEthernetInterface)) {
     cmd += " | grep HWaddr | cut -d ' ' -f 10";
   } else {
     cmd += " | grep HWaddr | cut -d ' ' -f 11";
