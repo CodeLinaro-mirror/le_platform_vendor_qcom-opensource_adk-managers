@@ -72,136 +72,188 @@ namespace connectivity {
 namespace nsm {
 
 /**
+ * Network state event identifiers
+ */
+enum NetworkStateEventID {
+  kNSMWiFiEnableEventID,
+  kNSMWiFiDisableEventID,
+  kNSMWiFiConnectingEventID,
+  kNSMWiFiConnectedEventID,
+  kNSMWiFiScanEventID,
+  kNSMWiFiConnectEventID,
+  kNSMWiFiOnboardEventID,
+  kNSMWiFiConnectionTimedoutEventID,
+  kNSMWiFiCompleteOnboardingEventID,
+  kNSMWiFiMlanLeadEnabledEventID,
+  kNSMWiFiMlanStartSlaveEventID,
+  kNSMWiFiMlanOnboardingStartEventID,
+  kNSMWiFiMlanOnboardingStopEventID,
+  kNSMWiFiMlanStopEventID,
+  kNSMWiFiMlanStartLeadEventID,
+  kNSMEthernetConnectedEventID,
+  kNSMEthernetDisconnectedEventID
+};
+
+/**
  * @struct BaseEvent
  * @brief Base event for the network state machine.
  */
 struct BaseEvent {
   virtual ~BaseEvent() {}
-  virtual std::string argString() const { return std::string(); }
+  virtual NetworkStateEventID getEventID() const {return NetworkStateEventID(); }
 };
 
 /**
  * @struct WiFiEnableEvent
  * @brief Wi-Fi enable event for the network state machine.
  */
-struct WiFiEnableEvent: public BaseEvent {};
+struct WiFiEnableEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiEnableEventID; }
+};
 
 /**
  * @struct WiFiDisableEvent
  * @brief Wi-Fi disable event for the network state machine.
  */
-struct WiFiDisableEvent: public BaseEvent {};
+struct WiFiDisableEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiDisableEventID; }
+};
 
 /**
  * @struct WiFiConnectingEvent
  * @brief Wi-Fi connecting event for the network state machine.
  */
-struct WiFiConnectingEvent: public BaseEvent {};
+struct WiFiConnectingEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiConnectingEventID; }
+};
 
 /**
  * @struct WiFiConnectedEvent
  * @brief Wi-Fi connected event for the network state machine.
  */
-struct WiFiConnectedEvent: public BaseEvent {};
+struct WiFiConnectedEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiConnectedEventID; }
+};
 
 /**
  * @struct WiFiOnboardEvent
  * @brief Wi-Fi onboard event for the network state machine.
  */
-struct WiFiOnboardEvent: public BaseEvent {};
+struct WiFiOnboardEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiOnboardEventID; }
+};
 
 /**
  * @struct WiFiScanEvent
  * @brief Wi-Fi scan event for the network state machine.
  */
-struct WiFiScanEvent: public BaseEvent {};
+struct WiFiScanEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiScanEventID; }
+};
 
 /**
  * @struct WiFiConnectEvent
  * @brief Wi-Fi connect event for the network state machine.
  */
-struct WiFiConnectEvent: public BaseEvent {};
+struct WiFiConnectEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiConnectEventID; }
+};
 
 /**
  * @struct WiFiConnectionTimedoutEvent
  * @brief Wi-Fi connection timeout event for the network state machine.
  */
-struct WiFiConnectionTimedoutEvent: public BaseEvent {};
+struct WiFiConnectionTimedoutEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiConnectionTimedoutEventID; }
+};
 
 /**
  * @struct WiFiCompleteOnboardingEvent
  * @brief Wi-Fi complete onboarding event for the network state machine.
  */
-struct WiFiCompleteOnboardingEvent : public BaseEvent {};
+struct WiFiCompleteOnboardingEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiCompleteOnboardingEventID; }
+};
 
 /**
  * @struct WiFiMlanLeadEnabledEvent
  * @brief Wi-Fi Mlan lead event for the network state machine.
  */
-struct WiFiMlanLeadEnabledEvent: public BaseEvent {};
+struct WiFiMlanLeadEnabledEvent: public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanLeadEnabledEventID; }
+};
 
 /**
  * @struct WiFiMlanOnboardingStartEvent
  * @brief Wi-Fi Mlan onboarding start event for the network state machine.
  */
-struct WiFiMlanOnboardingStartEvent : public BaseEvent {};
+struct WiFiMlanOnboardingStartEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanOnboardingStartEventID; }
+};
 
 /**
  * @struct WiFiMlanOnboardingStopEvent
  * @brief Wi-Fi Mlan onboarding stop event for the network state machine.
  */
-struct WiFiMlanOnboardingStopEvent  : public BaseEvent {};
+struct WiFiMlanOnboardingStopEvent  : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanOnboardingStopEventID; }
+};
 
 /**
  * @struct WiFiMlanStopEvent
  * @brief Wi-Fi Mlan stop event for the network state machine.
  */
-struct WiFiMlanStopEvent  : public BaseEvent {};
+struct WiFiMlanStopEvent  : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanStopEventID; }
+};
 
 /**
  * @struct WiFiMlanStartLeadEvent
  * @brief Wi-Fi Mlan lead start event for the network state machine.
  */
-struct WiFiMlanStartLeadEvent : public BaseEvent {};
+struct WiFiMlanStartLeadEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanStartLeadEventID; }
+};
 
 /**
  * @struct WiFiMlanStartSlaveEvent
  * @brief Wi-Fi Mlan slave start event for the network state machine.
  */
-struct WiFiMlanStartSlaveEvent : public BaseEvent {};
+struct WiFiMlanStartSlaveEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMWiFiMlanStartSlaveEventID; }
+};
 
 /**
  * @struct EthernetConnectedEvent
  * @brief Ethernet connected event for the network state machine.
  */
-struct EthernetConnectedEvent : public BaseEvent {};
+struct EthernetConnectedEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMEthernetConnectedEventID; }
+};
 
 /**
  * @struct EthernetDisconnectedEvent
  * @brief Ethernet disconnected event for the network state machine.
  */
-struct EthernetDisconnectedEvent : public BaseEvent {};
-
-/**
- * @struct WiFiErrorEvent
- * @brief Wi-Fi error event for the network state machine.
- */
-struct WiFiErrorEvent: public BaseEvent {};
+struct EthernetDisconnectedEvent : public BaseEvent {
+  virtual NetworkStateEventID getEventID() const { return kNSMEthernetDisconnectedEventID; }
+};
 
 /**
  * Network states
  */
 enum NetworkState {
-                    kNSMInit,
-                    kNSMWiFiDisabled,
-                    kNSMWiFiOnboarding,
-                    kNSMWiFiHomeSta,
-                    kNSMWiFiHomeSta_WiFiMlanAp,
-                    kNSMWiFiMlanOnboarding,
-                    kNSMWiFiMlanSta,
-                    kNSMEthernetHome,
-                    kNSMEthernetHome_WiFiMlanAp,
-                    kNSMWiFiMlanAp };
+  kNSMInit,
+  kNSMWiFiDisabled,
+  kNSMWiFiOnboarding,
+  kNSMWiFiHomeSta,
+  kNSMWiFiHomeSta_WiFiMlanAp,
+  kNSMWiFiMlanOnboarding,
+  kNSMWiFiMlanSta,
+  kNSMEthernetHome,
+  kNSMEthernetHome_WiFiMlanAp,
+  kNSMWiFiMlanAp
+};
 
 /**
  * @struct NetworkStateMachineInternal
@@ -264,6 +316,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiDisabled_on_entry()");
       fsm.current_state_ = kNSMWiFiDisabled;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -305,6 +358,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSTA_on_entry()");
       fsm.current_state_ = kNSMWiFiHomeSta;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -326,6 +380,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSta_WiFiMlanAp_on_entry()");
       fsm.current_state_ = kNSMWiFiHomeSta_WiFiMlanAp;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -345,6 +400,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanOnboardingStart_on_entry()");
       fsm.current_state_ = kNSMWiFiMlanOnboarding;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -370,6 +426,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanSta_on_entry()");
       fsm.current_state_ = kNSMWiFiMlanSta;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -390,6 +447,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_on_entry()");
       fsm.current_state_ = kNSMEthernetHome;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -411,6 +469,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_WiFiMlanAp_on_entry()");
       fsm.current_state_ = kNSMEthernetHome_WiFiMlanAp;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -433,6 +492,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     void on_entry(Event const&, Fsm &fsm) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanAp_on_entry()");
       fsm.current_state_ = kNSMWiFiMlanAp;
+      fsm.wifi_control_->SendNetworkInfo();
     }
 
     template <class Event, class Fsm>
@@ -482,6 +542,19 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
   };
 
+
+  /**
+   * @actionSetWiFiEnableInConfig
+   * @brief Set Wi-Fi enable configuration
+   */
+  struct actionSetWiFiEnableInConfig {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSetWiFiEnableInConfig()");
+      fsm.wifi_control_->SetEnableInConfig();
+    }
+  };
+
   /**
    * @actionWiFiConnect
    * @brief Wi-Fi connect action during the state transition.
@@ -491,6 +564,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiConnect()");
       fsm.wifi_control_->Connect();
+    }
+  };
+
+  /**
+   * @actionWiFiScan
+   * @brief Wi-Fi scan action during the state transition.
+   */
+  struct actionWiFiScan {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiScan()");
+      fsm.wifi_control_->Scan();
     }
   };
 
@@ -711,18 +796,6 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
   };
 
-  /**
-   * @actionSendWiFiEnableFailed
-   * @brief Send Wi-Fi enable failed status
-   */
-  struct actionSendWiFiEnableFailed {
-    template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
-      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiEnableFailed()");
-      fsm.wifi_control_->SendEnabledStatus(false);
-    }
-  };
-
   // Boost MSM Guards
 
   /**
@@ -770,6 +843,17 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @IsWiFiStaConnected
+   * @brief Guard on Wi-Fi STA mode connected.
+   */
+  struct IsWiFiStaConnected {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
+        return fsm.wifi_control_->IsWiFiStaConnected();
+      }
+  };
+
+  /**
    * @IsWiFiMlanEnabled
    * @brief Guard on Wi-Fi MLAN enabled (lead/slave enabled).
    */
@@ -797,7 +881,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector78<
+  struct transition_table : mpl::vector83<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -875,6 +959,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      // WIFI_ONBOARDING state
+     msmf::Row<WiFiOnboarding, WiFiScanEvent, msmf::none,
+               actionWiFiScan,
+               msmf::none >,
+
      msmf::Row<WiFiOnboarding, WiFiConnectEvent, msmf::none,
                actionWiFiConnect,
                msmf::none >,
@@ -885,11 +973,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMode>>,
-               euml::Not_<IsWiFiMlanLead> >,
+               euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiStaConnected> >,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta_WiFiMlanAp,
                msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMlanApMode>>,
-               IsWiFiMlanLead  >,
+               euml::And_<IsWiFiMlanLead, IsWiFiStaConnected>>,
 
      msmf::Row<WiFiOnboarding, WiFiMlanStartSlaveEvent, WiFiMlanSta,
                actionWiFiMlanSlaveStart,
@@ -911,12 +999,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
-    msmf::Row<WiFiOnboarding, WiFiOnboardEvent, WiFiOnboarding,
+    msmf::Row<WiFiOnboarding, WiFiOnboardEvent, msmf::none,
               actionWiFiEnableInOnboardingMode,
               msmf::none >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiOnboarding, WiFiEnableEvent, WiFiOnboarding,
+     msmf::Row<WiFiOnboarding, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -949,8 +1037,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
+    msmf::Row<WiFiHomeSta, WiFiScanEvent, msmf::none,
+              actionWiFiScan,
+              msmf::none >,
+
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiHomeSta, WiFiEnableEvent, WiFiHomeSta,
+     msmf::Row<WiFiHomeSta, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -975,8 +1067,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                msmf::none >,
 
+    msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiScanEvent, msmf::none,
+              actionWiFiScan,
+              msmf::none >,
+
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiEnableEvent, WiFiHomeSta_WiFiMlanAp,
+     msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -1009,6 +1105,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanOnboardingStop, actionWiFiEnableInMlanApMode>>,
                euml::And_<IsEthernetUp, IsWiFiMlanLead> >,
 
+     msmf::Row<WiFiMlanOnboarding, WiFiScanEvent, msmf::none,
+               actionWiFiScan,
+               msmf::none >,
+
      msmf::Row<WiFiMlanOnboarding, WiFiDisableEvent, EthernetHome,
                actionWiFiDisable,
                IsEthernetUp >,
@@ -1018,7 +1118,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                euml::Not_<IsEthernetUp> >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiMlanOnboarding, WiFiEnableEvent, WiFiMlanOnboarding,
+     msmf::Row<WiFiMlanOnboarding, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -1039,12 +1139,16 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiStop>>,
                IsEthernetUp >,
 
+     msmf::Row<WiFiMlanSta, WiFiScanEvent, msmf::none,
+               actionWiFiScan,
+               msmf::none >,
+
      msmf::Row<WiFiMlanSta, WiFiDisableEvent, WiFiDisabled,
                actionWiFiDisable,
                msmf::none >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiMlanSta, WiFiEnableEvent, WiFiMlanSta,
+     msmf::Row<WiFiMlanSta, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -1069,7 +1173,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiMlanSlaveStart,
                msmf::none >,
 
-     msmf::Row<EthernetHome, WiFiDisableEvent, EthernetHome,
+     msmf::Row<EthernetHome, WiFiDisableEvent, msmf::none,
                actionWiFiDisable,
                msmf::none >,
 
@@ -1081,9 +1185,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiEnableInMlanApMode,
                IsWiFiMlanLead >,
 
-    // Wi-Fi enable shouldn't be allowed if Ethernet is connected and if MLAN lead is not enabled
-     msmf::Row<EthernetHome, WiFiEnableEvent, EthernetHome,
-               actionSendWiFiEnableFailed,
+    // Only set the Wi-Fi enable bit in the configuration (without actually enabling Wi-Fi) so that
+    // Wi-Fi will be enabled in the platform when Etherent is unplugged/MLAN AP is started
+     msmf::Row<EthernetHome, WiFiEnableEvent, msmf::none,
+               actionSetWiFiEnableInConfig,
                euml::Not_<IsWiFiMlanLead> >,
 
      // ETHERNET_LAN_WIFI_MLAN_AP state
@@ -1108,7 +1213,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<EthernetHome_WiFiMlanAp, WiFiEnableEvent, EthernetHome_WiFiMlanAp,
+     msmf::Row<EthernetHome_WiFiMlanAp, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >,
 
@@ -1134,7 +1239,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
     // Send the current Wi-Fi enabled state if a new enable event is received
-     msmf::Row<WiFiMlanAp, WiFiEnableEvent, WiFiMlanAp,
+     msmf::Row<WiFiMlanAp, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
                msmf::none >
 
@@ -1147,12 +1252,15 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    * @brief action on no state transition.
    */
   template <class FSM,class Event>
-   void no_transition(Event const& e, FSM&, int state) {
-   ADK_LOG_DEBUG("NetworkStateMachineInternal::no_transition() from the current state");
+   void no_transition(Event const& event, FSM& fsm, int state) {
+     ADK_LOG_DEBUG("NetworkStateMachineInternal::no_transition() from the current state for event id:%d", event.getEventID());
+     fsm.wifi_control_->SendErrorMessage(event.getEventID());
   }
 
   // Wi-Fi control object pointer
   std::shared_ptr<adk::connectivity::wifi::WiFiControl> wifi_control_;
+
+  // Store the current state
   NetworkState current_state_;
 };
 
