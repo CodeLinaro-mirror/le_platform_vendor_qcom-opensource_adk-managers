@@ -88,7 +88,6 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
-    bool success;
     // Main loop waiting for signals
     bool waiting_for_signals = true;
     while (waiting_for_signals) {
@@ -101,7 +100,6 @@ int main(int argc, char* argv[]) {
         // Check there was no error
         if (error) {
             ADK_LOG_ERROR("%d while waiting for process signals", error);
-            success = false;
             break;
         }
 
@@ -116,7 +114,6 @@ int main(int argc, char* argv[]) {
             default:
                 ADK_LOG_ERROR("Received unexpected process signal");
                 waiting_for_signals = false;
-                success = false;
                 break;
         }
     }
