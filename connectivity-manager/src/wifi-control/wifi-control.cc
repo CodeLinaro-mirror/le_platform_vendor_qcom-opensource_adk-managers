@@ -979,6 +979,12 @@ bool WiFiControl::Private::PerformOnboarding() {
     return false;
   }
 
+  // Update country code for the Onboard AP
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for onboard AP");
+    return false;
+  }
+
   return true;
 }
 
@@ -1078,12 +1084,17 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
   }
 
   // Set the MLAN AP Tx power
-
   // MLAN AP would be in wlan1 interface if both STA+AP modes are enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
   if (!UpdateMlanAPTxPower(kMlanAPWithHomeStaInterface)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
+    return false;
+  }
+
+  // Update country code for the MLAN AP
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiMlanAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for MLAN AP");
     return false;
   }
 
@@ -1129,7 +1140,6 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
   }
 
   // Set the MLAN AP Tx power
-
   // MLAN AP would be in wlan0 interface if only AP mode is enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
@@ -1137,6 +1147,13 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
     return false;
   }
+
+  // Update country code for the MLAN AP
+  // TODO: the wpa_cli currently fails if the STA mode is not active
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiMlanAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for MLAN AP");
+  }
+
   return true;
 }
 
@@ -1341,6 +1358,34 @@ bool WiFiControl::Private::GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time) {
   }
   return true;
 }
+
+// Update country code in Wi-Fi driver
+bool WiFiControl::Private::UpdateCountryCode(const char *config_key) {
+  std::string cmd;
+  std::string key_value;
+
+  assert(config_key != nullptr);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateCountryCode() with key:%s", config_key);
+
+  //  Read the key value for the input key
+  if (!connectivity_wifi_config_->Read(&key_value, config_key)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to read key:%s", config_key );
+    return false;
+  }
+
+  // Update country code using wpa_cli driver interface
+  cmd = "wpa_cli";
+  cmd += " DRIVER COUNTRY";
+  cmd += " " + key_value;
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+    return false;
+  }
+
+  return true;
+}
+
 
 bool WiFiControl::Private::UpdateOnboardAPConfig(const bool sta_enabled) {
   std::string onboard_key_value;
