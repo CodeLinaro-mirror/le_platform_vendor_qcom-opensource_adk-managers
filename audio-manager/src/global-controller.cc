@@ -713,8 +713,6 @@ void GlobalController::UpdateVolumeChange(double volume) {
     auto volume_change_message = send_message.mutable_audio_volume_updated();
     volume_change_message->set_volume(volume);
 
-    audio_manager_.SendMessageSignal(send_message);
-
     volume_sink_.volume_ = volume;
     db_volume_ = volume;
     if (audio_manager_.Save(kVolume, volume_sink_.volume_))
@@ -736,8 +734,6 @@ void GlobalController::UpdateMuteChange(bool mute) {
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_mute_updated();
     volume_change_message->set_mute(mute);
-
-    audio_manager_.SendMessageSignal(send_message);
 
     volume_sink_.mute_ = mute;
     db_mute_ = mute;
