@@ -341,7 +341,6 @@ void EffectsController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_FAILED:
             ADK_LOG_ERROR("%s: Connection failure: %s\n", __func__,
                 pa_strerror(pa_context_errno(c)));
-            pa->PAQuit(1);
             break;
     }
 }
