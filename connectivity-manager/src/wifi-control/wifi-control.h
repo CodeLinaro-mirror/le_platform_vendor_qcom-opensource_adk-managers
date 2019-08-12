@@ -111,6 +111,13 @@ class WiFiControl {
   void EnableInOnboardMode();
 
   /**
+   * @fn Scan
+   * @brief Scan for neighbouring APs
+   * @returns None
+   */
+  void Scan();
+
+  /**
    * @fn Connect
    * @brief Connect Wi-Fi in STA mode
    * @returns None
@@ -132,6 +139,22 @@ class WiFiControl {
   void SendMlanOnboardingStatus();
 
   /**
+   * @fn SendEnabledStatus
+   * @brief Send Wi-Fi enabled status
+   * @param enabled Enabled status
+   * @returns None
+   */
+  void SendEnabledStatus(bool enabled);
+
+  /**
+   * @fn SendDisabledStatus
+   * @brief Send Wi-Fi disabled status
+   * @param disabled Disabled status
+   * @returns None
+   */
+  void SendDisabledStatus(bool disabled);
+
+  /**
    * @fn StartWaitingForOnboardCompleteMessage
    * @brief Start Onboarding complete message
    * @returns None
@@ -144,6 +167,13 @@ class WiFiControl {
    * @returns None
    */
   void StaReconnectToHomeAP();
+
+  /**
+   * @fn SetEnableInConfig
+   * @brief Set the enable bit in configuration
+   * @returns None
+   */
+  void SetEnableInConfig();
 
   /**
    * @fn EnableInMlanApMode
@@ -230,6 +260,20 @@ class WiFiControl {
   void StartMlanOnboarding();
 
   /**
+   * @fn SendNetworkInfo
+   * @brief Send network info
+   * @returns None
+   */
+  void SendNetworkInfo();
+
+  /**
+   * @fn SendErrorMessage
+   * @brief send error ADK IPC message
+   * @returns None
+   */
+  void SendErrorMessage(int unhandled_event);
+
+  /**
    * @fn IsEnabled
    * @brief Get Wi-Fi enabled status
    * @returns true if Wi-Fi is enabled, else returns false
@@ -249,6 +293,13 @@ class WiFiControl {
    * @returns true if Wi-Fi MLAN lead is enabled, else returns false
    */
   bool IsMlanLeadEnabled();
+
+  /**
+   * @fn IsWiFiStaConnected
+   * @brief Get Wi-Fi STA mode connected status
+   * @returns true if Wi-Fi STA mode is connected, else returns false
+   */
+  bool IsWiFiStaConnected();
 
   /**
    * @fn IsMlanSlaveEnabled

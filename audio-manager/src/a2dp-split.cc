@@ -98,19 +98,19 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 #define MPEG_SAMPLING_RATE_44100 (1 << 1)
 #define MPEG_SAMPLING_RATE_48000 1
 
-#define AAC_OBJ_TYPE_MPEG_2_AAC_LC (1 << 3)
-#define AAC_OBJ_TYPE_MPEG_4_AAC_LC (1 << 2)
-#define AAC_OBJ_TYPE_MPEG_4_AAC_LTP (1 << 1)
-#define AAC_OBJ_TYPE_MPEG_4_AAC_SCA 1
+#define AAC_OBJ_TYPE_MPEG_2_AAC_LC (1 << 7)
+#define AAC_OBJ_TYPE_MPEG_4_AAC_LC (1 << 6)
+#define AAC_OBJ_TYPE_MPEG_4_AAC_LTP (1 << 5)
+#define AAC_OBJ_TYPE_MPEG_4_AAC_SCA (1 << 4)
 
-#define AAC_SAMP_FREQ_8000 (1 << 11)
-#define AAC_SAMP_FREQ_11025 (1 << 10)
-#define AAC_SAMP_FREQ_12000 (1 << 9)
-#define AAC_SAMP_FREQ_16000 (1 << 8)
-#define AAC_SAMP_FREQ_22050 (1 << 7)
-#define AAC_SAMP_FREQ_24000 (1 << 6)
-#define AAC_SAMP_FREQ_32000 (1 << 5)
-#define AAC_SAMP_FREQ_44100 (1 << 4)
+#define AAC_SAMP_FREQ_8000 (1 << 7)
+#define AAC_SAMP_FREQ_11025 (1 << 6)
+#define AAC_SAMP_FREQ_12000 (1 << 5)
+#define AAC_SAMP_FREQ_16000 (1 << 4)
+#define AAC_SAMP_FREQ_22050 (1 << 3)
+#define AAC_SAMP_FREQ_24000 (1 << 2)
+#define AAC_SAMP_FREQ_32000 (1 << 1)
+#define AAC_SAMP_FREQ_44100 1
 #define AAC_SAMP_FREQ_48000 (1 << 3)
 #define AAC_SAMP_FREQ_64000 (1 << 2)
 #define AAC_SAMP_FREQ_88200 (1 << 1)
@@ -127,10 +127,10 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 #define APTX_VENDOR_ID 0x000000D7      // QTI Vendor ID
 #define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
 
-#define APTX_AD_SAMPLERATE_44100 (1 << 2)
-#define APTX_AD_SAMPLERATE_48000 (1 << 3)
-#define APTX_AD_SAMPLERATE_96000 (1 << 4)
-#define APTX_AD_SAMPLERATE_192000 (1 << 5)
+#define APTX_AD_SAMPLERATE_44100 (1 << 3)
+#define APTX_AD_SAMPLERATE_48000 (1 << 4)
+#define APTX_AD_SAMPLERATE_96000 (1 << 5)
+#define APTX_AD_SAMPLERATE_192000 (1 << 6)
 
 #define APTX_AD_CHANNELS_MONO 1
 #define APTX_AD_CHANNELS_STEREO (1 << 1)
@@ -308,13 +308,15 @@ int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
             caps.object_type = AAC_OBJ_TYPE_MPEG_2_AAC_LC
                 | AAC_OBJ_TYPE_MPEG_4_AAC_LC | AAC_OBJ_TYPE_MPEG_4_AAC_LTP
                 | AAC_OBJ_TYPE_MPEG_4_AAC_SCA;
-            caps.samp_freq = AAC_SAMP_FREQ_8000 | AAC_SAMP_FREQ_11025
+            caps.samp_freq1 = AAC_SAMP_FREQ_8000 | AAC_SAMP_FREQ_11025
                 | AAC_SAMP_FREQ_12000 | AAC_SAMP_FREQ_16000
                 | AAC_SAMP_FREQ_22050 | AAC_SAMP_FREQ_24000
-                | AAC_SAMP_FREQ_32000 | AAC_SAMP_FREQ_44100
-                | AAC_SAMP_FREQ_48000 | AAC_SAMP_FREQ_64000
+                | AAC_SAMP_FREQ_32000 | AAC_SAMP_FREQ_44100;
+            caps.samp_freq2 = AAC_SAMP_FREQ_48000 | AAC_SAMP_FREQ_64000
                 | AAC_SAMP_FREQ_88200 | AAC_SAMP_FREQ_96000;
             caps.channels = AAC_CHANNELS_1 | AAC_CHANNELS_2;
+            caps.rfa = 0;
+            caps.bit_rate = 0;
 
             r = sd_bus_message_append_array(msg, 'y', &caps, sizeof(a2dp_aac_t));
             if (r < 0) {
@@ -327,8 +329,11 @@ int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
 
             capabilities.vendor_id = APTX_VENDOR_ID;
             capabilities.codec_id = APTX_CODEC_ID_ADAPTIVE;
-            capabilities.samp_freq = APTX_AD_SAMPLERATE_44100 | APTX_AD_SAMPLERATE_48000;
-            capabilities.channel_mode = APTX_AD_CHANNELS_STEREO | APTX_AD_CHANNELS_MONO;
+            capabilities.samp_freq = APTX_AD_SAMPLERATE_44100 | APTX_AD_SAMPLERATE_48000
+                | APTX_AD_SAMPLERATE_96000 | APTX_AD_SAMPLERATE_192000;
+            capabilities.channel_mode = APTX_AD_CHANNELS_STEREO | APTX_AD_CHANNELS_MONO
+                | APTX_AD_CHANNELS_TWS_STEREO | APTX_AD_CHANNELS_JOINT_STEREO
+                | APTX_AD_CHANNELS_TWS_MONO;
             // Initialize rest of the capabilities structure with 0
             memset(capabilities.params, 0, sizeof(capabilities.params));
             r = sd_bus_message_append_array(msg, 'y', &capabilities, sizeof(a2dp_aptx_ad_t));
@@ -630,9 +635,9 @@ static uint32_t mp3_get_rate(uint8_t freq) {
     return 48000;
 }
 
-static uint32_t aac_get_rate(uint16_t freq) {
+static uint32_t aac_get_rate(uint8_t freq_byte1, uint8_t freq_byte2) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    switch (freq) {
+    switch (freq_byte1) {
         case AAC_SAMP_FREQ_8000:
             return 8000;
         case AAC_SAMP_FREQ_11025:
@@ -649,6 +654,8 @@ static uint32_t aac_get_rate(uint16_t freq) {
             return 32000;
         case AAC_SAMP_FREQ_44100:
             return 44100;
+    }
+    switch (freq_byte2) {
         case AAC_SAMP_FREQ_48000:
             return 48000;
         case AAC_SAMP_FREQ_64000:
@@ -718,10 +725,10 @@ void A2dpSplit::HandlePowerOn() {
     // TODO: Currently MP3 source Endpoint registration fails
     /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
 	 RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-	 RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-	 RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-	 RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-	 RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
+    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::HandlePowerOff() {
@@ -731,10 +738,10 @@ void A2dpSplit::HandlePowerOff() {
     //TODO: Uncomment Endpoint unregistration for registered Endpoints
     /*UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
 	 UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-	 UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-	 UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-	 UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-	 UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
+    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::TransportStateChanged(std::string state, a2dp_transport_t *transport) {
@@ -1297,7 +1304,7 @@ int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error
                 break;
             case A2dpCodec::AAC:
                 accept_config = a2dp_split->check_aac_configuration(&transport.config.aac);
-                transport.sampling_rate = aac_get_rate(transport.config.aac.samp_freq);
+                transport.sampling_rate = aac_get_rate(transport.config.aac.samp_freq1, transport.config.aac.samp_freq2);
                 break;
             case A2dpCodec::APTX_AD:
                 accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
@@ -1308,6 +1315,8 @@ int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error
                 break;
         }
     }
+
+    ADK_LOG_DEBUG(LOGTAG "Sampling Rate: %" PRIu32, transport.sampling_rate);
 
     if (r < 0 || !accept_config) {
         return sd_bus_error_setf(ret_error, SD_BUS_ERROR_INVALID_ARGS, "org.bluez.Error.InvalidArguments");
@@ -1480,18 +1489,18 @@ bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c) {
         return false;
     }
 
-    if (c->samp_freq != AAC_SAMP_FREQ_8000
-        && c->samp_freq != AAC_SAMP_FREQ_11025
-        && c->samp_freq != AAC_SAMP_FREQ_12000
-        && c->samp_freq != AAC_SAMP_FREQ_16000
-        && c->samp_freq != AAC_SAMP_FREQ_22050
-        && c->samp_freq != AAC_SAMP_FREQ_24000
-        && c->samp_freq != AAC_SAMP_FREQ_32000
-        && c->samp_freq != AAC_SAMP_FREQ_44100
-        && c->samp_freq != AAC_SAMP_FREQ_48000
-        && c->samp_freq != AAC_SAMP_FREQ_64000
-        && c->samp_freq != AAC_SAMP_FREQ_88200
-        && c->samp_freq != AAC_SAMP_FREQ_96000) {
+    if (c->samp_freq1 != AAC_SAMP_FREQ_8000
+        && c->samp_freq1 != AAC_SAMP_FREQ_11025
+        && c->samp_freq1 != AAC_SAMP_FREQ_12000
+        && c->samp_freq1 != AAC_SAMP_FREQ_16000
+        && c->samp_freq1 != AAC_SAMP_FREQ_22050
+        && c->samp_freq1 != AAC_SAMP_FREQ_24000
+        && c->samp_freq1 != AAC_SAMP_FREQ_32000
+        && c->samp_freq1 != AAC_SAMP_FREQ_44100
+        && c->samp_freq2 != AAC_SAMP_FREQ_48000
+        && c->samp_freq2 != AAC_SAMP_FREQ_64000
+        && c->samp_freq2 != AAC_SAMP_FREQ_88200
+        && c->samp_freq2 != AAC_SAMP_FREQ_96000) {
         ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
         return false;
     }
@@ -1505,7 +1514,7 @@ bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c) {
                          " rfa: %" PRIu16 " channels: %" PRIu16 " freq: %" PRIu16
                          " bit_rate: %" PRIu32 "\n",
         c->object_type, c->rfa, c->channels,
-        c->samp_freq, c->bit_rate);
+        (c->samp_freq1) ? c->samp_freq1 : c->samp_freq2, c->bit_rate);
 
     return true;
 }
@@ -1518,13 +1527,18 @@ bool A2dpSplit::check_aptx_ad_configuration(a2dp_aptx_ad_t *c) {
     }
 
     if (c->samp_freq != APTX_AD_SAMPLERATE_44100
-        && c->samp_freq != APTX_AD_SAMPLERATE_48000) {
+        && c->samp_freq != APTX_AD_SAMPLERATE_48000
+        && c->samp_freq != APTX_AD_SAMPLERATE_96000
+        && c->samp_freq != APTX_AD_SAMPLERATE_192000) {
         ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
         return false;
     }
 
     if (c->channel_mode != APTX_AD_CHANNELS_MONO
-        && c->channel_mode != APTX_AD_CHANNELS_STEREO) {
+        && c->channel_mode != APTX_AD_CHANNELS_STEREO
+        && c->channel_mode != APTX_AD_CHANNELS_TWS_STEREO
+        && c->channel_mode != APTX_AD_CHANNELS_JOINT_STEREO
+        && c->channel_mode != APTX_AD_CHANNELS_TWS_MONO) {
         ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
         return false;
     }

@@ -42,7 +42,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "adk/log.h"
 #include "config-keys.h"
 
-
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
 #define ADK_LOG_LEVEL adk_log_level::DEBUG
 
@@ -56,10 +55,10 @@ using ButtonId = unsigned int;
 
 #ifdef HAVE_UEVENT_BUTTONS
 typedef struct {
-        std::string input_button_name;
-        int input_button_enum;
+  std::string input_button_name;
+  int input_button_enum;
 } name_to_enum_map_;
-#endif //  HAVE_UEVENT_BUTTONS
+#endif  //  HAVE_UEVENT_BUTTONS
 // Private implementation methods and variables
 struct ButtonConfig::Private {
   std::map<KeyCombo, ButtonId> logical_button_map_;
@@ -68,9 +67,9 @@ struct ButtonConfig::Private {
   std::chrono::milliseconds very_long_press_duration_;
 #ifdef HAVE_UEVENT_BUTTONS
   std::vector<name_to_enum_map_> input_button_names_;
-#else // HAVE_UEVENT_BUTTONS
+#else   // HAVE_UEVENT_BUTTONS
   std::set<std::string> input_device_paths_;
-#endif // HAVE_UEVENT_BUTTONS
+#endif  // HAVE_UEVENT_BUTTONS
   int input_device_count_;
 };
 
@@ -122,13 +121,15 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
     if (config->Read(&temp.input_button_name, i, keys::kInputButton,
                      keys::kInputButtonName)) {
       if (config->Read(&temp.input_button_enum, i, keys::kInputButton,
-                     keys::kInputButtonEnum)) { 
-       ADK_LOG_DEBUG("Add mapping %s to enum %d\n", temp.input_button_name.c_str(), temp.input_button_enum);
-       self_->input_button_names_.emplace(self_->input_button_names_.begin(), temp);
+                       keys::kInputButtonEnum)) {
+        ADK_LOG_DEBUG("Add mapping %s to enum %d\n",
+                      temp.input_button_name.c_str(), temp.input_button_enum);
+        self_->input_button_names_.emplace(self_->input_button_names_.begin(),
+                                           temp);
       }
     }
   }
-#else // HAVE_UEVENT_BUTTONS
+#else   // HAVE_UEVENT_BUTTONS
   auto count = ReadWithDefault<int>(0, *config, keys::kInputDevicesCount);
   // Loop over each input device
   for (int i = 0; i < count; i++) {
@@ -139,7 +140,7 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
       self_->input_device_paths_.insert(path);
     }
   }
-#endif // HAVE_UEVENT_BUTTONS
+#endif  // HAVE_UEVENT_BUTTONS
   self_->long_press_duration_ = std::chrono::milliseconds(
       ReadWithDefault<int>(1000, *config, keys::kLongPressDuration));
   self_->very_long_press_duration_ = std::chrono::milliseconds(
@@ -238,20 +239,22 @@ unsigned int ButtonConfig::GetInputButtonsCount() const {
   return self_->input_button_names_.size();
 }
 
-bool ButtonConfig::GetButtonEnum(std::string& button_name, unsigned int& enum_number) {
-bool ret = false;
+bool ButtonConfig::GetButtonEnum(std::string& button_name,
+                                 unsigned int& enum_number) {
+  bool ret = false;
 
-  for (std::vector<name_to_enum_map_>::iterator it = self_->input_button_names_.begin();
+  for (std::vector<name_to_enum_map_>::iterator it =
+           self_->input_button_names_.begin();
        it != self_->input_button_names_.end(); ++it) {
     if ((*it).input_button_name == button_name) {
-       enum_number = (*it).input_button_enum;
-       ret = true;
-       break;
+      enum_number = (*it).input_button_enum;
+      ret = true;
+      break;
     }
   }
   return ret;
 }
-#else // HAVE_UEVENT_BUTTONS
+#else   // HAVE_UEVENT_BUTTONS
 unsigned int ButtonConfig::GetInputDeviceCount() const {
   return self_->input_device_paths_.size();
 }
@@ -259,6 +262,6 @@ unsigned int ButtonConfig::GetInputDeviceCount() const {
 std::set<std::string> ButtonConfig::GetInputDevicePaths() const {
   return self_->input_device_paths_;
 }
-#endif // HAVE_UEVENT_BUTTONS
+#endif  // HAVE_UEVENT_BUTTONS
 }  // namespace button
 }  // namespace adk

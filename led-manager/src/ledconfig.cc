@@ -78,7 +78,8 @@ static const std::unordered_map<std::string, int> pattern_type_string_to_case{
     {"reverse", LedConfig::reverse},
     {"percent", LedConfig::percent},
     {"wave", LedConfig::wave},
-    {"quad", LedConfig::quad}};
+    {"quad", LedConfig::quad},
+    {"static", LedConfig::stat}};
 
 std::shared_ptr<LedPattern>
 LedConfig::CreateBasicPattern(std::unique_ptr<Config> &led_config,
@@ -555,6 +556,46 @@ LedConfig::CreateQuadPattern(std::unique_ptr<Config> &led_config,
   }
 }
 
+std::shared_ptr<LedPattern>
+LedConfig::CreateStaticPattern(std::unique_ptr<Config> &led_config,
+                               int pattern_index) {
+  bool success = true;
+  std::string col;
+  int group;
+  // Load in the RGB values for "on" and "off". If the RGB values do
+  // not exist in the database, or they are invalid, and the LEDs
+  // in the Basic Pattern group are RGB LEDs, then the default i
+  // on means 'white', #FFFFFF and off means 'black', #000000
+  success = led_config->Read(&col, pattern_index, keys::kStaticPattern,
+                    keys::kOnRgb) &&
+                  ValidateRGB(col);
+  if (success) {
+    RGB rgb(std::strtol(col.substr(1, 2).c_str(), NULL, 16),
+             std::strtol(col.substr(3, 2).c_str(), NULL, 16),
+             std::strtol(col.substr(5, 2).c_str(), NULL, 16));
+    success = ValidateRGB(col);
+
+    if (success) {
+      success = led_config->Read(&group, pattern_index, keys::kStaticPattern,
+                         keys::kPatternGroup);
+    }
+    if (success) {
+      std::shared_ptr<LedPattern> spattern;
+      ADK_LOG_INFO("Static LED pattern with RGB %d: group %d",
+                 pattern_index, rgb, group);
+      spattern = std::make_shared<StaticLEDPattern>(
+              rgb,
+              function_list_[group]);
+      return spattern;
+    } else {
+      ADK_LOG_INFO("Could not create static pattern %d, missing key.",
+                 pattern_index);
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
 std::unique_ptr<LedConfig> LedConfig::Create() {
   ADK_LOG_INFO("Loading LED config database from %s", LED_CONFIG_FILENAME);
   std::unique_ptr<Config> led_config =
@@ -746,6 +787,10 @@ std::unique_ptr<LedConfig> LedConfig::Create() {
       case LedConfig::quad:
         new_LedConfig->pattern_list_.push_back(std::move(
             new_LedConfig->CreateQuadPattern(led_config, map_index)));
+        break;
+      case LedConfig::stat:
+        new_LedConfig->pattern_list_.push_back(std::move(
+            new_LedConfig->CreateStaticPattern(led_config, map_index)));
         break;
       default:
         ADK_LOG_INFO("Unknown pattern type, %s", map_type.c_str());

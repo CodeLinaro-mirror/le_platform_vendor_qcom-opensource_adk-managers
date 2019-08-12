@@ -311,6 +311,16 @@ bool adk::ConnectivityManager::Private::StartSignalListeners() {
                                wifi_control_queue_->add(connectivity_command);
                              });
 
+    proto_service_.Subscribe(AdkMessage::kConnectivityGetNetworkInfo,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                               CONNECTIVITY_GET_NETWORK_INFO_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               wifi_control_queue_->add(connectivity_command);
+                             });
+
   } else {
     ADK_LOG_ERROR("WiFi control not initialised, not subscribing to WiFi adk messages");
   }
@@ -443,6 +453,26 @@ bool adk::ConnectivityManager::Private::StartSignalListeners() {
                                ConnectivityCommand connectivity_command;
                                connectivity_command.command =
                                    CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue_->add(connectivity_command);
+                             });
+
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtGetname,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_GET_NAME_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue_->add(connectivity_command);
+                             });
+
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtSetname,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_SET_NAME_CMD;
                                connectivity_command.payload_adk_ipc = command;
                                bt_control_queue_->add(connectivity_command);
                              });

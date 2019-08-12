@@ -33,7 +33,7 @@
 #ifdef HAVE_SYSTEMD
 #    include <poll.h>
 #    include <sys/eventfd.h>
-#    include <systemd/sd-bus.h>
+#    include <systemdq/sd-bus.h>
 #    include "device-bluetooth-handler.h"
 #    include "device-controller.h"
 #    include "player-controller.h"

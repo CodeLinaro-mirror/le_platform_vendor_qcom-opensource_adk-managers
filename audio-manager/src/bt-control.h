@@ -38,7 +38,7 @@
 #ifndef AUDIOMANAGER_SRC_BT_CONTROL_H_
 #define AUDIOMANAGER_SRC_BT_CONTROL_H_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include <cmath>
 #include <condition_variable>
@@ -76,6 +76,10 @@ typedef struct MprisProxyProperties_ {
     int bCanPause_;
     int bCanSeek_;
     int bCanControl_;
+    MprisProxyProperties_()
+        : playbackStatus_("stopped"), loopStatus_("None"), rate_(1.0), shuffle_(1), volume_(1.0), position_(0), minRate_(1.0), maxRate_(1.0), bCanNext_(1), bCanPrev_(1), bCanPlay_(1), bCanPause_(1), bCanSeek_(1), bCanControl_(1) {}
+
+    ~MprisProxyProperties_() {}
 } MprisProxyProperties;
 
 typedef struct a2dp_transport_info_t {
@@ -140,8 +144,8 @@ class BtControl {
     template <typename T, typename U>
     int parse_property(sd_bus_message *m, const char *type, U &value);
 
-    int append_default_mpris_properties(sd_bus_message *msg);
-    int append_default_metadata(sd_bus_message *msg);
+    int append_mpris_properties_on_registration(sd_bus_message *msg);
+    int append_metadata_on_registration(sd_bus_message *msg);
     int parse_mpris_property(sd_bus_message *m, const char *property);
     int parse_mpris_metadata(sd_bus_message *m);
     //AVRCP TG Callback functions

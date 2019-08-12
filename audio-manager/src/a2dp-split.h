@@ -37,7 +37,7 @@
 #ifndef AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 #define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "adk/log.h"
 #include "audio-manager.h"
@@ -78,9 +78,10 @@ typedef struct {
 
 typedef struct {
     uint8_t object_type;
-    uint16_t rfa : 2;
-    uint16_t channels : 2;
-    uint16_t samp_freq : 12;
+    uint8_t samp_freq1;
+    uint8_t rfa : 2;
+    uint8_t channels : 2;
+    uint8_t samp_freq2 : 4;
     uint32_t bit_rate : 24;
 } __attribute__((packed)) a2dp_aac_t;
 

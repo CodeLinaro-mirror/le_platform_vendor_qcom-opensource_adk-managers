@@ -20,6 +20,7 @@ set(COMMON_SOURCES
   ../src/effect-controller-equalizer.cc
   ../src/effect-controller-presetreverb.cc
   ../src/effect-controller-dap.cc
+  ../src/effect-controller-trumpet.cc
 )
 
 if(SYSTEMD_FOUND)

@@ -38,7 +38,7 @@
 #define AUDIOMANAGER_SRC_DEVICE_ARMLOOPBACK_H_
 
 #include <pulse/pulseaudio.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 #include <list>
 #include <string>
 #include "adk/mediaplayer.h"
