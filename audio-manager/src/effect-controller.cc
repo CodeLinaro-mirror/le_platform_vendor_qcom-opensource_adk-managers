@@ -56,7 +56,7 @@ EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
     dap_sink_ = 3;
-    // virtualx_sink_ = 3;
+    virtualx_sink_ = 3;
 }
 
 /** AddListeners and AddSender are empty functions
@@ -84,8 +84,9 @@ sd_bus *EffectsController::GetDbusConn() {
 std::string EffectsController::get_dap_sink() {
     return "";
 }
-// std::string EffectsController::get_virtualx_sink() { return
-// std::to_string(virtualx_sink_); }
+std::string EffectsController::get_virtualx_sink() {
+    return std::to_string(virtualx_sink_);
+}
 uint32_t EffectsController::GetSinkId() {
     return sink_.index;
 }
@@ -154,21 +155,21 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
     }
 
     // adding virtualx effect in list
-    // r = sd_bus_message_append(reply, "{ss}", "Virtualx MCDynamics",
-    //                           VIRTUALX_MCDYNAMICS_UUID);
-    // if (r < 0) {
-    //   ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-    //   ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-    //   return sd_bus_send(NULL, reply, NULL);
-    // }
+        r = sd_bus_message_append(reply, "{ss}", "Virtualx MCDynamics",
+            VIRTUALX_MCDYNAMICS_UUID);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
 
-    // r = sd_bus_message_append(reply, "{ss}", "Virtualx Soundx",
-    //                           VIRTUALX_SOUNDX_UUID);
-    // if (r < 0) {
-    //   ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-    //   ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-    //   return sd_bus_send(NULL, reply, NULL);
-    // }
+    r = sd_bus_message_append(reply, "{ss}", "Virtualx Soundx",
+        VIRTUALX_SOUNDX_UUID);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
 
     r = sd_bus_message_close_container(reply);
     if (r < 0) {
@@ -247,17 +248,17 @@ void EffectsController::Init() {
         }
     }
 
-    // ADK_LOG_DEBUG("Dap Effect Supported\n ");
-    //dap_ = std::make_shared<Dap>(this);
-    //dap_->Init();
+    ADK_LOG_DEBUG("Dap Effect Supported\n ");
+    dap_ = std::make_shared<Dap>(this);
+    dap_->Init();
 
-    // ADK_LOG_DEBUG("VirtualXSoundX \n ");
-    // virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
+    ADK_LOG_DEBUG("VirtualXSoundX \n ");
+    virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
     // virtualx_soundx_->Init();
     // moving this call after virtualx_sink_ is updated
 
-    // ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
-    // virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
+    ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
+    virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
     // virtualx_mcdynamics_->Init();
     // moving this call after virtualx_sink_ is updated
 #endif
@@ -345,17 +346,20 @@ void EffectsController::get_sink_info_callback(pa_context *c,
         ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
             __func__, ec->sink_.index, ec->sink_.name);
     }
-    // if(strcmp(i->name, virtualx_sink_name) == 0) {
-    //   ec->virtualx_sink_ = i->index;
-    //   if (ec->soundx_init_ == false) {
-    //     ec->virtualx_soundx_->Init();
-    //     ec->soundx_init_ = true;
-    //   }
-    //   if (ec->mcdynamic_init_ == false) {
-    //     ec->virtualx_mcdynamics_->Init();
-    //     ec->mcdynamic_init_ = true;
-    //   }
-    // }
+    if (strcmp(i->name, dap_sink_name) == 0) {
+        ec->dap_sink_ = i->index;
+    }
+    if (strcmp(i->name, virtualx_sink_name) == 0) {
+        ec->virtualx_sink_ = i->index;
+        if (ec->soundx_init_ == false) {
+            ec->virtualx_soundx_->Init();
+            ec->soundx_init_ = true;
+        }
+        if (ec->mcdynamic_init_ == false) {
+            ec->virtualx_mcdynamics_->Init();
+            ec->mcdynamic_init_ = true;
+        }
+    }
 }
 
 int EffectsController::PARun() {

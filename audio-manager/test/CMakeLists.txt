@@ -21,6 +21,8 @@ set(COMMON_SOURCES
   ../src/effect-controller-presetreverb.cc
   ../src/effect-controller-dap.cc
   ../src/effect-controller-trumpet.cc
+  ../src/effect-controller-virtualx-soundx.cc
+  ../src/effect-controller-virtualx-mcdynamics.cc
 )
 
 if(SYSTEMD_FOUND)
