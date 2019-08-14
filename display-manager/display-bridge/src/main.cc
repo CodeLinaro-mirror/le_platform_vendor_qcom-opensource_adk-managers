@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -35,11 +35,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 #include "display-bridge.h"
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
-#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
-#define DEBUG
 using adk::display::DisplayBridge;
 
 int main(int argc, const char* argv[]) {
@@ -99,9 +96,7 @@ int main(int argc, const char* argv[]) {
   signaltrap->run();
 
   display_manager.Stop();
-#ifdef DEBUG
   ADK_LOG_INFO("Display manager Stopped");
-#endif  // DEBUG
 
   return 0;
 }

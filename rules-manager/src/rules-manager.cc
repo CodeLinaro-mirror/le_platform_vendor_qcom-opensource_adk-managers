@@ -41,10 +41,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "rules-manager-config.h"
 
 #include <adk/wakelock.h>
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
-#define DEBUG
 
 using adk::msg::AdkMessageService;
 using google::protobuf::Reflection;
@@ -73,9 +70,9 @@ RulesManager::~RulesManager() = default;
 RulesManager::RulesManager() : self_(new Private(this)) {}
 
 bool RulesManager::Start() {
-#ifdef DEBUG
+
   ADK_LOG_INFO("RulesManager::StartClientService()");
-#endif  // DEBUG
+
   // Read all the rules from the config into the rules object
   // if there is no count key then the read will fail
   // if there are errors with individual rules then the the call will still
@@ -86,21 +83,21 @@ bool RulesManager::Start() {
     ADK_LOG_ERROR("Failed to read rules from config");
     return false;
   }
-#ifdef DEBUG
-  // Print loaded rules:
+
+
   ADK_LOG_INFO("Rules Loaded from config database:");
 
   for (const SignalFilter& s : set_of_rules.signal_filter_list_) {
-    ADK_LOG_INFO("Message name:%s\nRules for message:", s.name_.c_str());
+    ADK_LOG_DEBUG("Message name:%s\nRules for message:", s.name_.c_str());
     for (const Rule& p : s.rule_list_) {
       if (p.rule_type == p.GENERAL) {
-        ADK_LOG_INFO("Rule:%s\nSend Message:%s",
+        ADK_LOG_DEBUG("Rule:%s\nSend Message:%s",
                      json_object_to_json_string(p.match_json),
                      p.output_proto_text.c_str());
       }
     }
   }
-#endif  // DEBUG
+
   // Create a listener object for each name and namespace signal dbus match rule
   for (const SignalFilter& signal : set_of_rules.signal_filter_list_) {
     auto it = adk::msg::msg_name_to_oneof_id.find(signal.name_);
@@ -129,16 +126,12 @@ bool RulesManager::Start() {
 }
 
 void RulesManager::StartEmitterThread() {
-#ifdef DEBUG
-  ADK_LOG_INFO("RulesManager::StartServerService()");
-#endif  // DEBUG
+
   self_->eventlistener_ = std::thread([this]() { WorkerEmitterThread(); });
 }
 
 void RulesManager::WorkerEmitterThread() {
-#ifdef DEBUG
-  ADK_LOG_INFO("RulesManager::WorkerListenerThread()");
-#endif  // DEBUG
+
   bool quit = false;
   while (!quit) {
     // Process any signals arriving to the event Q

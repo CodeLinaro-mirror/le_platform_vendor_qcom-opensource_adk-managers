@@ -42,8 +42,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "adk/log.h"
 #include "config-keys.h"
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
 
 namespace adk {
 namespace button {
