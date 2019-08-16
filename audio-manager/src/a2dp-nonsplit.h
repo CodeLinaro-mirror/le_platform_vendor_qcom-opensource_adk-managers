@@ -51,10 +51,10 @@ class A2dpNonsplit : public IA2dpData {
         ADK_LOG_DEBUG("%s", __func__);
     }
 
-    virtual void Init();
-    virtual void Deinit();
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
+    virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error);
+    virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error);
 
  private:
     sd_bus *sys_bus_;

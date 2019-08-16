@@ -35,6 +35,17 @@
 
 #define LOGTAG "BT_AUDIO "
 
+
+const char *const BT_TRANSPORT_PROP_CHANGED_MATCH =
+    "type='signal',sender='org.bluez',"
+    "interface='org.freedesktop.DBus.Properties',"
+    "member='PropertiesChanged',"
+    "arg0='org.bluez.MediaTransport1'";
+
+const char *const BT_INTF_REM_MATCH =
+    "type='signal',sender='org.bluez',path='/',"
+    "interface='org.freedesktop.DBus.ObjectManager',member='InterfacesRemoved'";
+
 BtAudio::BtAudio(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
 }
@@ -42,76 +53,163 @@ BtAudio::BtAudio(adk::audiomanager::IAudioManager &audio_manager)
 void BtAudio::Init(sd_bus *sys_bus) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     sys_bus_ = sys_bus;
-    InitSplitMode();
 
-    a2dp_data_->Init();
+
+    int r = sd_bus_add_match(sys_bus_, NULL, BT_TRANSPORT_PROP_CHANGED_MATCH,
+        bluez_transport_properties_changed_cb, this);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to add bt_properties changed match err: %s\n",
+            strerror(-r));
+    }
+
+    r = sd_bus_add_match(sys_bus_, NULL, BT_INTF_REM_MATCH,
+        on_bluez_interface_removed, this);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to add bt_intf-removed match err: %s\n",
+            strerror(-r));
+    }
+
+    InitSplitMode(true);
 }
 
 void BtAudio::Deinit() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    a2dp_data_->Deinit();
-    delete a2dp_data_;
+    if (a2dp_data_) {
+        delete a2dp_data_;
+        a2dp_data_ = NULL;
+    }
 }
-
-void BtAudio::InitSplitMode() {
+void BtAudio::InitSplitMode(bool startup) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
 
-    int splitmode_status = 0;
-
     do {
-        int r = sd_bus_call_method(sys_bus_, BLUEZ_SERVICE,
-            BLUEZ_SERVICE_HCI_PATH, "org.freedesktop.DBus.Properties",
-            "Get", &error, &m, "ss", BLUEZ_ADAPTER1_INTF, "SplitMode");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG
-                "Failed to issue SplitMode.Get(SplitMode) sync call:%s\n",
-                error.message);
-            break;
+        if (startup) {
+            int splitmode_status = 0;
+            int r = sd_bus_call_method(sys_bus_, BLUEZ_SERVICE,
+                BLUEZ_SERVICE_HCI_PATH, "org.freedesktop.DBus.Properties",
+                "Get", &error, &m, "ss", BLUEZ_ADAPTER1_INTF, "SplitMode");
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG
+                    "Failed to issue SplitMode.Get(SplitMode) sync call:%s\n",
+                    error.message);
+                break;
+            }
+
+            r = sd_bus_message_enter_container(m, 'v', "b");
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Container parsing failed, message:%s\n",
+                    strerror(-r));
+                break;
+            }
+
+            r = sd_bus_message_read_basic(m, 'b', &splitmode_status);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n",
+                    strerror(-r));
+                break;
+            }
+            r = sd_bus_message_exit_container(m);
+
+            ADK_LOG_INFO(LOGTAG "splitmode_status %d\n", splitmode_status);
+            OnSplitModeUpdate(splitmode_status);
+        } else {
+        int ret = sd_bus_call_method_async(sys_bus_, NULL,
+            BLUEZ_SERVICE, BLUEZ_SERVICE_HCI_PATH,
+            "org.freedesktop.DBus.Properties", "Get", get_split_mode_cb, this, "ss",
+            BLUEZ_ADAPTER1_INTF, "SplitMode");
+        if (ret < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to issue SplitMode.Get(SplitMode) async call:\n");
         }
 
-        r = sd_bus_message_enter_container(m, 'v', "b");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Container parsing failed, message:%s\n",
-                strerror(-r));
-            break;
-        }
-
-        r = sd_bus_message_read_basic(m, 'b', &splitmode_status);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n",
-                strerror(-r));
-            break;
-        }
-
-        ADK_LOG_INFO(LOGTAG "splitmode_status %d\n", splitmode_status);
-
-        r = sd_bus_message_exit_container(m);
     } while (false);
 
-    if (splitmode_status) {
-        a2dp_data_ = new A2dpSplit(audio_manager_, sys_bus_);
-    } else {
-        a2dp_data_ = new A2dpNonsplit(audio_manager_, sys_bus_);
-    }
     if (NULL != m)
         sd_bus_message_unref(m);
     sd_bus_error_free(&error);
-
-    std::shared_ptr<adk::audiomanager::EventMsg> msg(
-        new adk::audiomanager::EventMsg());
-    msg->data.split_mode = splitmode_status;
-    audio_manager_.PostEvent(
-        adk::audiomanager::IAudioManager::Event::SplitModeStatus, msg);
 }
 
 void BtAudio::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    a2dp_data_->HandlePowerOn();
+    if (a2dp_data_)
+        a2dp_data_->HandlePowerOn();
 }
 void BtAudio::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    a2dp_data_->HandlePowerOff();
+    if (a2dp_data_)
+        a2dp_data_->HandlePowerOff();
+}
+
+void BtAudio::OnSplitModeUpdate(int mode) {
+    if (a2dp_data_) {
+        ADK_LOG_ERROR(LOGTAG "Something Wrong SplitMode Won't be Updated without config update Mode: %d\n", mode);
+        delete a2dp_data_;
+        a2dp_data_ = NULL;
+    }
+
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    msg->data.split_mode = mode;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::SplitModeStatus, msg);
+
+    if (mode) {
+        a2dp_data_ = new A2dpSplit(audio_manager_, sys_bus_);
+    } else {
+        a2dp_data_ = new A2dpNonsplit(audio_manager_, sys_bus_);
+    }
+}
+
+
+int BtAudio::bluez_transport_properties_changed_cb(sd_bus_message *m,
+    void *userdata, sd_bus_error *err) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BtAudio *btaud = static_cast<BtAudio*>(userdata);
+    if (btaud->a2dp_data_)
+        btaud->a2dp_data_->OnBluezTransportPropChange(m,err);
+    return 0;
+}
+
+int BtAudio::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
+    sd_bus_error *err) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BtAudio *btaud = static_cast<BtAudio*>(userdata);
+    if (btaud->a2dp_data_)
+        btaud->a2dp_data_->OnBluezTransportPropChange(m,err);
+    return 0;
+}
+
+int BtAudio::get_split_mode_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    const sd_bus_error *e;
+    sd_bus_slot *slot = NULL;
+    BtAudio *ba = static_cast<BtAudio *>(userdata);
+    int r = 0;
+
+    if (ba == NULL)
+        return -1;
+
+    e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR(LOGTAG "SplitMode async get failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
+        return -1;
+    }
+
+    do {
+        int splitmode_status = 0;
+        r = sd_bus_message_enter_container(m, 'v', "b");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Container parsing failed, message:%s\n", strerror(-r));
+            break;
+        }
+        r = sd_bus_message_read_basic(m, 'b', &splitmode_status);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n", strerror(-r));
+            break;
+        }
+        ADK_LOG_INFO(LOGTAG "splitmode_status %d\n", splitmode_status);
+        r = sd_bus_message_exit_container(m);
+        ba->OnSplitModeUpdate(splitmode_status);
+    } while (false);
+    return 0;
 }

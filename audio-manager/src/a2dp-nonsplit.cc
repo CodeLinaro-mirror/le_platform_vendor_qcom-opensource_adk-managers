@@ -43,18 +43,18 @@ A2dpNonsplit::A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager,
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 }
 
-void A2dpNonsplit::Init() {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-}
-
-void A2dpNonsplit::Deinit() {
-    ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-}
-
 void A2dpNonsplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 }
 
 void A2dpNonsplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
+}
+
+int A2dpNonsplit::OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) {
+    return 0;
+}
+
+int A2dpNonsplit::OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) {
+    return 0;
 }

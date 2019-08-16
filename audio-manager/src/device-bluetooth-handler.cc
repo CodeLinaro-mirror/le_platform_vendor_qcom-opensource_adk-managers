@@ -50,6 +50,12 @@ const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
     "path='/org/bluez/hci0',"
     "arg0='org.bluez.Adapter1'";
 
+const char *const NAME_OWNER_CHANGED_MATCH =
+    "type='signal',sender='org.freedesktop.DBus',"
+    "path='/org/freedesktop/DBus',"
+    "interface='org.freedesktop.DBus',member='NameOwnerChanged'";
+
+
 BluetoothHandler::BluetoothHandler(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager)
     , bt_audio_(audio_manager)
@@ -88,7 +94,7 @@ void BluetoothHandler::Init() {
     bt_control_.Init(sys_bus_);
 
     InitAdapterState();
-    AddBluezAdapterPropChangeHandler();
+    SetupMatchHandlers();
 
     sys_dbus_thread_ = std::move(
         std::thread(&BluetoothHandler::ProcessSysBusRequests, this));
@@ -108,15 +114,20 @@ void BluetoothHandler::Deinit() {
     sd_bus_flush_close_unref(sys_bus_);
 }
 
-void BluetoothHandler::AddBluezAdapterPropChangeHandler() {
+void BluetoothHandler::SetupMatchHandlers() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
     int r = sd_bus_add_match(sys_bus_, NULL, BT_ADAPTER_PROP_CHANGED_MATCH,
         bluez_adapter_properties_changed_cb, this);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG
-            "Failed to add bt_properties changed match "
-            "err: %s",
-            strerror(-r));
+            "Failed to add bt_properties changed match err: %s", strerror(-r));
+    }
+
+    r = sd_bus_add_match(sys_bus_, NULL, NAME_OWNER_CHANGED_MATCH,
+        system_bus_name_owner_changed_cb, this);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to add match for NameOwnerChanged\n");
     }
 }
 
@@ -197,12 +208,11 @@ void BluetoothHandler::InitAdapterState() {
             break;
         }
 
+        sd_bus_message_exit_container(m);
+
         ADK_LOG_INFO(LOGTAG "powered_status %d\n", powered_status);
-
-        r = sd_bus_message_exit_container(m);
+        AdapterPowerStateChanged(powered_status);
     } while (false);
-
-    AdapterPowerStateChanged(powered_status);
 }
 
 void BluetoothHandler::AdapterPowerStateChanged(int newState) {
@@ -218,6 +228,84 @@ void BluetoothHandler::AdapterPowerStateChanged(int newState) {
         }
         adapter_pwr_status_ = newState;
     }
+}
+
+void BluetoothHandler::BtDaemonAppeared() {
+
+    // Update the Audio Object based on the Splitmode status
+    bt_audio_.InitSplitMode(false);
+
+    // Update Bt Handlers based on the Power status of Adapter
+    int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
+        BLUEZ_SERVICE_HCI_PATH, "org.freedesktop.DBus.Properties", "Get",
+        adapter_get_power_cb, this, "ss",
+        BLUEZ_ADAPTER1_INTF, "Powered");
+}
+
+
+int BluetoothHandler::system_bus_name_owner_changed_cb(sd_bus_message *m,
+    void *userdata, sd_bus_error *err) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BluetoothHandler *btHandler = static_cast<BluetoothHandler *>(userdata);
+
+    const char *name, *old_name, *new_name;
+    int ret = sd_bus_message_read(m, "sss", &name, &old_name, &new_name);
+
+    ADK_LOG_DEBUG(LOGTAG "name: %s old_name: %s new: %s\n", name, old_name, new_name);
+
+    std::string bluez_name(name);
+    if (bluez_name.compare("org.bluez") == 0) {
+        if (strlen(old_name)) {
+            ADK_LOG_INFO(LOGTAG "BT Daemon Exited %s\n", old_name);
+            // Cleanup the Control and Data handlers
+        }
+        if (strlen(new_name)) {
+            ADK_LOG_INFO(LOGTAG "BT Daemon Available %s\n", new_name);
+            // Initialize the control and Data handlers if not already available
+            std::thread th(&BluetoothHandler::BtDaemonAppeared, btHandler);
+            th.detach();
+        }
+    }
+    return 0;
+}
+
+int BluetoothHandler::adapter_get_power_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    const sd_bus_error *e;
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    BluetoothHandler *btHandler = static_cast<BluetoothHandler *>(userdata);
+
+    e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR(LOGTAG "Power Status  async get failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
+        return -1;
+    }
+
+    do {
+        int r;
+        int powered = 0;
+
+        r = sd_bus_message_enter_container(m, 'v', "b");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Container parsing failed, message:%s\n",
+                strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_read_basic(m, 'b', &powered);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n",
+                strerror(-r));
+            break;
+        }
+
+        ADK_LOG_INFO(LOGTAG "Adapter Powered: %d\n", powered);
+        r = sd_bus_message_exit_container(m);
+
+        btHandler->AdapterPowerStateChanged(powered);
+    } while (0);
+
+    return 0;
 }
 
 int BluetoothHandler::bluez_adapter_properties_changed_cb(sd_bus_message *m,

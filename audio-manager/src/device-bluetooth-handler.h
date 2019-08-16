@@ -79,13 +79,19 @@ class BluetoothHandler : public adk::audiomanager::IController {
     int adapter_pwr_status_ = 0;
 
     void ProcessSysBusRequests();
-    void AddBluezAdapterPropChangeHandler();
+    void SetupMatchHandlers();
 
     void AdapterPowerStateChanged(int newState);
     void InitAdapterState();
 
+    void BtDaemonAppeared();
+
     // DBus Async callback handlers
+    static int adapter_get_power_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
     static int bluez_adapter_properties_changed_cb(sd_bus_message *m,
+        void *userdata, sd_bus_error *err);
+    static int system_bus_name_owner_changed_cb(sd_bus_message *m,
         void *userdata, sd_bus_error *err);
 };
 #endif  //AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_
