@@ -231,12 +231,12 @@ void WiFiControl::Private::InitStates() {
     ADK_LOG_DEBUG("Wi-Fi-Control::InitStates():Wi-Fi enabled");
 
     //  Wi-Fi is enabled in configuration, so enable during init
-    state_machine_->process_event(adk::connectivity::nsm::WiFiEnableEvent());
+    state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiEnableEventID);
 
   } else {
     //  Wi-Fi was disabled before, so keep it disabled during init
     ADK_LOG_DEBUG("Wi-Fi-Control::InitStates():WiFi disabled");
-    state_machine_->process_event(adk::connectivity::nsm::WiFiDisableEvent());
+    state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisableEventID);
   }
 }
 
@@ -279,7 +279,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Enable Wi-Fi
       case CONNECTIVITY_WIFI_ENABLE_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi enable command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiEnableEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiEnableEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -289,7 +289,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Disable Wi-Fi
       case CONNECTIVITY_WIFI_DISABLE_CMD:  {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi disable command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiDisableEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisableEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -299,7 +299,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi onboarding
       case CONNECTIVITY_WIFI_ONBOARD_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboard command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiOnboardEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiOnboardEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -309,21 +309,21 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi scan
       case CONNECTIVITY_WIFI_SCAN_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi scan command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiScanEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiScanEventID);
         break;
       }
 
       //  Wi-Fi STA connect
       case CONNECTIVITY_WIFI_CONNECT_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi connect command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiConnectEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectEventID);
         break;
       }
 
       //  Wi-Fi complete onboarding
       case CONNECTIVITY_WIFI_COMPLETE_ONBOARDING:  {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi complete onboarding command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiCompleteOnboardingEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiCompleteOnboardingEventID);
         break;
       }
 
@@ -341,7 +341,7 @@ void WiFiControl::Private::ControlRXThread() {
         //  Reset timer waiting for connection response
         ResetControlTimer();
 
-        state_machine_->process_event(adk::connectivity::nsm::WiFiConnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -360,7 +360,7 @@ void WiFiControl::Private::ControlRXThread() {
         sta_connected_ = false;
 
         // NSM is not currently processing Wi-Fi disconnected event
-        // state_machine_->process_event(adk::connectivity::nsm::WiFiDisconnectedEvent());
+        // state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisconnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -370,7 +370,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi MLAN Onboarding start
       case CONNECTIVITY_WIFI_MLAN_ONBOARDING_START: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboarding start command");
-         state_machine_->process_event(adk::connectivity::nsm::WiFiMlanOnboardingStartEvent());
+         state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanOnboardingStartEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -380,7 +380,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi MLAN start lead (MLAN AP enable)
       case CONNECTIVITY_WIFI_MLAN_START_LEAD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN start lead command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStartLeadEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStartLeadEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -408,14 +408,14 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi MLAN start slave
       case CONNECTIVITY_WIFI_MLAN_START_SLAVE: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN start slave command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStartSlaveEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStartSlaveEventID);
         break;
       }
 
       //  Wi-Fi MLAN stop
       case CONNECTIVITY_WIFI_MLAN_STOP: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN stop command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStopEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStopEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -425,7 +425,7 @@ void WiFiControl::Private::ControlRXThread() {
       //  Wi-Fi MLAN Onboarding stop
       case CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN onboarding stop command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanOnboardingStopEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanOnboardingStopEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -440,7 +440,7 @@ void WiFiControl::Private::ControlRXThread() {
         // Set the Ethernet connected state
         ethernet_connected_= true;
 
-        state_machine_->process_event(adk::connectivity::nsm::EthernetConnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMEthernetConnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -455,7 +455,7 @@ void WiFiControl::Private::ControlRXThread() {
         // Reset the Ethernet state state
         ethernet_connected_= false;
 
-        state_machine_->process_event(adk::connectivity::nsm::EthernetDisconnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMEthernetDisconnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
@@ -2682,7 +2682,7 @@ void WiFiControl::Private::StaConnectedIndWaitTimeout() {
   SendConnectStatus(false, ssid);
 
   // Send the connection timedout event to the state machine
-  state_machine_->process_event(adk::connectivity::nsm::WiFiConnectionTimedoutEvent());
+  state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectionTimedoutEventID);
 }
 
 //  Reconnect with homeAP if it was onboarded before
@@ -2725,9 +2725,6 @@ void WiFiControl::Private::StaConnecting() {
 
   // Reset the connected flag while trying to establish a new connection
   sta_connected_ = false;
-
-  // Send the connecting event to the state machine
-  state_machine_->process_event(adk::connectivity::nsm::WiFiConnectingEvent());
 
   //  Send connecting ADK-IPC message
   SendConnectingStatus(ssid);
