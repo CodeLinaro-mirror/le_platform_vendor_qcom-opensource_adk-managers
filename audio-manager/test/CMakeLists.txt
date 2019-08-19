@@ -58,6 +58,7 @@ target_link_libraries(
   ${ADK_MEDIAPLAYER_LIBRARIES}
   gtest
   paqtieffect
+  paqtiloopback
 )
 
 add_executable(
