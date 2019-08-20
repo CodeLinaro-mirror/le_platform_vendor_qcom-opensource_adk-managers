@@ -49,10 +49,11 @@
 #include "effect-controller-bassboost.h"
 #include "effect-controller-dap.h"
 #include "effect-controller-equalizer.h"
+#include "effect-controller-meloD.h"
 #include "effect-controller-presetreverb.h"
 #include "effect-controller-trumpet.h"
-#include "effect-controller-virtualx-soundx.h"
 #include "effect-controller-virtualx-mcdynamics.h"
+#include "effect-controller-virtualx-soundx.h"
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
@@ -86,6 +87,7 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<Dap> dap_;
     std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
+    std::shared_ptr<meloD> meloD_;
 
  public:
     EffectsController(adk::audiomanager::IAudioManager &audio_manager);

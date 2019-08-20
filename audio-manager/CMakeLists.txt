@@ -38,6 +38,7 @@ set(COMMON_SOURCES
   src/effect-controller-trumpet.cc
   src/effect-controller-virtualx-soundx.cc
   src/effect-controller-virtualx-mcdynamics.cc
+  src/effect-controller-meloD.cc
 )
 SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
 
