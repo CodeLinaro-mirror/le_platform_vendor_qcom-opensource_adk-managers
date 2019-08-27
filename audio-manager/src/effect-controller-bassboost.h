@@ -78,6 +78,7 @@ class Bassboost{
     *   and stores effect handle in sink_effect_handle_ before
     */
     int Init();
+    void SetPropertiesFromDB();
     int Enable();
     int Disable();
     int SetStrength(uint16_t strength);

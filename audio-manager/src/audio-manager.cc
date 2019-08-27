@@ -110,7 +110,8 @@ AudioManager::AudioManager()
 
     int r = sd_bus_add_object_manager(priv_->dbus_conn_, NULL, "/");
     if (r < 0) {
-        ADK_LOG_ERROR( "Failed to add object manager on root object path: %d - %s\n", -r, strerror(-r));
+        ADK_LOG_ERROR( "Failed to add object manager on root object path: %d - %s\n",
+         -r, strerror(-r));
     }
 #endif
 }

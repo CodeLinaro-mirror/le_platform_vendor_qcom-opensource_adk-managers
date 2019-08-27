@@ -100,6 +100,7 @@ class Equalizer {
  public:
     Equalizer(EffectsController* effect_controller);
     int Init();
+    void SetPropertiesFromDB();
     int Enable();
     int Disable();
     int SetCurPreset(uint32_t preset);

@@ -86,67 +86,75 @@ Equalizer::Equalizer(EffectsController *effect_controller)
 }
 
 int Equalizer::Init() {
-  bool enabled;
-  if (effect_controller_->GetAudioManger().Load(keq_enabled, &enabled)) {
-    if (enabled == 1)
-      Enable();
-    else
-      Disable();
-  } else {
-    ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
-    ADK_LOG_ERROR("Unable to load initial enabled from DB\n");
-  }
-  int preset = 0;
-  bool is_custom = false;
-  if (effect_controller_->GetAudioManger().Load(keq_custom, &is_custom)) {
-    ADK_LOG_INFO("Initial is_custom : %d\n", is_custom);
-  } else {
-    ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
-    ADK_LOG_ERROR("Unable to load initial cur_preset from DB\n");
-  }
-  if (!is_custom) {
-    if (effect_controller_->GetAudioManger().Load(keq_cur_preset, &preset)) {
-      ADK_LOG_INFO("Initial cur_preset : %d\n", preset);
-      if (preset > 0) SetCurPreset(preset);
-    } else {
-      ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
-      ADK_LOG_ERROR("Unable to load initial cur_preset from DB\n");
-    }
-  } else {
-    if (effect_controller_->GetAudioManger().Load(keq_bands,
-                                                  &str_band_level_)) {
-      if (str_band_level_ != "") {
-        std::string temp;
-        std::stringstream check1(str_band_level_);
-        int i = 0;
-        std::vector<int16_t> tmp_band_level;
-        getline(check1, temp, ',');
-        while (getline(check1, temp, ',')) {
-          ADK_LOG_INFO("DB band[%d] = %d\n", i++, std::stoi(temp));
-          tmp_band_level.push_back(std::stoi(temp));
-        }
-        SetCustomProperty(tmp_band_level);
-      }
-    } else {
-      ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
-      ADK_LOG_ERROR("Unable to load initial bands from database\n");
-    }
-  }
-  if (effect_controller_->GetDbusConn()) {
-    int r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-                                     EQUALIZER_DBUS_OBJ_PATH,  // object path
-                                     EQUALIZER_DBUS_IF_NAME,   // interface name
-                                     equalizer_dbus_vtable, this);
+    SetPropertiesFromDB();
+    if (effect_controller_->GetDbusConn()) {
+        int r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
+            EQUALIZER_DBUS_OBJ_PATH,  // object path
+            EQUALIZER_DBUS_IF_NAME,   // interface name
+            equalizer_dbus_vtable, this);
 
-    if (r < 0) {
-      ADK_LOG_ERROR("EffectsController::%s ", __func__);
-      ADK_LOG_ERROR("Equalizer VTable creation failed\n");
-    } else {
-      ADK_LOG_DEBUG("EffectsController::%s ", __func__);
-      ADK_LOG_DEBUG("Equalizer VTable creation success \n");
+        if (r < 0) {
+            ADK_LOG_ERROR("EffectsController::%s ", __func__);
+            ADK_LOG_ERROR("Equalizer VTable creation failed\n");
+        } else {
+            ADK_LOG_DEBUG("EffectsController::%s ", __func__);
+            ADK_LOG_DEBUG("Equalizer VTable creation success \n");
+            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+                EQUALIZER_DBUS_OBJ_PATH);
+        }
     }
-  }
-  return 0;
+
+    return 0;
+}
+
+void Equalizer::SetPropertiesFromDB() {
+    bool enabled;
+    if (effect_controller_->GetAudioManger().Load(keq_enabled, &enabled)) {
+        if (enabled == 1)
+            Enable();
+        else
+            Disable();
+    } else {
+        ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Unable to load initial enabled from DB\n");
+    }
+    int preset = 0;
+    bool is_custom = false;
+    if (effect_controller_->GetAudioManger().Load(keq_custom, &is_custom)) {
+        ADK_LOG_INFO("Initial is_custom : %d\n", is_custom);
+    } else {
+        ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Unable to load initial cur_preset from DB\n");
+    }
+    if (!is_custom) {
+        if (effect_controller_->GetAudioManger().Load(keq_cur_preset, &preset)) {
+            ADK_LOG_INFO("Initial cur_preset : %d\n", preset);
+            if (preset > 0)
+                SetCurPreset(preset);
+        } else {
+            ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Unable to load initial cur_preset from DB\n");
+        }
+    } else {
+        if (effect_controller_->GetAudioManger().Load(keq_bands,
+                &str_band_level_)) {
+            if (str_band_level_ != "") {
+                std::string temp;
+                std::stringstream check1(str_band_level_);
+                int i = 0;
+                std::vector<int16_t> tmp_band_level;
+                getline(check1, temp, ',');
+                while (getline(check1, temp, ',')) {
+                    ADK_LOG_INFO("DB band[%d] = %d\n", i++, std::stoi(temp));
+                    tmp_band_level.push_back(std::stoi(temp));
+                }
+                SetCustomProperty(tmp_band_level);
+            }
+        } else {
+            ADK_LOG_ERROR("Line %d Equalizer::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Unable to load initial bands from database\n");
+        }
+    }
 }
 
 int Equalizer::Offload(pa_qti_effect_handle_t effect_handle) {

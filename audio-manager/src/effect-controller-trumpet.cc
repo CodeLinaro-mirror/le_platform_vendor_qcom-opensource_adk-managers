@@ -306,6 +306,7 @@ Trumpet::Trumpet(EffectsController *effect_controller)
 }
 
 int Trumpet::Init() {
+    SetPropertiesFromDB();
     bool is_custom = false;
     int32_t rc = 0;
     xml_config_status_ = -1;
@@ -333,11 +334,13 @@ int Trumpet::Init() {
         } else {
             ADK_LOG_DEBUG("EffectsController::%s ", __func__);
             ADK_LOG_DEBUG("Trumpet VTable creation success \n");
+            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+                TRUMPET_DBUS_OBJ_PATH);
         }
     }
     pa_qti_parse_dlb_xml(&xml_config_);
     ADK_LOG_INFO("Initial xml_config_status is : %d\n", xml_config_status_);
-    SetPropertiesFromDB();
+
     return 0;
 }
 
@@ -422,6 +425,7 @@ void Trumpet::SetPropertiesFromDB() {
         ADK_LOG_INFO("'preset' read from database %s\n", temp_preset);
         SetPreset(static_cast<std::string>(temp_preset));
     }
+
 }
 
 int Trumpet::Create() {

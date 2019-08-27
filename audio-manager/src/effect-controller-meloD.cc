@@ -290,10 +290,10 @@ template <typename T>
 bool meloD::SetProperty(const char property_name[], const char sig[], T value) {
     ADK_LOG_INFO("meloD :: %s called for %s ", __func__, property_name);
     int r = -1;
-    r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
-        BE_MELOD_IF_NAME, "Set", nullptr, nullptr, "ssv",
-        BE_MELOD_DBUS_IF_NAME,
-        property_name, sig, value);
+    // r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
+    //     BE_MELOD_IF_NAME, "Set", nullptr, nullptr, "ssv",
+    //     BE_MELOD_DBUS_IF_NAME,
+    //     property_name, sig, value);
     if (r < 0) {
         ADK_LOG_ERROR(
             "meloD :: %s sd_bus_set_property failed error %d - %s\n",
@@ -305,9 +305,10 @@ bool meloD::SetProperty(const char property_name[], const char sig[], T value) {
 
 bool meloD::GetProperty(const char property_name[], sd_bus_message *m) {
     ADK_LOG_INFO("meloD :: %s called for %s ", __func__, property_name);
-    int r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
-        BE_MELOD_IF_NAME, "Get", NULL, &m, "ss",
-        BE_MELOD_DBUS_IF_NAME, property_name);
+    int r = -1;
+    // r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
+    //     BE_MELOD_IF_NAME, "Get", NULL, &m, "ss",
+    //     BE_MELOD_DBUS_IF_NAME, property_name);
     if (r < 0) {
         ADK_LOG_ERROR(
             "meloD :: %s sd_bus_set_property failed error %d - %s\n",
@@ -328,6 +329,7 @@ void meloD::EmitChange(const char property_name[]) {
 
 int meloD::Init() {
     ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
+    SetPropertiesFromDB();
     // registering vtable with bus
     int r = 0;
     if (effect_controller_->GetDbusConn()) {
@@ -352,11 +354,10 @@ int meloD::Init() {
         fprintf(stderr, "Failed to connect to system bus: %s\n", strerror(-r));
         return r;
     }
-    SetPropertiesFromDB();
     return r;
 }
 
-int meloD::SetPropertiesFromDB() {
+void meloD::SetPropertiesFromDB() {
     int value_int;
     int16_t value_int16;
     double value_double;
@@ -526,13 +527,6 @@ int meloD::SetPropertiesFromDB() {
         SetProperty("peqenable", "b", static_cast<int>(value_int));
     }
 
-    if (effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed_strv(effect_controller_->GetDbusConn(),
-            MELOD_DBUS_OBJ_PATH,
-            MELOD_DBUS_IF_NAME, NULL);
-    }
-
-    return 0;
 }
 
 int meloD::GetGEQBands() {
