@@ -361,29 +361,29 @@ int meloD::SetPropertiesFromDB() {
     int16_t value_int16;
     double value_double;
     std::string value_str;
-    std::vector<int16_t> value_vec;
 
     if (LoadFromDB(kmd_geqbands, value_int)) {
         num_bands_ = value_int;
         ADK_LOG_INFO("number of bands : %d\n", value_int);
     }
 
+    std::vector<int16_t> value_vec(geqbandlevels_);
     for (int i = 0; i < num_bands_; i++) {
         std::string key = prefix_level + std::to_string(i) + sufix_level;
         if (LoadFromDB(key.c_str(), value_int)) {
-            value_vec.push_back(static_cast<int16_t>(value_int));
+            value_vec[i] = static_cast<int16_t>(value_int);
         }
     }
     SetGEQBandLevels(value_vec);
 
-    value_vec.clear();
+    std::vector<int16_t> value_vec1(geqcenterfreq_);
     for (int i = 0; i < num_bands_; i++) {
         std::string key = prefix_freq + std::to_string(i) + sufix_freq;
         if (LoadFromDB(key.c_str(), value_int)) {
-            value_vec.push_back(static_cast<int16_t>(value_int));
+            value_vec1[i] = static_cast<int16_t>(value_int);
         }
     }
-    SetGEQCenterFreq(value_vec);
+    SetGEQCenterFreq(value_vec1);
 
     if (LoadFromDB(kmd_num_presets, value_int)) {
         num_presets_ = value_int;
