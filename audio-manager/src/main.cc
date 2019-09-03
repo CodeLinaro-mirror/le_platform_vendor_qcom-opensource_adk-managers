@@ -32,6 +32,9 @@
 #include <iostream>
 #include "adk/log.h"
 #include "audio-manager.h"
+#ifdef HAVE_SYSTEMD
+#    include <systemdq/sd-daemon.h>
+#endif
 
 using adk::audiomanager::AudioManager;
 int main(int argc, char* argv[]) {
@@ -53,6 +56,9 @@ int main(int argc, char* argv[]) {
     // Create the Audio manager object and start the service
     AudioManager audio_manager;
     audio_manager.Start();
+#ifdef HAVE_SYSTEMD
+    sd_notify(0, "READY=1");
+#endif
 
     bool success;
     // Main loop waiting for signals
