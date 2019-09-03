@@ -71,9 +71,11 @@ void LedPattern::Suspend() {
   //!< Resume the LED pattern; derived patterns must check for timeouts upon resume
 void LedPattern::Resume() {
   std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
-  req_ = RESUME_PATTERN;
-  ADK_LOG_INFO("Send RESUME thread command I am %s", name_.c_str());
-  pattern_condition_var_.notify_all();
+  if (pattern_suspended_) {
+    ADK_LOG_INFO("Send RESUME thread command I am %s", name_.c_str());
+    req_ = RESUME_PATTERN;
+    pattern_condition_var_.notify_all();
+  }
 }
 
 void LedPattern::StopAll() {
@@ -88,25 +90,30 @@ void LedPattern::Stop() {
   {
     std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
     req_ = STOP_PATTERN;
-    ADK_LOG_INFO("Send STOP thread command I am %s", name_.c_str());
+    ADK_LOG_DEBUG("Send STOP thread command I am %s", name_.c_str());
     pattern_condition_var_.notify_all();
   }
 }
 
 void LedPattern::EndThread() {
-  pattern_thread_.join();
-  thread_started_ = false;
+  if (thread_started_) {
+    pattern_thread_.join();
+    thread_started_ = false;
+  }
+  freeable_ = true;
 }
 
 /// Common function before informing the LED Group that this pattern
 /// wish to start running.
-void LedPattern::PreStart() {
+void LedPattern::PreStart(int priority) {
+  freeable_ = false;
   /// If this particular pattern was already running, then we
   /// should just inform the FN Group Queue manager that it
   /// should not replace the queue head with the new pattern.
   /// Instead, when the queue manager is notified that the
   /// existing thread has stopped, it should simply allow the
   /// same LED pattern thread to re-start.
+  ADK_LOG_DEBUG("Prestart %s", name_.c_str());
 
   if (thread_started_) {
     pattern_replacement_ = true;
@@ -118,6 +125,8 @@ void LedPattern::PreStart() {
     EndThread();
     pattern_replacement_ = false;
   }
+  // Set the pattern priority
+  priority_ = priority;
   // Inform our group that we are starting; StartPattern() will return a
   // flag saying if we should start in a suspended state or note, for
   // example if a higher priority pattern is already running.
@@ -140,7 +149,6 @@ void LedPattern::PreStart() {
   **/
 bool LedPattern::CheckForCommands(std::chrono::milliseconds timeout) {
   std::cv_status ret = std::cv_status::no_timeout;
-
   std::unique_lock<std::mutex> lock(pattern_condition_var_mutex_);
     // We check if req_ was set here before entering the lock in case the other thread
     // called the CV write function just before the wait_for call here which would
@@ -182,9 +190,8 @@ bool LedPattern::CheckForCommands(std::chrono::milliseconds timeout) {
 
 BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
                                  unsigned int t_delay, int repetitions,
-                                 std::shared_ptr<AppFunctionInterface> group,
-                                 int priority)
-    : LedPattern(group, priority),
+                                 std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
       on_rgb_(0, 0, 0), off_rgb_(0, 0, 0), use_rgb_(false),
       repeat_count_init_(repetitions), current_state_(IS_IDLE) {
@@ -195,9 +202,8 @@ BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
 BasicLEDPattern::BasicLEDPattern(unsigned int t_on, unsigned int t_off,
                                 unsigned int t_delay, int repetitions,
                                 RGB t_on_rgb, RGB t_off_rgb,
-                                std::shared_ptr<AppFunctionInterface> group,
-                                int priority)
-    : LedPattern(group, priority),
+                                std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       on_time_(t_on), off_time_(t_off), delay_time_(t_delay),
       on_rgb_(t_on_rgb), off_rgb_(t_off_rgb), use_rgb_(true),
       repeat_count_init_(repetitions), current_state_(IS_IDLE) {
@@ -208,8 +214,8 @@ BasicLEDPattern::~BasicLEDPattern() {}
 
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
-void BasicLEDPattern::Start() {
-  PreStart();
+void BasicLEDPattern::Start(int priority) {
+  PreStart(priority);
   // start a thread, and remember the thread ID
   pattern_thread_ = std::thread(&BasicLEDPattern::ThreadFn, this);
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
@@ -225,7 +231,6 @@ void BasicLEDPattern::ThreadFn() {
     return;
   }
   std::chrono::milliseconds state_delay = std::chrono::milliseconds(50);
-
   system_wake_lock_toggle(true, kWakelockGroup, 0);
   while (!stop_thread_) {
     if (pattern_suspended_) {
@@ -302,9 +307,8 @@ void BasicLEDPattern::ThreadFn() {
 }
 
 StaticLEDPattern::StaticLEDPattern(RGB t_rgb,
-                                std::shared_ptr<AppFunctionInterface> group,
-                                int priority)
-    : LedPattern(group, priority),
+                                std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       rgb_(t_rgb) {
 }
 
@@ -312,12 +316,13 @@ StaticLEDPattern::~StaticLEDPattern() {}
 
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
-void StaticLEDPattern::Start() {
+void StaticLEDPattern::Start(int priority) {
   // Inform our group that we are starting
-  PreStart();
+  PreStart(priority);
   if (!pattern_suspended_) {
     group_->GetLedGroup()->Set(rgb_);
   }
+  thread_started_ = false;
   group()->PatternStopped(this);
 }
 
@@ -330,9 +335,8 @@ PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,
                                  unsigned int t_second_transition,
                                  int t_repeat,
                                  RGB final_rgb,
-                                 std::shared_ptr<AppFunctionInterface> group,
-                                 int priority)
-    : LedPattern(group, priority),
+                                 std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       first_rgb_(first_rgb), second_rgb_(second_rgb),
       final_rgb_(final_rgb),
       first_hold_time_(t_first_hold),
@@ -360,8 +364,8 @@ PulseLEDPattern::PulseLEDPattern(RGB first_rgb, RGB second_rgb,
 }
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
-void PulseLEDPattern::Start() {
-  PreStart();
+void PulseLEDPattern::Start(int priority) {
+  PreStart(priority);
   thread_started_ = true;
   pattern_thread_ = std::thread(&PulseLEDPattern::ThreadFn, this);
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
@@ -537,9 +541,8 @@ TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
                                  unsigned int initial_angle, float rps,
                                  bool body_grows, int t_repeat_count,
                                  RGB final_rgb,
-                                 std::shared_ptr<AppFunctionInterface> group,
-                                 int priority)
-    : LedPattern(group, priority),
+                                 std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       final_rgb_(final_rgb),
       initial_angle_(initial_angle),
@@ -554,8 +557,8 @@ TrailLEDPattern::TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
   }
 }
 
-void TrailLEDPattern::Start() {
-  PreStart();
+void TrailLEDPattern::Start(int priority) {
+  PreStart(priority);
   thread_started_ = true;
   pattern_thread_ = std::thread(&TrailLEDPattern::ThreadFn, this);
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
@@ -644,9 +647,8 @@ DirectionLEDPattern::DirectionLEDPattern(
     bool body_grows,
     float rps,
     int offset_angle,
-    std::shared_ptr<AppFunctionInterface> group,
-    int priority)
-    : LedPattern(group, priority),
+    std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       offset_angle_(offset_angle),
       rps_(rps),
@@ -662,8 +664,8 @@ DirectionLEDPattern::DirectionLEDPattern(
 }
 
 // Note target_angle is unsigned
-void DirectionLEDPattern::Start(unsigned int target_angle) {
-  PreStart();
+void DirectionLEDPattern::Start(unsigned int target_angle, int priority) {
+  PreStart(priority);
 
   target_angle %= kDegreesInACircle;
   target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
@@ -701,6 +703,8 @@ void DirectionLEDPattern::ThreadFn() {
 
   int state = IS_HEAD;  // 0 is aiming for , 1 is body decaying
   int steps = std::abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
+  steps++;  // Because we need to reach the target angle not stop just before it.
+
   std::chrono::system_clock::time_point future = std::chrono::system_clock::now() +
           steps * (std::chrono::milliseconds(kUpdateRate));
   system_wake_lock_toggle(true, kWakelockGroup, 0);
@@ -752,7 +756,6 @@ void DirectionLEDPattern::ThreadFn() {
       }
     }
 
-    --steps;
     if (steps == 0) {
       if (state == IS_BODY) {
         stop_thread_ = true;
@@ -761,6 +764,7 @@ void DirectionLEDPattern::ThreadFn() {
         steps = std::abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Iterate until body consumed
       }
     }
+    --steps;
   }
   ADK_LOG_DEBUG("Direction stopped");
   group()->PatternStopped(this);
@@ -776,9 +780,8 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
     float head_size, float body_size,
     float rps,
     int offset_angle,
-    std::shared_ptr<AppFunctionInterface> group,
-    int priority)
-    : LedPattern(group, priority),
+    std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(back_rgb),
       offset_angle_(offset_angle),
       rps_(rps),
@@ -791,8 +794,8 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
   }
 }
 
-void ReverseDirectionLEDPattern::Start(unsigned int target_angle) {
-  PreStart();
+void ReverseDirectionLEDPattern::Start(unsigned int target_angle, int priority) {
+  PreStart(priority);
 
   target_angle %= kDegreesInACircle;
   target_angle_ = (target_angle + static_cast<unsigned int>(offset_angle_)) % kDegreesInACircle;
@@ -837,6 +840,7 @@ void ReverseDirectionLEDPattern::ThreadFn() {
 
   int state = IS_HEAD;
   int steps = std::abs((kSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
+  steps++;  // Because we need to reach the target angle not stop just before it.
 
   int angle_left = kDegreesInASemicircle;  // keep track of degrees remaining; to avoid rounding errors
   // We calculate the future time when this thread should have finished; this is so that
@@ -906,9 +910,8 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
                                  unsigned int initial_angle,
                                  int t_timeout, bool clockwise,
                                  RGB final_rgb,
-                                 std::shared_ptr<AppFunctionInterface> group,
-                                 int priority)
-    : LedPattern(group, priority),
+                                 std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       head_rgb_(head_rgb), body_rgb_(body_rgb), back_rgb_(0, 0, 0),
       final_rgb_(final_rgb),
       initial_angle_(initial_angle),
@@ -921,8 +924,8 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
 }
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
-void PercentLEDPattern::Start(unsigned int percent) {
-  PreStart();
+void PercentLEDPattern::Start(unsigned int percent, int priority) {
+  PreStart(priority);
 
   head_size_ = (float)percent/100;
   body_size_ = 1.0 - head_size_;
@@ -963,7 +966,6 @@ void PercentLEDPattern::ThreadFn(void) {
     }
     // We need to be interruptible, in case of 'stop_pattern'
     cmd_received = CheckForCommands(delay);
-
     if (timeout_ != 0) {
       // if we stopped due to timeout then check if we are still suspended
       // and if not, show final RGB.
@@ -971,11 +973,12 @@ void PercentLEDPattern::ThreadFn(void) {
       // vol up/down multiple times and we don't want to see the
       // final RGB before the next percent is displayed.
       if (!cmd_received) {
-        if (std::chrono::system_clock::now() > future) {
+        if (std::chrono::system_clock::now() >= future) {
           stop_thread_ = true;
         }
         if (!pattern_suspended_) {
           group()->GetLedGroup()->Set(final_rgb_);
+          stop_thread_ = true;
         }
       }
     }
@@ -990,9 +993,8 @@ WaveLEDPattern::~WaveLEDPattern() {}
 WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
         double peak_spacing, double rps, int initial_angle,
         int timeout_ms,
-        std::shared_ptr<AppFunctionInterface> group,
-        int priority)
-    : LedPattern(group, priority),
+        std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       first_rgb_(first_rgb), second_rgb_(second_rgb), final_rgb_(final_rgb),
       initial_angle_(initial_angle),
       timeout_ms_(timeout_ms),
@@ -1004,8 +1006,8 @@ WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
   initial_angle_ %= kDegreesInACircle;
 }
 
-void WaveLEDPattern::Start(void) {
-  PreStart();
+void WaveLEDPattern::Start(int priority) {
+  PreStart(priority);
   thread_started_ = true;
   pattern_thread_ = std::thread(&WaveLEDPattern::ThreadFn, this);
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
@@ -1074,9 +1076,8 @@ QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
         double head_size, int second_offset,
         double rps,
         int repetitions,
-        std::shared_ptr<AppFunctionInterface> group,
-        int priority)
-    : LedPattern(group, priority),
+        std::shared_ptr<AppFunctionInterface> group)
+    : LedPattern(group),
       first_rgb_(first_rgb), second_rgb_(second_rgb), back_rgb_(back_rgb),
       head_size_(head_size), second_offset_(second_offset),
       rps_ (rps),
@@ -1100,8 +1101,8 @@ QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
 
 // Stop any currently running patterns on this pattern's
 // group and then start this pattern.
-void QuadLEDPattern::Start(void) {
-  PreStart();
+void QuadLEDPattern::Start(int priority) {
+  PreStart(priority);
   // Inform our group that we are starting
   pattern_suspended_ = group_->StartPattern(this);
 
@@ -1317,7 +1318,7 @@ bool AppFunctionInterface::StartPattern(LedPattern *p) {
       ADK_LOG_DEBUG("Same pattern has been started again");
     }
   } else {
-    ADK_LOG_DEBUG("Add new pattern at front");
+    ADK_LOG_DEBUG("Add new pattern at front, ret %d", ret);
     pattern_list_.push_front(p);
   }
 
