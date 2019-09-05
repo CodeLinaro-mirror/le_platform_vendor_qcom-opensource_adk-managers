@@ -178,6 +178,23 @@ struct Interfaces {
     virtual ~Adapter1() = default;
   };
 
+  struct Media1 {
+    static const std::string& name() {
+      static const std::string s{"org.bluez.Media1"};
+      return s;
+    }
+    struct Properties {
+      struct RegisteredEndpoints {
+        inline static std::string name() { return "RegisteredEndpoints"; }
+        typedef Media1 Interface;
+        typedef std::vector<std::string> ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
+    };
+    virtual ~Media1() = default;
+  };
+
   struct ObjectManager {
     static const std::string& name() {
       ADK_LOG_DEBUG("Interfaces::ObjectManager::name() <-->");

@@ -106,6 +106,8 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     properties.pairabletimeout =
         adapter_
             ->get_property<Interfaces::Adapter1::Properties::PairableTimeout>();
+    properties.registered_endpoints = adapter_->get_property<
+        Interfaces::Media1::Properties::RegisteredEndpoints>();
   }
 
   ~BluezAdapterClient() {
@@ -225,6 +227,16 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
       core::dbus::Property<Interfaces::Adapter1::Properties::PairableTimeout>>
   PairableTimeout() {
     return properties.pairabletimeout;
+  }
+
+  /** @fn RegisteredEndpoints
+   *  @brief Get pointer for BT device RegisteredEndpoints property.
+   *  @returns BT device RegisteredEndpoints pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<Interfaces::Media1::Properties::RegisteredEndpoints>>
+  RegisteredEndpoints() {
+      return properties.registered_endpoints;
   }
 
   /** @fn GetObjectPtr
@@ -555,6 +567,9 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     std::shared_ptr<
         core::dbus::Property<Interfaces::Adapter1::Properties::PairableTimeout>>
         pairabletimeout;
+    std::shared_ptr<
+        core::dbus::Property<Interfaces::Media1::Properties::RegisteredEndpoints>>
+        registered_endpoints;
   } properties;
 
   core::dbus::Object::Ptr object_manager_;

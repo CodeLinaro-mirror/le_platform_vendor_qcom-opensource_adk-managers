@@ -95,7 +95,8 @@ class BTControl::Private {
           std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
       : message_service_(connectivity),
         connectivity_queue(queue),
-        auto_connect(false) {}
+        auto_connect(false),
+        endpoints_registered(false) {}
   std::unique_ptr<Config> connectivity_bt_config;
 
   std::unique_ptr<Config> connectivity_states_config;
@@ -121,6 +122,9 @@ class BTControl::Private {
 
   //  Auto-connect devices
   bool auto_connect;
+
+  //  Flag indicating readiness of btdaemon to accept/initiate connections
+  bool endpoints_registered;
 
   //  BT Control receiver thread
   void BTControlRXThread();
@@ -632,6 +636,13 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
+        //  Check if endpoints are registered
+        if (!endpoints_registered) {
+            ADK_LOG_ERROR("BTControl::BTControlRXThread():No media enpoints registered");
+            SendBTErrorResponse("bt_no_media_endpoints_registered", "");
+            break;
+        }
+
         std::string address;
 
         // Check if the input message contains peer bt address or not,
@@ -945,6 +956,47 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      //  Registered Endpoints change indication from BT-daemon
+      case CONNECTIVITY_BT_ADAPTER_REGISTERED_ENDPOINTS_CHANGE_IND: {
+        ADK_LOG_DEBUG("BTControl::Registered endpoints change ind");
+        std::string endpoints =
+            received_command.payload_btdaemon.find("endpoints")->second;
+        ADK_LOG_DEBUG("BTControl::Endpoints: %s", endpoints.c_str());
+
+        if (!endpoints_registered && !endpoints.empty()) {
+          ADK_LOG_DEBUG("BTControl::At least one endpoint now registered");
+          endpoints_registered = true;
+
+          //  Read the peer device BT address from the config database
+          std::string address;
+          if (!BTGetLastConnectedPeerDevice(&address) ||
+              address.compare(kBTInvalidDeviceAddr) == 0) {
+            ADK_LOG_DEBUG("BTControl::No device awaiting auto-connection");
+            break;
+          }
+
+          //  Attempt auto-connection if appropriate
+          DeviceParameters *device = GetDeviceData(address);
+          if (auto_connect && device && device->paired && !device->connected) {
+            ADK_LOG_DEBUG(
+                "BTControl::Initiate previously suppressed auto-connect with "
+                "paired device: %s", address.c_str());
+            UpdateBTConnectingState(address, true);
+            device->device_interface->Connect();
+          }
+          else {
+            ADK_LOG_DEBUG(
+                "BTControl::No device awaiting auto-connection, or "
+                "auto-connect disabled");
+          }
+
+        } else if (endpoints_registered && endpoints.empty()) {
+          ADK_LOG_DEBUG("BTControl::All endpoints de-registered");
+          endpoints_registered = false;
+        }
+        break;
+      }
+
       //  Object manager InterfaceAdded indication from BT-daemon
       case CONNECTIVITY_BT_INTERFACE_ADDED_IND: {
         std::string address =
@@ -1017,16 +1069,22 @@ void BTControl::Private::BTControlRXThread() {
           //  and try connecting to it
           if (BTGetLastConnectedPeerDevice(&peer_address)) {
             if (peer_address.compare(address) == 0) {
-              ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
-                            address.c_str());
+              if (endpoints_registered) {
+                ADK_LOG_DEBUG("BTControl::auto connect with paired device: %s",
+                              address.c_str());
 
-              // Note that we have initiated a connection
-              UpdateBTConnectingState(address, true);
+                // Note that we have initiated a connection
+                UpdateBTConnectingState(address, true);
 
-              //  Connect with the last connected BT device
-              device_params->device_interface->Connect();
+                //  Connect with the last connected BT device
+                device_params->device_interface->Connect();
 
-              break;
+                break;
+              } else {
+                ADK_LOG_DEBUG(
+                    "BTControl::auto connect suppressed for %s - no endpoints "
+                    "registered yet", address.c_str());
+              }
             }
           }
         }
@@ -1467,6 +1525,12 @@ DeviceParameters *BTControl::Private::GetDeviceData(
     const std::string &address) {
   ADK_LOG_DEBUG("BTControl::GetDeviceData() for : %s", address.c_str());
 
+  if (address.empty()) {
+    ADK_LOG_DEBUG(
+        "BTControl::Device not found in device_data - empty address string");
+    return nullptr;
+  }
+
   DeviceData::iterator it = device_data.begin();
 
   for (it = device_data.begin(); it != device_data.end(); ++it) {
@@ -1551,6 +1615,26 @@ void BTControl::Private::RegisterAdapterCallbacks() {
     //  TO-DO: don't pass the boolean as string!
     connectivity_command.payload_btdaemon["discovering"] =
         (status ? "true" : "false");
+
+    connectivity_queue->add(connectivity_command);
+  });
+
+  // RegisteredEndpoints change
+  adapter_interface->RegisteredEndpoints()->changed().connect(
+      [this](std::vector<std::string> endpoints) {  // NO LINT
+    ADK_LOG_DEBUG(
+        "BTControl::RegisterAdapterCallbacks():registered endpoints changed");
+    ConnectivityCommand connectivity_command;
+    connectivity_command.command =
+        CONNECTIVITY_BT_ADAPTER_REGISTERED_ENDPOINTS_CHANGE_IND;
+
+    connectivity_command.payload_btdaemon["endpoints"] = "";
+    for (auto &endpoint : endpoints) {
+      if (!connectivity_command.payload_btdaemon["endpoints"].empty()) {
+        connectivity_command.payload_btdaemon["endpoints"] += ", ";
+      }
+      connectivity_command.payload_btdaemon["endpoints"] += endpoint;
+    }
 
     connectivity_queue->add(connectivity_command);
   });
