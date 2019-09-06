@@ -44,7 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 namespace adk {

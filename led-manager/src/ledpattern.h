@@ -82,15 +82,15 @@ class LedPattern {
    *  @param group Adds this pattern to the specified group
    *  @param priority The priority of this pattern
    */
-  explicit LedPattern(std::shared_ptr<AppFunctionInterface> group, int priority)
-      : group_(group), priority_(priority), pattern_replacement_(false)  {
-              thread_started_ = false; pattern_suspended_ = false; req_ = NO_REQ;}
+  explicit LedPattern(std::shared_ptr<AppFunctionInterface> group)
+      : group_(group), pattern_replacement_(false)  {
+              thread_started_ = false; pattern_suspended_ = false; req_ = NO_REQ; freeable_ = false;}
   virtual ~LedPattern();
 
-  virtual void Start() = 0;  //!< Start the LED pattern
-  virtual void StartTarget(unsigned int /* target */) { }  //!< Start the LED
+  virtual void Start(int /* priority */) = 0;  //!< Start the LED pattern
+  virtual void StartTarget(unsigned int /* target */, int /* priority */) { }  //!< Start the LED
                                       // pattern with target parameter
-  virtual void StartPercent(unsigned int /* percent */ ) { }  //!< Start the LED
+  virtual void StartPercent(unsigned int /* percent */, int /* priority */ ) { }  //!< Start the LED
   // pattern with percentage parameter
 
   bool WasReplacing() { return pattern_replacement_; }
@@ -110,7 +110,7 @@ class LedPattern {
 
   void StopAll(); //!< Stop all patterns on the same Function Group
   void EndThread(); //!< Wait for pattern thread to end
-
+  bool Running()  { return !freeable_; } //!<Check if a pattern is in the LED Manager control; if so, is must not be freed
   bool CheckForCommands(std::chrono::milliseconds); //!< Derived classes must call this to see if
   //! the animation needs to suspend etc. Supply a timeout.
   //! true means that a command was recieved; the function sets the
@@ -130,6 +130,9 @@ class LedPattern {
   const int kDegreesInASemicircle = 180;
 
   const double kZeroRps = 0.0;
+
+  bool freeable_;    //! True if the pattern *not* currently in the LED
+                     //! manager's list and can be freed 
 
   int priority_ = 0; //! Pattern priority, higher numbers are higher priority.
                      //! Starting a pattern at the same priority as another
@@ -151,12 +154,10 @@ class LedPattern {
   std::thread pattern_thread_;
   PatternStateReq cmd_copy_;
 
-  void PreStart();  //! All derived classes must call this to set up the thread variables
+  void PreStart(int priority);  //! All derived classes must call this to set up the thread variables
 
-  // ALERT
   std::string name_;
   bool pattern_replacement_;
-
 };
 
 /**
@@ -184,11 +185,10 @@ class StaticLEDPattern : public LedPattern {
    */
 
     StaticLEDPattern(RGB t_rgb,
-                    std::shared_ptr<AppFunctionInterface> group,
-                    int priority);
+                    std::shared_ptr<AppFunctionInterface> group);
   ~StaticLEDPattern();
 
-  void Start();  //!< Start the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
   void Stop();   //!< Stop the LED pattern (does nothing)
 
  private:
@@ -243,17 +243,15 @@ class BasicLEDPattern : public LedPattern {
 
     BasicLEDPattern(unsigned int t_on, unsigned int t_off, unsigned int t_delay,
                     int repetition,
-                    std::shared_ptr<AppFunctionInterface> group,
-                    int priority);
+                    std::shared_ptr<AppFunctionInterface> group);
 
     BasicLEDPattern(unsigned int t_on, unsigned int t_off, unsigned int t_delay,
                     int repetition,
                     RGB t_on_rgb, RGB t_off_rgb,
-                    std::shared_ptr<AppFunctionInterface> group,
-                    int priority);
+                    std::shared_ptr<AppFunctionInterface> group);
   ~BasicLEDPattern();
 
-  void Start();  //!< Start the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
   void Suspend();
   void Resume();
 
@@ -331,11 +329,10 @@ class PulseLEDPattern : public LedPattern {
                   unsigned int t_first_transition, unsigned int t_second_hold,
                   unsigned int t_second_transition, int t_repeat_count,
                   RGB final_rgb,
-                  std::shared_ptr<AppFunctionInterface> group,
-                  int priority);
+                  std::shared_ptr<AppFunctionInterface> group);
   ~PulseLEDPattern();
 
-  void Start();  //!< Start the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
 
  private:
   enum PulseLEDPatternState {
@@ -415,11 +412,10 @@ class TrailLEDPattern : public LedPattern {
   TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
                   float body_size, unsigned int initial_angle, float rps,
                   bool body_grows,  int t_repeat_count,
-                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group,
-                  int priority);
+                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
   ~TrailLEDPattern();
 
-  void Start();  //!< Start the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -497,13 +493,12 @@ class DirectionLEDPattern : public LedPattern {
                       float head_size, float body_size,
                       bool body_grows, float rps,
                       int offset_angle,
-                      std::shared_ptr<AppFunctionInterface> group,
-                      int priority);
+                      std::shared_ptr<AppFunctionInterface> group);
   ~DirectionLEDPattern();
 
-  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
-  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
-  void Start() {}                           //!< Start the LED pattern, does nothing without target
+  void StartTarget(unsigned int initial_angle_, int priority) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_, int priority);  //!< Start the LED pattern
+  void Start(int priority) {}                           //!< Start the LED pattern, does nothing without target
 
  private:
   enum DirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
@@ -577,13 +572,12 @@ class ReverseDirectionLEDPattern : public LedPattern {
                       float head_size, float body_size,
                       float rps,
                       int offset_angle,
-                      std::shared_ptr<AppFunctionInterface> group,
-                      int priority);
+                      std::shared_ptr<AppFunctionInterface> group);
   ~ReverseDirectionLEDPattern();
 
-  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
-  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
-  void Start() {}                           //!< Start the LED pattern, does nothing without target
+  void StartTarget(unsigned int initial_angle_, int priority) { Start(initial_angle_, priority);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_, int priority);  //!< Start the LED pattern
+  void Start(int priority) { }                           //!< Start the LED pattern, does nothing without target
 
  private:
   enum ReverseDirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
@@ -618,13 +612,12 @@ class PercentLEDPattern : public LedPattern {
    PercentLEDPattern(RGB head_rgb, RGB body_rgb,
                   unsigned int initial_angle,
                   int t_timeout, bool clockwise,
-                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group,
-                  int priority);
+                  RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
   ~PercentLEDPattern();
 
-  void StartPercent(unsigned int percent_) { Start(percent_);}   //!< Start the Percent pattern
-  void Start(unsigned int percent_) ; //!< Start the LED pattern
-  void Start() {};  //!< Start the LED pattern, does nothing without percent
+  void StartPercent(unsigned int percent_, int priority) { Start(percent_, priority);}   //!< Start the Percent pattern
+  void Start(unsigned int percent_, int priority) ; //!< Start the LED pattern
+  void Start(int priority) { };  //!< Start the LED pattern, does nothing without percent
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -660,11 +653,10 @@ class WaveLEDPattern : public LedPattern {
     WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
                   double peak_spacing, double rps, int initial_angle,
                   int timeout_ms,
-                  std::shared_ptr<AppFunctionInterface> group,
-                  int priority);
+                  std::shared_ptr<AppFunctionInterface> group);
   ~WaveLEDPattern();
 
-  void Start() ; //!< Start the LED pattern
+  void Start(int priority) ; //!< Start the LED pattern
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -706,11 +698,10 @@ class QuadLEDPattern : public LedPattern {
                   double head_size, int second_offset,
                   double rps,
                   int repetitions,
-                  std::shared_ptr<AppFunctionInterface> group,
-                  int priority);
+                  std::shared_ptr<AppFunctionInterface> group);
   ~QuadLEDPattern();
 
-  void Start() ; //!< Start the LED pattern
+  void Start(int priority) ; //!< Start the LED pattern
 
  private:
   const double kQuadReturnPoint = 0.25;
