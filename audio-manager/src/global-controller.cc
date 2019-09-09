@@ -713,8 +713,6 @@ void GlobalController::UpdateVolumeChange(double volume) {
     auto volume_change_message = send_message.mutable_audio_volume_updated();
     volume_change_message->set_volume(volume);
 
-    audio_manager_.SendMessageSignal(send_message);
-
     volume_sink_.volume_ = volume;
     db_volume_ = volume;
     if (audio_manager_.Save(kVolume, volume_sink_.volume_))
@@ -736,8 +734,6 @@ void GlobalController::UpdateMuteChange(bool mute) {
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_mute_updated();
     volume_change_message->set_mute(mute);
-
-    audio_manager_.SendMessageSignal(send_message);
 
     volume_sink_.mute_ = mute;
     db_mute_ = mute;
@@ -955,8 +951,8 @@ void GlobalController::SetUpPADefaults() {
     WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=AM_VoiceUI_session_sink", GlobalController::load_module_cb, this));
 
     // Create NULL Source and Sink for DSP Mirroring for policy handling, have to update device controller code upon change in the device names used !
-    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=dsp_null_src", GlobalController::load_module_cb, this));
-    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-source", "source_name=dsp_null_src format=u8 channels=1 rate=4000 latency_time=2000", GlobalController::load_module_cb, this));
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink format=u8 channels=1 rate=4000", GlobalController::load_module_cb, this));
 
     // Set previous default source and sink.
     WaitForPAOperationComplete(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));

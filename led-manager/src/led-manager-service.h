@@ -93,6 +93,8 @@ class LedMgrService {
   void Stop();  //!< Stop the LED Manager service
 
  private:
+  const int default_pattern_priority = 1;  //< Default unless LED message has priority field
+ 
   typedef void (adk::led::LedMgrService::*handler)(const AdkMessage &command);
   // From Listener
   void HandleStartPattern(const AdkMessage &command);

@@ -41,6 +41,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <thread>
 #include <vector>
+#include <list>
+#include <mutex>
 
 // Wakelock name
 const std::string kWakelockName = "adk.led-manager";
@@ -78,24 +80,46 @@ class LedPattern {
   /** @fn LedPattern
    *  @brief Constructor for an LedPattern
    *  @param group Adds this pattern to the specified group
+   *  @param priority The priority of this pattern
    */
   explicit LedPattern(std::shared_ptr<AppFunctionInterface> group)
-      : group_(group) {}
+      : group_(group), pattern_replacement_(false)  {
+              thread_started_ = false; pattern_suspended_ = false; req_ = NO_REQ; freeable_ = false;}
   virtual ~LedPattern();
 
-  virtual void Start() = 0;  //!< Start the LED pattern
-  virtual void StartTarget(unsigned int target) {}  //!< Start the LED
+  virtual void Start(int /* priority */) = 0;  //!< Start the LED pattern
+  virtual void StartTarget(unsigned int /* target */, int /* priority */) { }  //!< Start the LED
                                       // pattern with target parameter
-  virtual void StartPercent(unsigned int percent) {}  //!< Start the LED
-                                      // pattern with percentage parameter
-  virtual void Stop() = 0;  //!< Stop the LED pattern from running
+  virtual void StartPercent(unsigned int /* percent */, int /* priority */ ) { }  //!< Start the LED
+  // pattern with percentage parameter
 
+  bool WasReplacing() { return pattern_replacement_; }
+  //!< Set the name of the pattern (for logging purposes)
+  void SetName(std::string name);
+  std::string GetName() { return name_;}
+  //!< Temporarily suspend the LED pattern
+  void Suspend();
+  //!< Resume the LED pattern; derived patterns must check for timeouts upon resume
+  void Resume();
   /** @fn group
    *  @brief Return the group to which this LED Pattern belongs
    */
   std::shared_ptr<AppFunctionInterface> group() const { return group_; }
 
+  void Stop(); //!< Stop just the specfied pattern; the next lowest priority pattern will continue after
+
+  void StopAll(); //!< Stop all patterns on the same Function Group
+  void EndThread(); //!< Wait for pattern thread to end
+  bool Running()  { return !freeable_; } //!<Check if a pattern is in the LED Manager control; if so, is must not be freed
+  bool CheckForCommands(std::chrono::milliseconds); //!< Derived classes must call this to see if
+  //! the animation needs to suspend etc. Supply a timeout.
+  //! true means that a command was recieved; the function sets the
+  //! base class's suspended or thread_stop flags depending on the recieved
+  //! command.
+
+  virtual int GetPriority() { return priority_; }
  protected:
+  enum PatternStateReq { NO_REQ, STOP_PATTERN, SUSPEND_PATTERN, RESUME_PATTERN};
   const int kUpdateRate = 50;  // milliseconds between LED pattern updates
   const int kUpdateRateReciprocal =
       (1000 / kUpdateRate);    // milliseconds between LED pattern updates
@@ -107,10 +131,71 @@ class LedPattern {
 
   const double kZeroRps = 0.0;
 
+  bool freeable_;    //! True if the pattern *not* currently in the LED
+                     //! manager's list and can be freed 
+
+  int priority_ = 0; //! Pattern priority, higher numbers are higher priority.
+                     //! Starting a pattern at the same priority as another
+                     //! pattern of the same priority will cause the existing
+                     //! pattern to stop running.
+                     //! Starting a pattern with a higher priority than the
+                     //! current pattern causes the existing pattern to be
+                     //! paused.
   std::shared_ptr<AppFunctionInterface> group_;  //!< Pointer to group which is
                                                  //! called by the pattern during
                                                  //! its transitions.
+  PatternStateReq req_;
+  std::mutex pattern_condition_var_mutex_;
+  std::condition_variable pattern_condition_var_;
+  virtual void ThreadFn() = 0;  //!< The thread for this LED pattern
+  bool thread_started_;  //!< Flag to say if pattern animation thread is running or not
+  bool pattern_suspended_;  //!< Flag set when animation is suspended
+  bool stop_thread_;  //!< Set if needed to quit animation thread
+  std::thread pattern_thread_;
+  PatternStateReq cmd_copy_;
+
+  void PreStart(int priority);  //! All derived classes must call this to set up the thread variables
+
+  std::string name_;
+  bool pattern_replacement_;
 };
+
+/**
+  * @class StaticLEDPattern
+  *
+  * @brief StaticLEDPattern sets all LEDs in the pattern group
+  *
+  *  It is configured from the configuration file with the following options:
+  *
+  * ui.led.static_pattern.\<Pattern Num>.on_rgb = RGB colour for the LEDs
+  *belongs to>\n
+  * ui.led.static_pattern.\<Pattern Num>.group = \<Functional group this pattern
+  *belongs to>\n
+  *
+  * If any of the configuration parameters are not given in the file then
+  * the pattern will not be defined. There are no defaults.
+  **/
+class StaticLEDPattern : public LedPattern {
+ public:
+  /** @fn StaticLEDPattern
+   *  @brief Creates a Static LED pattern
+   *  @param t_rgb specify the RGB value to set the LEDs to
+   *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
+   */
+
+    StaticLEDPattern(RGB t_rgb,
+                    std::shared_ptr<AppFunctionInterface> group);
+  ~StaticLEDPattern();
+
+  void Start(int priority);  //!< Start the LED pattern
+  void Stop();   //!< Stop the LED pattern (does nothing)
+
+ private:
+  RGB rgb_;
+  void ThreadFn() {};  //!< The thread for this LED pattern
+};
+
 
 /**
   * @class BasicLEDPattern
@@ -153,6 +238,7 @@ class BasicLEDPattern : public LedPattern {
    * restarts
    * @param t_on_rgb and t_off_rgb If used, will set an RGB LED to these colors
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
     BasicLEDPattern(unsigned int t_on, unsigned int t_off, unsigned int t_delay,
@@ -165,8 +251,9 @@ class BasicLEDPattern : public LedPattern {
                     std::shared_ptr<AppFunctionInterface> group);
   ~BasicLEDPattern();
 
-  void Start();  //!< Start the LED pattern
-  void Stop();   //!< Stop the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
+  void Suspend();
+  void Resume();
 
  private:
   enum BasicLEDPatternState { IS_IDLE, IS_ON, IS_OFF, IS_DELAYING };
@@ -181,14 +268,7 @@ class BasicLEDPattern : public LedPattern {
   int repeat_count_init_;  //!<  Number of repetitions in each loop
 
   BasicLEDPatternState current_state_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 /**
@@ -239,9 +319,10 @@ class PulseLEDPattern : public LedPattern {
    * value is treated as 0
    *  @param t_second_time Time to take to transition from the second back to
    * the first colour. Values < 50ms are treated as 50ms.
-   * @param t_repeat_count If 0 then repeat forever otherwise specifies the
+   *  @param t_repeat_count If 0 then repeat forever otherwise specifies the
    * number of pattern repeats.
-   * @param final_rgb If repeats is non-0, the final color of the LED group
+   *  @param final_rgb If repeats is non-0, the final color of the LED group
+   *  @param priority The priority of this pattern
    */
 
   PulseLEDPattern(RGB first_rgb, RGB second_rgb, unsigned int t_first_hold,
@@ -251,8 +332,7 @@ class PulseLEDPattern : public LedPattern {
                   std::shared_ptr<AppFunctionInterface> group);
   ~PulseLEDPattern();
 
-  void Start();  //!< Start the LED pattern
-  void Stop();   //!< Stop the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
 
  private:
   enum PulseLEDPatternState {
@@ -273,14 +353,7 @@ class PulseLEDPattern : public LedPattern {
   int repeat_count_;
 
   PulseLEDPatternState current_state_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 /**
@@ -333,6 +406,7 @@ class TrailLEDPattern : public LedPattern {
    *  @param repeat_count How many times to spin before stopping, 0 is infinite
    *  @param final_rgb If repeat_count is non 0, the final colour of the LEDs
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
   TrailLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb, float head_size,
@@ -341,8 +415,7 @@ class TrailLEDPattern : public LedPattern {
                   RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
   ~TrailLEDPattern();
 
-  void Start();  //!< Start the LED pattern
-  void Stop();   //!< Stop the LED pattern
+  void Start(int priority);  //!< Start the LED pattern
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -358,14 +431,7 @@ class TrailLEDPattern : public LedPattern {
   float head_size_;
   float body_size_;
   bool body_grows_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 /**
@@ -420,6 +486,7 @@ class DirectionLEDPattern : public LedPattern {
    *  @param offset_angle Apply an adjustment to the initial_angle parameter when Start() is called
    *  @param final_rgb If repeat_count is non 0, the final colour of the LEDs
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
   DirectionLEDPattern(RGB head_rgb, RGB body_rgb, RGB back_rgb,
@@ -429,10 +496,9 @@ class DirectionLEDPattern : public LedPattern {
                       std::shared_ptr<AppFunctionInterface> group);
   ~DirectionLEDPattern();
 
-  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
-  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
-  void Start() {}                           //!< Start the LED pattern, does nothing without target
-  void Stop();                              //!< Stop the LED pattern
+  void StartTarget(unsigned int initial_angle_, int priority) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_, int priority);  //!< Start the LED pattern
+  void Start(int priority) {}                           //!< Start the LED pattern, does nothing without target
 
  private:
   enum DirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
@@ -446,14 +512,7 @@ class DirectionLEDPattern : public LedPattern {
   float head_size_;
   float body_size_;
   bool body_grows_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 /**
@@ -516,10 +575,9 @@ class ReverseDirectionLEDPattern : public LedPattern {
                       std::shared_ptr<AppFunctionInterface> group);
   ~ReverseDirectionLEDPattern();
 
-  void StartTarget(unsigned int initial_angle_) { Start(initial_angle_);}  //!< Start the LED pattern with target direction
-  void Start(unsigned int initial_angle_);  //!< Start the LED pattern
-  void Start() {}                           //!< Start the LED pattern, does nothing without target
-  void Stop();                              //!< Stop the LED pattern
+  void StartTarget(unsigned int initial_angle_, int priority) { Start(initial_angle_, priority);}  //!< Start the LED pattern with target direction
+  void Start(unsigned int initial_angle_, int priority);  //!< Start the LED pattern
+  void Start(int priority) { }                           //!< Start the LED pattern, does nothing without target
 
  private:
   enum ReverseDirectionLEDPatternState { IS_HEAD, IS_BODY, IS_BACK };
@@ -532,14 +590,7 @@ class ReverseDirectionLEDPattern : public LedPattern {
   float rps_;
   float head_size_;
   float body_size_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 class PercentLEDPattern : public LedPattern {
@@ -555,18 +606,18 @@ class PercentLEDPattern : public LedPattern {
    *  @param t_timeout How many ms to hold the pattern for, 0 is infinite
    *  @param final_rgb If t_timeout is non 0, the final colour of the LEDs
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
-  PercentLEDPattern(RGB head_rgb, RGB body_rgb,
+   PercentLEDPattern(RGB head_rgb, RGB body_rgb,
                   unsigned int initial_angle,
                   int t_timeout, bool clockwise,
                   RGB final_rgb, std::shared_ptr<AppFunctionInterface> group);
   ~PercentLEDPattern();
 
-  void StartPercent(unsigned int percent_) { Start(percent_);}   //!< Start the Percent pattern
-  void Start(unsigned int percent_) ; //!< Start the LED pattern
-  void Start() {};  //!< Start the LED pattern, does nothing without percent
-  void Stop();   //!< Stop the LED pattern
+  void StartPercent(unsigned int percent_, int priority) { Start(percent_, priority);}   //!< Start the Percent pattern
+  void Start(unsigned int percent_, int priority) ; //!< Start the LED pattern
+  void Start(int priority) { };  //!< Start the LED pattern, does nothing without percent
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -581,14 +632,7 @@ class PercentLEDPattern : public LedPattern {
   bool clockwise_;
   float head_size_;
   float body_size_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 class WaveLEDPattern : public LedPattern {
@@ -603,6 +647,7 @@ class WaveLEDPattern : public LedPattern {
    *  @param initial_angle Angle 0 to 360 from where to start the trail
    *  @param timeout_ms Number of milliseconds to display the pattern for
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
     WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
@@ -611,8 +656,7 @@ class WaveLEDPattern : public LedPattern {
                   std::shared_ptr<AppFunctionInterface> group);
   ~WaveLEDPattern();
 
-  void Start() ; //!< Start the LED pattern
-  void Stop();   //!< Stop the LED pattern
+  void Start(int priority) ; //!< Start the LED pattern
 
  private:
   const int kUpdateRate = (50);  // milliseconds between LED pattern updates
@@ -625,14 +669,7 @@ class WaveLEDPattern : public LedPattern {
   int timeout_ms_;
   double rps_;
   double peak_spacing_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 
@@ -654,6 +691,7 @@ class QuadLEDPattern : public LedPattern {
    *  @param second_offset Degrees offset between the first and second stage of the animation
    *  @param repetitions Number of times to run the pattern
    *  @param group The group to which this LED pattern belongs
+   *  @param priority The priority of this pattern
    */
 
     QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
@@ -663,8 +701,7 @@ class QuadLEDPattern : public LedPattern {
                   std::shared_ptr<AppFunctionInterface> group);
   ~QuadLEDPattern();
 
-  void Start() ; //!< Start the LED pattern
-  void Stop();   //!< Stop the LED pattern
+  void Start(int priority) ; //!< Start the LED pattern
 
  private:
   const double kQuadReturnPoint = 0.25;
@@ -675,14 +712,7 @@ class QuadLEDPattern : public LedPattern {
   int second_offset_;
   double rps_;
   int repetitions_;
-
   void ThreadFn();  //!< The thread for this LED pattern
-  bool thread_started_;
-  std::thread pattern_thread_;
-  volatile bool stop_thread_;  //!< Setting stop_thread to true will cause the
-                               //! ThreadFn to exit gracefully
-  std::mutex pattern_condition_var_mutex_;
-  std::condition_variable pattern_condition_var_;
 };
 
 /**
@@ -698,17 +728,23 @@ class QuadLEDPattern : public LedPattern {
 
 class AppFunctionInterface {
  public:
-  explicit AppFunctionInterface(std::shared_ptr<LedGroup> led_group)
-      : current_pattern_(nullptr), ledgroup_(led_group) {}
+  explicit AppFunctionInterface(std::shared_ptr<LedGroup> led_group);
   virtual ~AppFunctionInterface();
-  void StartPattern(LedPattern *);  //!< Start the LED pattern on this Group
-  void StopPattern(LedPattern *);   //!< Stop the given LED pattern, or any
+  bool StartPattern(LedPattern *);  //!< Start the LED pattern on this Group
+  void StopAllPatterns(LedPattern *);   //!< Stop all LED patterns on the group
+  void PatternStopped(LedPattern *);
                                     //! others in its group, from running
   std::shared_ptr<LedGroup> GetLedGroup() const { return ledgroup_; }
 
  private:
-  LedPattern *current_pattern_;
+  bool dont_resume_; //!< Flag used to determine if other patterns should be resumed when one has stopped
+  std::list<LedPattern*> pattern_list_; //!< List of patterns, 1 per priority level
   std::shared_ptr<LedGroup> ledgroup_;
+  std::mutex StoppingPatternQMutex_;
+  std::queue<LedPattern*> FnMsgQ; //!< Used to notify AppFunctionInterface when Pattern has stopped
+  std::thread HelperThread_;  //!< Used to manage LED pattern stopping
+  void Helper();
+  void StartNextPattern(); //!< Called when one pattern informs us that it has finished and we confirm its thread is dead
 };
 
 }  // namespace led

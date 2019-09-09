@@ -44,7 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 namespace adk {
@@ -126,7 +126,7 @@ bool Led::Set(bool enable) {
   // open gpio_ sysfs file
   std::ofstream setvalgpio(setval_str.c_str(), std::ofstream::out);
 
-  if (!setvalgpio.is_open() < 0) {
+  if (!setvalgpio.is_open()) {
     ADK_LOG_INFO("Could not Set GPIO %s", setval_str.c_str());
     return false;
   }

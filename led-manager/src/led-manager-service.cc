@@ -43,7 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
+#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
 using adk::led::LedMgrService;
@@ -83,29 +83,16 @@ LedMgrService::LedMgrService() : priv_(new LedManager()) {
   }
 }
 
-// Helper function to get a given key's value if it exists
-static bool
-FindValueForKey(std::string key, int *value,
-                const ipc::Emitter::AdkMessageSignalPayload &command) {
-  auto payload_map = std::get<2>(command);
-
-  if (payload_map.find(key) == payload_map.end()) {
-    return false;
-  } else {
-    std::string payload(payload_map.find(key)->second.as<std::string>());
-
-    int val(std::stoi(payload));
-
-    *value = val;
-  }
-  return true;
-}
-
 void LedMgrService::HandleStartPattern(const AdkMessage& command) {
   if (command.led_start_pattern().has_pattern()) {
-          int pattern = command.led_start_pattern().pattern();
+    int pattern = command.led_start_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
-      priv_->led_config_->GetPattern(pattern).Start();
+      int priority = default_pattern_priority;
+      if (command.led_start_pattern().has_priority()) {
+        priority = command.led_start_pattern().priority();
+      }
+      ADK_LOG_INFO("Start pattern %d Priority %d", pattern, priority);
+      priv_->led_config_->GetPattern(pattern).Start(priority);
     } else {
       ADK_LOG_INFO("Start pattern %d out of bounds", pattern);
     }
@@ -118,7 +105,7 @@ void LedMgrService::HandleStopPattern(const AdkMessage& command) {
   if (command.led_stop_pattern().has_pattern()) {
     int pattern = command.led_stop_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
-      priv_->led_config_->GetPattern(pattern).Stop();
+      priv_->led_config_->GetPattern(pattern).StopAll();  // Stop all associated patterns
     } else {
       ADK_LOG_INFO("Stop pattern %d out of bounds", pattern);
     }
@@ -141,9 +128,7 @@ bool LedMgrService::Start() {
         // Private implementation of the LedMgrService event handler to
         // process command signal
         auto iter = led_messages_.find(command.adk_msg_case());
-      //  std::cout << "Find " << command.adk_msg_case() << std::endl;
         if (iter != led_messages_.end()) {
-        //  std::cout << "Should call a fn here %x" << reinterpret_cast<void*>(this->*iter->second) << std::endl;
           (this->*iter->second)(command);
         }
         system_wake_lock_toggle(false, kWakelockMessage, 0);
@@ -157,6 +142,10 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
     direction = command.led_reverse_direction_pattern().direction();
     pattern = command.led_reverse_direction_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
+      int priority = default_pattern_priority;
+      if (command.led_reverse_direction_pattern().has_priority()) {
+        priority = command.led_reverse_direction_pattern().priority();
+      }
       if (direction == 0 ) {  // used cached direction if necessary
         // Get Group ptr from LedPattern
         std::shared_ptr<AppFunctionInterface> g = priv_->led_config_->GetPattern(pattern).group();
@@ -170,7 +159,7 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
           ADK_LOG_INFO("No cached direction value found for reverse direction");
         }
       }
-      priv_->led_config_->GetPattern(pattern).StartTarget(direction);
+      priv_->led_config_->GetPattern(pattern).StartTarget(direction, priority);
     } else {
     ADK_LOG_INFO("Start reverse direction pattern %d out of bounds", pattern);
     }
@@ -196,8 +185,11 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
       ADK_LOG_INFO("Cache the direction for this group, dir %d", direction);
       doa_indication_map_t.emplace(std::make_pair(g, direction));
     }
-
-    priv_->led_config_->GetPattern(pattern).StartTarget(direction);
+      int priority = default_pattern_priority;
+      if (command.led_indicate_direction_pattern().has_priority()) {
+        priority = command.led_indicate_direction_pattern().priority();
+      }
+    priv_->led_config_->GetPattern(pattern).StartTarget(direction, priority);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
@@ -210,8 +202,12 @@ void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
       ADK_LOG_INFO("Main got percent pattern %d", percent);
   pattern = command.led_indicate_percent_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
-    priv_->led_config_->GetPattern(pattern).StartPercent(percent);
-      ADK_LOG_INFO("Main called percent pattern %d, now returning", percent);
+    int priority = default_pattern_priority;
+    if (command.led_indicate_percent_pattern().has_priority()) {
+      priority = command.led_indicate_percent_pattern().priority();
+      ADK_LOG_INFO("Main got percent pattern %d pri %d", percent, priority);
+    }
+    priv_->led_config_->GetPattern(pattern).StartPercent(percent, priority);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
@@ -257,10 +253,10 @@ int main(void) {
   LedMgrService led_manager;
 
   // Launch a ADK connection for this service
-  if (led_manager.Start()) {
-  bool success;
+  bool success = true;
+  if ((success = led_manager.Start())) {
   // Main loop waiting for signals
-  bool waiting_for_signals = true;
+    bool waiting_for_signals = true;
     while (waiting_for_signals) {
       // Block until a signal arrives
       int signal_number;
@@ -292,5 +288,5 @@ int main(void) {
   }
   led_manager.Stop();
   RemoveAllWakelocks();
-  return EXIT_SUCCESS;
+  return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

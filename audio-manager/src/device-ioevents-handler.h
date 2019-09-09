@@ -39,27 +39,129 @@
 
 #include <list>
 #ifdef HAVE_SYSTEMD
-#    include <systemdq/sd-bus.h>
+#    include <systemd/sd-bus.h>
 #endif
 #include "audio-manager.h"
+
+static constexpr const char kZonesCount[] = "audio.manager.zones_cnt";
+static constexpr const char kZone[] = "audio.manager.zone";
+static constexpr const char kZoneName[] = ".zone_name";
+static constexpr const char kZoneIntraI2S[] = ".intra_i2s";
+static constexpr const char kZoneIntraI2SChCnt[] = ".intra_i2s_ch_cnt";
+static constexpr const char kZoneIntraI2SChList[] = ".intra_i2s_ch_list";
+static constexpr const char kProfilesCnt[] = ".profiles_cnt";
+static constexpr const char kActiveProfileId[] = ".active_profile_id";
+static constexpr const char kProfile[] = ".profile";
+static constexpr const char kProfileName[] = ".profile_name";
+static constexpr const char kChCnt[] = ".ch_cnt";
+static constexpr const char kChList[] = ".ch_list";
+static constexpr const char kUserConfigCnt[] = ".user_configs_cnt";
+static constexpr const char kActiveUserConfigId[] = ".active_user_config_id";
+static constexpr const char kUserConfig[] = ".user_config_";
+static constexpr const char kUserConfigName[] = ".user_name";
 
 using adk::msg::AdkMessage;
 
 class DeviceController;
+class IOEventsHandler;
+struct Zones;
+struct ZoneConfig;
+
+struct ChannelConfigInfo {
+    uint16_t count;
+    std::string name;
+    std::vector<std::string> channelList;
+    ChannelConfigInfo()
+        : count(2) {
+    }
+    ~ChannelConfigInfo() {
+    }
+};
+
+struct ProfileConfig {
+    ZoneConfig *parent;
+    std::string userName;
+    uint16_t userConfigCount;
+    uint16_t activeUserConfigId;
+    std::map<uint16_t, ChannelConfigInfo *> userConfigs;  // UserConfig ID and its Configuration with ID's starting from 0 which is default profile configuration.
+    ProfileConfig(ZoneConfig *p)
+        : parent(p), userConfigCount(0), activeUserConfigId(0) {}
+    ~ProfileConfig() {
+        for (auto it = userConfigs.begin(); it != userConfigs.end(); it++) {
+            delete (it->second);
+        }
+        userConfigs.clear();
+        parent = nullptr;
+    }
+};
+
+struct ZoneConfig {
+    Zones *parent;
+    std::string userName;
+    uint16_t zoneId;
+    bool isIntraI2SZone;
+    uint16_t intraI2SZoneChannelCount;
+    std::vector<std::string> intraI2SZoneChannelList;
+    uint16_t profileCount;
+    uint16_t activeProfileId;
+    std::map<uint16_t, ProfileConfig *> profiles;  // Profile ID and its Configuration with ID's starting from 1.
+    ZoneConfig(Zones *p)
+        : parent(p), isIntraI2SZone(false), intraI2SZoneChannelCount(0), profileCount(1), activeProfileId(1) {}
+    ~ZoneConfig() {
+        for (auto it = profiles.begin(); it != profiles.end(); it++) {
+            delete (it->second);
+        }
+        profiles.clear();
+        parent = nullptr;
+    }
+};
+
+struct Zones {
+    IOEventsHandler *io_evnt;
+    uint16_t zoneCount;
+    std::map<uint16_t, ZoneConfig *> zoneList;  // Zone ID and its Configuration with ID's starting from 1.
+    Zones(IOEventsHandler *p)
+        : io_evnt(p), zoneCount(1) {}
+    ~Zones() {
+        for (auto it = zoneList.begin(); it != zoneList.end(); it++) {
+            delete (it->second);
+        }
+        zoneList.clear();
+        io_evnt = nullptr;
+    }
+};
 
 class IOEventsHandler {
  public:
     IOEventsHandler(adk::audiomanager::IAudioManager &, DeviceController &device_controller);
     ~IOEventsHandler();
     void Init();
+    void Deinit();
     void AddIPCListeners();
 
     void SourceUpdated();
     void SinksUpdated();
+    bool RegisterZonesObject();
+    bool RegisterZoneConfigObject(uint16_t zone_id);
+    void RegisterProfileConfigObject(uint16_t zone_id);
+    void UpdateProfileConfig(uint16_t zone_id);
+    void UpdateUserConfig(uint16_t zone_id);
+    void LoadZoneConfig();
+    ChannelConfigInfo *GetActiveProfileConfiguration(uint16_t zone_id);
+    ChannelConfigInfo *GetActiveUserConfiguration(uint16_t zone_id);
+    uint16_t GetZoneCount();
+    bool IsIntraI2SZone(uint16_t zone_id);
+    uint16_t GetIntraI2SZoneChannelCount(uint16_t zone_id);
+    std::vector<std::string> GetIntraI2SZoneChannelList(uint16_t zone_id);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     DeviceController &device_controller_;
+
+    //Zone and Channel Configuration private data
+    Zones *zone_controller;
+    std::string zone_obj_path;
+    std::string profile_obj_path;
 
 #ifdef HAVE_SYSTEMD
     sd_bus *dbus_conn_;

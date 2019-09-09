@@ -68,6 +68,27 @@ namespace adk {
 namespace connectivity {
 namespace wifi {
 
+// Wi-Fi interfaces for various modes
+// TBD: this might change when we support dual radio
+
+// STA mode is always over wlan0 interface
+const char *kStaInterface          = "wlan0";
+
+// Scan is always over wlan0 interface
+const char *kScanInterface         = "wlan0";
+
+// Onboard Soft-AP is always over wlan1 interface
+const char *kOnboardAPInterface    = "wlan1";
+
+// MLAN Soft-AP is over wlan1 interface if HomeSta is also active
+const char *kMlanAPWithHomeStaInterface    = "wlan1";
+
+// MLAN Soft-AP is over wlan0 interface if HomeSta is not active
+const char *kMlanAPWithoutHomeStaInterface = "wlan0";
+
+// Ethernet interface
+const char *kEthernetInterface = "eth0";
+
 //  Wi-Fi Control service
 WiFiControl::WiFiControl(
     AdkMessageService *connectivity_manager,
@@ -87,8 +108,6 @@ WiFiControl::~WiFiControl() {
 }
 
 bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> &state_machine) {
-  bool wifi_enabled;
-  bool onboarded;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Init()");
 
@@ -212,12 +231,12 @@ void WiFiControl::Private::InitStates() {
     ADK_LOG_DEBUG("Wi-Fi-Control::InitStates():Wi-Fi enabled");
 
     //  Wi-Fi is enabled in configuration, so enable during init
-    state_machine_->process_event(adk::connectivity::nsm::WiFiEnableEvent());
+    state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiEnableEventID);
 
   } else {
     //  Wi-Fi was disabled before, so keep it disabled during init
     ADK_LOG_DEBUG("Wi-Fi-Control::InitStates():WiFi disabled");
-    state_machine_->process_event(adk::connectivity::nsm::WiFiDisableEvent());
+    state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisableEventID);
   }
 }
 
@@ -251,106 +270,65 @@ void WiFiControl::Private::ControlRXThread() {
     switch (received_command_.command) {
 
       // Exit command from connectivity manager (internal)
-      case CONNECTIVITY_MANAGER_EXIT_CMD:
-      {
+      case CONNECTIVITY_MANAGER_EXIT_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Exit command");
         running = false;
+        break;
       }
-      break;
 
       //  Enable Wi-Fi
-      case CONNECTIVITY_WIFI_ENABLE_CMD:
-      {
+      case CONNECTIVITY_WIFI_ENABLE_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi enable command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiEnableEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiEnableEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Disable Wi-Fi
-      case CONNECTIVITY_WIFI_DISABLE_CMD:
-      {
+      case CONNECTIVITY_WIFI_DISABLE_CMD:  {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi disable command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiDisableEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisableEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi onboarding
-      case CONNECTIVITY_WIFI_ONBOARD_CMD:
-      {
+      case CONNECTIVITY_WIFI_ONBOARD_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboard command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiOnboardEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiOnboardEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi scan
-      case CONNECTIVITY_WIFI_SCAN_CMD:
-      {
+      case CONNECTIVITY_WIFI_SCAN_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi scan command");
-
-        // Wi-Fi scan event need not be passed to NSM, so handle it here itself
-
-        const char *scan_interface = "wlan0";
-        std::vector<ScanInfo> in_scan_list;
-
-        bool wifi_enabled;
-
-        if (!GetEnableState(&wifi_enabled)) {
-          ADK_LOG_ERROR("Wi-Fi-Control::wifi_enabled read failed");
-          SendScanResults(false, in_scan_list);
-          return;
-        }
-
-        //  Should allow scan only if Wi-Fi is enabled
-        if (!wifi_enabled) {
-          SendScanResults(false, in_scan_list);
-          return;
-        }
-
-        ADK_LOG_DEBUG("Wi-Fi-Control::Perform Wi-Fi scan");
-
-        //  Perform Wi-Fi scan
-        if (!performWiFiScan(scan_interface, &in_scan_list)) {
-          ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi scan failed");
-          SendScanResults(false, in_scan_list);
-          return;
-        }
-
-        ADK_LOG_DEBUG("Wi-Fi control::Wi-Fi scan successful");
-        printWiFiScanlist(in_scan_list);
-
-        SendScanResults(true, in_scan_list);
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiScanEventID);
+        break;
       }
-      break;
 
       //  Wi-Fi STA connect
-      case CONNECTIVITY_WIFI_CONNECT_CMD:
-      {
+      case CONNECTIVITY_WIFI_CONNECT_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi connect command");
-
-        state_machine_->process_event(adk::connectivity::nsm::WiFiConnectEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectEventID);
+        break;
       }
-      break;
 
       //  Wi-Fi complete onboarding
-      case CONNECTIVITY_WIFI_COMPLETE_ONBOARDING:
-      {
+      case CONNECTIVITY_WIFI_COMPLETE_ONBOARDING:  {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi complete onboarding command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiCompleteOnboardingEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiCompleteOnboardingEventID);
+        break;
       }
-      break;
 
       // Wi-Fi STA connected event from QCMAP
-      case CONNECTIVITY_WIFI_EVENT_STA_CONNECTED:
-      {
+      case CONNECTIVITY_WIFI_EVENT_STA_CONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi connected QCMAP indication");
 
         // Send the connected indication to ADK-IPC bus for other ADK managers
@@ -363,16 +341,15 @@ void WiFiControl::Private::ControlRXThread() {
         //  Reset timer waiting for connection response
         ResetControlTimer();
 
-        state_machine_->process_event(adk::connectivity::nsm::WiFiConnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       // Wi-Fi STA Disconnected event from QCMAP
-      case CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED:
-      {
+      case CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi disconnected QCMAP indication");
 
         // Send the disconnected indication to ADK-IPC bus for other ADK managers/upper layers (IoTivity/AllPlay)
@@ -383,38 +360,35 @@ void WiFiControl::Private::ControlRXThread() {
         sta_connected_ = false;
 
         // NSM is not currently processing Wi-Fi disconnected event
-        // state_machine_->process_event(adk::connectivity::nsm::WiFiDisconnectedEvent());
+        // state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiDisconnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi MLAN Onboarding start
-      case CONNECTIVITY_WIFI_MLAN_ONBOARDING_START:
-      {
+      case CONNECTIVITY_WIFI_MLAN_ONBOARDING_START: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboarding start command");
-         state_machine_->process_event(adk::connectivity::nsm::WiFiMlanOnboardingStartEvent());
+         state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanOnboardingStartEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi MLAN start lead (MLAN AP enable)
-      case CONNECTIVITY_WIFI_MLAN_START_LEAD:
-      {
+      case CONNECTIVITY_WIFI_MLAN_START_LEAD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN start lead command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStartLeadEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStartLeadEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi get MLAN AP credentials
-      case CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS:
-      {
+      case CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN get credentials command");
 
         std::string ssid;
@@ -428,85 +402,79 @@ void WiFiControl::Private::ControlRXThread() {
           ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP credentials failed");
           SendMlanAPGetCredentialsStatus(false, "", "");
         }
+        break;
       }
-      break;
 
       //  Wi-Fi MLAN start slave
-      case CONNECTIVITY_WIFI_MLAN_START_SLAVE:
-      {
+      case CONNECTIVITY_WIFI_MLAN_START_SLAVE: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN start slave command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStartSlaveEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStartSlaveEventID);
+        break;
       }
-      break;
 
       //  Wi-Fi MLAN stop
-      case CONNECTIVITY_WIFI_MLAN_STOP:
-      {
+      case CONNECTIVITY_WIFI_MLAN_STOP: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN stop command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanStopEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanStopEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       //  Wi-Fi MLAN Onboarding stop
-      case CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP:
-      {
+      case CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi MLAN onboarding stop command");
-        state_machine_->process_event(adk::connectivity::nsm::WiFiMlanOnboardingStopEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiMlanOnboardingStopEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       // Ethernet Connected event from QCMAP
-      case CONNECTIVITY_ETHERNET_CONNECTED:
-      {
+      case CONNECTIVITY_ETHERNET_CONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::Ethernet connected event");
         SendEthernetConnected();
 
         // Set the Ethernet connected state
         ethernet_connected_= true;
 
-        state_machine_->process_event(adk::connectivity::nsm::EthernetConnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMEthernetConnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       // Ethernet Disconnected event from QCMAP
-      case CONNECTIVITY_ETHERNET_DISCONNECTED:
-      {
+      case CONNECTIVITY_ETHERNET_DISCONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::Ethernet disconnected event");
         SendEthernetDisconnected();
 
         // Reset the Ethernet state state
         ethernet_connected_= false;
 
-        state_machine_->process_event(adk::connectivity::nsm::EthernetDisconnectedEvent());
+        state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMEthernetDisconnectedEventID);
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       // Get connectivity network info
-      case CONNECTIVITY_GET_NETWORK_INFO_CMD:
-      {
+      case CONNECTIVITY_GET_NETWORK_INFO_CMD: {
         ADK_LOG_DEBUG("Wi-Fi-Control::Get network info command");
 
         // Send the current network info
         SendNetworkInfo();
+        break;
       }
-      break;
 
       default: {
         ADK_LOG_ERROR("Wi-Fi-Control::Command not yet supported: %d",
                       received_command_.command);
-      break;
+        break;
       }
     }
   }
@@ -524,8 +492,26 @@ void WiFiControl::Disable() {
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::disable failed");
     data_->SendDisableStatus(false);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
+}
+
+// Scan for neighbouring APs
+void WiFiControl::Scan() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::Scan()");
+  const char *scan_interface = kScanInterface;
+  std::vector<ScanInfo> in_scan_list;
+
+  //  Perform Wi-Fi scan
+  if (!performWiFiScan(scan_interface, &in_scan_list)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi scan failed");
+    data_->SendScanResults(false, in_scan_list);
+    return;
+  }
+
+  ADK_LOG_DEBUG("Wi-Fi control::Wi-Fi scan successful");
+  printWiFiScanlist(in_scan_list);
+
+  data_->SendScanResults(true, in_scan_list);
 }
 
 // Enable Wi-Fi in onboarding mode
@@ -539,11 +525,8 @@ void WiFiControl::EnableInOnboardMode() {
     //  Send the response
     data_->SendOnboardingStatus(true);
 
-    // Send the network info when starting to onboard
-    data_->SendNetworkInfo();
   } else {
     data_->SendOnboardingStatus(false);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -602,7 +585,9 @@ void WiFiControl::EnableInMlanApMode() {
 
   if (!data_->PerformSetMlanApMode()) {
     ADK_LOG_ERROR("Wi-Fi-Control::EnableInMlanApMode() failed");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
+
+    // Send failed indications in ADK-IPC bus
+    data_->SendMlanStartLeadStatus(false, "" , "");
   }
 }
 
@@ -612,7 +597,9 @@ void WiFiControl::EnableInHomeStaMlanApMode() {
 
   if (!data_->PerformSetHomeStaMlanApMode()) {
     ADK_LOG_ERROR("Wi-Fi-Control::EnableInHomeStaMlanApMode() failed");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
+
+    // Send failed indications in ADK-IPC bus
+    data_->SendMlanStartLeadStatus(false, "", "");
   }
 }
 
@@ -622,7 +609,6 @@ void WiFiControl::EnableInHomeStaMode() {
 
   if (!data_->PerformSetHomeStaMode()) {
     ADK_LOG_ERROR("Wi-Fi-Control::PerformSetHomeStaMode() failed");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -634,8 +620,20 @@ void WiFiControl::Stop() {
   // the Wi-Fi still kept enabled, so disable the Wi-Fi for now
   if (!data_->PerformDisable()) {
     ADK_LOG_ERROR("Wi-Fi-Control::stopping/disabling Wi-Fi failed");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
+    data_->SendDisableStatus(false);
   }
+}
+
+// Set the enable bit in configuration
+void WiFiControl::SetEnableInConfig() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::SetEnableInConfig()");
+
+  if (!data_->SetEnableState(true)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::setting Wi-Fi enable config failed");
+    return;
+  }
+
+  data_->SendEnableStatus(true);
 }
 
 //  Enable Wi-Fi in MLAN Slave mode for connecting to MLAN AP
@@ -644,7 +642,7 @@ void WiFiControl::EnableInMlanStaMode() {
 
   if (!data_->PerformSetMlanSlaveMode()) {
     ADK_LOG_ERROR("Wi-Fi-Control::starting re-connect to MLAN AP failed");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
+    data_->SendMlanStartSlaveStatus(false, "");
   }
 }
 
@@ -661,7 +659,6 @@ void WiFiControl::StartMlanOnboarding() {
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no SSID");
     data_->SendMlanStartOnboardingStatus(false, ssid);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
     return;
   }
 
@@ -672,7 +669,6 @@ void WiFiControl::StartMlanOnboarding() {
   //  Wait for connection with the input AP
   if (!data_->StaConnect(ssid, passphrase, false)) {
     data_->SendMlanStartOnboardingStatus(false, ssid);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -685,6 +681,17 @@ void WiFiControl::SendMlanOnboardingStatus() {
 
   data_->SendMlanStartOnboardingStatus(true, ssid);
 }
+
+// Send the current Wi-Fi Enabled status
+void WiFiControl::SendEnabledStatus(bool enabled) {
+  data_->SendEnableStatus(enabled);
+}
+
+// Send the current Wi-Fi Disabled status
+void WiFiControl::SendDisabledStatus(bool disabled) {
+  data_->SendDisableStatus(disabled);
+}
+
 
 //  Wi-Fi Stop MLAN Onboarding
 void WiFiControl::StopMlanOnboarding() {
@@ -707,7 +714,6 @@ void WiFiControl::StartMlanSlave() {
   } else {
     // We cannot proceed with the MLAN connection if there's no input SSID!
     data_->SendMlanStartSlaveStatus(false, ssid);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
     return;
   }
 
@@ -727,7 +733,6 @@ void WiFiControl::StartMlanSlave() {
   if (!data_->PerformSetMlanSlaveMode()) {
     ADK_LOG_ERROR("Wi-Fi-Control::starting connect to MLAN AP failed");
     data_->SendMlanStartSlaveStatus(false, ssid);
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -744,7 +749,6 @@ void WiFiControl::StartHomeStaMlanLead() {
     data_->SetMlanState(MLAN_LEAD);
   } else {
     data_->SendMlanStartLeadStatus(false, "", "");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -761,7 +765,6 @@ void WiFiControl::StartMlanLead() {
     data_->SetMlanState(MLAN_LEAD);
   } else {
     data_->SendMlanStartLeadStatus(false, "", "");
-    data_->state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
   }
 }
 
@@ -814,6 +817,80 @@ void WiFiControl::ResetMlanState() {
   data_->SetMlanState(MLAN_NOT_ACTIVE);
 }
 
+//  Send network info
+void WiFiControl::SendNetworkInfo() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendNetworkInfo()");
+
+  data_->SendNetworkInfo();
+}
+
+// Send unhandled ADK-IPC message
+void WiFiControl::SendErrorMessage(int unhandled_event) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendErrorMessage() for unhandled event:%d", unhandled_event);
+
+  // Send ADK-IPC message responses (with status = fail) for the following unhandled events
+  switch(unhandled_event) {
+    case adk::connectivity::nsm::kNSMWiFiEnableEventID: {
+      data_->SendEnableStatus(false);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiDisableEventID: {
+      data_->SendDisableStatus(false);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiScanEventID: {
+      std::vector<ScanInfo> in_scan_list;
+      data_->SendScanResults(false, in_scan_list);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiConnectEventID: {
+      data_->SendConnectStatus(false, "");
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiOnboardEventID: {
+      data_->SendOnboardingStatus(false);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiMlanOnboardingStartEventID: {
+      data_->SendMlanStartOnboardingStatus(false, "");
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiMlanOnboardingStopEventID: {
+      data_->SendMlanStopOnboardingStatus(false);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiMlanStartLeadEventID: {
+      data_->SendMlanStartLeadStatus(false, "", "");
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiMlanStopEventID: {
+      data_->SendMlanStopStatus(false);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiMlanStartSlaveEventID: {
+      data_->SendMlanStartSlaveStatus(false, "");
+      break;
+    }
+
+    default: {
+      ADK_LOG_INFO("Wi-Fi-Control::no ADK-IPC message sent for the unhandled event:%d", unhandled_event);
+      break;
+    }
+
+  }
+
+}
+
+
 // Return Wi-Fi enabled state
 bool WiFiControl::IsEnabled() {
   return data_->Enabled();
@@ -839,6 +916,11 @@ bool WiFiControl::IsEthernetUp() {
   return (data_->ethernet_connected_);
 }
 
+// Get Wi-Fi STA mode connection satus
+bool WiFiControl::IsWiFiStaConnected() {
+  return (data_->sta_connected_);
+}
+
 // Perform Wi-Fi disable
 bool WiFiControl::Private::PerformDisable() {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisable()");
@@ -848,7 +930,12 @@ bool WiFiControl::Private::PerformDisable() {
 
   if (!qcmap_control_->enableWlan(false)) {
     ADK_LOG_ERROR("Wi-Fi-Control::disable failed");
-    return false;
+
+    // Try again once more
+    if (!qcmap_control_->enableWlan(false)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::disable retry failed");
+      return false;
+    }
   }
   ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi disabled");
   return true;
@@ -857,6 +944,9 @@ bool WiFiControl::Private::PerformDisable() {
 //  Start Wi-Fi onboarding
 bool WiFiControl::Private::PerformOnboarding() {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformOnboarding()");
+
+  //  Reset NSM timers
+  ResetControlTimer();
 
   //  Set Onboard AP + STA configuration
   if (UpdateOnboardAPConfig(true)) {
@@ -889,6 +979,12 @@ bool WiFiControl::Private::PerformOnboarding() {
     return false;
   }
 
+  // Update country code for the Onboard AP
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for onboard AP");
+    return false;
+  }
+
   return true;
 }
 
@@ -899,11 +995,14 @@ void WiFiControl::Private::OnboardingCompleteTimeout() {
 
   // Didn't receive a complete onboarding message from peer device,
   // so send a complete onboarding complete message to self on timeout
-  // to compete the onboarding process.
-  ConnectivityCommand connectivity_command;
+  // to compete the onboarding process if the STA mode is still connected.
 
-  connectivity_command.command = CONNECTIVITY_WIFI_COMPLETE_ONBOARDING;
-  connectivity_queue->add(connectivity_command);
+  if (sta_connected_) {
+    ConnectivityCommand connectivity_command;
+
+    connectivity_command.command = CONNECTIVITY_WIFI_COMPLETE_ONBOARDING;
+    connectivity_queue->add(connectivity_command);
+  }
 }
 
 //  Wi-Fi start timer waiting for onboarding completion
@@ -985,12 +1084,17 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
   }
 
   // Set the MLAN AP Tx power
-
   // MLAN AP would be in wlan1 interface if both STA+AP modes are enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
-  if (!UpdateMlanAPTxPower("wlan1" )) {
+  if (!UpdateMlanAPTxPower(kMlanAPWithHomeStaInterface)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
+    return false;
+  }
+
+  // Update country code for the MLAN AP
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiMlanAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for MLAN AP");
     return false;
   }
 
@@ -1036,14 +1140,20 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
   }
 
   // Set the MLAN AP Tx power
-
   // MLAN AP would be in wlan0 interface if only AP mode is enabled
   // TODO: the interface will be read from ADK database file or from a QCMAP API
   // when we add dual radio support
-  if (!UpdateMlanAPTxPower("wlan0")) {
+  if (!UpdateMlanAPTxPower(kMlanAPWithoutHomeStaInterface)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Set MLAN AP Tx power fail");
     return false;
   }
+
+  // Update country code for the MLAN AP
+  // TODO: the wpa_cli currently fails if the STA mode is not active
+  if (!UpdateCountryCode(adk::Connectivity::keys::wifi::kWiFiMlanAPCountryCode)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for MLAN AP");
+  }
+
   return true;
 }
 
@@ -1248,6 +1358,34 @@ bool WiFiControl::Private::GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time) {
   }
   return true;
 }
+
+// Update country code in Wi-Fi driver
+bool WiFiControl::Private::UpdateCountryCode(const char *config_key) {
+  std::string cmd;
+  std::string key_value;
+
+  assert(config_key != nullptr);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateCountryCode() with key:%s", config_key);
+
+  //  Read the key value for the input key
+  if (!connectivity_wifi_config_->Read(&key_value, config_key)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Failed to read key:%s", config_key );
+    return false;
+  }
+
+  // Update country code using wpa_cli driver interface
+  cmd = "wpa_cli";
+  cmd += " DRIVER COUNTRY";
+  cmd += " " + key_value;
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+    return false;
+  }
+
+  return true;
+}
+
 
 bool WiFiControl::Private::UpdateOnboardAPConfig(const bool sta_enabled) {
   std::string onboard_key_value;
@@ -2250,23 +2388,31 @@ void WiFiControl::Private::SendNetworkInfo() {
   AdkMessage send_message;
   std::string conn_interface;
 
+  // Get the current NSM state
+  adk::connectivity::nsm::NetworkState nsm_state = state_machine_->GetCurrentState();
+
   auto msg = send_message.mutable_connectivity_network_info();
   auto home_connection = msg->mutable_home_connection();
   auto mlan_connection = msg->mutable_mlan_connection();
+  auto onboarding = msg->mutable_onboarding();
   auto bridge = msg->mutable_bridge();
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending network info");
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending network info for NSM state:%d", nsm_state);
 
   //  Creation of mutable object initializes the AdkMessage obejct
   if (send_message.IsInitialized()) {
     //  Set the home connection parameters
     if(home_connection->IsInitialized()) {
       // Get Ethernet parameters if connected
-      if (ethernet_connected_) {
+
+      // Etherent connectivity is only allowed with the home-router
+      if (ethernet_connected_ ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome_WiFiMlanAp ) {
         home_connection->set_connectivity("ethernet");
 
         // Ethernet is always on "eth0" interface
-        conn_interface = "eth0";
+        conn_interface = kEthernetInterface;
         home_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2274,14 +2420,14 @@ void WiFiControl::Private::SendNetworkInfo() {
 
         //  Set MAC address
         home_connection->set_mac_address(GetMacAddress(conn_interface));
-      } else if (sta_connected_ && !MlanSlaveEnabled() && Enabled()) {
-
-        // Home-STA connection is only when STA is connected but not when
-        // MLAN STA is not enabled
+      } else if (sta_connected_ && (
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding ||
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta ||
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp)) {
         home_connection->set_connectivity("wifi");
 
         // STA mode connection is always on "wlan0" interface
-        conn_interface = "wlan0";
+        conn_interface = kStaInterface;
         home_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2312,19 +2458,19 @@ void WiFiControl::Private::SendNetworkInfo() {
 
     //  Set the MLAN connection parameters
     if(mlan_connection->IsInitialized()) {
-      if (MlanLeadEnabled() && Enabled()) {
+      if (nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp ||
+          nsm_state == adk::connectivity::nsm::kNSMEthernetHome_WiFiMlanAp ||
+          nsm_state == adk::connectivity::nsm::kNSMWiFiMlanAp ) {
         // MLAN AP is always over wifi
         mlan_connection->set_connectivity("wifi");
         mlan_connection->set_mode("AP");
 
-        // The MLAN AP will be over "wlan0" interface if ethernet is connected or
-        // if not yet onboarded (STA mode connected to home-AP).
-
+        // The MLAN AP will be over "wlan1" interface if connected to home network over Wi-Fi
         // TODO: this might change when we have the dual radio support
-        if (ethernet_connected_ || !Onboarded()) {
-          conn_interface = "wlan0";
+        if (nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp) {
+          conn_interface = kMlanAPWithHomeStaInterface;
         } else {
-          conn_interface = "wlan1";
+          conn_interface = kMlanAPWithoutHomeStaInterface;
         }
         mlan_connection->set_interface(conn_interface);
 
@@ -2343,13 +2489,13 @@ void WiFiControl::Private::SendNetworkInfo() {
         // Set AP mode frequency
         mlan_connection->set_frequency(GetAPModeFrequency(conn_interface));
 
-      } else if (sta_connected_ && MlanSlaveEnabled() && Enabled()) {
+      } else if (sta_connected_ && nsm_state == adk::connectivity::nsm::kNSMWiFiMlanSta ) {
         // MLAN STA is always over wifi!
         mlan_connection->set_connectivity("wifi");
         mlan_connection->set_mode("STA");
 
         // Mlan STA mode connection is always on "wlan0" interface
-        conn_interface = "wlan0";
+        conn_interface = kStaInterface;
         mlan_connection->set_interface(conn_interface);
 
         // Set IP address
@@ -2386,6 +2532,37 @@ void WiFiControl::Private::SendNetworkInfo() {
 
       // Set IP address
       bridge->set_ip_address(GetIPAddress(conn_interface));
+    }
+
+    if(onboarding->IsInitialized()) {
+      if (nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding) {
+        // Onboarding is only over Wi-Fi for now
+        onboarding->set_connectivity("wifi");
+
+        // The Onboarding AP is always over "wlan1" interface
+        conn_interface = kOnboardAPInterface;
+        onboarding->set_interface(conn_interface);
+
+        // Set IP address
+        onboarding->set_ip_address(GetIPAddress(conn_interface));
+
+        // Set MAC address
+        onboarding->set_mac_address(GetMacAddress(conn_interface));
+
+        // Set AP mode SSID
+        onboarding->set_ssid(GetAPModeSSID(conn_interface));
+
+        // Set AP mode BSSID
+        onboarding->set_bssid(GetAPModeBSSID(conn_interface));
+
+        // There's no encryption for Onboard AP
+        onboarding->set_encryption("OPEN");
+
+        // Set AP mode frequency
+        onboarding->set_frequency(GetAPModeFrequency(conn_interface));
+      }else {
+        onboarding->set_connectivity("disabled");
+      }
     }
 
     if (!message_service_->Send(send_message)) {
@@ -2505,7 +2682,7 @@ void WiFiControl::Private::StaConnectedIndWaitTimeout() {
   SendConnectStatus(false, ssid);
 
   // Send the connection timedout event to the state machine
-  state_machine_->process_event(adk::connectivity::nsm::WiFiConnectionTimedoutEvent());
+  state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectionTimedoutEventID);
 }
 
 //  Reconnect with homeAP if it was onboarded before
@@ -2548,9 +2725,6 @@ void WiFiControl::Private::StaConnecting() {
 
   // Reset the connected flag while trying to establish a new connection
   sta_connected_ = false;
-
-  // Send the connecting event to the state machine
-  state_machine_->process_event(adk::connectivity::nsm::WiFiConnectingEvent());
 
   //  Send connecting ADK-IPC message
   SendConnectingStatus(ssid);
@@ -2647,19 +2821,29 @@ bool WiFiControl::Private::Activate() {
   //  mode changes (AP ---> AP+STA ---> STA, etc.),
   //  so disable and enable WLAN for now!
 
+  // First disable Wi-Fi
   if (!qcmap_control_->enableWlan(false)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi disable during Activate failed");
-    return false;
+
+    // Try disabling it once again
+    if (!qcmap_control_->enableWlan(false)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi re-disable during Activate failed");
+      return false;
+    }
   }
+
+  // Now enable Wi-Fi
   if (!qcmap_control_->enableWlan(true)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi enable during Activate failed");
 
-    // Wi-Fi enable failed
-    SendEnableStatus(false);
+    // Wi-Fi activate failed, try enabling it once again
+    if (!qcmap_control_->enableWlan(true)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi re-enable during Activate failed");
 
-    // Send error or WiFiDisable event?
-    state_machine_->process_event(adk::connectivity::nsm::WiFiErrorEvent());
-    return false;
+      // Wi-Fi enable failed
+      SendEnableStatus(false);
+      return false;
+    }
   }
 
   // Set Wi-Fi as enabled and send the message in ADK-IPC if Wi-Fi was disabled
@@ -2891,7 +3075,7 @@ std::string WiFiControl::Private::GetMacAddress(const std::string &conn_interfac
   cmd = "ifconfig";
   cmd += " " + conn_interface;
 
-  if (conn_interface.compare("eth0")) {
+  if (conn_interface.compare(kEthernetInterface)) {
     cmd += " | grep HWaddr | cut -d ' ' -f 10";
   } else {
     cmd += " | grep HWaddr | cut -d ' ' -f 11";

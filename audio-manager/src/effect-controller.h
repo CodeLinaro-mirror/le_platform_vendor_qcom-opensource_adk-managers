@@ -40,34 +40,37 @@
 #include <pulse/pulseaudio.h>
 #include <cstdint>
 #include <list>
-#include <unordered_map>
-#include <vector>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "audio-manager.h"
 #include "effect-controller-bassboost.h"
-#include "effect-controller-equalizer.h"
-#include "effect-controller-presetreverb.h"
 #include "effect-controller-dap.h"
-//#include "effect-controller-virtualx-soundx.h"
-//#include "effect-controller-virtualx-mcdynamics.h"
+#include "effect-controller-equalizer.h"
+#include "effect-controller-meloD.h"
+#include "effect-controller-presetreverb.h"
+#include "effect-controller-trumpet.h"
+#include "effect-controller-virtualx-mcdynamics.h"
+#include "effect-controller-virtualx-soundx.h"
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
 #include <systemdq/sd-bus.h>
-#define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH"/effects"
-#define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME".effects"
+#define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
+#define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
 
 #endif
 
-class EffectsController : public adk::audiomanager::IController{
+class EffectsController : public adk::audiomanager::IController {
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
-/// Pulse audio specific members
+    /// Pulse audio specific members
     pa_sink_info sink_;
     int dap_sink_;
-    //int virtualx_sink_;
+    pa_sink_info port_;
+    int virtualx_sink_;
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
@@ -78,11 +81,13 @@ class EffectsController : public adk::audiomanager::IController{
 #endif
     std::unordered_map<std::string, std::string> effect_list_;
     std::shared_ptr<Bassboost> bassboost_;
+    std::shared_ptr<Trumpet> trumpet_;
     std::shared_ptr<Equalizer> equalizer_;
     std::shared_ptr<PresetReverb> presetreverb_;
     std::shared_ptr<Dap> dap_;
-    //std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
-    //std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
+    std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
+    std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
+    std::shared_ptr<meloD> meloD_;
 
  public:
     EffectsController(adk::audiomanager::IAudioManager &audio_manager);
@@ -92,10 +97,11 @@ class EffectsController : public adk::audiomanager::IController{
     virtual void AddSender();
     virtual void Init();
     virtual void Deinit();
-    sd_bus * GetDbusConn();
+    sd_bus *GetDbusConn();
     uint32_t GetSinkId();
     std::string get_dap_sink();
-    //std::string get_virtualx_sink();
+    uint32_t GetPortId();
+    std::string get_virtualx_sink();
     adk::audiomanager::IAudioManager &GetAudioManger();
 #ifdef HAVE_SYSTEMD
     static int method_listeffects(sd_bus_message *bus, void *userdata,

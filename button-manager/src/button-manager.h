@@ -45,9 +45,9 @@ const std::string kWakelockThread = "adk.button-manager.thread";
 /**
  * @class ButtonManager
  * @brief Class containing the main button manager functionality.
- * Handles events from the Linux /dev/input subsystem, processes them, extracts
- * key press/release times and emits the appropriate status signals on the ADK
- * IPC bus.
+ * Handles events from the Linux /dev/input subsystem, or kernel uevents over a
+ * netlink interface and processes them, extracts key press/release times
+ * and emits the appropriate status signals on the ADK IPC bus.
  */
 class ButtonManager {
  public:
@@ -64,9 +64,10 @@ class ButtonManager {
   /**
    * @brief Starts the main event handler loop in a separate thread, and
    * returns once it is set up and listening for input events.
+   * @param[in] Enable test mode (allows uevents to be written through a file pipe)
    * @returns True if started successfully, false indicates an error.
    */
-  bool Run();
+  bool Run(bool test_mode=false);
 
   /**
    * @brief Terminates the main event handler loop, blocks until the thread has

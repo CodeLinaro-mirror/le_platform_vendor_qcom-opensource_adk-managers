@@ -146,6 +146,10 @@ void SystemManager::HandleSystemGroupMsg(const AdkMessage& message) {
                 ADK_LOG_DEBUG("fork and exec failed");
             }
         } break;
+
+        default:
+          break;
+
     }
     system_wake_lock_toggle(false, kWakelockMain, 0);
 }

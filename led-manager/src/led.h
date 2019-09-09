@@ -99,7 +99,7 @@ class BaseLED {
  public:
   virtual ~BaseLED() {}
   virtual bool Set(bool) = 0;
-  virtual bool Set(RGB rgb) {
+  virtual bool Set(RGB) {
     std::cout << "SetRGB not supported on this LED type" << std::endl;
     return false;
   }

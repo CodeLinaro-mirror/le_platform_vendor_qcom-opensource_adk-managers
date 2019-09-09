@@ -142,24 +142,29 @@ TEST(PulseTests, PulseTest1Pattern) {
             first_delay, 50*steps_up, second_delay, 50*steps_down,
             0 /* infinite pulses*/, final_rgb,
             gp1);
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
-            std::chrono::duration<int, std::milli>(first_delay + second_delay + 50*(steps_up+steps_down)+first_delay+500));
+            std::chrono::duration<int, std::milli>(first_delay + second_delay + 50*(steps_up+steps_down)+first_delay));
     pat1->Stop();
+    //pat1->EndThread();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
     /* Build up the expected times for a full cycle of start, ramp up, hold, ramp down and hold again. */
     std::vector<int> expected_transition_times;
     expected_transition_times.push_back(0);
-    expected_transition_times.push_back(first_delay+50);
+    expected_transition_times.push_back(first_delay);
     for (int j=1; j < steps_up; j++) {
         expected_transition_times.push_back(50);
     }
-    expected_transition_times.push_back(second_delay+50);
+    expected_transition_times.push_back(second_delay);
     for (int j=1; j < steps_down; j++) {
         expected_transition_times.push_back(50);
     }
-    expected_transition_times.push_back(first_delay+50);
+    expected_transition_times.push_back(first_delay);
 
     std::chrono::steady_clock::time_point point1, point2;
     point1 = led1->transition_times_[0];
@@ -236,10 +241,14 @@ TEST(PulseTests, CheckforInvalidTimes) {
             first_delay, 50*steps_up, second_delay, 50*steps_down,
             0 /* infinite pulses*/, final_rgb,
             gp1);
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(first_delay + second_delay + 50*(steps_up+steps_down)+first_delay+200));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
     /* Build up the expected times for a full cycle of start, ramp up, hold, ramp down and hold again. */
@@ -262,7 +271,6 @@ TEST(PulseTests, CheckforInvalidTimes) {
             led1->transition_times_.begin();
             it != led1->transition_times_.end(); ++it, ++i) {
         if (i == expected_transition_times.size()) {
-            std::cout << "Transition count reached\n";
             break;
         }
         point2 = *it;
@@ -314,10 +322,14 @@ TEST(TrailTests, TrailTestForwardsBodyDoesntGrow) {
             0 /* infinite pulses*/, final_rgb,
             gp1);
 
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(1200));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
     // Type 3 pattern is spinning pattern
@@ -392,10 +404,14 @@ TEST(TrailTests, TrailTestForwardsBodyGrows) {
                0 /* infinite pulses*/, final_rgb,
                gp1);
 
-       pat1->Start();
+       pat1->Start(1);
        std::this_thread::sleep_for(
                std::chrono::duration<int, std::milli>(1200));
        pat1->Stop();
+       while (pat1->Running()) {
+          std::this_thread::sleep_for(
+              std::chrono::duration<int, std::milli>(20));
+       }
        delete (pat1);
 
        // Type 3 pattern is spinning pattern
@@ -477,10 +493,14 @@ TEST(TrailTests, TrailTestBackwardsBodyDoesntGrow) {
                0 /* infinite pulses*/, final_rgb,
                gp1);
 
-       pat1->Start();
+       pat1->Start(1);
        std::this_thread::sleep_for(
                std::chrono::duration<int, std::milli>(1200));
        pat1->Stop();
+       while (pat1->Running()) {
+         std::this_thread::sleep_for(
+               std::chrono::duration<int, std::milli>(20));
+       }
        delete (pat1);
 
        // Test the RGB values for the head and body and tail are as expected
@@ -551,10 +571,14 @@ TEST_P(DirectionTestsSet, DirectionTestsNoBody) {
           0,      // offset angle
           gp1);
 
-  pat1->Start(target_angle);  // target_angle in the API is unsigned
+  pat1->Start(target_angle, 1);  // target_angle in the API is unsigned
   std::this_thread::sleep_for(
           std::chrono::duration<int, std::milli>(1100));
   pat1->Stop();
+  while (pat1->Running()) {
+    std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(20));
+  }
   delete (pat1);
 
   target_angle %= 360;
@@ -606,10 +630,14 @@ TEST_P(DirectionTestsSet, DirectionTestsFullBody) {
           0,     // offset angle
           gp1);
 
-  pat1->Start(target_angle);
+  pat1->Start(target_angle, 1);
   std::this_thread::sleep_for(
-          std::chrono::duration<int, std::milli>(1100));
+          std::chrono::duration<int, std::milli>(400 + 1100));
   pat1->Stop();
+  while (pat1->Running()) {
+    std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(20));
+  }
   delete (pat1);
 
 #ifdef OUTPUT_FOR_LED_SIMULATOR
@@ -684,10 +712,14 @@ TEST_P(DirectionTestsSet, DirectionTestsHalfBody) {
           0,      // offset angle
           gp1);
 
-  pat1->Start(target_angle);
+  pat1->Start(target_angle, 1);
   std::this_thread::sleep_for(
           std::chrono::duration<int, std::milli>(1100));
   pat1->Stop();
+  while (pat1->Running()) {
+    std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(20));
+  }
   delete (pat1);
 
   /* Check that the first set of LED colours has the HEAD at the target-180 degrees
@@ -763,10 +795,14 @@ TEST_P(ReverseDirectionTestsSet, ReverseDirectionTestsFullBody) {
           0,        // offset angle
           gp1);
 
-  pat1->Start(target_angle);
+  pat1->Start(target_angle, 1);
   std::this_thread::sleep_for(
           std::chrono::duration<int, std::milli>(1100));
   pat1->Stop();
+  while (pat1->Running()) {
+    std::this_thread::sleep_for(
+          std::chrono::duration<int, std::milli>(20));
+  }
   delete (pat1);
 
 
@@ -844,11 +880,15 @@ TEST(BasicTypeTests, BasicTest1Pattern) {
     }
 
     pat1 = new adk::led::BasicLEDPattern(on, off, delay, rep, gp1);
-    pat1->Start();
+    pat1->Start(1);
 
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(min_runtime*2));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
     // Confirm that the transition times are as expected for 1 pattern
@@ -877,7 +917,7 @@ TEST(BasicTests, BasicTest2Patterns) {
     ledgp1->AddLed(led1);
 
     const int on1 = 10, off1 = 20, rep1 = 2, delay1 = 50;
-    const int min_runtime1 = (on1+off1)*rep1+delay1;
+    const int min_runtime1 = (on1 + off1) * rep1 + delay1;
     std::vector<int> expected_transition_times1;
     expected_transition_times1.push_back(0);
     for (int j=0; j < 2; j++) {
@@ -886,11 +926,11 @@ TEST(BasicTests, BasicTest2Patterns) {
             expected_transition_times1.push_back(off1);
         }
         expected_transition_times1.pop_back();
-        expected_transition_times1.push_back(off1+delay1);
+        expected_transition_times1.push_back(off1 + delay1);
     }
 
     const int on2 = 20, off2 = 10, rep2 = 3, delay2 = 25;
-    const int min_runtime2 = (on2+off2)*rep2+delay2;
+    const int min_runtime2 = (on2 + off2) * rep2 + delay2;
     std::vector<int> expected_transition_times2;
     expected_transition_times2.push_back(0);
     for (int j=0; j < 2; j++) {
@@ -899,27 +939,38 @@ TEST(BasicTests, BasicTest2Patterns) {
             expected_transition_times2.push_back(off2);
         }
         expected_transition_times2.pop_back();
-        expected_transition_times2.push_back(off2+delay2);
+        expected_transition_times2.push_back(off2 + delay2);
     }
 
     pat1 = new adk::led::BasicLEDPattern(on1, off1, delay1, rep1, gp1);
     pat2 = new adk::led::BasicLEDPattern(on2, off2, delay2, rep2, gp1);
     // Run Pattern1 for a short while
-    pat1->Start();
+    pat1->Start(1);
+    // Ensure the min run time allows for the time to start the pattern
+    // If we don't allow the pattern to run through
     std::this_thread::sleep_for(
-            std::chrono::duration<int, std::milli>(min_runtime1));
+            std::chrono::duration<int, std::milli>(min_runtime1 + 100));
     // Now run pattern 2. Pattern 2 uses the same group as pattern 1
     // so we should see the deltas change to the pattern 2 deltas.
     int pat1_ended_index = led1->transition_times_.size();
-
-    pat2->Start();
+    pat2->Start(1);
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(2));
+    }
     std::this_thread::sleep_for(
-            std::chrono::duration<int, std::milli>(min_runtime2));
-    // Stopping any pattern which uses group 1 should stop all transitions.
-    // So let's stop the pattern that is *not* explicitly running and
-    // check that no transitions occur afterwards.
-    pat1->Stop();
+            std::chrono::duration<int, std::milli>(min_runtime2 + 100));
+    //  Update the test to confirm that stopping ALL patterns is successful
+    pat1->StopAll();
+    // Wait for confirmation that the patterns have stopped
     int pat2_ended_index = led1->transition_times_.size();
+    while (pat2->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(2));
+    }
+    // Note that the loops above could add 4 ms to the stop time if the
+    // 'running' flag is set just after the check, and before we start
+    // the 2ms wait. Later on we allow 4ms leeway.
 
     std::this_thread::sleep_for(std::chrono::duration<int, std::milli>(500));
     std::chrono::steady_clock::time_point StopTime =
@@ -928,7 +979,7 @@ TEST(BasicTests, BasicTest2Patterns) {
     // Read the last transition time from group1.
     std::chrono::steady_clock::time_point FinalTransition =
             led1->transition_times_.back();
-    auto delta = (FinalTransition-StopTime);
+    auto delta = (FinalTransition - StopTime);
 
     // delta should be negative
     std::chrono::milliseconds ms =
@@ -942,31 +993,30 @@ TEST(BasicTests, BasicTest2Patterns) {
 
     std::vector<std::chrono::steady_clock::time_point>::iterator it;
     it = led1->transition_times_.begin();
-    for (    int i=0;
+    for (int i=0 ;
           i < pat1_ended_index;
           ++it, ++i) {
         point2 = *it;
         auto delta = (point2-point1);
         std::chrono::milliseconds ms =
                 std::chrono::duration_cast<std::chrono::milliseconds>(delta);
-        ASSERT_EQ(ms.count(), expected_transition_times1[i]);
+        ASSERT_EQ(expected_transition_times1[i], ms.count());
         point1 = point2;
     }
 
     // Confirm that the transition times are as expected for 2 pattern
     point1 = led1->transition_times_[pat1_ended_index];
 
-    for (int i=0   ;
-            i< (pat2_ended_index-pat1_ended_index);
+    for (int i=0 ;
+            i < (pat2_ended_index - pat1_ended_index);
             ++it, ++i) {
         point2 = *it;
-        auto delta = (point2-point1);
+        auto delta = (point2 - point1);
         std::chrono::milliseconds ms =
                 std::chrono::duration_cast<std::chrono::milliseconds>(delta);
         ASSERT_EQ(ms.count(), expected_transition_times2[i]);
         point1 = point2;
     }
-
     delete (pat1);
     delete (pat2);
 }
@@ -999,14 +1049,21 @@ TEST(BasicTests, BasicTest2Groups) {
     }
 
     pat1 = new adk::led::BasicLEDPattern(on, off, delay, rep, gp1);
-    pat1->Start();
-
     pat2 = new adk::led::BasicLEDPattern(on, off, delay, rep, gp2);
-    pat2->Start();
+    pat1->Start(1);
+    pat2->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(min_runtime*2));
     pat1->Stop();
     pat2->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
+    while (pat2->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
     delete (pat2);
 
@@ -1041,7 +1098,7 @@ TEST(BasicTests, BasicTest2Groups) {
     }
 }
 
-TEST(BasicTests, BasicTest2GroupsStop1BeforeTheOther) {
+TEST(BasicTests, BasicTest2Groupstop1BeforeTheOther) {
     auto ledgp1 = std::make_shared<adk::led::LedGroup>();
     auto ledgp2 = std::make_shared<adk::led::LedGroup>();
     auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
@@ -1068,10 +1125,10 @@ TEST(BasicTests, BasicTest2GroupsStop1BeforeTheOther) {
     }
 
     pat1 = new adk::led::BasicLEDPattern(on, off, delay, rep, gp1);
-    pat1->Start();
+    pat1->Start(1);
 
     pat2 = new adk::led::BasicLEDPattern(on, off, delay, rep, gp2);
-    pat2->Start();
+    pat2->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(min_runtime*2));
     pat1->Stop();
@@ -1079,6 +1136,14 @@ TEST(BasicTests, BasicTest2GroupsStop1BeforeTheOther) {
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(min_runtime*2));
     pat2->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
+    while (pat2->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
     delete (pat2);
 
@@ -1115,6 +1180,59 @@ TEST(BasicTests, BasicTest2GroupsStop1BeforeTheOther) {
     // group2 should have more transitions than group 1
     ASSERT_GT(led2->transition_times_.size(), led1->transition_times_.size());
 }
+
+TEST(StaticTypeTests, StaticTest1Pattern) {
+    auto ledgp1 = std::make_shared<adk::led::LedGroup>();
+
+    auto gp1 = std::make_shared<adk::led::AppFunctionInterface>(ledgp1);
+    adk::led::LedPattern* pat1;
+    adk::led::RGB col1(0xff, 0x00, 0xff); // Magenta
+    adk::led::RGB col2(0x00, 0xff, 0x00); // Green
+
+    int max_leds = 16;
+    std::vector<std::shared_ptr<adk::led::testLED>> leds(max_leds);
+    for (int i=0; i < max_leds; i++) {
+      leds[i] = std::make_shared<adk::led::testLED>();
+    }
+    // Create the LED list to run the 'interference' pattern on
+    for (int i=0; i < max_leds; i++) {
+        ledgp1->AddLed(leds[i]);
+    }
+
+    pat1 = new adk::led::StaticLEDPattern(col1, gp1);
+    pat1->Start(1);
+    pat1->Stop();
+
+
+    while (pat1->Running()) {
+            std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(200));
+    }
+    delete (pat1);
+
+    pat1 = new adk::led::StaticLEDPattern(col2, gp1);
+    pat1->Start(1);
+    pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
+    delete (pat1);
+
+    // Confirm that the LEDs are initially set to col1
+    for (int i = 0; i< max_leds; i++) {
+      ASSERT_EQ(leds[i]->transition_cols_[0].red_, col1.red_);
+      ASSERT_EQ(leds[i]->transition_cols_[0].green_, col1.green_);
+      ASSERT_EQ(leds[i]->transition_cols_[0].blue_, col1.blue_);
+    }
+    // Confirm that the LEDs are next set to col2
+    for (int i = 0; i< max_leds; i++) {
+      ASSERT_EQ(leds[i]->transition_cols_[1].red_, col2.red_);
+      ASSERT_EQ(leds[i]->transition_cols_[1].green_, col2.green_);
+      ASSERT_EQ(leds[i]->transition_cols_[1].blue_, col2.blue_);
+    }
+}
+
 
 TEST(ConfigTests, ConfirmDbLoadsCorrectly) {
     std::unique_ptr<adk::led::LedConfig> led_config_ =
@@ -1153,10 +1271,14 @@ TEST(WavePatternTests, WavePattern1Peak) {
             0, // timeout
             gp1);
 
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(200));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
 
@@ -1224,10 +1346,14 @@ TEST(WavePatternTests, WavePattern2Peaks) {
             0, // timeout
             gp1);
 
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(200));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
 
@@ -1305,10 +1431,14 @@ TEST(QuadPatternTests, QuadPattern1) {
             2, // repeats
             gp1);
 
-    pat1->Start();
+    pat1->Start(1);
     std::this_thread::sleep_for(
             std::chrono::duration<int, std::milli>(2000));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
 #ifdef OUTPUT_FOR_LED_SIMULATOR
@@ -1361,10 +1491,14 @@ TEST_P(PercentTestsSet, PercentAngle) {
             col3, // final
             gp1);
 
-    pat1->Start(GetParam());
+    pat1->Start(GetParam(), 1);
     std::this_thread::sleep_for(
-            std::chrono::duration<int, std::milli>(80));
+            std::chrono::duration<int, std::milli>(100));
     pat1->Stop();
+    while (pat1->Running()) {
+      std::this_thread::sleep_for(
+            std::chrono::duration<int, std::milli>(20));
+    }
     delete (pat1);
 
 #ifdef OUTPUT_FOR_LED_SIMULATOR

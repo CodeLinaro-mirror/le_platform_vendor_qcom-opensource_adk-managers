@@ -20,6 +20,8 @@ set(CONFIG_LED_DB "adk.led.db" CACHE STRING "Path to the led-manager config data
 # If we are using UEVENT for the button notification, set this to ON
 # If it is set of OFF then the button manager will use dev/input events
 option(HAVE_UEVENT_BUTTONS OFF)
+#only used when HAVE_UEVENT_BUTTONS is set to ON.
+set(CONFIG_BUTTON_FILE_PIPE "/tmp/button_manager.pipe" CACHE STRING "Path for the userspace test interface.")
 
 # Compilation options
 set(CMAKE_CXX_STANDARD 14)

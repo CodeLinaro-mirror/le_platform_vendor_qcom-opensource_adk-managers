@@ -207,6 +207,14 @@ class WiFiControl::Private {
   bool SetOnboardState(const bool state);
 
   /**
+   * @fn UpdateCountryCode
+   * @brief Update Wi-Fi driver with ADK config country code
+   * @param config_key Input key
+   * @returns True if updating is successful, else returns false
+   */
+  bool UpdateCountryCode(const char *config_key);
+
+  /**
    * @fn UpdateOnboardAPConfig
    * @brief Set Wi-Fi onboard AP configuration in /etc/misc/wifi/ files
    * @param sta_mode_active flag to keep sta mode

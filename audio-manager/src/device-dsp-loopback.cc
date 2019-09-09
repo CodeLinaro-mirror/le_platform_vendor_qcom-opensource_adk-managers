@@ -56,7 +56,7 @@ void DSPLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
     int status, num_srcs, num_sinks, i, r;
     struct pa_qti_loopback_port_config src_cfg;
     struct pa_qti_loopback_port_config sink_cfg[MAX_SUPPORTED_SINK];
-    std::string loopback_args = "source=" + dsp_src_ + " sink=" + dsp_sink_ + " sink_input_properties=media.role=music";
+    std::string loopback_args = "source=" + dsp_src_ + " sink=" + dsp_sink_ + " sink_input_properties=media.role=music latency_msec=6000";
 
     if (src_name != "none") {
         status = pa_qti_loopback_init(PA_QTI_LOOPBACK_MODULE_ID_PRIMARY);

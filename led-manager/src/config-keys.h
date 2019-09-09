@@ -194,11 +194,17 @@ const char *kQuadPatternCount = "ui.led.quad_pattern.count";
  * second_offset :Degrees between first and second stage of animation
  * repeat : Number of times to run the back-and-forth animation
  *
-*/
+ */
 const char *kQuadPattern = "ui.led.quad_pattern";
 
 /** @brief Second offset for quad pattern animation */
 const char *kSecondOffset = "second_offset";
+/** @brief Key prefix for Static Pattern configuration. The static
+ * pattern has the following configuration parameters:
+ * on_rgb
+ *
+ */
+const char *kStaticPattern = "ui.led.static_pattern";
 
 }  // namespace keys
 /**  @} adk_config_def*/

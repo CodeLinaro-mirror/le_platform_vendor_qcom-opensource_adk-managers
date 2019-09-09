@@ -35,10 +35,15 @@ set(COMMON_SOURCES
   src/effect-controller-equalizer.cc
   src/effect-controller-presetreverb.cc
   src/effect-controller-dap.cc
+  src/effect-controller-trumpet.cc
+  src/effect-controller-virtualx-soundx.cc
+  src/effect-controller-virtualx-mcdynamics.cc
+  src/effect-controller-meloD.cc
 )
+SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
 
 if(UNIT_TESTS_ENABLED)
-  add_definitions(-DUNIT_TESTS)
+ add_definitions(-DUNIT_TESTS)
 endif()
 
 if(SYSTEMD_FOUND)
@@ -99,5 +104,5 @@ install(
 )
 
 if(UNIT_TESTS_ENABLED)
-  add_subdirectory(test)
+ add_subdirectory(test)
 endif()

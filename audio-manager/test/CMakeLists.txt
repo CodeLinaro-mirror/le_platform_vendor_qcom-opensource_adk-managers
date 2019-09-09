@@ -20,6 +20,9 @@ set(COMMON_SOURCES
   ../src/effect-controller-equalizer.cc
   ../src/effect-controller-presetreverb.cc
   ../src/effect-controller-dap.cc
+  ../src/effect-controller-trumpet.cc
+  ../src/effect-controller-virtualx-soundx.cc
+  ../src/effect-controller-virtualx-mcdynamics.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -55,6 +58,7 @@ target_link_libraries(
   ${ADK_MEDIAPLAYER_LIBRARIES}
   gtest
   paqtieffect
+  paqtiloopback
 )
 
 add_executable(
