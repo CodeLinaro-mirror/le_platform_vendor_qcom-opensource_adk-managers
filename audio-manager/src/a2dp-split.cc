@@ -1128,7 +1128,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
     // RegisterEndpoint objects then register the Endpoints
     do {
         // The MediaEndpoint vtable object, implements intf org.bluez.MediaEndpoint1
-        r = sd_bus_add_object_vtable(sys_bus_, &codec_slots[codec],
+        r = sd_bus_add_object_vtable(sys_bus_, &codec_slots[codec][type],
             A2DP_ENDPOINTS_PATH[codec][type], BLUEZ_MEDIAENDPOINT1_INTF,
             codec_table[codec], this);
 
@@ -1175,9 +1175,9 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
     } while (0);
 
     if (r < 0) {
-        if (codec_slots[codec]) {
-            sd_bus_slot_unref(codec_slots[codec]);
-            codec_slots[codec] = NULL;
+        if (codec_slots[codec][type]) {
+            sd_bus_slot_unref(codec_slots[codec][type]);
+            codec_slots[codec][type] = NULL;
         }
     }
     if (NULL != msg)
@@ -1197,9 +1197,9 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
     }
 
     do {
-        if (codec_slots[codec]) {
-            sd_bus_slot_unref(codec_slots[codec]);
-            codec_slots[codec] = NULL;
+        if (codec_slots[codec][type]) {
+            sd_bus_slot_unref(codec_slots[codec][type]);
+            codec_slots[codec][type] = NULL;
         }
         // Get mpris properties, create register player method call, append path,
         // copy the properties

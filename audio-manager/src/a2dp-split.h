@@ -53,7 +53,8 @@ enum A2dpCodec {
 
 enum A2dpType {
     SOURCE,
-    SINK
+    SINK,
+    TYPE_COUNT
 };
 
 typedef struct {
@@ -136,7 +137,7 @@ class A2dpSplit : public IA2dpData {
 
  private:
     sd_bus *sys_bus_, *pa_add_bus_;
-    sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT];
+    sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT][A2dpType::TYPE_COUNT];
 
     std::map<std::string, a2dp_transport_t> transports_;
 
