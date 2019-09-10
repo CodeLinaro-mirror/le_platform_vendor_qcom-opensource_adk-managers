@@ -741,6 +741,7 @@ class AppFunctionInterface {
   std::list<LedPattern*> pattern_list_; //!< List of patterns, 1 per priority level
   std::shared_ptr<LedGroup> ledgroup_;
   std::mutex StoppingPatternQMutex_;
+  std::condition_variable StoppingPatternQ_cv;
   std::queue<LedPattern*> FnMsgQ; //!< Used to notify AppFunctionInterface when Pattern has stopped
   std::thread HelperThread_;  //!< Used to manage LED pattern stopping
   void Helper();

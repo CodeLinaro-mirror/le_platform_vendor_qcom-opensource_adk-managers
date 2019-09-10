@@ -247,7 +247,6 @@ int main(void) {
     RemoveAllWakelocks();
     std::exit(EXIT_FAILURE);
   }
-
   // Instantiate a LedMgrService. Passing a bus pointer (wrapper to access
   // DBus functionality for internal purposes).
   LedMgrService led_manager;
