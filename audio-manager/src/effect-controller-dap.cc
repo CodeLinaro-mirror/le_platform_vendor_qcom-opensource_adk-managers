@@ -1038,6 +1038,7 @@ int Dap::SetSpeakerPresenceMask(uint64_t speakerpresencemask) {
 
 int Dap::Init() {
     int r = -1;
+    SetPropertiesFromDB();
     // registering vtable with bus
     if (effect_controller_->GetDbusConn()) {
         r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
@@ -1051,30 +1052,15 @@ int Dap::Init() {
             return r;
         }
         ADK_LOG_DEBUG("Dap::%s VTable creation success \n", __func__);
+        sd_bus_emit_object_added(effect_controller_->GetDbusConn(), DAP_DBUS_OBJ_PATH);
     }
-    // initializing the backend bus
-    //r = sd_bus_new(&bus_dp_);
-    //if (r < 0) {
-    //  ADK_LOG_ERROR("Failed create new bus: %d - %s", r, strerror(-r));
-    // }
-    // r = sd_bus_set_address(bus_dp_, "unix:path=/var/run/pulse/dbus-socket");
-    // if (r < 0) {
-    //   ADK_LOG_ERROR("Failed to set bus address: %d - %s", r, strerror(-r));
-    //}
-    //r = sd_bus_set_anonymous(bus_dp_, TRUE);
-    //if (r < 0) {
-    //  ADK_LOG_ERROR("Failed to set bus to anonymous: %d - %s", r, strerror(-r));
-    //  return {};
-    // }
-    //if (sd_bus_start(bus_dp_) < 0) {
-    //  ADK_LOG_ERROR("D-Bus is not Initialised for DAP\n");
-    //}
+
     r = sd_bus_open_user(&bus_dp_);
     if (r < 0) {
         fprintf(stderr, "Failed to connect to system bus: %s\n", strerror(-r));
         return r;
     }
-    SetPropertiesFromDB();
+
     return r;
 }
 
@@ -1218,6 +1204,7 @@ int Dap::SetPropertiesFromDB() {
             SetSpeakerPresenceMask(static_cast<uint64_t>(temp_speakerpresencemask));
         }
     }
+
     return 0;
 }
 

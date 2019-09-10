@@ -447,6 +447,11 @@ void GlobalController::Init() {
         if (r < 0) {
             ADK_LOG_ERROR("VTable creation failed\n");
         }
+
+        r = sd_bus_emit_object_added(dbus_conn_, GC_DBUS_OBJ_PATH);
+        if (r < 0) {
+            ADK_LOG_ERROR( "object manager failed to signal new path %s: %d - %s\n", GC_DBUS_OBJ_PATH, -r, strerror(-r));
+        }
     }
 #endif
 }

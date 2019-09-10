@@ -107,6 +107,12 @@ AudioManager::AudioManager()
     if (sd_bus_request_name(priv_->dbus_conn_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
         ADK_LOG_ERROR("Failed to acquire name on user bus\n");
     }
+
+    int r = sd_bus_add_object_manager(priv_->dbus_conn_, NULL, "/");
+    if (r < 0) {
+        ADK_LOG_ERROR( "Failed to add object manager on root object path: %d - %s\n",
+         -r, strerror(-r));
+    }
 #endif
 }
 

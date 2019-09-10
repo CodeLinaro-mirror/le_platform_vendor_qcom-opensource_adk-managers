@@ -195,7 +195,7 @@ class meloD {
     static const sd_bus_vtable melod_dbus_vtable[];
     meloD(EffectsController *effect_controller);
     int Init();
-    int SetPropertiesFromDB();
+    void SetPropertiesFromDB();
     int GetGEQBands();
     template <typename T>
     void SaveToDB(const char key[], T value);

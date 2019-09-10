@@ -363,21 +363,7 @@ VirtualXMCDynamics::VirtualXMCDynamics(EffectsController *effect_controller)
 }
 
 int VirtualXMCDynamics::Init() {
-    if (effect_controller_->GetDbusConn()) {
-        int r = sd_bus_add_object_vtable(
-            effect_controller_->GetDbusConn(), NULL,
-            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,  // object path
-            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,   // interface name
-            virtualx_mcdynamics_dbus_vtable, this);
-
-        if (r < 0) {
-            ADK_LOG_ERROR("Line %d VirtualXMCDynamics::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("VTable creation failed\n ");
-        } else {
-            ADK_LOG_DEBUG("VirtualXMCDynamics::%s VTable creation success \n",
-                __func__);
-        }
-    }
+    SetPropertiesFromDB();
 
     // initializing the backend bus
     int r = sd_bus_new(&bus_vx_);
@@ -398,7 +384,24 @@ int VirtualXMCDynamics::Init() {
         return r;
     }
 
-    SetPropertiesFromDB();
+    if (effect_controller_->GetDbusConn()) {
+        int r = sd_bus_add_object_vtable(
+            effect_controller_->GetDbusConn(), NULL,
+            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,  // object path
+            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,   // interface name
+            virtualx_mcdynamics_dbus_vtable, this);
+
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d VirtualXMCDynamics::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("VTable creation failed\n ");
+        } else {
+            ADK_LOG_DEBUG("VirtualXMCDynamics::%s VTable creation success \n",
+                __func__);
+            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH);
+        }
+    }
+
     return r;
 }
 
@@ -545,12 +548,6 @@ int VirtualXMCDynamics ::SetPropertiesFromDB() {
         if (InRange(soundxappfrtmcdynmidcrossrange_, value_double)) {
             SetProperty("soundx-app-frt-mcdyn-midcross", "d", value_double);
         }
-    }
-
-    if (effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed_strv(effect_controller_->GetDbusConn(),
-            VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
-            VIRTUALX_SOUNDX_DBUS_IF_NAME, NULL);
     }
 
     return 0;
