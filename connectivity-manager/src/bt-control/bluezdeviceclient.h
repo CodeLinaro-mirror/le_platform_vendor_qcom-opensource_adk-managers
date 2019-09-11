@@ -203,6 +203,46 @@ class BluezDeviceClient {
     }
   }
 
+  /** @fn GetPaired
+   *  @brief Get device paired flag
+   *  @param paired Pointer to return the paired status
+   *  @returns true if Paired property is retrieved successfully,
+   *           else returns false.
+   */
+  inline bool GetPaired(bool* paired) {
+      ADK_LOG_DEBUG("BluezDeviceClient::GetPaired -->");
+
+      assert(paired != nullptr);
+
+      try {
+          *paired = properties.paired->get();
+          return true;
+      } catch (const std::runtime_error& e) {
+          ADK_LOG_ERROR("BluezDeviceClient::GetPaired: %s", e.what());
+          return false;
+      }
+  }
+
+  /** @fn GetConnected
+   *  @brief Get device connected flag
+   *  @param connected Pointer to return the connected status
+   *  @returns true if Connected property is retrieved successfully,
+   *           else returns false.
+   */
+  inline bool GetConnected(bool* connected) {
+      ADK_LOG_DEBUG("BluezDeviceClient::GetConnected -->");
+
+      assert(connected != nullptr);
+
+      try {
+          *connected = properties.connected->get();
+          return true;
+      } catch (const std::runtime_error& e) {
+          ADK_LOG_ERROR("BluezDeviceClient::GetConnected: %s", e.what());
+          return false;
+      }
+  }
+
  private:
   struct {
     std::shared_ptr<
