@@ -66,7 +66,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!(pa_bt_dev_name == "")) {
-            std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music";
+            std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music latency_msec=375";
             pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this));
             //Post the delay update event
             std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
