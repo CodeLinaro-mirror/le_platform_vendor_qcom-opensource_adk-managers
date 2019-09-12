@@ -310,6 +310,7 @@ StaticLEDPattern::StaticLEDPattern(RGB t_rgb,
                                 std::shared_ptr<AppFunctionInterface> group)
     : LedPattern(group),
       rgb_(t_rgb) {
+  LedPattern::SetName("static");
 }
 
 StaticLEDPattern::~StaticLEDPattern() {}
@@ -704,7 +705,6 @@ void DirectionLEDPattern::ThreadFn() {
   int state = IS_HEAD;  // 0 is aiming for , 1 is body decaying
   int steps = std::abs((kHalfSecondMS  / rps_) / kUpdateRate);  // Run for 1 revolution
   steps++;  // Because we need to reach the target angle not stop just before it.
-
   std::chrono::system_clock::time_point future = std::chrono::system_clock::now() +
           steps * (std::chrono::milliseconds(kUpdateRate));
   system_wake_lock_toggle(true, kWakelockGroup, 0);
@@ -787,6 +787,7 @@ ReverseDirectionLEDPattern::ReverseDirectionLEDPattern(
       rps_(rps),
       head_size_(head_size),
       body_size_(body_size) {
+      LedPattern::SetName("reverse direction");
   // Normalise the offset angle and make it positive
   offset_angle_ %= kDegreesInACircle;
   if (offset_angle_ < 0) {
@@ -916,7 +917,7 @@ PercentLEDPattern::PercentLEDPattern(RGB head_rgb, RGB body_rgb,
       final_rgb_(final_rgb),
       initial_angle_(initial_angle),
       timeout_(t_timeout), clockwise_(clockwise) {
-  LedPattern::SetName("Percent");
+  LedPattern::SetName("percent");
   initial_angle_ %= kDegreesInACircle;
   if (timeout_ < 0) {
       timeout_ = 0;
@@ -1000,6 +1001,7 @@ WaveLEDPattern::WaveLEDPattern(RGB first_rgb, RGB second_rgb, RGB final_rgb,
       timeout_ms_(timeout_ms),
       rps_(rps),
       peak_spacing_(peak_spacing) {
+  LedPattern::SetName("wave");
   if (initial_angle < 0) {
     initial_angle = 0;
   }
@@ -1082,6 +1084,7 @@ QuadLEDPattern::QuadLEDPattern(RGB first_rgb, RGB second_rgb, RGB back_rgb,
       head_size_(head_size), second_offset_(second_offset),
       rps_ (rps),
       repetitions_(repetitions) {
+  LedPattern::SetName("quad");
   // Initialise the thread state variables including the flag to stop
   // the LED pattern thread.
   if (second_offset_ < 0) {
@@ -1209,9 +1212,11 @@ void QuadLEDPattern::ThreadFn() {
 AppFunctionInterface::~AppFunctionInterface() {
   // Signal to the Helper thread that we wish to
   // kill all patterns as we are shutting down.
-  StoppingPatternQMutex_.lock();
-  FnMsgQ.push(nullptr);
-  StoppingPatternQMutex_.unlock();
+  {
+    std::unique_lock<std::mutex> lk(StoppingPatternQMutex_);
+    FnMsgQ.push(nullptr);
+    StoppingPatternQ_cv.notify_all();
+  }
   // Now wait for the HelperThread to finish
   HelperThread_.join();
 }
@@ -1250,12 +1255,17 @@ void AppFunctionInterface::Helper() {
   // On MSG notification from a StoppedPattern we need to check
   // any other patterns are ready to run
     LedPattern*p;
-    StoppingPatternQMutex_.lock();
-    while (FnMsgQ.empty()) {
-      StoppingPatternQMutex_.unlock();
-      StoppingPatternQMutex_.lock();
+    {
+      std::unique_lock<std::mutex> lk(StoppingPatternQMutex_);
+      while (FnMsgQ.empty()) {
+        StoppingPatternQ_cv.wait(lk);
+      }
+      if (FnMsgQ.empty()) {
+        continue;
+      }
+      p = FnMsgQ.front();
+      FnMsgQ.pop();
     }
-    p = FnMsgQ.front();
     // We use nullptr as a signal from the class destructor that we are
     // shutting down.
     if (p == nullptr) {
@@ -1265,8 +1275,6 @@ void AppFunctionInterface::Helper() {
       p->EndThread();
       StartNextPattern();
     }
-    FnMsgQ.pop();
-    StoppingPatternQMutex_.unlock();
   }
 }
 
@@ -1345,9 +1353,9 @@ void AppFunctionInterface::PatternStopped(LedPattern *p) {
   // otherwise get the scheduler to figure it out.
   if (p->WasReplacing()) {
   } else {
-    StoppingPatternQMutex_.lock();
+    std::unique_lock<std::mutex> lk(StoppingPatternQMutex_);
     FnMsgQ.push(p);
-    StoppingPatternQMutex_.unlock();
+    StoppingPatternQ_cv.notify_all();
   }
 }
 
