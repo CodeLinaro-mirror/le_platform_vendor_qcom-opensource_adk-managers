@@ -1039,6 +1039,7 @@ void BTControl::Private::BTControlRXThread() {
         device_params->connecting = false;
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
+        device_params->name = name;
 
         //  Create the device interface as the peer side also
         //  can initiate a connection. The BT-control can then get
@@ -1047,17 +1048,6 @@ void BTControl::Private::BTControlRXThread() {
         //  output connect/pair/disconnect initiated from a peer BT device
         //  on the ADK-IPC bus.
         CreateDeviceInterfaceAndRegisterCb(address, device_params);
-
-        if (name.empty()) {
-          ADK_LOG_DEBUG("BTControl::Read device name");
-
-          if (!device_params->device_interface->GetRemoteName(&name)) {
-            ADK_LOG_ERROR("BTControl::GetRemoteName call failed - btdaemon may not be up");
-            SendBTErrorResponse("btdaemon_GetRemoteName_call_failed", "");
-          }
-        }
-        // Store the remote device name passed by btdaemon or empty-name if GetRemoteName() failed
-        device_params->name = name;
 
         //  Auto connect with a paired device if
         //  it was the last connected device
@@ -1775,7 +1765,67 @@ void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
         std::make_shared<adk::connectivity::bluetooth::BluezDeviceClient>(
             adapter_interface->GetObjectPtr(),  // NO LINT
             device_params->object_path);
+
     RegisterDeviceInterfaceCallbacks(address, device_params->device_interface);
+
+    //  Callback registration takes time, we may have missed a PropertiesChanged
+    //  signal in the mean time while registration was taking place. Manually
+    //  check and update the value of each property as required.
+    bool paired;
+    bool connected;
+    std::string name;
+
+    if (device_params->device_interface->GetPaired(&paired)) {
+      if (device_params->paired != paired) {
+        device_params->paired = paired;
+        ADK_LOG_DEBUG(
+            "BTControl::Missed PropertyChanged signal during Device callback "
+            "registration for %s: paired -> %s, sending PAIRED_IND",
+            address.c_str(), paired ? "true" : "false");
+
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_BT_DEVICE_PAIRED_IND;
+
+        connectivity_command.payload_btdaemon["address"] = address;
+        connectivity_command.payload_btdaemon["paired"] =
+            (paired ? "true" : "false");
+
+        connectivity_queue->add(connectivity_command);
+      }
+    }
+
+    if (device_params->device_interface->GetConnected(&connected)) {
+      if (device_params->connected != connected) {
+        device_params->connected = connected;
+        ADK_LOG_DEBUG(
+            "BTControl::Missed PropertyChanged signal during Device callback "
+            "registration for %s: connected -> %s, sending CONNECTED_IND",
+            address.c_str(), connected ? "true" : "false");
+
+        ConnectivityCommand connectivity_command;
+        connectivity_command.command = CONNECTIVITY_BT_DEVICE_CONNECTED_IND;
+
+        connectivity_command.payload_btdaemon["address"] = address;
+        connectivity_command.payload_btdaemon["connected"] =
+            (connected ? "true" : "false");
+
+        connectivity_queue->add(connectivity_command);
+      }
+    }
+
+    if (device_params->device_interface->GetRemoteName(&name)) {
+      if (device_params->name != name) {
+        device_params->name = name;
+        ADK_LOG_DEBUG(
+            "BTControl::Device name for %s changed while registering "
+            "callbacks, updated to: '%s'",
+            address.c_str(), name.c_str());
+      }
+    } else {
+      ADK_LOG_ERROR(
+          "BTControl::GetRemoteName call failed - btdaemon may not be up");
+      SendBTErrorResponse("btdaemon_GetRemoteName_call_failed", "");
+    }
   }
 }
 
