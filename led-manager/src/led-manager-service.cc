@@ -43,7 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/wakelock.h>
 #define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::INFO
+#define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 using adk::led::LedMgrService;
@@ -100,7 +100,7 @@ void LedMgrService::HandleStopPattern(const AdkMessage& command) {
   if (command.led_stop_pattern().has_pattern()) {
     int pattern = command.led_stop_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
-      priv_->led_config_->GetPattern(pattern).StopAll();  // Stop all associated patterns
+      priv_->led_config_->GetPattern(pattern).Stop();
     } else {
       ADK_LOG_INFO("Stop pattern %d out of bounds", pattern);
     }
@@ -123,7 +123,9 @@ bool LedMgrService::Start() {
         // Private implementation of the LedMgrService event handler to
         // process command signal
         auto iter = led_messages_.find(command.adk_msg_case());
+      //  std::cout << "Find " << command.adk_msg_case() << std::endl;
         if (iter != led_messages_.end()) {
+        //  std::cout << "Should call a fn here %x" << reinterpret_cast<void*>(this->*iter->second) << std::endl;
           (this->*iter->second)(command);
         }
         system_wake_lock_toggle(false, kWakelockMessage, 0);
@@ -176,6 +178,7 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
       ADK_LOG_INFO("Cache the direction for this group, dir %d", direction);
       doa_indication_map_t.emplace(std::make_pair(g, direction));
     }
+
     priv_->led_config_->GetPattern(pattern).StartTarget(direction);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
@@ -190,6 +193,7 @@ void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
   pattern = command.led_indicate_percent_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
     priv_->led_config_->GetPattern(pattern).StartPercent(percent);
+      ADK_LOG_INFO("Main called percent pattern %d, now returning", percent);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
