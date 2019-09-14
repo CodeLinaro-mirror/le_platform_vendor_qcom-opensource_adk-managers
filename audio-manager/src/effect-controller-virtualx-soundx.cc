@@ -835,26 +835,14 @@ VirtualXSoundX::VirtualXSoundX(EffectsController *effect_controller)
 }
 
 int VirtualXSoundX::Init() {
+    SetPropertiesFromDB();
     bool enabled;
     if (effect_controller_->GetAudioManger().Load(kvs_enabled, &enabled)) {
         ADK_LOG_INFO("Initial enabled_: %d\n", enabled);
     } else {
         ADK_LOG_INFO("Unable to load initial enabled_ from database\n");
     }
-    if (effect_controller_->GetDbusConn()) {
-        int r = sd_bus_add_object_vtable(
-            effect_controller_->GetDbusConn(), NULL,
-            VIRTUALX_SOUNDX_DBUS_OBJ_PATH,  // object path
-            VIRTUALX_SOUNDX_DBUS_IF_NAME,   // interface name
-            virtualx_soundx_dbus_vtable, this);
 
-        if (r < 0) {
-            ADK_LOG_ERROR("Line %d VirtualXSoundX::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("VTable creation failed\n ");
-        } else {
-            ADK_LOG_DEBUG("VirtualXSoundX::%s VTable creation success \n", __func__);
-        }
-    }
     int r = sd_bus_new(&bus_vx_);
     if (r < 0) {
         ADK_LOG_ERROR("Failed create new bus: %d - %s", r, strerror(-r));
@@ -871,7 +859,23 @@ int VirtualXSoundX::Init() {
     if (sd_bus_start(bus_vx_) < 0) {
         ADK_LOG_ERROR("D-Bus is not Initialised for virtualx\n");
     }
-    SetPropertiesFromDB();
+
+    if (effect_controller_->GetDbusConn()) {
+        int r = sd_bus_add_object_vtable(
+            effect_controller_->GetDbusConn(), NULL,
+            VIRTUALX_SOUNDX_DBUS_OBJ_PATH,  // object path
+            VIRTUALX_SOUNDX_DBUS_IF_NAME,   // interface name
+            virtualx_soundx_dbus_vtable, this);
+
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d VirtualXSoundX::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("VTable creation failed\n ");
+        } else {
+            ADK_LOG_DEBUG("VirtualXSoundX::%s VTable creation success \n", __func__);
+            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+                VIRTUALX_SOUNDX_DBUS_OBJ_PATH);
+        }
+    }
     return r;
 }
 
@@ -880,15 +884,15 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
     double value_double;
     uint32_t value_uint32;
 
-    if(LoadFromDB(kvs_enabled, value_int)){
+    if (LoadFromDB(kvs_enabled, value_int)) {
         SetProperty("soundx-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_discard, value_int)){
+    if (LoadFromDB(kvs_discard, value_int)) {
         SetProperty("soundx-discard", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_heightdiscard, value_int)){
+    if (LoadFromDB(kvs_heightdiscard, value_int)) {
         SetProperty("soundx-height-discard", "b", value_int);
     }
 
@@ -924,27 +928,27 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_virtualheightenable, value_int)){
+    if (LoadFromDB(kvs_virtualheightenable, value_int)) {
         SetProperty("soundx-virtual-height-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_virtualheightdecorrenable, value_int)){
+    if (LoadFromDB(kvs_virtualheightdecorrenable, value_int)) {
         SetProperty("soundx-virt-height-decorr-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_virtualheightelevfltenable, value_int)){
+    if (LoadFromDB(kvs_virtualheightelevfltenable, value_int)) {
         SetProperty("soundx-virt-height-elevflt-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_virtualheightsurroundenable, value_int)){
+    if (LoadFromDB(kvs_virtualheightsurroundenable, value_int)) {
         SetProperty("soundx-virt-height-sur-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_virtualheighttoneadjust, value_int)){
+    if (LoadFromDB(kvs_virtualheighttoneadjust, value_int)) {
         SetProperty("soundx-virt-height-tone-adjust", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_virtualheightupmixenable, value_int)){
+    if (LoadFromDB(kvs_virtualheightupmixenable, value_int)) {
         SetProperty("soundx-height-upmix-en", "b", value_int);
     }
 
@@ -955,7 +959,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_heightupmixhpbenable, value_int)){
+    if (LoadFromDB(kvs_heightupmixhpbenable, value_int)) {
         SetProperty("soundx-height-upmix-hpb-en", "b", value_int);
     }
 
@@ -977,7 +981,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-en", "b", value_int);
     }
 
@@ -987,7 +991,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-level", "b", value_int);
     }
 
@@ -997,15 +1001,15 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizpercurselenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizpercurselenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_tshd2horizftrtbhdxenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizftrtbhdxenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-frt-tbhdx-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_tshd2horizftrtbhdxprocmode, value_int)){
+    if (LoadFromDB(kvs_tshd2horizftrtbhdxprocmode, value_int)) {
         SetProperty("soundx-tshd2-horiz-frt-tbhdx-proc-mode", "b", value_int);
     }
 
@@ -1022,7 +1026,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizfrttbhdxhpenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizfrttbhdxhpenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-frt-tbhdx-hp-en", "b", value_int);
     }
 
@@ -1045,7 +1049,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizctrtbhdxenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizctrtbhdxenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-ctr-tbhdx-en", "b", value_int);
     }
 
@@ -1062,7 +1066,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizctrtbhdxhpenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizctrtbhdxhpenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-ctr-tbhdx-hp-en", "b", value_int);
     }
 
@@ -1085,11 +1089,11 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurtbhdxenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurtbhdxenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-tbhdx-en", "b", value_int);
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurtbhdxprocmode, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurtbhdxprocmode, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-tbhdx-proc-mode", "b", value_int);
     }
 
@@ -1106,7 +1110,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurtbhdxhpenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurtbhdxhpenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-tbhdx-hp-en", "b", value_int);
     }
 
@@ -1129,7 +1133,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizlfetbhdxprocmode, value_int)){
+    if (LoadFromDB(kvs_tshd2horizlfetbhdxprocmode, value_int)) {
         SetProperty("soundx-tshd2-horiz-lfe-tbhdx-en", "b", value_int);
     }
 
@@ -1152,7 +1156,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizfrtdefenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizfrtdefenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-frt-def-en", "b", value_int);
     }
 
@@ -1162,7 +1166,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurdefenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurdefenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-def-en", "b", value_int);
     }
 
@@ -1172,7 +1176,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizctrdefenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizctrdefenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-ctr-def-en", "b", value_int);
     }
 
@@ -1182,7 +1186,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizdialogcenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizdialogcenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-diagc-en", "b", value_int);
     }
 
@@ -1192,7 +1196,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizfrtshpfenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizfrtshpfenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-frt-shpf-en", "b", value_int);
     }
 
@@ -1203,7 +1207,7 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         }
     }
 
-    if(LoadFromDB(kvs_tshd2horizsurshpfenable, value_int)){
+    if (LoadFromDB(kvs_tshd2horizsurshpfenable, value_int)) {
         SetProperty("soundx-tshd2-horiz-sur-shpf-en", "b", value_int);
     }
 
@@ -1324,12 +1328,6 @@ int VirtualXSoundX ::SetPropertiesFromDB() {
         if (InRange(appsubtbhdxextbassrange_, value_double)) {
             SetProperty("soundx-app-sub-tbhdx-extbass", "d", value_double);
         }
-    }
-
-    if (effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed_strv(effect_controller_->GetDbusConn(),
-            VIRTUALX_SOUNDX_DBUS_OBJ_PATH,
-            VIRTUALX_SOUNDX_DBUS_IF_NAME, NULL);
     }
 
     return 0;

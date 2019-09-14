@@ -83,6 +83,7 @@ class PresetReverb {
  public:
     PresetReverb(EffectsController*  effect_controller);
     int Init();
+    void SetPropertiesFromDB();
     int Create();
     int Release();
     int Enable();

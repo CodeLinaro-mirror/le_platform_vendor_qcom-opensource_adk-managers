@@ -37,19 +37,45 @@
 #ifndef AUDIOMANAGER_SRC_PLAYER_CONTROLLER_H_
 #define AUDIOMANAGER_SRC_PLAYER_CONTROLLER_H_
 
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/eventfd.h>
-#include <systemdq/sd-bus.h>
 #include <map>
 
 #include "audio-manager.h"
+
+#define MPRIS_NAME "org.mpris.MediaPlayer2"
+#define MPRIS_PLAYER_NAME_POS_START 23
 
 enum class PlayerStatus {
     STOPPED,
     PAUSED,
     PLAYING
+};
+
+typedef struct Private Private;
+class PlayerController;
+
+class PlayerControllerDBus {
+ public:
+    PlayerControllerDBus(PlayerController *pc);
+    ~PlayerControllerDBus() {}
+
+    // Methods to access parent objects members of methods
+    void PlayerControllerDBusInit();
+    void CallMPRISMethod(std::string method_name);
+    void SetRateMPRIS(double rate);
+    int AddPlayerToList(std::string player_name, bool async);
+    void PlayerControllerDBusDeInit();
+
+    int RemovePlayerFromList(std::string unique_name);
+    void UpdatePlayerList(std::string old_owner, std::string name);
+    void UpdatePlayerChange(std::string player_name);
+    void UpdateTrackPlayStatus(const char *status);
+    void UpdateTrackMetadataChange();
+    std::string GetActivePlayer();
+    void SetPlaybackRate(double rate);
+
+    std::shared_ptr<Private> priv_;
 };
 
 class PlayerController : public adk::audiomanager::IController {
@@ -62,12 +88,15 @@ class PlayerController : public adk::audiomanager::IController {
     virtual void Init();
     virtual void Deinit();
 
+    friend class PlayerControllerDBus;
+
  private:
+    double rate_ = 1.0;
     std::string active_player_;
     std::map<std::string, std::string> player_list_;
-    double rate_ = 1.0;
 
     adk::audiomanager::IAudioManager &audio_manager_;
+    PlayerControllerDBus pc_dbus_ctx_;
 
     void HandleAudioTrackNext(const AdkMessage &command);
     void HandleAudioTrackPrev(const AdkMessage &command);
@@ -91,19 +120,7 @@ class PlayerController : public adk::audiomanager::IController {
     void UpdatePlayerChange(std::string player_name);
     void UpdateTrackMetadataChange();
 
-    // sdbus specific members
-    sd_bus *sdbus_ = NULL;
-
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);
-
-    static int nameowner_changed_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *err);
-    static int properties_changed_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *err);
-    static int playback_status_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
-    static int get_rate_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
 };
 #endif  // AUDIOMANAGER_SRC_PLAYER_CONTROLLER_H_

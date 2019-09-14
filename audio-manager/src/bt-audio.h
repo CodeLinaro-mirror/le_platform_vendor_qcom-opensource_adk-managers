@@ -54,13 +54,20 @@ class BtAudio {
     void Deinit();
     void HandlePowerOn();
     void HandlePowerOff();
+    void InitSplitMode(bool);
 
  private:
     IA2dpData *a2dp_data_;
     sd_bus *sys_bus_;
     adk::audiomanager::IAudioManager &audio_manager_;
 
-    void InitSplitMode();
+    void OnSplitModeUpdate(int mode);
+    static int bluez_transport_properties_changed_cb(sd_bus_message *m,
+        void *userdata, sd_bus_error *err);
+    static int on_bluez_interface_removed(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int get_split_mode_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 };
 
 #endif /* AUDIOMANAGER_SRC_BT_AUDIO_H_ */

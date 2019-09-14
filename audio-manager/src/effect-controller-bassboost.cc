@@ -61,43 +61,49 @@ Bassboost::Bassboost(EffectsController *effect_controller)
 }
 
 int Bassboost::Init() {
-  bool enabled;
-  // restoring the state of bassboost from database to keep persistance after
-  // restarting the process
-  if (effect_controller_->GetAudioManger().Load(kbb_enabled, &enabled)) {
-    ADK_LOG_INFO("Initial enabled_: %d\n", enabled);
-    if (enabled == 1)
-      Enable();
-    else
-      Disable();
-  } else {
-    ADK_LOG_INFO("Unable to load initial enabled_ from database\n");
-  }
-  int strength = strength_;  // initiazling strength with default value
-  // restoring the state of bassboost strength from database to keep persistance
-  // after restarting the process
-  if (effect_controller_->GetAudioManger().Load(kbb_strength, &strength)) {
-    ADK_LOG_INFO("Initial strength : %d\n", strength);
-    if (strength >= min_strength_ && strength <= max_strength_)
-      SetStrength(strength);
-  } else {
-    ADK_LOG_INFO("Unable to load initial strength from database\n");
-  }
-  // registering vtable with bus
-  if (effect_controller_->GetDbusConn()) {
-    int r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-                                     BASSBOOST_DBUS_OBJ_PATH,  // object path
-                                     BASSBOOST_DBUS_IF_NAME,   // interface name
-                                     bassboost_dbus_vtable, this);
+    SetPropertiesFromDB();
+    // registering vtable with bus
+    if (effect_controller_->GetDbusConn()) {
+        int r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
+            BASSBOOST_DBUS_OBJ_PATH,  // object path
+            BASSBOOST_DBUS_IF_NAME,   // interface name
+            bassboost_dbus_vtable, this);
 
-    if (r < 0) {
-      ADK_LOG_ERROR("Line %d Bassboost::%s ", __LINE__, __func__);
-      ADK_LOG_ERROR("VTable creation failed\n ");
-    } else {
-      ADK_LOG_DEBUG("Bassboost::%s VTable creation success \n", __func__);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d Bassboost::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("VTable creation failed\n ");
+        } else {
+            ADK_LOG_DEBUG("Bassboost::%s VTable creation success \n", __func__);
+            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+                BASSBOOST_DBUS_OBJ_PATH);
+        }
     }
-  }
-  return 0;
+    return 0;
+}
+
+void Bassboost::SetPropertiesFromDB() {
+    bool enabled;
+    // restoring the state of bassboost from database to keep persistance after
+    // restarting the process
+    if (effect_controller_->GetAudioManger().Load(kbb_enabled, &enabled)) {
+        ADK_LOG_INFO("Initial enabled_: %d\n", enabled);
+        if (enabled == 1)
+            Enable();
+        else
+            Disable();
+    } else {
+        ADK_LOG_INFO("Unable to load initial enabled_ from database\n");
+    }
+    int strength = strength_;  // initiazling strength with default value
+    // restoring the state of bassboost strength from database to keep persistance
+    // after restarting the process
+    if (effect_controller_->GetAudioManger().Load(kbb_strength, &strength)) {
+        ADK_LOG_INFO("Initial strength : %d\n", strength);
+        if (strength >= min_strength_ && strength <= max_strength_)
+            SetStrength(strength);
+    } else {
+        ADK_LOG_INFO("Unable to load initial strength from database\n");
+    }
 }
 
 // Cretae, creates effect handle for bassboost effect

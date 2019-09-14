@@ -41,19 +41,15 @@
 #include <list>
 #include <map>
 #include <vector>
-#ifdef HAVE_SYSTEMD
-#    include <systemdq/sd-bus.h>
-#endif
 
 #include "audio-manager.h"
 
-#ifdef HAVE_SYSTEMD
-#    define GC_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/global_controller"
-#    define GC_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager.global_controller"
-#    define GC_DBUS_PROP_VOLUME "Volume"
-#    define GC_DBUS_PROP_MUTE "Mute"
-#endif
 using adk::msg::AdkMessage;
+
+#define GC_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/global_controller"
+#define GC_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager.global_controller"
+#define GC_DBUS_PROP_VOLUME "Volume"
+#define GC_DBUS_PROP_MUTE "Mute"
 
 const char kVolume[] = "audio.manager.volume";
 const char kMute[] = "audio.manager.mute";
@@ -86,6 +82,27 @@ const char kCorkActiveRoles[] = "audio.manager.cork_active_roles";
 const char kCorkTriggerRoles[] = "audio.manager.cork_trigger_roles";
 const char kRoleName[] = "role_name";
 
+typedef struct Private Private;
+class GlobalController;
+
+class GlobalControllerDBus {
+ public:
+    GlobalControllerDBus(GlobalController *gc);
+    ~GlobalControllerDBus() {}
+
+    // Methods to access parent objects members of methods
+    double AudioVolumeGet();
+    bool AudioMuteGet();
+    void AudioVolumeSet(double volume_level);
+    void AudioMuteSet(bool mute);
+
+    void GlocalControllerDBusInit();
+    void EmitDbusPropertyChangeSignal(std::string property);
+    void GlocalControllerDBusDeInit();
+
+    std::shared_ptr<Private> priv_;
+};
+
 class SinkInfo {
  public:
     bool auto_select_;
@@ -104,6 +121,8 @@ typedef struct _sink_volume_info {
     bool mute_;
 } SinkVolumeInfo;
 
+class GlobalControllerDBus;
+
 class GlobalController : public adk::audiomanager::IController {
  public:
     GlobalController(adk::audiomanager::IAudioManager &audio_manager);
@@ -114,18 +133,17 @@ class GlobalController : public adk::audiomanager::IController {
     virtual void Init();
     virtual void Deinit();
 
+    friend class GlobalControllerDBus;
+
  private:
     std::list<SinkInfo> sink_list_;
     SinkInfo volume_sink_;
     std::string default_source_;
     std::string default_sink_;
 
-    adk::audiomanager::IAudioManager &audio_manager_;
+    GlobalControllerDBus gc_dbus_ctx_;
 
-#ifdef HAVE_SYSTEMD
-    sd_bus *dbus_conn_;
-    sd_bus_slot *slot_;
-#endif
+    adk::audiomanager::IAudioManager &audio_manager_;
 
     void HandleAudioMuteSet(const AdkMessage &command);
     void HandleAudioMuteToggle(const AdkMessage &command);
@@ -160,18 +178,6 @@ class GlobalController : public adk::audiomanager::IController {
     void UpdateMuteChange(bool mute);
     void UpdateMicMuteChange(bool mute);
     void UpdateDefaultSinkInfo(std::string sink_name);
-
-#ifdef HAVE_SYSTEMD
-    /** D-Bus Controller property method handlers */
-    static int property_get_volume(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_set_volume(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_get_mute(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_set_mute(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-#endif
 
     /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;

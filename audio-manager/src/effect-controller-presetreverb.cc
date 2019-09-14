@@ -70,6 +70,31 @@ PresetReverb::PresetReverb(EffectsController *effect_controller)
 }
 
 int PresetReverb::Init() {
+  SetPropertiesFromDB();
+  if (effect_controller_->GetDbusConn()) {
+    int r =
+        sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
+                                 PRESETREVERB_DBUS_OBJ_PATH,  // object path
+                                 PRESETREVERB_DBUS_IF_NAME,   // interface name
+                                 presetreverb_dbus_vtable, this);
+
+    if (r < 0) {
+        ADK_LOG_ERROR(
+            "EffectsController::%s PresetReverb VTable creation failed\n ",
+            __func__);
+    } else {
+        ADK_LOG_DEBUG(
+            "EffectsController::%s PresetReverb VTable creation success \n ",
+            __func__);
+        sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+            PRESETREVERB_DBUS_OBJ_PATH);
+    }
+  }
+
+  return 0;
+}
+
+void PresetReverb::SetPropertiesFromDB() {
   int enable = 0;
   int preset = 0;
   if (effect_controller_->GetAudioManger().Load(kpr_enabled, &enable)) {
@@ -89,24 +114,7 @@ int PresetReverb::Init() {
   } else {
     ADK_LOG_INFO("Unable to load initial cur_preset from database\n");
   }
-  if (effect_controller_->GetDbusConn()) {
-    int r =
-        sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-                                 PRESETREVERB_DBUS_OBJ_PATH,  // object path
-                                 PRESETREVERB_DBUS_IF_NAME,   // interface name
-                                 presetreverb_dbus_vtable, this);
 
-    if (r < 0) {
-      ADK_LOG_ERROR(
-          "EffectsController::%s PresetReverb VTable creation failed\n ",
-          __func__);
-    } else {
-      ADK_LOG_DEBUG(
-          "EffectsController::%s PresetReverb VTable creation success \n ",
-          __func__);
-    }
-  }
-  return 0;
 }
 
 int PresetReverb::Create() {

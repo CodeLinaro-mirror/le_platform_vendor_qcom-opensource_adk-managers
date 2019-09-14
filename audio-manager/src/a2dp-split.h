@@ -53,7 +53,8 @@ enum A2dpCodec {
 
 enum A2dpType {
     SOURCE,
-    SINK
+    SINK,
+    TYPE_COUNT
 };
 
 typedef struct {
@@ -125,11 +126,10 @@ class A2dpSplit : public IA2dpData {
     ~A2dpSplit() {
         ADK_LOG_DEBUG("%s", __func__);
     }
-
-    virtual void Init();
-    virtual void Deinit();
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
+    virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error);
+    virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error);
 
     int CreatePABtSplitDevice(bool isSource, const char *encoding, uint32_t rate, const char *format,
         const char *map);  //0/1, pcm, 44100 or 48000, s16le, "front-left,front-right"
@@ -137,7 +137,7 @@ class A2dpSplit : public IA2dpData {
 
  private:
     sd_bus *sys_bus_, *pa_add_bus_;
-    sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT];
+    sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT][A2dpType::TYPE_COUNT];
 
     std::map<std::string, a2dp_transport_t> transports_;
 
@@ -151,10 +151,6 @@ class A2dpSplit : public IA2dpData {
     void ReleaseTransport(a2dp_transport_t *transport);
 
     // async cb handlers
-    static int bluez_transport_properties_changed_cb(sd_bus_message *m,
-        void *userdata, sd_bus_error *err);
-    static int on_bluez_interface_removed(sd_bus_message *m, void *userdata,
-        sd_bus_error *ret_error);
     static int transport_acquire_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int generic_method_handler_cb(sd_bus_message *m, void *userdata,

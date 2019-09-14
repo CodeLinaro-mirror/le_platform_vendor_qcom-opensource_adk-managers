@@ -38,15 +38,17 @@
 #ifndef AUDIOMANAGER_SRC_IA2DPDATA_H_
 #define AUDIOMANAGER_SRC_IA2DPDATA_H_
 
+#include <systemdq/sd-bus.h>
+
 class IA2dpData {
  public:
     virtual ~IA2dpData() = default;
 
-    virtual void Init() = 0;
-    virtual void Deinit() = 0;
-
     virtual void HandlePowerOn() = 0;
     virtual void HandlePowerOff() = 0;
+
+    virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) = 0;
+    virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) = 0;
 };
 
 #endif  // AUDIOMANAGER_SRC_IA2DPDATA_H_

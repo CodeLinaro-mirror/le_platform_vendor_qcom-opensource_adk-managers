@@ -23,6 +23,7 @@ set(COMMON_SOURCES
   ../src/effect-controller-trumpet.cc
   ../src/effect-controller-virtualx-soundx.cc
   ../src/effect-controller-virtualx-mcdynamics.cc
+  ../src/effect-controller-meloD.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -64,6 +65,11 @@ target_link_libraries(
 add_executable(
   ${PROJECT_NAME}
   audio-manager-unit-tests.cc
+  dap-unit-tests.cc
+  trumpet-unit-tests.cc
+  virtualx-unit-tests.cc
+  effects-unit-tests.cc
+  controllers-unit-tests.cc
 )
 
 target_include_directories(

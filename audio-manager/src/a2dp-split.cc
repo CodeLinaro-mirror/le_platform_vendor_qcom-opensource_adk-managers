@@ -33,16 +33,6 @@
 
 #define LOGTAG "A2DP_SPLIT "
 
-const char *const BT_TRANSPORT_PROP_CHANGED_MATCH =
-    "type='signal',sender='org.bluez',"
-    "interface='org.freedesktop.DBus.Properties',"
-    "member='PropertiesChanged',"
-    "arg0='org.bluez.MediaTransport1'";
-
-const char *const BT_INTF_REM_MATCH =
-    "type='signal',sender='org.bluez',path='/',"
-    "interface='org.freedesktop.DBus.ObjectManager',member='InterfacesRemoved'";
-
 const char *const UUID_A2DP[2] = {
     "0000110a-0000-1000-8000-00805f9b34fb",
     "0000110b-0000-1000-8000-00805f9b34fb"};  // SRC,SNK
@@ -693,30 +683,6 @@ A2dpSplit::A2dpSplit(adk::audiomanager::IAudioManager &audio_manager,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 }
 
-void A2dpSplit::Init() {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    int r = sd_bus_add_match(sys_bus_, NULL, BT_TRANSPORT_PROP_CHANGED_MATCH,
-        bluez_transport_properties_changed_cb, this);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to add bt_properties changed match err: %s\n",
-            strerror(-r));
-    }
-
-    r = sd_bus_add_match(sys_bus_, NULL, BT_INTF_REM_MATCH,
-        on_bluez_interface_removed, this);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to add bt_intf-removed match err: %s\n",
-            strerror(-r));
-    }
-
-    // Post init all the dbus methods have to be async
-    sd_async_ = true;
-}
-
-void A2dpSplit::Deinit() {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-}
-
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
@@ -724,7 +690,7 @@ void A2dpSplit::HandlePowerOn() {
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     // TODO: Currently MP3 source Endpoint registration fails
     /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-	 RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
+    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
@@ -737,7 +703,7 @@ void A2dpSplit::HandlePowerOff() {
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     //TODO: Uncomment Endpoint unregistration for registered Endpoints
     /*UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-	 UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
+    UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
@@ -856,25 +822,21 @@ int A2dpSplit::transport_acquire_cb(sd_bus_message *m, void *userdata,
     return r;
 }
 
-int A2dpSplit::bluez_transport_properties_changed_cb(sd_bus_message *m,
-    void *userdata, sd_bus_error *err) {
+int A2dpSplit::OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *err) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
-
     // Check if the transport is part of whats been managed by us
 
     do {
         std::string transport_path = sd_bus_message_get_path(m);
 
-        std::map<std::string, a2dp_transport_t>::iterator iter = a2dp_split->transports_.begin();
-        for (; iter != a2dp_split->transports_.end(); iter++) {
+        std::map<std::string, a2dp_transport_t>::iterator iter = transports_.begin();
+        for (; iter != transports_.end(); iter++) {
             if (transport_path.compare(iter->second.path) == 0) {
                 break;
             }
         }
 
-        if (iter == a2dp_split->transports_.end()) {
+        if (iter == transports_.end()) {
             // Not a transport on our list, break and dont continue!
             ADK_LOG_INFO(LOGTAG " Transport %s is not on our list", transport_path.c_str());
             break;
@@ -937,7 +899,7 @@ int A2dpSplit::bluez_transport_properties_changed_cb(sd_bus_message *m,
                 }
                 ADK_LOG_INFO(LOGTAG "org.bluez.Transport1 State : %s\n", state);
 
-                a2dp_split->TransportStateChanged(state, &iter->second);
+                TransportStateChanged(state, &iter->second);
             } else {
                 // Skip Processing of the rest of the containers
                 // data of variant type
@@ -951,12 +913,8 @@ int A2dpSplit::bluez_transport_properties_changed_cb(sd_bus_message *m,
     return 0;
 }
 
-int A2dpSplit::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
-    sd_bus_error *ret_error) {
+int A2dpSplit::OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-
-    A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
-
     do {
         const char *path = NULL;
         int r = 0;
@@ -987,14 +945,14 @@ int A2dpSplit::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 %s removed", path);
                 std::string transport_path(path);
 
-                auto iter = a2dp_split->transports_.begin();
-                for (; iter != a2dp_split->transports_.end(); iter++) {
+                auto iter = transports_.begin();
+                for (; iter != transports_.end(); iter++) {
                     if (transport_path.compare(iter->second.path) == 0) {
                         // Clear the Device created for the transport and remove the transport
                         if (is_transport_acquired(iter->second.state)) {
-                            a2dp_split->RemovePABtSplitDevice((iter->second.profile == A2dpType::SOURCE) ? false : true);
+                            RemovePABtSplitDevice((iter->second.profile == A2dpType::SOURCE) ? false : true);
                         }
-                        a2dp_split->transports_.erase(iter);
+                        transports_.erase(iter);
                         break;
                     }
                 }
@@ -1170,7 +1128,7 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
     // RegisterEndpoint objects then register the Endpoints
     do {
         // The MediaEndpoint vtable object, implements intf org.bluez.MediaEndpoint1
-        r = sd_bus_add_object_vtable(sys_bus_, &codec_slots[codec],
+        r = sd_bus_add_object_vtable(sys_bus_, &codec_slots[codec][type],
             A2DP_ENDPOINTS_PATH[codec][type], BLUEZ_MEDIAENDPOINT1_INTF,
             codec_table[codec], this);
 
@@ -1217,9 +1175,9 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
     } while (0);
 
     if (r < 0) {
-        if (codec_slots[codec]) {
-            sd_bus_slot_unref(codec_slots[codec]);
-            codec_slots[codec] = NULL;
+        if (codec_slots[codec][type]) {
+            sd_bus_slot_unref(codec_slots[codec][type]);
+            codec_slots[codec][type] = NULL;
         }
     }
     if (NULL != msg)
@@ -1239,9 +1197,9 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
     }
 
     do {
-        if (codec_slots[codec]) {
-            sd_bus_slot_unref(codec_slots[codec]);
-            codec_slots[codec] = NULL;
+        if (codec_slots[codec][type]) {
+            sd_bus_slot_unref(codec_slots[codec][type]);
+            codec_slots[codec][type] = NULL;
         }
         // Get mpris properties, create register player method call, append path,
         // copy the properties

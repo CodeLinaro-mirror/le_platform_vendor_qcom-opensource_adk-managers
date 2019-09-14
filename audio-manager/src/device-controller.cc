@@ -346,8 +346,14 @@ void DeviceController::HandleSplitModeStatusEvent(
     ADK_LOG_INFO(LOGTAG "%s splitmode: %d", __func__, msg->data.split_mode);
 
     bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
-    if ((context_) && (bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
-        pa_context_load_module(context_, "module-bluetooth-discover", NULL, load_module_cb, this);
+    if (context_) {
+        if((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
+            pa_context_load_module(context_, "module-bluetooth-discover", NULL, load_module_cb, this);
+        }
+        if((bt_discover_id_ != PA_INVALID_INDEX) && (bt_mode_ == BtMode::SPLIT)) {
+            pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
+            bt_discover_id_ = PA_INVALID_INDEX;
+        }
     }
 }
 
