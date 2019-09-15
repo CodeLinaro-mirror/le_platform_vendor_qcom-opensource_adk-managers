@@ -85,14 +85,9 @@ LedMgrService::LedMgrService() : priv_(new LedManager()) {
 
 void LedMgrService::HandleStartPattern(const AdkMessage& command) {
   if (command.led_start_pattern().has_pattern()) {
-    int pattern = command.led_start_pattern().pattern();
+          int pattern = command.led_start_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {
-      int priority = default_pattern_priority;
-      if (command.led_start_pattern().has_priority()) {
-        priority = command.led_start_pattern().priority();
-      }
-      ADK_LOG_INFO("Start pattern %d Priority %d", pattern, priority);
-      priv_->led_config_->GetPattern(pattern).Start(priority);
+      priv_->led_config_->GetPattern(pattern).Start();
     } else {
       ADK_LOG_INFO("Start pattern %d out of bounds", pattern);
     }
@@ -142,10 +137,6 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
     direction = command.led_reverse_direction_pattern().direction();
     pattern = command.led_reverse_direction_pattern().pattern();
     if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
-      int priority = default_pattern_priority;
-      if (command.led_reverse_direction_pattern().has_priority()) {
-        priority = command.led_reverse_direction_pattern().priority();
-      }
       if (direction == 0 ) {  // used cached direction if necessary
         // Get Group ptr from LedPattern
         std::shared_ptr<AppFunctionInterface> g = priv_->led_config_->GetPattern(pattern).group();
@@ -159,7 +150,7 @@ void LedMgrService::HandleReverseDirectionPattern(const AdkMessage &command) {
           ADK_LOG_INFO("No cached direction value found for reverse direction");
         }
       }
-      priv_->led_config_->GetPattern(pattern).StartTarget(direction, priority);
+      priv_->led_config_->GetPattern(pattern).StartTarget(direction);
     } else {
     ADK_LOG_INFO("Start reverse direction pattern %d out of bounds", pattern);
     }
@@ -185,11 +176,7 @@ void LedMgrService::HandleDirectionPattern(const AdkMessage &command) {
       ADK_LOG_INFO("Cache the direction for this group, dir %d", direction);
       doa_indication_map_t.emplace(std::make_pair(g, direction));
     }
-      int priority = default_pattern_priority;
-      if (command.led_indicate_direction_pattern().has_priority()) {
-        priority = command.led_indicate_direction_pattern().priority();
-      }
-    priv_->led_config_->GetPattern(pattern).StartTarget(direction, priority);
+    priv_->led_config_->GetPattern(pattern).StartTarget(direction);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
@@ -202,12 +189,7 @@ void LedMgrService::HandleIndicatePercentPattern(const AdkMessage &command) {
       ADK_LOG_INFO("Main got percent pattern %d", percent);
   pattern = command.led_indicate_percent_pattern().pattern();
   if (pattern < priv_->led_config_->GetPatternCount()) {  // Does the pattern exist?
-    int priority = default_pattern_priority;
-    if (command.led_indicate_percent_pattern().has_priority()) {
-      priority = command.led_indicate_percent_pattern().priority();
-      ADK_LOG_INFO("Main got percent pattern %d pri %d", percent, priority);
-    }
-    priv_->led_config_->GetPattern(pattern).StartPercent(percent, priority);
+    priv_->led_config_->GetPattern(pattern).StartPercent(percent);
   } else {
   ADK_LOG_INFO("Start direction pattern %d out of bounds", pattern);
   }
