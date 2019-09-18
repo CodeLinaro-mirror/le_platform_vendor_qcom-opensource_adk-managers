@@ -60,6 +60,12 @@ enum class A2dpTypes {
     SINK
 };
 
+enum class TransportState {
+    IDLE,
+    PENDING,
+    ACTIVE
+};
+
 typedef struct MprisProxyProperties_ {
     std::string playbackStatus_;
     std::string loopStatus_;
@@ -87,6 +93,11 @@ typedef struct a2dp_transport_info_t {
     uint16_t transport_volume;  //In 0-127 scale representation of BlueZ's transport volume
     bool abs_volume_support;
     bool mute;
+    TransportState state;
+    uint16_t delay;
+    a2dp_transport_info_t()
+        : transport_volume(0), abs_volume_support(false), mute(false), state(TransportState::IDLE), delay(0) {}
+    ~a2dp_transport_info_t() {}
 } a2dp_transport_info;
 
 class BtControl {
