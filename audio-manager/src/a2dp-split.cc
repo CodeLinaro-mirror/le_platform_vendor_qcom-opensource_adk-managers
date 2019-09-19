@@ -693,8 +693,8 @@ void A2dpSplit::HandlePowerOn() {
     RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::HandlePowerOff() {
@@ -706,8 +706,8 @@ void A2dpSplit::HandlePowerOff() {
     UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::TransportStateChanged(std::string state, a2dp_transport_t *transport) {
