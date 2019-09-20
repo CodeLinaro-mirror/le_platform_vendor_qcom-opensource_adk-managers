@@ -102,7 +102,7 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateQahwConfiguration();
     void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
     void UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
-    void UpdateIntraI2SZoneConfig(uint16_t zone_id);
+    void UpdateIntraI2SChannelConfig(uint16_t zone_id);
 
     bool IsLatencyLevelValid(adk::audiomanager::LatencyLevel level);
     void SetLatencyLevel(adk::audiomanager::LatencyLevel level);
