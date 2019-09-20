@@ -347,10 +347,10 @@ void DeviceController::HandleSplitModeStatusEvent(
 
     bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
     if (context_) {
-        if((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
+        if ((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
             pa_context_load_module(context_, "module-bluetooth-discover", NULL, load_module_cb, this);
         }
-        if((bt_discover_id_ != PA_INVALID_INDEX) && (bt_mode_ == BtMode::SPLIT)) {
+        if ((bt_discover_id_ != PA_INVALID_INDEX) && (bt_mode_ == BtMode::SPLIT)) {
             pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
             bt_discover_id_ = PA_INVALID_INDEX;
         }
@@ -1343,8 +1343,8 @@ void DeviceController::UpdateQahwConfiguration() {
     uint16_t zoneCount = io_event_handler_.GetZoneCount();
     for (uint16_t i = 1; i <= zoneCount; i++) {
         UpdateHWChannelConfig(io_event_handler_.GetActiveProfileConfiguration(i), i);
-        if (io_event_handler_.IsIntraI2SZone(i)) {
-            UpdateIntraI2SZoneConfig(i);
+        if (io_event_handler_.IsIntraI2SEnabled(i)) {
+            UpdateIntraI2SChannelConfig(i);
         }
     }
 }
@@ -1359,14 +1359,14 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     std::vector<std::string> channel_list = config->channelList;
     std::string bus_name = "";
 
-    if (io_event_handler_.IsIntraI2SZone(zone_id)) {
+    if ((io_event_handler_.IsIntraI2SEnabled(zone_id)) || (io_event_handler_.GetIntraI2SChannelCount(zone_id))) {
         if ((channel_count) % 2) {
             channel_count += 1;
             channel_list.push_back("aux31");
         }
 
-        uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SZoneChannelCount(zone_id);
-        std::vector<std::string> intra_zone_list = io_event_handler_.GetIntraI2SZoneChannelList(zone_id);
+        uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SChannelCount(zone_id);
+        std::vector<std::string> intra_zone_list = io_event_handler_.GetIntraI2SChannelList(zone_id);
 
         if (i2s_channel_count) {
             channel_count += 2;
@@ -1505,17 +1505,17 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
     }
 }
 
-void DeviceController::UpdateIntraI2SZoneConfig(uint16_t zone_id) {
-    uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SZoneChannelCount(zone_id);
+void DeviceController::UpdateIntraI2SChannelConfig(uint16_t zone_id) {
+    uint16_t i2s_channel_count = io_event_handler_.GetIntraI2SChannelCount(zone_id);
     ADK_LOG_INFO(LOGTAG "%s IntraZone Channel Count:%" PRIu16 " downmix_remap_module_id %d", __func__, i2s_channel_count, downmix_remap_module_id);
 
     if ((i2s_channel_count) && (downmix_remap_module_id != PA_INVALID_INDEX)) {
         WaitForPAOperationComplete(pa_context_unload_module(context_, downmix_remap_module_id, unload_module_downmix_remap, this));
 
-        std::string snk_name = "offload0-downmix";
+        std::string snk_name = (io_event_handler_.IsIntraI2SEnabled(zone_id)) ? "offload0-downmix" : "downmix_proxy";
         std::string modarg = "sink_name=downmix_remap remix=no master=" + snk_name + " channels=2 channel_map=front-left,front-right ";
         std::string master_channel_map = "master_channel_map=";
-        std::vector<std::string> list = io_event_handler_.GetIntraI2SZoneChannelList(zone_id);
+        std::vector<std::string> list = io_event_handler_.GetIntraI2SChannelList(zone_id);
 
         for (auto i = list.size() - 2; i < list.size(); i++) {
             master_channel_map.append(list[i]);

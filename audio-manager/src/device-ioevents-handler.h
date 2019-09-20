@@ -99,14 +99,14 @@ struct ZoneConfig {
     Zones *parent;
     std::string userName;
     uint16_t zoneId;
-    bool isIntraI2SZone;
-    uint16_t intraI2SZoneChannelCount;
-    std::vector<std::string> intraI2SZoneChannelList;
+    bool isIntraI2S;
+    uint16_t intraI2SChannelCount;
+    std::vector<std::string> intraI2SChannelList;
     uint16_t profileCount;
     uint16_t activeProfileId;
     std::map<uint16_t, ProfileConfig *> profiles;  // Profile ID and its Configuration with ID's starting from 1.
     ZoneConfig(Zones *p)
-        : parent(p), isIntraI2SZone(false), intraI2SZoneChannelCount(0), profileCount(1), activeProfileId(1) {}
+        : parent(p), isIntraI2S(false), intraI2SChannelCount(0), profileCount(1), activeProfileId(1) {}
     ~ZoneConfig() {
         for (auto it = profiles.begin(); it != profiles.end(); it++) {
             delete (it->second);
@@ -146,13 +146,14 @@ class IOEventsHandler {
     void RegisterProfileConfigObject(uint16_t zone_id);
     void UpdateProfileConfig(uint16_t zone_id);
     void UpdateUserConfig(uint16_t zone_id);
+    void EnableIntraI2S(uint16_t zone_id);
     void LoadZoneConfig();
     ChannelConfigInfo *GetActiveProfileConfiguration(uint16_t zone_id);
     ChannelConfigInfo *GetActiveUserConfiguration(uint16_t zone_id);
     uint16_t GetZoneCount();
-    bool IsIntraI2SZone(uint16_t zone_id);
-    uint16_t GetIntraI2SZoneChannelCount(uint16_t zone_id);
-    std::vector<std::string> GetIntraI2SZoneChannelList(uint16_t zone_id);
+    bool IsIntraI2SEnabled(uint16_t zone_id);
+    uint16_t GetIntraI2SChannelCount(uint16_t zone_id);
+    std::vector<std::string> GetIntraI2SChannelList(uint16_t zone_id);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;

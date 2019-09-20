@@ -73,7 +73,6 @@ static int property_get_available_zones(sd_bus *bus, const char *path, const cha
                 return r;
             append_property<uint16_t>(reply, "Id", "q", zConfig->zoneId);
             append_property<const char *>(reply, "ZoneName", "s", zConfig->userName.c_str());
-            append_property<bool>(reply, "IntraI2SZone", "b", zConfig->isIntraI2SZone);
 
             r = sd_bus_message_close_container(reply);
             if (r < 0)
@@ -97,13 +96,39 @@ static int set_selected_profile(sd_bus_message *m, void *userdata,
     int r = sd_bus_message_read(m, "q", &profile_id);
     if (r < 0)
         return r;
+
+    uint16_t zone_id = zConfig->zoneId;
+    ADK_LOG_INFO(LOGTAG "ZoneId %d ProfileId %d", zone_id, profile_id);
+
     if ((profile_id > 0) && (profile_id <= zConfig->profileCount) && (profile_id != zConfig->activeProfileId)) {
         zConfig->activeProfileId = profile_id;
-        uint16_t zoneId = zConfig->zoneId;
-        zConfig->parent->io_evnt->UpdateProfileConfig(zoneId);
+        zConfig->parent->io_evnt->UpdateProfileConfig(zone_id);
     } else {
         ADK_LOG_INFO(LOGTAG "No profile available for given id or same profile selected\n");
     }
+    return sd_bus_reply_method_return(m, NULL);
+}
+
+static int enable_intra_i2s(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    int val;
+    int r = sd_bus_message_read(m, "b", &val);
+    if (r < 0)
+        return r;
+
+    bool status = static_cast<bool>(val);
+    uint16_t zone_id = zConfig->zoneId;
+    ADK_LOG_INFO(LOGTAG "ZoneId %d Status %d", zone_id, status);
+
+    if ((zConfig->isIntraI2S != status) && (zConfig->intraI2SChannelCount)) {
+        zConfig->isIntraI2S = status;
+        zConfig->parent->io_evnt->EnableIntraI2S(zone_id);
+    } else {
+        ADK_LOG_INFO(LOGTAG "Already in that state or IntraI2S not configured\n");
+    }
+
     return sd_bus_reply_method_return(m, NULL);
 }
 
@@ -160,6 +185,13 @@ static int property_get_available_profiles(sd_bus *bus, const char *path, const 
     return sd_bus_message_close_container(reply);
 }
 
+static int property_get_intra_i2s_status(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    ZoneConfig *zConfig = static_cast<ZoneConfig *>(userdata);
+    return sd_bus_message_append(reply, "b", zConfig->isIntraI2S);
+}
+
 static int set_selected_user_config(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
@@ -168,10 +200,13 @@ static int set_selected_user_config(sd_bus_message *m, void *userdata,
     int r = sd_bus_message_read(m, "q", &user_config_id);
     if (r < 0)
         return r;
+
+    uint16_t zone_id = pConfig->parent->zoneId;
+    ADK_LOG_INFO(LOGTAG "ZoneId %d UserConfigId %d", zone_id, user_config_id);
+
     if ((user_config_id <= pConfig->userConfigCount) && (user_config_id != pConfig->activeUserConfigId)) {
         pConfig->activeUserConfigId = user_config_id;
-        uint16_t zoneId = pConfig->parent->zoneId;
-        pConfig->parent->parent->io_evnt->UpdateUserConfig(zoneId);
+        pConfig->parent->parent->io_evnt->UpdateUserConfig(zone_id);
 
     } else {
         ADK_LOG_INFO(LOGTAG "No user config available for given id or same user configuration selected\n");
@@ -237,9 +272,11 @@ static const sd_bus_vtable zones_vtable[] = {
 static const sd_bus_vtable zone_config_vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("SetProfile", "q", NULL, set_selected_profile, 0),
+    SD_BUS_METHOD("EnableIntraI2S", "b", NULL, enable_intra_i2s, 0),
     SD_BUS_PROPERTY("ProfileCount", "q", property_get_profile_count, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_PROPERTY("ActiveProfileId", "q", property_get_active_profile_id, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("Profiles", "a(a{sv})", property_get_available_profiles, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+    SD_BUS_PROPERTY("IntraI2SEnabled", "b", property_get_intra_i2s_status, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 // The vtable implements Hardware/Profile Configuration interface
@@ -637,30 +674,30 @@ void IOEventsHandler::LoadZoneConfig() {
         }
 
         key = kZone + std::to_string(i) + kZoneIntraI2S;
-        if (!audio_manager_.Load(key, &zConfig->isIntraI2SZone)) {
+        if (!audio_manager_.Load(key, &zConfig->isIntraI2S)) {
             ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone status for zone %d", i);
         }
 
-        if (zConfig->isIntraI2SZone) {
-            key = kZone + std::to_string(i) + kZoneIntraI2SChCnt;
-            if (!audio_manager_.Load(key, (int *)&zConfig->intraI2SZoneChannelCount)) {
-                ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone channel count for zone%d", i);
-            }
+        key = kZone + std::to_string(i) + kZoneIntraI2SChCnt;
+        if (!audio_manager_.Load(key, (int *)&zConfig->intraI2SChannelCount)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone channel count for zone%d", i);
+        }
 
+        if ((zConfig->isIntraI2S) || (zConfig->intraI2SChannelCount)) {
             key = kZone + std::to_string(i) + kZoneIntraI2SChList;
             std::string label0;
-            for (int w = 0; w < zConfig->intraI2SZoneChannelCount; w++) {
+            for (int w = 0; w < zConfig->intraI2SChannelCount; w++) {
                 if (audio_manager_.Load(key, w, "intra_i2s_ch_label", &label0)) {
-                    zConfig->intraI2SZoneChannelList.push_back(label0);
+                    zConfig->intraI2SChannelList.push_back(label0);
                 } else {
                     ADK_LOG_DEBUG(LOGTAG "Unable to load Intra-I2S-Zone channel list for zone%d", i);
                 }
             }
 
-            if (!zConfig->intraI2SZoneChannelCount) {
-                zConfig->intraI2SZoneChannelCount = 2;
-                zConfig->intraI2SZoneChannelList.push_back("front-left");
-                zConfig->intraI2SZoneChannelList.push_back("front-right");
+            if (!zConfig->intraI2SChannelCount) {
+                zConfig->intraI2SChannelCount = 2;
+                zConfig->intraI2SChannelList.push_back("front-left");
+                zConfig->intraI2SChannelList.push_back("front-right");
             }
         }
 
@@ -792,6 +829,22 @@ void IOEventsHandler::UpdateUserConfig(uint16_t zone_id) {
         sd_bus_emit_properties_changed(dbus_conn_, profile_path.c_str(), PROFILE_CONFIG_DBUS_IF_NAME, "ActiveConfigId", NULL);
 }
 
+void IOEventsHandler::EnableIntraI2S(uint16_t zone_id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    bool i2s_status = zone_controller->zoneList[zone_id]->isIntraI2S;
+    device_controller_.UpdateIntraI2SChannelConfig(zone_id);
+
+    std::string zone_path = std::string(ZONES_DBUS_OBJ_PATH) + "/" + std::to_string(zone_id);
+    std::string i2s_key = kZone + std::to_string(zone_id) + kZoneIntraI2S;
+
+    if (!audio_manager_.Save(i2s_key, i2s_status)) {
+        ADK_LOG_DEBUG(LOGTAG "Failed to save i2s status\n");
+    }
+
+    if (dbus_conn_)
+        sd_bus_emit_properties_changed(dbus_conn_, zone_path.c_str(), ZONE_CONFIG_DBUS_IF_NAME, "IntraI2SEnabled", NULL);
+}
+
 ChannelConfigInfo *IOEventsHandler::GetActiveProfileConfiguration(uint16_t zone_id) {
     uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
     ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[0];
@@ -802,16 +855,16 @@ uint16_t IOEventsHandler::GetZoneCount() {
     return zone_controller->zoneCount;
 }
 
-bool IOEventsHandler::IsIntraI2SZone(uint16_t zone_id) {
-    return zone_controller->zoneList[zone_id]->isIntraI2SZone;
+bool IOEventsHandler::IsIntraI2SEnabled(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->isIntraI2S;
 }
 
-uint16_t IOEventsHandler::GetIntraI2SZoneChannelCount(uint16_t zone_id) {
-    return zone_controller->zoneList[zone_id]->intraI2SZoneChannelCount;
+uint16_t IOEventsHandler::GetIntraI2SChannelCount(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->intraI2SChannelCount;
 }
 
-std::vector<std::string> IOEventsHandler::GetIntraI2SZoneChannelList(uint16_t zone_id) {
-    return zone_controller->zoneList[zone_id]->intraI2SZoneChannelList;
+std::vector<std::string> IOEventsHandler::GetIntraI2SChannelList(uint16_t zone_id) {
+    return zone_controller->zoneList[zone_id]->intraI2SChannelList;
 }
 
 ChannelConfigInfo *IOEventsHandler::GetActiveUserConfiguration(uint16_t zone_id) {
