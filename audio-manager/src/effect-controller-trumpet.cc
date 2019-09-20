@@ -484,7 +484,7 @@ int Trumpet::Release() {
 }
 
 int32_t Trumpet::pa_qti_parse_dlb_xml(daws_dap_config *xml_config) {
-    void *handle_trumpet = dlopen("/usr/lib64/libtrumpetxmlparser.so", RTLD_LAZY);
+    void *handle_trumpet = dlopen("/usr/lib/libtrumpetxmlparser.so", RTLD_LAZY);
     const char *error_trumpet = NULL;
     int status = -1;
 
