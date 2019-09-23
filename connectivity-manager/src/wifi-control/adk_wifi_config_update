@@ -141,7 +141,12 @@ configure_ap_ssid_and_password() {
 
         configure_ap_ssid "$ssid" "$file"
 
-        configure_param "wpa_passphrase" "$2" "$file"
+        # Set the password in hex format in PSK format
+        local psk=$(convPassphraseToPsk "$ssid" "$password")
+        configure_param "wpa_psk" "$psk" "$file"
+
+        # Disable "wpa_passphrase" as we're setting "wpa_psk"
+        sed -i "s/^wpa_passphrase=/#wpa_passphrase=/" "$file"
 
         # Enable security
         sed -i "s/^#wpa=/wpa=/" "$file"
