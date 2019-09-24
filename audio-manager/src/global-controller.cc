@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -346,6 +346,14 @@ void GlobalController::Init() {
         db_mic_mute_gpio_ = 79;
     }
 
+    //register for latency level changed event
+    auto latency_level_changed_handler = std::bind(
+        std::mem_fn(&GlobalController::HandleLatencyLevelChangedEvent), this,
+        std::placeholders::_1);
+    latency_level_changed_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::LatencyLevelChanged,
+        latency_level_changed_handler);
+
     GPIOInit(db_mic_mute_gpio_, "out", "none", (db_mic_mute_ == true) ? "0" : "1");
 
     PolicyConfigInit();
@@ -357,6 +365,9 @@ void GlobalController::Init() {
 }
 
 void GlobalController::Deinit() {
+    //unregisrer listening to latency level changes
+    audio_manager_.UnRegisterEvent(latency_level_changed_event_key);
+
     // Unload PA modules.
     for (auto i = 0; i < module_list_.size(); i++) {
         WaitForPAOperationComplete(pa_context_unload_module(context_, module_list_[i], GlobalController::success_cb, this));
@@ -452,6 +463,32 @@ void GlobalController::HandleVoiceuiSpeechDone(const AdkMessage &command) {
 void GlobalController::HandleVoiceuiIdle(const AdkMessage &command) {
     ADK_LOG_DEBUG("Received voi ui status idle\n");
     VoiceuiIdle();
+}
+
+void GlobalController::HandleLatencyLevelChangedEvent(
+    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    adk::audiomanager::LatencyLevel level = msg->data.latency_level.level;
+
+    //Validate latency level value
+    if ((level < adk::audiomanager::LatencyLevel::NORMAL) ||
+        (level > adk::audiomanager::LatencyLevel::LOW)) {
+        ADK_LOG_ERROR("%s Received invalid latency level %d\n", __func__, level);
+        return;
+    }
+
+    //Update volume sink name
+    volume_sink_.sink_name_ = adk::audiomanager::LatencySinkNames.at(level);
+
+    if (!bPAReady_) {
+        ADK_LOG_ERROR("%s PA not ready for latency level %d sink_name %s\n",
+            __func__, level, volume_sink_.sink_name_.c_str());
+    } else {
+        ADK_LOG_INFO("%s for latency level %d, set sink info for %s\n",
+             __func__, level, volume_sink_.sink_name_.c_str());
+        pa_operation_unref(pa_context_get_sink_info_by_name(context_,
+            volume_sink_.sink_name_.c_str(),
+            GlobalController::set_def_sink_info_callback, this));
+    }
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
@@ -756,6 +793,9 @@ void GlobalController::set_def_sink_info_callback(pa_context *c, const pa_sink_i
     if (!i || eol)
         return;
 
+    ADK_LOG_INFO("%s set volume & mute [%d] for sink %s\n", __func__,
+        gc->volume_sink_.mute_, gc->volume_sink_.sink_name_.c_str());
+
     pa_cvolume cv;
 
     pa_cvolume_set(&cv, i->channel_map.channels, gc->volume_sink_.volume_ * (double)PA_VOLUME_NORM);
@@ -865,6 +905,7 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
 
         case PA_CONTEXT_READY: {
             ADK_LOG_INFO("PulseAudio connection established\n");
+            pa->bPAReady_ = true;
             std::thread th(&GlobalController::SetUpPADefaults, pa);
             th.detach();
         }
@@ -878,6 +919,7 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
 
         case PA_CONTEXT_FAILED:
             ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
+            pa->bPAReady_ = false;
             break;
     }
 }
@@ -917,6 +959,8 @@ void GlobalController::PAQuit(int ret) {
         pa_threaded_mainloop_free(mainloop_);
         mainloop_ = NULL;
     }
+
+    bPAReady_ = false;
 }
 
 int GlobalController::PARun() {
