@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -104,6 +104,11 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
     void UpdateIntraI2SZoneConfig(uint16_t zone_id);
 
+    bool IsLatencyLevelValid(adk::audiomanager::LatencyLevel level);
+    void SetLatencyLevel(adk::audiomanager::LatencyLevel level);
+    adk::audiomanager::LatencyLevel GetLatencyLevel();
+    std::string GetQahwSinkName(adk::audiomanager::LatencyLevel level);
+
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
     void OnPAConnection();
@@ -173,6 +178,9 @@ class DeviceController : public adk::audiomanager::IController {
     int bt_proxy_sink_id_ = PA_INVALID_INDEX;
     int bt_proxy_sink_input_id_ = PA_INVALID_INDEX;
     int bt_remap_owner_id_ = PA_INVALID_INDEX;
+
+    //latency configuration
+    adk::audiomanager::LatencyLevel latency_level_ = adk::audiomanager::LatencyLevel::LOW;
 
     uint32_t user_config_remap_module_id = PA_INVALID_INDEX;
     uint32_t downmix_remap_module_id = PA_INVALID_INDEX;

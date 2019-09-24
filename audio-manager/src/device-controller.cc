@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -67,6 +67,15 @@ DeviceController::DeviceController(
 
 void DeviceController::Init() {
     io_event_handler_.Init();
+
+    /// Get latency level from DB
+    int level = 1; //same as adk::audiomanager::LatencyLevel::LOW
+    if (!audio_manager_.Load(kLatencyLevel, &level)) {
+        ADK_LOG_ERROR(LOGTAG "Unable to load latency level from DB - %d\n", level);
+    } else {
+        ADK_LOG_INFO(LOGTAG "Loaded latency level from DB as %d\n", level);
+    }
+    latency_level_ = static_cast<adk::audiomanager::LatencyLevel>(level);
 
     std::string source_name, sink_name, selected_sink_name;
 
@@ -200,6 +209,70 @@ void DeviceController::AddListeners() {
 }
 
 void DeviceController::AddSender() {
+}
+
+bool DeviceController::IsLatencyLevelValid(adk::audiomanager::LatencyLevel level) {
+    bool isValid = true;
+
+    //Validate input value
+    if ((level < adk::audiomanager::LatencyLevel::NORMAL) || (level > adk::audiomanager::LatencyLevel::LOW)) {
+        isValid = false;
+    }
+
+    return isValid;
+}
+
+std::string DeviceController::GetQahwSinkName(adk::audiomanager::LatencyLevel level) {
+    //Validate input value
+    if (!IsLatencyLevelValid(level)) {
+        ADK_LOG_ERROR(LOGTAG "%s Invalid latency level %d\n", __func__, level);
+        return {};
+    }
+
+    return adk::audiomanager::LatencySinkNames.at(level);
+}
+
+adk::audiomanager::LatencyLevel DeviceController::GetLatencyLevel() {
+    ADK_LOG_INFO(LOGTAG "%s latency level : %d\n", __func__, latency_level_);
+    return latency_level_;
+}
+
+void DeviceController::SetLatencyLevel(adk::audiomanager::LatencyLevel level) {
+    //Validate input value
+    if (!IsLatencyLevelValid(level)) {
+        ADK_LOG_ERROR(LOGTAG "%s Invalid latency level %d\n", __func__, level);
+        return;
+    }
+
+    //Ignore if no change in latency level
+    if (latency_level_ == level) {
+        ADK_LOG_ERROR(LOGTAG "%s trying to set same latency level %d\n", __func__, level);
+        return;
+    }
+
+    //update DB
+    if (!audio_manager_.Save(kLatencyLevel, static_cast<int>(level))) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to save latency level as %d\n", __func__, level);
+        return;
+    }
+
+    //update global value
+    latency_level_ = level;
+
+    //update sink graph
+    if (io_event_handler_.IsZoneCfgEnabled()) {
+        //update user_remap_config with user configuration
+        uint16_t zoneCount = io_event_handler_.GetZoneCount();
+        for (uint16_t i = 1; i <= zoneCount; i++) {
+            UpdateUserChannelConfig(io_event_handler_.GetActiveUserConfiguration(i), i);
+        }
+    } else {
+        //update user_remap_config only with master sink name
+        UpdateUserChannelConfig(NULL, 0);
+    }
+
+    //update listeners
+    io_event_handler_.LatencyLevelUpdated(level);
 }
 
 std::list<std::string> &DeviceController::GetSupportedSources() {
@@ -684,7 +757,15 @@ void DeviceController::OnPAConnection() {
     io_event_handler_.SourceUpdated();
     io_event_handler_.SinksUpdated();
 
-    UpdateQahwConfiguration();
+    if (io_event_handler_.IsZoneCfgEnabled()) {
+        UpdateQahwConfiguration();
+    } else {
+        //update user_remap_config only with master sink name
+        UpdateUserChannelConfig(NULL, 0);
+    }
+
+    //update listeners about latency level
+    io_event_handler_.LatencyLevelUpdated(GetLatencyLevel());
 }
 
 bool DeviceController::PAInit() {
@@ -1477,14 +1558,21 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
 }
 
 void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
-    ADK_LOG_INFO(LOGTAG "%s Channel Count: %" PRIu16 " user_config_remap_module_id %d", __func__, config->count, user_config_remap_module_id);
+    ADK_LOG_INFO(LOGTAG "%s user_config_remap_module_id %d\n", __func__, user_config_remap_module_id);
 
-    if ((config->count) && (user_config_remap_module_id != PA_INVALID_INDEX)) {
-        WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
+    if (user_config_remap_module_id == PA_INVALID_INDEX) {
+        ADK_LOG_ERROR(LOGTAG "%s invalid user_config_remap_module_id %d\n", __func__, user_config_remap_module_id);
+        return;
+    }
 
-        std::string snk_name = "offload0";
-        std::string modarg = "sink_name=user_config_remap remix=no master=" + snk_name + " ";
-        std::string channels = "channels=" + std::to_string(config->count) + " ";
+    //Unload user config remap module
+    WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
+
+    std::string snk_name = GetQahwSinkName(GetLatencyLevel());
+    std::string modarg = "sink_name=user_config_remap master=" + snk_name;
+
+    if ((config) && (config->count)) {
+        std::string channels = " remix=no channels=" + std::to_string(config->count) + " ";
         std::string channel_map = "channel_map=";
         std::string master_channel_map = "master_channel_map=";
         std::vector<std::string> list = config->channelList;
@@ -1500,9 +1588,10 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
         }
 
         modarg = modarg + channels + master_channel_map + " " + channel_map;
-        ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
-        WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_user_config_remap, this));
     }
+
+    ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_user_config_remap, this));
 }
 
 void DeviceController::UpdateIntraI2SZoneConfig(uint16_t zone_id) {

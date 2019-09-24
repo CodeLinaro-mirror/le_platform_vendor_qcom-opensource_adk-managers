@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -43,6 +43,13 @@ using namespace std::placeholders;
 #define ZONE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".zone_configuration"
 #define PROFILE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".profile_configuration"
 #define ZONES_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/zones"
+
+static int property_get_enable_zone_config(sd_bus *bus, const char *path, const char *interface,
+    const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    Zones *zInfo = static_cast<Zones *>(userdata);
+    return sd_bus_message_append(reply, "b", zInfo->isZoneCfgEnabled);
+}
 
 static int property_get_zone_count(sd_bus *bus, const char *path, const char *interface,
     const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
@@ -229,6 +236,7 @@ static int property_get_available_configs(sd_bus *bus, const char *path, const c
 // The vtable implements Zones interface
 static const sd_bus_vtable zones_vtable[] = {
     SD_BUS_VTABLE_START(0),
+    SD_BUS_PROPERTY("Enabled", "b", property_get_enable_zone_config, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_PROPERTY("ZoneCount", "q", property_get_zone_count, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_PROPERTY("Zones", "a(a{sv})", property_get_available_zones, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_VTABLE_END};
@@ -258,6 +266,7 @@ static const sd_bus_vtable profile_config_vtable[] = {
 #    define DBUS_PROP_CURRENT_SINK "CurrentSinks"
 #    define DBUS_PROP_AVAILABLE_SOURCE "AvailableSources"
 #    define DBUS_PROP_AVAILABLE_SINK "AvailableSinks"
+#    define DBUS_PROP_LATENCY_LEVEL  "LatencyLevel"
 
 IOEventsHandler::IOEventsHandler(
     adk::audiomanager::IAudioManager &audio_manager, DeviceController &device_controller)
@@ -383,7 +392,44 @@ int IOEventsHandler::property_set_sinks(
 
     return 1;
 }
+
+int IOEventsHandler::property_get_latency_level(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    return sd_bus_message_append(reply, "q", static_cast<int>(io_evt->device_controller_.GetLatencyLevel()));
+}
+
+int IOEventsHandler::property_set_latency_level(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    int level;
+    int r = sd_bus_message_read(reply, "q", &level);
+    if (r < 0) {
+        ADK_LOG_ERROR("%s SD_BUS message reading failed\n", __func__);
+        return r;
+    }
+    io_evt->device_controller_.SetLatencyLevel(static_cast<adk::audiomanager::LatencyLevel>(level));
+
+    return 1;
+}
 #endif
+
+void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level) {
+#ifdef HAVE_SYSTEMD
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_LATENCY_LEVEL, NULL);
+    }
+#endif
+
+    //Post latency level updated event with level value
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    msg->data.latency_level.level = level;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::LatencyLevelChanged, msg);
+}
 
 void IOEventsHandler::SourceUpdated() {
 #ifdef HAVE_SYSTEMD
@@ -502,6 +548,7 @@ void IOEventsHandler::Init() {
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SINK, "as", IOEventsHandler::property_get_selected_sinks, IOEventsHandler::property_set_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SINK, "as", IOEventsHandler::property_get_available_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
+        SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
@@ -619,15 +666,23 @@ void IOEventsHandler::RegisterProfileConfigObject(uint16_t zone_id) {
 
 void IOEventsHandler::LoadZoneConfig() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
-    std::string key = "";
     zone_controller = new Zones(this);
 
-    key = kZonesCount;
-    if (!audio_manager_.Load(key, (int *)&zone_controller->zoneCount)) {
-        ADK_LOG_DEBUG(LOGTAG "Unable to load zone count");
+    if (!audio_manager_.Load(kEnableZonesConfig, (int *)&zone_controller->isZoneCfgEnabled)) {
+        ADK_LOG_DEBUG(LOGTAG "Unable to load enable zone config");
     }
+
+    if (zone_controller->isZoneCfgEnabled) {
+        if (!audio_manager_.Load(kZonesCount, (int *)&zone_controller->zoneCount)) {
+            ADK_LOG_DEBUG(LOGTAG "Unable to load zone count");
+        }
+    }
+    ADK_LOG_INFO(LOGTAG "%s isZoneCfgEnabled %d, zoneCount %d", __func__,
+                         zone_controller->isZoneCfgEnabled, zone_controller->zoneCount);
+
     for (uint16_t i = 1; i <= zone_controller->zoneCount; i++) {
         ZoneConfig *zConfig = new ZoneConfig(zone_controller);
+        std::string key;
 
         zConfig->zoneId = i;
 
@@ -796,6 +851,10 @@ ChannelConfigInfo *IOEventsHandler::GetActiveProfileConfiguration(uint16_t zone_
     uint16_t profile_id = zone_controller->zoneList[zone_id]->activeProfileId;
     ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[0];
     return config;
+}
+
+bool IOEventsHandler::IsZoneCfgEnabled() {
+    return zone_controller->isZoneCfgEnabled;
 }
 
 uint16_t IOEventsHandler::GetZoneCount() {
