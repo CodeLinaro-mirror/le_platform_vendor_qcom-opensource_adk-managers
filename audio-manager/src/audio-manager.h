@@ -49,6 +49,8 @@
 
 #include "icontroller.h"
 
+static constexpr const char kLatencyLevel[] = "audio.manager.latency_level";
+
 using adk::msg::AdkMessage;
 
 namespace adk {
@@ -97,6 +99,20 @@ struct DelayUpdateInfo {
     uint16_t delay;  // delay value in millisecs
 };
 
+enum class LatencyLevel {
+    NORMAL = 0,
+    LOW,
+};
+
+const std::map<LatencyLevel, std::string> LatencySinkNames {
+    { LatencyLevel::NORMAL, std::string{ "offload0"}             },
+    { LatencyLevel::LOW,    std::string{ "offload-low-latency"} }
+};
+
+struct LatencyLevelInfo {
+    LatencyLevel level;
+};
+
 class EventMsg {
  public:
     union EventMsgData {
@@ -105,6 +121,7 @@ class EventMsg {
         struct UpdateBtSinkMuteStatus update_bt_sink_mute_status;
         struct SinkListUpdated sink_list_updated;
         struct DelayUpdateInfo delay_update;
+        struct LatencyLevelInfo latency_level;
         bool split_mode;
 
         EventMsgData() {}
@@ -130,7 +147,8 @@ class IAudioManager {
         UpdateBtSinkVolume,
         SinkListUpdated,
         UpdateBtSinkMuteStatus,
-        DelayUpdate
+        DelayUpdate,
+        LatencyLevelChanged
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,

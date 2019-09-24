@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -43,6 +43,7 @@
 #endif
 #include "audio-manager.h"
 
+static constexpr const char kEnableZonesConfig[] = "audio.manager.enable_zones_cfg";
 static constexpr const char kZonesCount[] = "audio.manager.zones_cnt";
 static constexpr const char kZone[] = "audio.manager.zone";
 static constexpr const char kZoneName[] = ".zone_name";
@@ -118,10 +119,11 @@ struct ZoneConfig {
 
 struct Zones {
     IOEventsHandler *io_evnt;
+    bool isZoneCfgEnabled;
     uint16_t zoneCount;
     std::map<uint16_t, ZoneConfig *> zoneList;  // Zone ID and its Configuration with ID's starting from 1.
     Zones(IOEventsHandler *p)
-        : io_evnt(p), zoneCount(1) {}
+        : io_evnt(p), zoneCount(0), isZoneCfgEnabled(false) {}
     ~Zones() {
         for (auto it = zoneList.begin(); it != zoneList.end(); it++) {
             delete (it->second);
@@ -141,6 +143,7 @@ class IOEventsHandler {
 
     void SourceUpdated();
     void SinksUpdated();
+    void LatencyLevelUpdated(adk::audiomanager::LatencyLevel level);
     bool RegisterZonesObject();
     bool RegisterZoneConfigObject(uint16_t zone_id);
     void RegisterProfileConfigObject(uint16_t zone_id);
@@ -150,6 +153,7 @@ class IOEventsHandler {
     void LoadZoneConfig();
     ChannelConfigInfo *GetActiveProfileConfiguration(uint16_t zone_id);
     ChannelConfigInfo *GetActiveUserConfiguration(uint16_t zone_id);
+    bool IsZoneCfgEnabled();
     uint16_t GetZoneCount();
     bool IsIntraI2SEnabled(uint16_t zone_id);
     uint16_t GetIntraI2SChannelCount(uint16_t zone_id);
@@ -182,5 +186,10 @@ class IOEventsHandler {
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
     void HandleSourcePrev(const AdkMessage &command);
+
+    static int property_get_latency_level(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_latency_level(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 };
 #endif  //AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_
