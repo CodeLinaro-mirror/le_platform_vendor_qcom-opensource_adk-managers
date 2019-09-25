@@ -1144,9 +1144,9 @@ void DeviceController::pa_card_change_cb(pa_context *c, const pa_card_info *si,
 
             if ((strcmp((*p)->name, "a2dp_source") == 0) && (*p)->available) {
                 for (auto p = si->ports; *p; p++) {
-                    ADK_LOG_INFO(LOGTAG "%s ports name: %s: avail: %d",
-                        __func__, (*p)->name, (*p)->available);
-                    if ((strcmp((*p)->name, "phone-input") == 0)
+                    ADK_LOG_INFO(LOGTAG "%s ports name: %s: avail: %d: direction: %d",
+                        __func__, (*p)->name, (*p)->available, (*p)->direction);
+                    if ((PA_DIRECTION_INPUT == (*p)->direction)
                         && ((*p)->available)) {
                         ADK_LOG_INFO(
                             LOGTAG "%s bt card profile is available, set the profile to a2dp_source",
