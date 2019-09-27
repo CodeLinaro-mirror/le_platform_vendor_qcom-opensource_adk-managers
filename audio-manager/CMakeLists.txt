@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.0)
 project(audio-manager)
 
-set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
+if("${BASEMACHINE}" MATCHES "qcs40x")
+    set(CONFIG_AUDIO_VOLUME_SINK "offload0" CACHE STRING "Name of the sink used for controlling the volume, leave empty for the default sink")
+endif()
 
 if(BASEMACHINE)
     message("-- Detected BASEMACHINE = ${BASEMACHINE}")
