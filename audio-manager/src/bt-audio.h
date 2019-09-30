@@ -39,6 +39,8 @@
 #define AUDIOMANAGER_SRC_BT_AUDIO_H_
 
 #include <systemdq/sd-bus.h>
+#include <mutex>
+#include <utility>
 
 #include "adk/log.h"
 #include "audio-manager.h"
@@ -50,16 +52,19 @@ class BtAudio {
     ~BtAudio() {
         ADK_LOG_DEBUG("%s", __func__);
     }
-    void Init(sd_bus *sys_bus);
+    void Init(std::pair<sd_bus *, std::mutex *> sys_bus);
     void Deinit();
     void HandlePowerOn();
     void HandlePowerOff();
     void InitSplitMode(bool);
+    void SetAsyncSystemd(bool status);
 
  private:
     IA2dpData *a2dp_data_;
     sd_bus *sys_bus_;
+    std::mutex *sys_bus_mtx_ = NULL;
     adk::audiomanager::IAudioManager &audio_manager_;
+    bool sd_async_;
 
     void OnSplitModeUpdate(int mode);
     static int bluez_transport_properties_changed_cb(sd_bus_message *m,

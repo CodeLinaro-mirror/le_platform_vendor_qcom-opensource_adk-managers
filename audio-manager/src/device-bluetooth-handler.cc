@@ -55,7 +55,6 @@ const char *const NAME_OWNER_CHANGED_MATCH =
     "path='/org/freedesktop/DBus',"
     "interface='org.freedesktop.DBus',member='NameOwnerChanged'";
 
-
 BluetoothHandler::BluetoothHandler(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager)
     , bt_audio_(audio_manager)
@@ -90,11 +89,14 @@ void BluetoothHandler::Init() {
     }
 
     // Perform all the sync call before creating the process thread
-    bt_audio_.Init(sys_bus_);
-    bt_control_.Init(sys_bus_);
+    bt_audio_.Init(std::make_pair(sys_bus_, &sys_bus_mtx_));
+    bt_control_.Init(std::make_pair(sys_bus_, &sys_bus_mtx_));
 
     InitAdapterState();
     SetupMatchHandlers();
+
+    bt_audio_.SetAsyncSystemd(true);
+    bt_control_.SetAsyncSystemd(true);
 
     sys_dbus_thread_ = std::move(
         std::thread(&BluetoothHandler::ProcessSysBusRequests, this));
@@ -121,7 +123,8 @@ void BluetoothHandler::SetupMatchHandlers() {
         bluez_adapter_properties_changed_cb, this);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG
-            "Failed to add bt_properties changed match err: %s", strerror(-r));
+            "Failed to add bt_properties changed match err: %s",
+            strerror(-r));
     }
 
     r = sd_bus_add_match(sys_bus_, NULL, NAME_OWNER_CHANGED_MATCH,
@@ -134,6 +137,7 @@ void BluetoothHandler::SetupMatchHandlers() {
 void BluetoothHandler::ProcessSysBusRequests() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
+    int r;
     struct pollfd fds_[2];
 
     thread_stop_fd_ = eventfd(0, 0);
@@ -153,10 +157,13 @@ void BluetoothHandler::ProcessSysBusRequests() {
 
     for (;;) {
         /* Process requests */
-        int r = sd_bus_process(sys_bus_, NULL);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to process system bus: %s",
-                strerror(-r));
+        {
+            std::lock_guard<std::mutex> sys_bus_lock(sys_bus_mtx_);
+            r = sd_bus_process(sys_bus_, NULL);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to process system bus: %s",
+                    strerror(-r));
+            }
         }
 
         /* we processed a request, try to process another one, right-away */
@@ -213,6 +220,10 @@ void BluetoothHandler::InitAdapterState() {
         ADK_LOG_INFO(LOGTAG "powered_status %d\n", powered_status);
         AdapterPowerStateChanged(powered_status);
     } while (false);
+
+    if (NULL != m)
+        sd_bus_message_unref(m);
+    sd_bus_error_free(&error);
 }
 
 void BluetoothHandler::AdapterPowerStateChanged(int newState) {
@@ -231,7 +242,6 @@ void BluetoothHandler::AdapterPowerStateChanged(int newState) {
 }
 
 void BluetoothHandler::BtDaemonAppeared() {
-
     // Update the Audio Object based on the Splitmode status
     bt_audio_.InitSplitMode(false);
 
@@ -241,7 +251,6 @@ void BluetoothHandler::BtDaemonAppeared() {
         adapter_get_power_cb, this, "ss",
         BLUEZ_ADAPTER1_INTF, "Powered");
 }
-
 
 int BluetoothHandler::system_bus_name_owner_changed_cb(sd_bus_message *m,
     void *userdata, sd_bus_error *err) {

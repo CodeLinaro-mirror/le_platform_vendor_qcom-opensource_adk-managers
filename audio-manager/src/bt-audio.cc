@@ -35,7 +35,6 @@
 
 #define LOGTAG "BT_AUDIO "
 
-
 const char *const BT_TRANSPORT_PROP_CHANGED_MATCH =
     "type='signal',sender='org.bluez',"
     "interface='org.freedesktop.DBus.Properties',"
@@ -50,10 +49,10 @@ BtAudio::BtAudio(adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
 }
 
-void BtAudio::Init(sd_bus *sys_bus) {
+void BtAudio::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    sys_bus_ = sys_bus;
-
+    sys_bus_ = sys_bus.first;
+    sys_bus_mtx_ = sys_bus.second;
 
     int r = sd_bus_add_match(sys_bus_, NULL, BT_TRANSPORT_PROP_CHANGED_MATCH,
         bluez_transport_properties_changed_cb, this);
@@ -78,6 +77,9 @@ void BtAudio::Deinit() {
         delete a2dp_data_;
         a2dp_data_ = NULL;
     }
+
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
 }
 void BtAudio::InitSplitMode(bool startup) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -116,12 +118,12 @@ void BtAudio::InitSplitMode(bool startup) {
             ADK_LOG_INFO(LOGTAG "splitmode_status %d\n", splitmode_status);
             OnSplitModeUpdate(splitmode_status);
         } else {
-        int ret = sd_bus_call_method_async(sys_bus_, NULL,
-            BLUEZ_SERVICE, BLUEZ_SERVICE_HCI_PATH,
-            "org.freedesktop.DBus.Properties", "Get", get_split_mode_cb, this, "ss",
-            BLUEZ_ADAPTER1_INTF, "SplitMode");
-        if (ret < 0)
-            ADK_LOG_ERROR(LOGTAG "Failed to issue SplitMode.Get(SplitMode) async call:\n");
+            int ret = sd_bus_call_method_async(sys_bus_, NULL,
+                BLUEZ_SERVICE, BLUEZ_SERVICE_HCI_PATH,
+                "org.freedesktop.DBus.Properties", "Get", get_split_mode_cb, this, "ss",
+                BLUEZ_ADAPTER1_INTF, "SplitMode");
+            if (ret < 0)
+                ADK_LOG_ERROR(LOGTAG "Failed to issue SplitMode.Get(SplitMode) async call:\n");
         }
 
     } while (false);
@@ -129,6 +131,14 @@ void BtAudio::InitSplitMode(bool startup) {
     if (NULL != m)
         sd_bus_message_unref(m);
     sd_bus_error_free(&error);
+}
+
+void BtAudio::SetAsyncSystemd(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s %d", __func__, status);
+    // Post init all the dbus methods have to be async
+    sd_async_ = status;
+    if (a2dp_data_)
+        a2dp_data_->SetAsyncSystemd(sd_async_);
 }
 
 void BtAudio::HandlePowerOn() {
@@ -154,35 +164,35 @@ void BtAudio::OnSplitModeUpdate(int mode) {
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::SplitModeStatus, msg);
 
     if (mode) {
-        a2dp_data_ = new A2dpSplit(audio_manager_, sys_bus_);
+        a2dp_data_ = new A2dpSplit(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
     } else {
-        a2dp_data_ = new A2dpNonsplit(audio_manager_, sys_bus_);
+        a2dp_data_ = new A2dpNonsplit(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
     }
-}
 
+    a2dp_data_->SetAsyncSystemd(sd_async_);
+}
 
 int BtAudio::bluez_transport_properties_changed_cb(sd_bus_message *m,
     void *userdata, sd_bus_error *err) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    BtAudio *btaud = static_cast<BtAudio*>(userdata);
+    BtAudio *btaud = static_cast<BtAudio *>(userdata);
     if (btaud->a2dp_data_)
-        btaud->a2dp_data_->OnBluezTransportPropChange(m,err);
+        btaud->a2dp_data_->OnBluezTransportPropChange(m, err);
     return 0;
 }
 
 int BtAudio::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
     sd_bus_error *err) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    BtAudio *btaud = static_cast<BtAudio*>(userdata);
+    BtAudio *btaud = static_cast<BtAudio *>(userdata);
     if (btaud->a2dp_data_)
-        btaud->a2dp_data_->OnBluezTransportPropChange(m,err);
+        btaud->a2dp_data_->OnBluezTransportPropChange(m, err);
     return 0;
 }
 
 int BtAudio::get_split_mode_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const sd_bus_error *e;
-    sd_bus_slot *slot = NULL;
     BtAudio *ba = static_cast<BtAudio *>(userdata);
     int r = 0;
 

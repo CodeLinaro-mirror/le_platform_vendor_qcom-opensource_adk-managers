@@ -38,9 +38,15 @@
 #define LOGTAG "A2DP_NONSPLIT "
 
 A2dpNonsplit::A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager,
-    sd_bus *sys_bus)
-    : audio_manager_(audio_manager), sys_bus_(sys_bus) {
+    std::pair<sd_bus *, std::mutex *> sys_bus)
+    : audio_manager_(audio_manager), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
+}
+
+A2dpNonsplit::~A2dpNonsplit() {
+    ADK_LOG_DEBUG("%s", __func__);
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
 }
 
 void A2dpNonsplit::HandlePowerOn() {
@@ -49,6 +55,10 @@ void A2dpNonsplit::HandlePowerOn() {
 
 void A2dpNonsplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
+}
+
+void A2dpNonsplit::SetAsyncSystemd(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s %d", __func__, status);
 }
 
 int A2dpNonsplit::OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) {

@@ -38,6 +38,8 @@
 #define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
 
 #include <systemdq/sd-bus.h>
+#include <mutex>
+#include <utility>
 
 #include "adk/log.h"
 #include "audio-manager.h"
@@ -122,12 +124,11 @@ typedef struct {
 
 class A2dpSplit : public IA2dpData {
  public:
-    A2dpSplit(adk::audiomanager::IAudioManager &audio_manager, sd_bus *sys_bus);
-    ~A2dpSplit() {
-        ADK_LOG_DEBUG("%s", __func__);
-    }
+    A2dpSplit(adk::audiomanager::IAudioManager &audio_manager, std::pair<sd_bus *, std::mutex *> sys_bus);
+    ~A2dpSplit();
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
+    virtual void SetAsyncSystemd(bool status);
     virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error);
     virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error);
 
@@ -137,6 +138,7 @@ class A2dpSplit : public IA2dpData {
 
  private:
     sd_bus *sys_bus_, *pa_add_bus_;
+    std::mutex *sys_bus_mtx_ = NULL;
     sd_bus_slot *codec_slots[A2dpCodec::CODEC_COUNT][A2dpType::TYPE_COUNT];
 
     std::map<std::string, a2dp_transport_t> transports_;

@@ -64,7 +64,6 @@ static int method_handler_cb(sd_bus_message *m, void *userdata, sd_bus_error *re
 static int get_rate_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const sd_bus_error *e;
-    sd_bus_slot *slot = NULL;
     auto pc_dbus = (PlayerControllerDBus *)userdata;
     int ret = 0;
 
@@ -101,7 +100,6 @@ static int get_rate_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_erro
 static int playback_status_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const sd_bus_error *e;
-    sd_bus_slot *slot = NULL;
     auto pc_dbus = (PlayerControllerDBus *)userdata;
     int ret = 0;
 
@@ -411,7 +409,6 @@ int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
     int ret;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
-    sd_bus_slot *slot = NULL;
 
     do {
         // create a playerinfo object and add to the list

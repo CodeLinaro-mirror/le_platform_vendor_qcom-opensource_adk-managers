@@ -46,6 +46,7 @@ class IA2dpData {
 
     virtual void HandlePowerOn() = 0;
     virtual void HandlePowerOff() = 0;
+    virtual void SetAsyncSystemd(bool status) = 0;
 
     virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) = 0;
     virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) = 0;

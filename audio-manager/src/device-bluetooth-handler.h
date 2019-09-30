@@ -37,7 +37,9 @@
 #ifndef AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_
 #define AUDIOMANAGER_SRC_DEVICE_BLUETOOTHHANDLER_H_
 
+#include <mutex>
 #include <thread>
+#include <utility>
 
 #include <systemdq/sd-bus.h>
 
@@ -77,6 +79,7 @@ class BluetoothHandler : public adk::audiomanager::IController {
     BtControl bt_control_;
     BtAudio bt_audio_;
     int adapter_pwr_status_ = 0;
+    std::mutex sys_bus_mtx_;
 
     void ProcessSysBusRequests();
     void SetupMatchHandlers();
