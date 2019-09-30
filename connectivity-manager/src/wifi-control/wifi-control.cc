@@ -744,6 +744,19 @@ void WiFiControl::StartMlanSlave() {
   }
 }
 
+//  Send MLAN lead status
+void WiFiControl::SendMlanLeadStaus() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::SendMlanLeadStaus()");
+
+  if (IsMlanLeadEnabled() ) {
+    std::string ssid, password;
+    data_->GetMlanAPCredentials(&ssid, &password);
+    data_->SendMlanStartLeadStatus(true, ssid, password);
+  } else {
+    data_->SendMlanStartLeadStatus(false, "", "");
+  }
+}
+
 //  Wi-Fi STA (home-STA)+ MLAN lead start
 void WiFiControl::StartHomeStaMlanLead() {
   ADK_LOG_DEBUG("Wi-Fi-Control::StartHomeStaMlanLead()");
@@ -893,11 +906,8 @@ void WiFiControl::SendErrorMessage(int unhandled_event) {
       ADK_LOG_INFO("Wi-Fi-Control::no ADK-IPC message sent for the unhandled event:%d", unhandled_event);
       break;
     }
-
   }
-
 }
-
 
 // Return Wi-Fi enabled state
 bool WiFiControl::IsEnabled() {
@@ -2428,37 +2438,41 @@ void WiFiControl::Private::SendNetworkInfo() {
 
         //  Set MAC address
         home_connection->set_mac_address(GetMacAddress(conn_interface));
-      } else if (sta_connected_ && (
-                 nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding ||
+      } else if (nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding ||
                  nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta ||
-                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp)) {
-        home_connection->set_connectivity("wifi");
+                 nsm_state == adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp) {
 
-        // STA mode connection is always on "wlan0" interface
-        conn_interface = kStaInterface;
-        home_connection->set_interface(conn_interface);
+        if (sta_connected_) {
+          home_connection->set_connectivity("wifi");
 
-        // Set IP address
-        home_connection->set_ip_address(GetIPAddress(conn_interface));
+          // STA mode connection is always on "wlan0" interface
+          conn_interface = kStaInterface;
+          home_connection->set_interface(conn_interface);
 
-        //  Set MAC address
-        home_connection->set_mac_address(GetMacAddress(conn_interface));
+          // Set IP address
+          home_connection->set_ip_address(GetIPAddress(conn_interface));
 
-        // Set SSID
-        home_connection->set_ssid(GetStaConnectedSSID());
+          //  Set MAC address
+          home_connection->set_mac_address(GetMacAddress(conn_interface));
 
-        // Set BSSID
-        home_connection->set_bssid(GetStaConnectedBSSID());
+          // Set SSID
+          home_connection->set_ssid(GetStaConnectedSSID());
 
-        // Set frequency
-        home_connection->set_frequency(GetStaConnectedFrequency());
+          // Set BSSID
+          home_connection->set_bssid(GetStaConnectedBSSID());
 
-        // Set RSSI
-        home_connection->set_rssi(GetStaConnectedRSSI());
+          // Set frequency
+          home_connection->set_frequency(GetStaConnectedFrequency());
 
-       // Set Encryption
-       home_connection->set_encryption(GetStaConnectedEncryption());
+          // Set RSSI
+          home_connection->set_rssi(GetStaConnectedRSSI());
 
+          // Set Encryption
+          home_connection->set_encryption(GetStaConnectedEncryption());
+        } else {
+          // STA disconnected with home-AP
+          home_connection->set_connectivity("disconnected");
+        }
       } else {
         home_connection->set_connectivity("disabled");
       }
@@ -2497,36 +2511,41 @@ void WiFiControl::Private::SendNetworkInfo() {
         // Set AP mode frequency
         mlan_connection->set_frequency(GetAPModeFrequency(conn_interface));
 
-      } else if (sta_connected_ && nsm_state == adk::connectivity::nsm::kNSMWiFiMlanSta ) {
+      } else if (nsm_state == adk::connectivity::nsm::kNSMWiFiMlanSta ) {
         // MLAN STA is always over wifi!
-        mlan_connection->set_connectivity("wifi");
         mlan_connection->set_mode("STA");
 
-        // Mlan STA mode connection is always on "wlan0" interface
-        conn_interface = kStaInterface;
-        mlan_connection->set_interface(conn_interface);
+        if (sta_connected_) {
+          mlan_connection->set_connectivity("wifi");
 
-        // Set IP address
-        mlan_connection->set_ip_address(GetIPAddress(conn_interface));
+          // Mlan STA mode connection is always on "wlan0" interface
+          conn_interface = kStaInterface;
+          mlan_connection->set_interface(conn_interface);
 
-        // Set MAC address
-        mlan_connection->set_mac_address(GetMacAddress(conn_interface));
+          // Set IP address
+          mlan_connection->set_ip_address(GetIPAddress(conn_interface));
 
-        // Set SSID
-        mlan_connection->set_ssid(GetStaConnectedSSID());
+          // Set MAC address
+          mlan_connection->set_mac_address(GetMacAddress(conn_interface));
 
-        // Set BSSID
-        mlan_connection->set_bssid(GetStaConnectedBSSID());
+          // Set SSID
+          mlan_connection->set_ssid(GetStaConnectedSSID());
 
-        // Set frequency
-        mlan_connection->set_frequency(GetStaConnectedFrequency());
+          // Set BSSID
+          mlan_connection->set_bssid(GetStaConnectedBSSID());
 
-        // Set RSSI
-        mlan_connection->set_rssi(GetStaConnectedRSSI());
+          // Set frequency
+          mlan_connection->set_frequency(GetStaConnectedFrequency());
 
-       // Set Encryption
-       mlan_connection->set_encryption(GetStaConnectedEncryption());
+          // Set RSSI
+          mlan_connection->set_rssi(GetStaConnectedRSSI());
 
+          // Set Encryption
+          mlan_connection->set_encryption(GetStaConnectedEncryption());
+        } else {
+          // MLAN STA in disconnected state
+          mlan_connection->set_connectivity("disconnected");
+        }
       } else {
         mlan_connection->set_connectivity("disabled");
       }

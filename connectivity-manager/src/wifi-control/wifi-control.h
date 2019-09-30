@@ -246,6 +246,13 @@ class WiFiControl {
   void SetMlanSlaveConnected();
 
   /**
+   * @fn SendMlanLeadStaus
+   * @brief Send the current MLAN lead state
+   * @returns None
+   */
+  void SendMlanLeadStaus();
+
+  /**
    * @fn ResetMlanState
    * @brief Reset MLAN state
    * @returns None
