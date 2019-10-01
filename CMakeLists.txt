@@ -25,7 +25,7 @@ set(CONFIG_BUTTON_FILE_PIPE "/tmp/button_manager.pipe" CACHE STRING "Path for th
 
 # Compilation options
 set(CMAKE_CXX_STANDARD 14)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wl,--no-as-needed -lpthread -lrt -pthread")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wl,--no-as-needed -lpthread -lrt -pthread")
 
 include(GNUInstallDirs)
 include(FindProtobuf)
