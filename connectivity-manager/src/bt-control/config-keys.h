@@ -62,6 +62,12 @@ const char* kBTDiscoverableTimeOut = "connectivity.bt.discoverable_timeout";
 const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_peer_device";
 /** @brief A2DP split mode*/
 const char* kBTA2DPSplitMode = "connectivity.bt.split_mode";
+/** @brief Enable automatic reconnect on link loss*/
+const char* kBTLinkLossReconnect = "connectivity.bt_reconnect_on_link_loss";
+/** @brief Retry count for link loss automatic reconnect*/
+const char* kBTLinkLossReconnectRetryAttempts = "connectivity.bt_num_of_reconnect_attempts";
+/** @brief Time, in milliseconds, between link loss reconnect attempts */
+const char* kBTLinkLossReconnectAttemptPeriod = "connectivity.bt_reconnect_attempt_period";
 
 }  // namespace bt
 }  // namespace keys
