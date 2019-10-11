@@ -99,6 +99,9 @@ class WiFiControl::Private {
   // Timer task handler for Wi-Fi control
   std::shared_ptr<Timer::Task> timer_task_;
 
+  // Sources (clients) requested for low latency mode
+  std::vector<std::string> low_latency_sources_;
+
    /**
    * @fn InitStates
    * @brief Initialise the network state machine states
@@ -301,17 +304,35 @@ class WiFiControl::Private {
 
   /**
    * @fn SendEthernetConnected
-   * @brief Send Wi-Fi ethernet connected status message in ADK-IPC bus
+   * @brief Send Ethernet connected status message in ADK-IPC bus
    * @returns None
    */
   void SendEthernetConnected();
 
   /**
    * @fn SendEthernetDisconnected
-   * @brief Send Wi-Fi ethernet disconnected status message in ADK-IPC bus
+   * @brief Send Ethernet disconnected status message in ADK-IPC bus
    * @returns None
    */
   void SendEthernetDisconnected();
+
+  /**
+   * @fn SendLowLatencyModeEnabled
+   * @brief Send Wi-Fi low latency mode enabled status message in ADK-IPC bus
+   * @param status success/fail
+   * @param mode Wi-Fi mode
+   * @returns None
+   */
+  void SendLowLatencyModeEnabled(bool status, const std::string &mode);
+
+  /**
+   * @fn SendLowLatencyModeDisabled
+   * @brief Send Wi-Fi low latency mode disabled status message in ADK-IPC bus
+   * @param status success/fail
+   * @param mode Wi-Fi mode
+   * @returns None
+   */
+  void SendLowLatencyModeDisabled(bool status, const std::string &mode);
 
   /**
    * @fn SendNetworkInfo
@@ -677,6 +698,31 @@ class WiFiControl::Private {
    * @returns True if generating a new password succeeded, else false.
    */
   bool GenerateAndUpdateMLANPassword();
+
+  /**
+   * @fn ChangeLowLatencyMode
+   * @brief Change (enable/disable) low latency mode
+   * @param enable Enable/disable low latency mode
+   * @returns None.
+   */
+  void ChangeLowLatencyMode(bool enable);
+
+  /**
+   * @fn StaChangeLowLatencyMode
+   * @brief Change low latency mode in STA mode interface
+   * @param enable Enable/disable low latency mode
+   * @returns None.
+   */
+  void StaChangeLowLatencyMode(bool enable);
+
+  /**
+   * @fn ApChangeLowLatencyMode
+   * @brief Change low latency mode in AP mode interface
+   * @param enable Enable/disable low latency mode
+   * @param interface WLAN AP mode interface
+   * @returns None.
+   */
+  void ApChangeLowLatencyMode(bool enable, const std::string &wlan_interface);
 
 };
 

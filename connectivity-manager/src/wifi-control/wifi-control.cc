@@ -47,6 +47,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <tuple>
 #include <random>
+#include <vector>
+#include <algorithm>
 
 #include <boost/assign/list_of.hpp>
 #include <boost/property_tree/json_parser.hpp>
@@ -87,6 +89,9 @@ const char *kMlanAPWithoutHomeStaInterface = "wlan0";
 
 // Ethernet interface
 const char *kEthernetInterface = "eth0";
+
+// System low latency mode requested by other ADK managers
+#define SYSTEM_LOW_LATENCY_MODE_REQUESTED (!low_latency_sources_.empty())
 
 //  Wi-Fi Control service
 WiFiControl::WiFiControl(
@@ -351,6 +356,13 @@ void WiFiControl::Private::ControlRXThread() {
 
         state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectedEventID);
 
+        // Enable low latency mode if the low latency mode source vector is not empty
+        if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
+          StaChangeLowLatencyMode(true);
+        } else {
+          StaChangeLowLatencyMode(false);
+        }
+
         // Send the current network info
         SendNetworkInfo();
         break;
@@ -476,6 +488,68 @@ void WiFiControl::Private::ControlRXThread() {
 
         // Send the current network info
         SendNetworkInfo();
+        break;
+      }
+
+      // Enable low latency mode
+      case CONNECTIVITY_WIFI_LOW_LATENCY_ENABLE_CMD: {
+        ADK_LOG_DEBUG("Wi-Fi-Control::Enable low latency mode command");
+
+        std::string source;
+        if (received_command_.payload_adk_ipc.system_low_latency_mode_enable().has_source()) {
+          source = received_command_.payload_adk_ipc.system_low_latency_mode_enable().source();
+        } else {
+          ADK_LOG_ERROR("Wi-Fi-Control::Enable low latency mode command with no source");
+          break;
+        }
+
+        // Reject the current command if the input source is empty
+        if (source.empty()) {
+          ADK_LOG_ERROR("Wi-Fi-Control::Enable low latency mode command rxed with empty source");
+          break;
+        }
+
+        // Enable low latency mode if it's the very first source that's getting added
+        if (low_latency_sources_.empty()) {
+          ChangeLowLatencyMode(true);
+        }
+
+        // Add the source to the vector
+        low_latency_sources_.emplace_back(source);
+
+        ADK_LOG_DEBUG("Wi-Fi-Control::%s added to low latency list", source.c_str());
+        break;
+      }
+
+      // Disable low latency mode
+      case CONNECTIVITY_WIFI_LOW_LATENCY_DISABLE_CMD: {
+        ADK_LOG_DEBUG("Wi-Fi-Control::Disable low latency mode command");
+
+        std::string source;
+        if (received_command_.payload_adk_ipc.system_low_latency_mode_disable().has_source()) {
+          source = received_command_.payload_adk_ipc.system_low_latency_mode_disable().source();
+        } else {
+          ADK_LOG_ERROR("Wi-Fi-Control::Disable low latency mode command with no source");
+          break;
+        }
+
+        // Ignore the current command if the input source is empty
+        if (source.empty()) {
+          ADK_LOG_ERROR("Wi-Fi-Control::Disable low latency mode command rxed with empty source");
+          break;
+        }
+
+        // Remove the "source" from the vector
+        low_latency_sources_.erase(std::remove(low_latency_sources_.begin(),
+                                               low_latency_sources_.end(), source),
+                                               low_latency_sources_.end());
+
+        ADK_LOG_DEBUG("Wi-Fi-Control::%s removed from low latency list", source.c_str());
+
+        // Disable low latency mode if the source vector is empty
+        if (low_latency_sources_.empty()) {
+          ChangeLowLatencyMode(false);
+        }
         break;
       }
 
@@ -1116,7 +1190,13 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
     return false;
   }
 
-  // Re-connect with home-AP with STA mode is enabled{
+  // Enable low latency mode if the low latency mode source vector is not empty
+  if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
+    ApChangeLowLatencyMode(true, kMlanAPWithHomeStaInterface);
+  }
+
+  // Re-connect with home-AP with STA mode is enabled
+  // STA will be configured in low latency mode after it's connected
   StaConnecting();
 
   return true;
@@ -1172,6 +1252,11 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
     ADK_LOG_ERROR("Wi-Fi-Control::Update country code failed for MLAN AP");
   }
 
+  // Enable low latency mode if the low latency mode source vector is not empty
+  if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
+    ApChangeLowLatencyMode(true, kMlanAPWithoutHomeStaInterface);
+  }
+
   return true;
 }
 
@@ -1211,6 +1296,8 @@ bool WiFiControl::Private::PerformSetHomeStaMode() {
   // Re-connect with home-AP
   StaConnecting();
 
+  // STA will be configured in low latency mode after it's connected
+
   return true;
 }
 
@@ -1243,6 +1330,8 @@ bool WiFiControl::Private::PerformSetMlanSlaveMode() {
 
   // Re-connect with home-AP
   StaConnecting();
+
+  // STA will be configured in low latency mode after it's connected
 
   return true;
 }
@@ -2012,7 +2101,7 @@ void WiFiControl::Private::SendConnectStatus(const bool status,
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi connect status: %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_connected()");
     if (!message_service_->Send(send_message)) {
@@ -2063,7 +2152,7 @@ void WiFiControl::Private::SendMlanStartOnboardingStatus(
       "Wi-Fi-Control::Sending Wi-Fi MLAN onboarding starting status: %d",
       status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanonboardingstarted()");
 
@@ -2091,7 +2180,7 @@ void WiFiControl::Private::SendMlanStopOnboardingStatus(const bool status) {
       "Wi-Fi-Control::Sending Wi-Fi MLAN onboarding stopped status: %d",
       status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanonboardingstopped()");
 
@@ -2121,7 +2210,7 @@ void WiFiControl::Private::SendMlanStartLeadStatus(
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN lead start status:  %d",
                 status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanleadstarted()");
     if (!message_service_->Send(send_message)) {
@@ -2145,7 +2234,7 @@ void WiFiControl::Private::SendMlanStopStatus(const bool status) {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN stop status:  %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanstopped()");
 
@@ -2176,7 +2265,7 @@ void WiFiControl::Private::SendMlanAPGetCredentialsStatus(
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN get credentials status:  %d",
                 status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanapgetcredentialsstatus()");
 
@@ -2205,7 +2294,7 @@ void WiFiControl::Private::SendMlanStartSlaveStatus(
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi MLAN slave start status: %d",
                 status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanslavestarted()");
 
@@ -2230,7 +2319,7 @@ void WiFiControl::Private::SendOnboardingStatus(const bool status) {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboarding status: %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_onboarding()");
 
@@ -2256,7 +2345,7 @@ void WiFiControl::Private::SendOnboardStatus(const bool status, const std::strin
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboard status:  %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_onboarded()");
     if (!message_service_->Send(send_message)) {
@@ -2280,7 +2369,7 @@ void WiFiControl::Private::SendEnableStatus(const bool status) {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi enable status:  %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_enabled()");
     if (!message_service_->Send(send_message)) {
@@ -2305,7 +2394,7 @@ void WiFiControl::Private::SendDisableStatus(const bool status) {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi disable status:  %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_disabled()");
 
@@ -2353,7 +2442,7 @@ void WiFiControl::Private::SendScanResults(
   }
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi scan status  %d", status);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
      ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_scanresults()");
     if (!message_service_->Send(send_message)) {
@@ -2371,7 +2460,7 @@ void WiFiControl::Private::SendEthernetConnected() {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet connected message");
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_ethernet_connected()");
     if (!message_service_->Send(send_message)) {
@@ -2389,7 +2478,7 @@ void WiFiControl::Private::SendEthernetDisconnected() {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet disconnected message");
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_ethernet_disconnected()");
 
@@ -2398,6 +2487,62 @@ void WiFiControl::Private::SendEthernetDisconnected() {
     }
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_ethernet_disconnected() message not Initialised");
+  }
+}
+
+//  Send low latency mode enabled
+void WiFiControl::Private::SendLowLatencyModeEnabled(bool status, const std::string &component) {
+  AdkMessage send_message;
+  auto latency_msg = send_message.mutable_system_low_latency_mode_enabled();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending low latency mode enabled message for component:%s with status:%d",
+                component.c_str(), status);
+
+  latency_msg->set_component(component);
+
+  if (status) {
+    latency_msg->set_status("success");
+  } else {
+    latency_msg->set_status("fail");
+  }
+
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:system_low_latency_mode_enabled()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::system_low_latency_mode_enabled() message not Initialised");
+  }
+}
+
+//  Send low latency mode disabled
+void WiFiControl::Private::SendLowLatencyModeDisabled(bool status, const std::string &component) {
+  AdkMessage send_message;
+  auto latency_msg = send_message.mutable_system_low_latency_mode_disabled();
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending low latency mode disabled message for component:%s with status:%d",
+                 component.c_str(), status);
+
+  latency_msg->set_component(component);
+
+  if (status) {
+    latency_msg->set_status("success");
+  } else {
+    latency_msg->set_status("fail");
+  }
+
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:system_low_latency_mode_disabled()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::system_low_latency_mode_disabled() message not Initialised");
   }
 }
 
@@ -2417,7 +2562,7 @@ void WiFiControl::Private::SendNetworkInfo() {
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending network info for NSM state:%d", nsm_state);
 
-  //  Creation of mutable object initializes the AdkMessage obejct
+  //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
     //  Set the home connection parameters
     if(home_connection->IsInitialized()) {
@@ -2896,8 +3041,8 @@ bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
                    ssid.c_str(), password.c_str());
   std::string cmd;
 
- std::string escaped_ssid = ssid;
- std::string escaped_password = password;
+  std::string escaped_ssid = ssid;
+  std::string escaped_password = password;
 
   if(!escaped_ssid.empty()) {
       // Escape special characters (')
@@ -3266,6 +3411,112 @@ bool WiFiControl::Private::GenerateAndUpdateMLANPassword() {
   }
 
   return true;
+}
+
+//  Change Wi-Fi low latency mode
+void WiFiControl::Private::ChangeLowLatencyMode(bool enable) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::ChangeLowLatencyMode(): %d", enable);
+
+  // Get the current NSM state
+  adk::connectivity::nsm::NetworkState nsm_state = state_machine_->GetCurrentState();
+
+  // Invoke the Wi-Fi driver command for Sta/Ap modes
+  switch (nsm_state) {
+    case adk::connectivity::nsm::kNSMWiFiHomeSta:
+    case adk::connectivity::nsm::kNSMWiFiMlanSta: {
+      // Configure the STA interface in low latency mode if connected
+      if (sta_connected_) {
+        StaChangeLowLatencyMode(enable);
+      }
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMWiFiHomeSta_WiFiMlanAp: {
+      // Configure the STA interface in low latency mode if connected
+      if (sta_connected_) {
+        StaChangeLowLatencyMode(enable);
+      }
+
+      // TO DO: change interface for dual radio platform
+      ApChangeLowLatencyMode(enable, kMlanAPWithHomeStaInterface);
+      break;
+    }
+
+    case adk::connectivity::nsm::kNSMEthernetHome_WiFiMlanAp: {
+      // TO DO: change interface for dual radio platform
+      ApChangeLowLatencyMode(enable, kMlanAPWithoutHomeStaInterface);
+      break;
+    }
+
+    default : {
+      ADK_LOG_ERROR("Wi-Fi-Control::ChangeLowLatencyMode() unhandled state: %d", nsm_state);
+    }
+  }
+}
+
+//  Invoke Wi-Fi driver command for changing the low latency mode in STA interface
+void WiFiControl::Private::StaChangeLowLatencyMode(bool enable) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::StaChangeLowLatencyMode(): %d", enable);
+
+  bool driver_success = true;
+  std::string cmd;
+  cmd.append("iwpriv ");
+  cmd.append(kStaInterface);
+
+  // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
+  if (enable) {
+    cmd.append(" ").append("setUnitTestCmd 0x2f 5 0 3 20 20 0x3e4b");
+  } else {
+    cmd.append(" ").append("setUnitTestCmd 0x2f 5 0 0 0 0 0");
+  }
+
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    driver_success = false;
+  }
+
+  // Send a response to ADK-IPC bus that the low latency mode has been applied in Wi-Fi STA interface
+  std::string component = kStaInterface;;
+  component.append("_sta");
+
+  if (enable) {
+    SendLowLatencyModeEnabled(driver_success, component);
+  } else {
+    SendLowLatencyModeDisabled(driver_success, component);
+  }
+}
+
+//  Invoke Wi-Fi driver command for changing the low latency mode in AP interface
+void WiFiControl::Private::ApChangeLowLatencyMode(bool enable, const std::string &wlan_interface) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::ApChangeLowLatencyMode(): %d interface: %s", enable, wlan_interface.c_str());
+
+  bool driver_success = true;
+  std::string cmd;
+  cmd.append("hostapd_cli -i");
+  cmd.append(" ").append(wlan_interface);
+
+  // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
+  if (enable) {
+    cmd.append(" ").append("vendor 1374 74 0800370004000000");
+  } else {
+    cmd.append(" ").append("vendor 1374 74 080037000100000");
+  }
+
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    driver_success = false;
+  }
+
+  // Send a response to ADK-IPC bus that the low latency mode has been applied in Wi-Fi AP interface
+  std::string component = wlan_interface;;
+  component.append("_ap");
+
+  if (enable) {
+    SendLowLatencyModeEnabled(driver_success, component);
+  } else {
+    SendLowLatencyModeDisabled(driver_success, component);
+  }
+
 }
 
 }  //  namespace wifi
