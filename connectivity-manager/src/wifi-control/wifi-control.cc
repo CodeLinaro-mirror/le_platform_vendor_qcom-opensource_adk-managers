@@ -42,6 +42,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <data/QCMAP_Client.h>
 
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <iostream>
 #include <regex>
 #include <string>
@@ -340,7 +342,14 @@ void WiFiControl::Private::ControlRXThread() {
       // Wi-Fi STA connected event from QCMAP
       case CONNECTIVITY_WIFI_EVENT_STA_CONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi connected QCMAP indication");
-
+        std::string fileName("/tmp/notify-wifi-connected");
+        int notifyFileFd = open(fileName.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_SYNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+        if (notifyFileFd > 0) {
+          close(notifyFileFd);
+	  ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():CONNECTIVITY_WIFI_EVENT_STA_CONNECTED successfully created file: %s", fileName.c_str());
+        } else {
+          ADK_LOG_ERROR("Wi-Fi-Control::ControlRXThread():CONNECTIVITY_WIFI_EVENT_STA_CONNECTED could not create file: %s, error: %s",fileName.c_str(), strerror(errno));
+        }
         // Send the connected indication to ADK-IPC bus for other ADK managers
         std::string ssid;
         GetStaConnectionSSID(&ssid);
