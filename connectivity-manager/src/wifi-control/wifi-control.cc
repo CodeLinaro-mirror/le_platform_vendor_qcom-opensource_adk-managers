@@ -90,9 +90,6 @@ const char *kMlanAPWithoutHomeStaInterface = "wlan0";
 // Ethernet interface
 const char *kEthernetInterface = "eth0";
 
-// System low latency mode requested by other ADK managers
-#define SYSTEM_LOW_LATENCY_MODE_REQUESTED (!low_latency_sources_.empty())
-
 //  Wi-Fi Control service
 WiFiControl::WiFiControl(
     AdkMessageService *connectivity_manager,
@@ -357,11 +354,7 @@ void WiFiControl::Private::ControlRXThread() {
         state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectedEventID);
 
         // Enable low latency mode if the low latency mode source vector is not empty
-        if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
-          StaChangeLowLatencyMode(true);
-        } else {
-          StaChangeLowLatencyMode(false);
-        }
+        StaChangeLowLatencyMode(IsLowLatencyRequested());
 
         // Send the current network info
         SendNetworkInfo();
@@ -503,6 +496,12 @@ void WiFiControl::Private::ControlRXThread() {
           break;
         }
 
+         // Limit the number of sources
+        if (low_latency_sources_.size() > 100) {
+          ADK_LOG_ERROR("Wi-Fi-Control::source failed (size overrun) to add to the low_latency_source");
+          break;
+        }
+
         // Reject the current command if the input source is empty
         if (source.empty()) {
           ADK_LOG_ERROR("Wi-Fi-Control::Enable low latency mode command rxed with empty source");
@@ -514,10 +513,10 @@ void WiFiControl::Private::ControlRXThread() {
           ChangeLowLatencyMode(true);
         }
 
-        // Add the source to the vector
-        low_latency_sources_.emplace_back(source);
+        // Add the source to the low_latency_sources
+        low_latency_sources_.insert(source);
+        ADK_LOG_DEBUG("Wi-Fi-Control::%s added to low latency list, size:%zu", source.c_str(), low_latency_sources_.size());
 
-        ADK_LOG_DEBUG("Wi-Fi-Control::%s added to low latency list", source.c_str());
         break;
       }
 
@@ -540,11 +539,9 @@ void WiFiControl::Private::ControlRXThread() {
         }
 
         // Remove the "source" from the vector
-        low_latency_sources_.erase(std::remove(low_latency_sources_.begin(),
-                                               low_latency_sources_.end(), source),
-                                               low_latency_sources_.end());
+        low_latency_sources_.erase(source);
 
-        ADK_LOG_DEBUG("Wi-Fi-Control::%s removed from low latency list", source.c_str());
+        ADK_LOG_DEBUG("Wi-Fi-Control::%s removed from low latency list size:%zu", source.c_str(),low_latency_sources_.size());
 
         // Disable low latency mode if the source vector is empty
         if (low_latency_sources_.empty()) {
@@ -1191,7 +1188,7 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode() {
   }
 
   // Enable low latency mode if the low latency mode source vector is not empty
-  if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
+  if (IsLowLatencyRequested()) {
     ApChangeLowLatencyMode(true, kMlanAPWithHomeStaInterface);
   }
 
@@ -1253,7 +1250,7 @@ bool WiFiControl::Private::PerformSetMlanApMode() {
   }
 
   // Enable low latency mode if the low latency mode source vector is not empty
-  if (SYSTEM_LOW_LATENCY_MODE_REQUESTED) {
+  if (IsLowLatencyRequested()) {
     ApChangeLowLatencyMode(true, kMlanAPWithoutHomeStaInterface);
   }
 
@@ -3449,7 +3446,7 @@ void WiFiControl::Private::ChangeLowLatencyMode(bool enable) {
     }
 
     default : {
-      ADK_LOG_ERROR("Wi-Fi-Control::ChangeLowLatencyMode() unhandled state: %d", nsm_state);
+      ADK_LOG_DEBUG("Wi-Fi-Control::ChangeLowLatencyMode() unhandled state: %d", nsm_state);
     }
   }
 }
@@ -3459,15 +3456,14 @@ void WiFiControl::Private::StaChangeLowLatencyMode(bool enable) {
   ADK_LOG_DEBUG("Wi-Fi-Control::StaChangeLowLatencyMode(): %d", enable);
 
   bool driver_success = true;
-  std::string cmd;
-  cmd.append("iwpriv ");
-  cmd.append(kStaInterface);
+  std::string cmd = "iwpriv ";
+  cmd += kStaInterface;
 
   // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
   if (enable) {
-    cmd.append(" ").append("setUnitTestCmd 0x2f 5 0 3 20 20 0x3e4b");
+    cmd += " setUnitTestCmd 0x2f 5 0 3 20 20 0x3e4b";
   } else {
-    cmd.append(" ").append("setUnitTestCmd 0x2f 5 0 0 0 0 0");
+    cmd += " setUnitTestCmd 0x2f 5 0 0 0 0 0";
   }
 
   if (!ExecuteSystem(cmd.c_str())) {
@@ -3477,7 +3473,7 @@ void WiFiControl::Private::StaChangeLowLatencyMode(bool enable) {
 
   // Send a response to ADK-IPC bus that the low latency mode has been applied in Wi-Fi STA interface
   std::string component = kStaInterface;;
-  component.append("_sta");
+  component += "_sta";
 
   if (enable) {
     SendLowLatencyModeEnabled(driver_success, component);
@@ -3491,15 +3487,14 @@ void WiFiControl::Private::ApChangeLowLatencyMode(bool enable, const std::string
   ADK_LOG_DEBUG("Wi-Fi-Control::ApChangeLowLatencyMode(): %d interface: %s", enable, wlan_interface.c_str());
 
   bool driver_success = true;
-  std::string cmd;
-  cmd.append("hostapd_cli -i");
-  cmd.append(" ").append(wlan_interface);
+  std::string cmd = "hostapd_cli -i ";
+  cmd += wlan_interface;
 
   // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
   if (enable) {
-    cmd.append(" ").append("vendor 1374 74 0800370004000000");
+    cmd += " vendor 1374 74 0800370004000000";
   } else {
-    cmd.append(" ").append("vendor 1374 74 080037000100000");
+    cmd += " vendor 1374 74 080037000100000";
   }
 
   if (!ExecuteSystem(cmd.c_str())) {
@@ -3509,14 +3504,13 @@ void WiFiControl::Private::ApChangeLowLatencyMode(bool enable, const std::string
 
   // Send a response to ADK-IPC bus that the low latency mode has been applied in Wi-Fi AP interface
   std::string component = wlan_interface;;
-  component.append("_ap");
+  component += "_ap";
 
   if (enable) {
     SendLowLatencyModeEnabled(driver_success, component);
   } else {
     SendLowLatencyModeDisabled(driver_success, component);
   }
-
 }
 
 }  //  namespace wifi

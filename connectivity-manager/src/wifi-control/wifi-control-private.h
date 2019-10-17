@@ -42,6 +42,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/config/config.h>
 #include <memory>
+#include <unordered_set>
 
 using adk::config::Config;
 using adk::msg::AdkMessage;
@@ -100,7 +101,16 @@ class WiFiControl::Private {
   std::shared_ptr<Timer::Task> timer_task_;
 
   // Sources (clients) requested for low latency mode
-  std::vector<std::string> low_latency_sources_;
+  std::unordered_set<std::string> low_latency_sources_;
+
+   /**
+   * @fn IsLowLatencyRequested
+   * @brief Check if low latency mode is requested
+   * @returns True if low latency is requested, else false
+   */
+  inline bool IsLowLatencyRequested() const {
+    return (!low_latency_sources_.empty());
+  }
 
    /**
    * @fn InitStates
