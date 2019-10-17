@@ -133,6 +133,23 @@ struct Zones {
     }
 };
 
+typedef struct PADeviceSampleSpec_ {
+    std::string format_;
+    uint32_t rate_;
+    uint8_t channels_;
+} PADeviceSampleSpec;
+
+typedef struct PASourceDeviceInfo_ {
+    pa_threaded_mainloop *mainloop_;
+    std::string name_;
+    uint32_t id_;
+    PADeviceSampleSpec sample_spec_;
+    std::vector<std::string> encoding_formats_;
+    uint8_t channels_;
+    std::vector<std::string> channel_map_;
+    std::map<std::string, uint32_t> src_list_;  //name, id
+} PASourceDeviceInfo;
+
 class IOEventsHandler {
  public:
     IOEventsHandler(adk::audiomanager::IAudioManager &, DeviceController &device_controller);
@@ -158,6 +175,9 @@ class IOEventsHandler {
     bool IsIntraI2SEnabled(uint16_t zone_id);
     uint16_t GetIntraI2SChannelCount(uint16_t zone_id);
     std::vector<std::string> GetIntraI2SChannelList(uint16_t zone_id);
+    void PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa_si);
+    void PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si);
+    void PASourceDeviceRemoved(uint32_t id);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -168,7 +188,6 @@ class IOEventsHandler {
     std::string zone_obj_path;
     std::string profile_obj_path;
 
-#ifdef HAVE_SYSTEMD
     sd_bus *dbus_conn_;
     static int property_get_available_sources(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
@@ -182,7 +201,11 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-#endif
+    static int method_pa_src_list(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int method_pa_src_device_info(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
     void HandleSourcePrev(const AdkMessage &command);

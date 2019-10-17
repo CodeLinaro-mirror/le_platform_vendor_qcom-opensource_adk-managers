@@ -43,6 +43,111 @@ using namespace std::placeholders;
 #define ZONE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".zone_configuration"
 #define PROFILE_CONFIG_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".profile_configuration"
 #define ZONES_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/zones"
+#define DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/device_controller"
+#define DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".device_controller"
+#define DBUS_PROP_CURRENT_SOURCE "CurrentSource"
+#define DBUS_PROP_CURRENT_SINK "CurrentSinks"
+#define DBUS_PROP_AVAILABLE_SOURCE "AvailableSources"
+#define DBUS_PROP_AVAILABLE_SINK "AvailableSinks"
+#define DBUS_PROP_LATENCY_LEVEL "LatencyLevel"
+#define DBUS_SIG_PA_SOURCE_DEVICE_ADDED "PASourceDeviceAdded"
+#define DBUS_SIG_PA_SOURCE_DEVICE_UPDATED "PASourceDeviceUpdated"
+#define DBUS_SIG_PA_SOURCE_DEVICE_REMOVED "PASourceDeviceRemoved"
+#define DBUS_METHOD_PA_SOURCES_LIST "GetPASourcesList"
+#define DBUS_METHOD_PA_SOURCE_DEVICE_INFO "GetPASourceDeviceInfo"
+
+static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    int r;
+    r = sd_bus_message_append(m, "s", pa_si->name_.c_str());
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint32_t>(m, "Id", "u", pa_si->id_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Id to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_DICT_ENTRY, "sv");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_append(m, "s", "SampleSpec");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_VARIANT, "a{sv}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    r = append_property<const char *>(m, "Format", "s", pa_si->sample_spec_.format_.c_str());
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Format to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint32_t>(m, "Rate", "u", pa_si->sample_spec_.rate_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Rate to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint8_t>(m, "Channels", "y", pa_si->sample_spec_.channels_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Channels to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    r = append_array_property<std::string>(m, "SupportedEncoding", "as", pa_si->encoding_formats_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append SupportedEncoding msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint8_t>(m, "Channels", "y", pa_si->channels_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Channels to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_array_property<std::string>(m, "ChannelMap", "as", pa_si->channel_map_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append ChannelMap to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+    return r;
+}
 
 static int property_get_enable_zone_config(sd_bus *bus, const char *path, const char *interface,
     const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error) {
@@ -296,15 +401,6 @@ static const sd_bus_vtable profile_config_vtable[] = {
     SD_BUS_PROPERTY("UserConfigs", "a(a{sv})", property_get_available_configs, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_VTABLE_END};
 
-#ifdef HAVE_SYSTEMD
-#    define DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager/device_controller"
-#    define DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager.device_controller"
-#    define DBUS_PROP_CURRENT_SOURCE "CurrentSource"
-#    define DBUS_PROP_CURRENT_SINK "CurrentSinks"
-#    define DBUS_PROP_AVAILABLE_SOURCE "AvailableSources"
-#    define DBUS_PROP_AVAILABLE_SINK "AvailableSinks"
-#    define DBUS_PROP_LATENCY_LEVEL  "LatencyLevel"
-
 IOEventsHandler::IOEventsHandler(
     adk::audiomanager::IAudioManager &audio_manager, DeviceController &device_controller)
     : audio_manager_(audio_manager)
@@ -453,14 +549,136 @@ int IOEventsHandler::property_set_latency_level(
 
     return 1;
 }
-#endif
+
+int IOEventsHandler::method_pa_src_list(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    sd_bus_message *reply = NULL;
+    int r;
+    r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to create new method return: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    std::shared_ptr<PASourceDeviceInfo> pa_si(new PASourceDeviceInfo());
+    pa_si->mainloop_ = io_evt->device_controller_.GetPAMainloop();
+
+    if (!pa_si->mainloop_) {
+        ADK_LOG_ERROR(LOGTAG "%s PA Mainloop is NULL", __func__);
+        r = -1;
+        goto error_label;
+    }
+
+    io_evt->device_controller_.GetPASourcesList(pa_si);
+
+    r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{su}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        goto error_label;
+    }
+    for (auto it = pa_si->src_list_.begin(); it != pa_si->src_list_.end(); it++) {
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "su");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+
+        r = sd_bus_message_append(reply, "s", (it->first).c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append msg: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+        r = sd_bus_message_append(reply, "u", it->second);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append msg: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+    }
+    r = sd_bus_message_close_container(reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        goto error_label;
+    }
+    r = sd_bus_send(io_evt->dbus_conn_, reply, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+    }
+
+error_label:
+
+    if (NULL != reply)
+        sd_bus_message_unref(reply);
+
+    return r;
+}
+
+int IOEventsHandler::method_pa_src_device_info(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    sd_bus_message *reply = NULL;
+    const char *dev_name = NULL;
+    int r;
+    std::shared_ptr<PASourceDeviceInfo> pa_si(new PASourceDeviceInfo());
+    pa_si->id_ = PA_INVALID_INDEX;
+    pa_si->mainloop_ = io_evt->device_controller_.GetPAMainloop();
+
+    if (!pa_si->mainloop_) {
+        ADK_LOG_ERROR(LOGTAG "%s PA Mainloop is NULL", __func__);
+        return -1;
+    }
+
+    r = sd_bus_message_read(m, "s", &dev_name);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to read msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    ADK_LOG_INFO(LOGTAG "%s Device name: %s", __func__, dev_name);
+
+    io_evt->device_controller_.GetPASourceDeviceInfo(dev_name, pa_si);
+
+    if (PA_INVALID_INDEX == pa_si->id_) {
+        ADK_LOG_ERROR(LOGTAG "%s Device not found", __func__);
+        return -1;
+    }
+
+    r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to create new method return: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    r = append_pa_src_dev_info(pa_si, reply);
+
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append src info: %s", __func__, strerror(-r));
+        goto error_label;
+    }
+    r = sd_bus_send(io_evt->dbus_conn_, reply, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+    }
+
+error_label:
+
+    if (NULL != reply)
+        sd_bus_message_unref(reply);
+
+    return r;
+}
 
 void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level) {
-#ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_LATENCY_LEVEL, NULL);
     }
-#endif
 
     //Post latency level updated event with level value
     std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
@@ -469,11 +687,9 @@ void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level)
 }
 
 void IOEventsHandler::SourceUpdated() {
-#ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SOURCE, NULL);
     }
-#endif
 
     if (audio_manager_.Save(kSelectedSource, device_controller_.GetSelectedSource()))
         ADK_LOG_INFO("Updated Current Selected Source Name in database: %s\n",
@@ -483,11 +699,9 @@ void IOEventsHandler::SourceUpdated() {
 }
 
 void IOEventsHandler::SinksUpdated() {
-#ifdef HAVE_SYSTEMD
     if (dbus_conn_) {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SINK, NULL);
     }
-#endif
 
     int tmp, i = 0;
     audio_manager_.Load(kSelectedSinksCount, &tmp);
@@ -575,17 +789,21 @@ void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
 
 void IOEventsHandler::Init() {
     device_controller_.GetSupportedSources();
-#ifdef HAVE_SYSTEMD
     dbus_conn_ = (sd_bus *)audio_manager_.GetDBusConnection();
 
     // The vtable implements the com.qualcomm.qti.adk.audiomanager.loopback-controller interface
     static const sd_bus_vtable dbus_vtable[] = {
         SD_BUS_VTABLE_START(0),
+        SD_BUS_METHOD(DBUS_METHOD_PA_SOURCES_LIST, NULL, "a{su}", IOEventsHandler::method_pa_src_list, 0),
+        SD_BUS_METHOD(DBUS_METHOD_PA_SOURCE_DEVICE_INFO, "s", "sa{sv}", IOEventsHandler::method_pa_src_device_info, 0),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SINK, "as", IOEventsHandler::property_get_selected_sinks, IOEventsHandler::property_set_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SINK, "as", IOEventsHandler::property_get_available_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_ADDED, "sa{sv}", 0),
+        SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_UPDATED, "sa{sv}", 0),
+        SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_REMOVED, "u", 0),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
@@ -599,7 +817,6 @@ void IOEventsHandler::Init() {
             ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
         }
     }
-#endif
 
     LoadZoneConfig();
     if (RegisterZonesObject()) {
@@ -715,7 +932,7 @@ void IOEventsHandler::LoadZoneConfig() {
         }
     }
     ADK_LOG_INFO(LOGTAG "%s isZoneCfgEnabled %d, zoneCount %d", __func__,
-                         zone_controller->isZoneCfgEnabled, zone_controller->zoneCount);
+        zone_controller->isZoneCfgEnabled, zone_controller->zoneCount);
 
     for (uint16_t i = 1; i <= zone_controller->zoneCount; i++) {
         ZoneConfig *zConfig = new ZoneConfig(zone_controller);
@@ -931,6 +1148,77 @@ ChannelConfigInfo *IOEventsHandler::GetActiveUserConfiguration(uint16_t zone_id)
     uint16_t user_id = zone_controller->zoneList[zone_id]->profiles[profile_id]->activeUserConfigId;
     ChannelConfigInfo *config = zone_controller->zoneList[zone_id]->profiles[profile_id]->userConfigs[user_id];
     return config;
+}
+
+void IOEventsHandler::PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa_si) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        sd_bus_message *msg = NULL;
+        int r;
+        r = sd_bus_message_new_signal(dbus_conn_, &msg, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_SIG_PA_SOURCE_DEVICE_ADDED);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to create new signal: %s", __func__, strerror(-r));
+            return;
+        }
+
+        r = append_pa_src_dev_info(pa_si, msg);
+
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append src info: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+
+        r = sd_bus_send(dbus_conn_, msg, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+        }
+
+    error_label:
+
+        if (NULL != msg)
+            sd_bus_message_unref(msg);
+    }
+}
+
+void IOEventsHandler::PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        sd_bus_message *msg = NULL;
+        int r;
+        r = sd_bus_message_new_signal(dbus_conn_, &msg, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_SIG_PA_SOURCE_DEVICE_UPDATED);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to create new signal: %s", __func__, strerror(-r));
+            return;
+        }
+
+        r = append_pa_src_dev_info(pa_si, msg);
+
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append src info: %s", __func__, strerror(-r));
+            goto error_label;
+        }
+
+        r = sd_bus_send(dbus_conn_, msg, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+        }
+
+    error_label:
+
+        if (NULL != msg)
+            sd_bus_message_unref(msg);
+    }
+}
+
+void IOEventsHandler::PASourceDeviceRemoved(uint32_t id) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        int r = sd_bus_emit_signal(dbus_conn_, DBUS_OBJ_PATH,
+            DBUS_IF_NAME, DBUS_SIG_PA_SOURCE_DEVICE_REMOVED, "u", id);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal: %s", __func__, strerror(-r));
+        }
+    }
 }
 
 IOEventsHandler::~IOEventsHandler() = default;
