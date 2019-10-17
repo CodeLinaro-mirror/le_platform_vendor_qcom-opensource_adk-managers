@@ -103,12 +103,12 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
     void UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
     void UpdateIntraI2SChannelConfig(uint16_t zone_id);
-
     bool IsLatencyLevelValid(adk::audiomanager::LatencyLevel level);
     void SetLatencyLevel(adk::audiomanager::LatencyLevel level);
     adk::audiomanager::LatencyLevel GetLatencyLevel();
     std::string GetQahwSinkName(adk::audiomanager::LatencyLevel level);
-
+    void GetPASourcesList(std::shared_ptr<PASourceDeviceInfo> pa_si);
+    void GetPASourceDeviceInfo(std::string name, std::shared_ptr<PASourceDeviceInfo> pa_si);
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
     void OnPAConnection();
@@ -225,6 +225,8 @@ class DeviceController : public adk::audiomanager::IController {
     static void get_sink_info_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
     static void get_sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
     static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
+    static void get_src_info_list_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
+    static void get_src_info_by_name_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
