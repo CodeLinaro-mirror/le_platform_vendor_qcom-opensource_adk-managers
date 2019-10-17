@@ -45,7 +45,7 @@
 
 template <typename T>
 int append_property(sd_bus_message *msg, const char *name,
-    const char *type, T value) {
+    const char *type, const T value) {
     int r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
     if (r < 0)
         return r;
@@ -72,7 +72,7 @@ int append_property(sd_bus_message *msg, const char *name,
 
 template <typename T>
 int append_array_property(sd_bus_message *msg,
-    const char *name, const char *type, std::vector<T> &list) {
+    const char *name, const char *type, const std::vector<T> &list) {
     int r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
     if (r < 0)
         return r;
