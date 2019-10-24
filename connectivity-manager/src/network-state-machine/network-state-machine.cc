@@ -549,6 +549,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @actionWiFiStopMlanApInHomeStaMode
+   * @brief Stop MLAN AP when STA mode connected to home-AP
+   */
+  struct actionWiFiStopMlanApInHomeStaMode{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStopMlanApInHomeStaMode()");
+      fsm.wifi_control_->StopMlanLeadInHomeStaMode();
+    }
+  };
+
+  /**
    * @actionWiFiEnableInMlanApMode
    * @brief Re-enable Wi-Fi in MLAN AP mode
    */
@@ -557,6 +569,30 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInMlanApMode()");
       fsm.wifi_control_->EnableInMlanApMode();
+    }
+  };
+
+  /**
+   * @actionWiFiConnectHomeStaInMlanApMode
+   * @brief Connect in STA mode (for home-AP connection) when MLAN AP is already enabled
+   */
+  struct actionWiFiConnectHomeStaInMlanApMode{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiConnectHomeStaInMlanApMode()");
+      fsm.wifi_control_->ConnectHomeStaMlanApMode();
+    }
+  };
+
+  /**
+   * @actionWiFiDisconnectHomeStaInMlanApMode
+   * @brief Disconnect STA mode (for home-AP connection) when MLAN AP is already enabled
+   */
+  struct actionWiFiDisconnectHomeStaInMlanApMode{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiDisconnectHomeStaInMlanApMode()");
+      fsm.wifi_control_->DisconnectHomeStaMlanApMode();
     }
   };
 
@@ -1017,7 +1053,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiMlanStopEvent, WiFiHomeSta,
-               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInHomeStaMode>>,
+               actionWiFiStopMlanApInHomeStaMode,
                msmf::none >,
 
      msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiMlanStartLeadEvent, msmf::none,
@@ -1029,7 +1065,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<WiFiHomeSta_WiFiMlanAp, EthernetConnectedEvent, EthernetHome_WiFiMlanAp,
-               actionWiFiEnableInMlanApMode,
+               actionWiFiDisconnectHomeStaInMlanApMode,
                msmf::none >,
 
      msmf::Row<WiFiHomeSta_WiFiMlanAp, WiFiDisableEvent, WiFiDisabled,
@@ -1166,7 +1202,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      // ETHERNET_LAN_WIFI_MLAN_AP state
      msmf::Row<EthernetHome_WiFiMlanAp, EthernetDisconnectedEvent, WiFiHomeSta_WiFiMlanAp,
-               actionWiFiEnableInHomeStaMlanApMode,
+               actionWiFiConnectHomeStaInMlanApMode,
                IsWiFiOnboarded >,
 
      msmf::Row<EthernetHome_WiFiMlanAp, EthernetDisconnectedEvent, WiFiMlanAp,

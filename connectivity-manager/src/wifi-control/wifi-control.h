@@ -204,6 +204,27 @@ class WiFiControl {
   void EnableInMlanStaMode();
 
   /**
+   * @fn ConnectHomeStaMlanApMode
+   * @brief Connect STA mode (for home-AP connection) when MLAN AP is also enabled
+   * @returns None
+   */
+  void ConnectHomeStaMlanApMode();
+
+  /**
+   * @fn DisconnectHomeStaMlanApMode
+   * @brief Disconnect STA mode (for home-AP connection) when MLAN AP is also enabled
+   * @returns None
+   */
+  void DisconnectHomeStaMlanApMode();
+
+  /**
+   * @fn StopMlanLeadInHomeStaMode
+   * @brief Stop MLAN lead in home-STA mode
+   * @returns None
+   */
+  void StopMlanLeadInHomeStaMode();
+
+  /**
    * @fn StopMlanOnboarding
    * @brief Stop MLAN onboardng
    * @returns None
