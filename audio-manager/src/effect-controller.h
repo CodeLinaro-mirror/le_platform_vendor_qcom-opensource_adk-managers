@@ -68,7 +68,6 @@ class EffectsController : public adk::audiomanager::IController {
     adk::audiomanager::IAudioManager &audio_manager_;
     /// Pulse audio specific members
     pa_sink_info sink_;
-    int dap_sink_;
     pa_sink_info port_;
     int virtualx_sink_;
     pa_threaded_mainloop *mainloop_ = NULL;
@@ -99,7 +98,6 @@ class EffectsController : public adk::audiomanager::IController {
     virtual void Deinit();
     sd_bus *GetDbusConn();
     uint32_t GetSinkId();
-    std::string get_dap_sink();
     uint32_t GetPortId();
     std::string get_virtualx_sink();
     adk::audiomanager::IAudioManager &GetAudioManger();
