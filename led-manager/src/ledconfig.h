@@ -81,9 +81,9 @@ class LedConfig {
 
   enum ConfigPatternType { unknown = 0, basic, pulse, trail, direction, reverse, percent, wave, quad, stat };
  private:
-  static const int max_num_leds = 64;  //!< Possible number of LEDs in the system
-  static const int max_num_led_groups = 4;  //!< Limit on the number of LED groups
-  static const int max_num_led_patterns = 64;  //!< Limit on the number of LED patterns
+  static const int max_num_leds = 64;
+  static const int max_num_led_groups = 64;
+  static const int max_num_led_patterns = 64;
 
   /** @fn CreateBasicPattern
     *  @brief Read in config data for a Basic pattern

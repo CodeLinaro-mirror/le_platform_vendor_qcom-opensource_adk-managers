@@ -200,12 +200,11 @@ const char *kQuadPattern = "ui.led.quad_pattern";
 /** @brief Second offset for quad pattern animation */
 const char *kSecondOffset = "second_offset";
 /** @brief Key prefix for Static Pattern configuration. The static
- * pattern has the following configuration parameters:
- * on_rgb
- *
+  * pattern has the following configuration parameters:
+  * on_rgb
+  *
  */
 const char *kStaticPattern = "ui.led.static_pattern";
-
 }  // namespace keys
 /**  @} adk_config_def*/
 }  // namespace led
