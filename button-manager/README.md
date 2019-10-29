@@ -5,7 +5,7 @@ Button manager is responsible for detecting physical key presses and
 translating them into messages on the ADK IPC bus.
 
 It is configured with a mapping of physical keys/combinations to virtual
-button IDs, which are themselves mapped onto ADK IPC status signals.
+button IDs, which are then emitted in a ADK message field.
 
 The current implementation supports detecting press/release events of both
 single keys and combinations of multiple keys, calculating the press duration,
@@ -21,15 +21,10 @@ to listen for input events from the linux gpio-keys driver. It does this by
 reading from an "event" device under /dev/input - this path is also
 configurable in the config database.
 
-Currently, as we haven't modified anything in the device tree yet, the only
-available buttons on the apq8017 target are the "volume up" and "camera focus"
-buttons on /dev/input/event2, which is what the default config database is
-currently set up to use. However, conveniently, on my Ubuntu machine at least,
-/dev/input/event2 happens to point to the keyboard. There are some standard PC
-keyboard key combinations (CTRL, ALT, etc.) set up in the test configuration
-database, so the application can be tested on-host without any change to the
-configuration. Otherwise, simply set the "ui.button.input_device_path" config
-key to the appropriate input event device.
+Note that the button-manager works with key events provided by the linux
+event subsystem; it reads these events from the /dev/input files.
+The first configuration in button-manager is to specify which /dev/input nodes
+should be monitored.
 
 How to build
 ------------
@@ -58,16 +53,14 @@ start off with, a test database can be generated using sqlite3 like so:
 
 ```
 cd button-manager
-sqlite3 qsap.button.db < ../../button-manager/test/test.qsapschema.txt
-```
+sqlite3 adk.button.db < ../../button-manager/test/test.adkschema.txt
 
 Then the executable can be launched from the same directory:
-
 ```
 ./button-manager
 ```
 
-Button manager will then listen for events on the configured input device
+Button-manager will then listen for events on the configured input device
 (`/dev/input/event2` by default), and print emitted IPC signals to stdout, as
 well as all key presses it detects (useful for discovering the Linux key codes
 of unmapped keys). If you have a keyboard physically connected to your Linux
@@ -77,33 +70,18 @@ ALT, etc... or cominations thereof.
 ADK IPC Signals
 ----------------
 
-Button manager always emits ADK IPC signals in the `Button` namespace. Three
-different status signals are currently supported:
+Button manager always emits a 'button-' ADK IPC messagee. Three different 
+messages are currently supported:
 
 * `pressed` - For normal short key presses (less than the long_press_duration)
-* `long_pressed` - For long key presses (greater than long_press_duration but less than very_long_press_duration)
+* `long_pressed` - For long key presses (greater than long_press_duration but 
+less than very_long_press_duration)
 * `very_long_pressed` - For very long key presses (greater than very_long_press_duration)
 
-Button manager does not emit any command signals.
-
-The status signals are emitted when the key or combination is first released.
+The ADK messages are emitted when the key or combination is first released.
 For combinations this means when any key in the set is released, even if others
 are still held down, and a new combination will not be detected until all keys
 are then released.
-
-The name (configurable) of the key or combination is communicated through the
-payload (3rd) parameter of the status signal, as an entry in the map of type
-string, with key "button". For example, a long press of a key called "CTRL"
-would emit the following status signal:
-
-| Parameter Index | Parameter Name | Type | Value |
-|-----------------|----------------|------|-------|
-| 0 | Emitter namespace | string | "Button" |
-| 1 | Status name | string | "long_pressed" |
-| 2 | Payload | dict/map | "button":"CTRL" |
-
-Status: Button.long_pressed  
-Payload: button="CTRL"
 
 Configuration
 -------------
@@ -118,9 +96,8 @@ cmake stage of the build using the `CONFIG_BUTTON_DB` define, like so:
 In fact this is what the yocto bitbake recipe does when building for the target
 platform, to relocate the database to `/data/adk.button.db`. This is the file
 you need to modify (using the adkcfg CLI tool) in order to alter the behaviour
-of Button Manager on the target. The file is initially pulled in from the
-adk-data repository, but can also be generated using sqlite3, for example from
-the test file [test/test.adkschema.txt](test/test.adkschema.txt), like so:
+of Button Manager on the target. The file can be gnerated using sqlite3, for 
+example from the test file [test/test.adkschema.txt](test/test.adkschema.txt):
 
 `sqlite3 adk.button.db < test.adkschema.txt`
 
@@ -145,7 +122,7 @@ The following configuration keys are currently supported:
 | ui.button.mappings.count | Number of entries in the IPC name mapping table | 9 | uint |
 | ui.button.mappings.\<n\>... | The IPC name table itself (maps logical button IDs to their names used on the ADK IPC bus), where \<n\> is in the range (0 ≤ n < ui.button.mappings.count), i.e. a zero-based index. |  | <n/a> |
 | ui.button.mappings.\<n\>.button_id | Logical button ID that this mapping is for | 0 | uint |
-| ui.button.mappings.\<n\>.ipc_name | Name used for this button in the "button" key of the IPC status signal payload. Defaults to the button_id (converted to a string) if omitted. | "CTRL" | string |
+| ui.button.mappings.\<n\>.ipc_name | Name used for this button in the "button" field in the button_ ADK IPC messages
 
 Testing
 -------

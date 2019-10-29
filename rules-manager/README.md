@@ -1,6 +1,6 @@
 Rules-manager
 =============
-Listens to signals on dbus and matches those based on rules from a config file to emmit other signals
+Listens for specific ADK IPC messages; when matched, emit some other ADK IPC message
 
 Requirements
 ------------
@@ -9,6 +9,7 @@ Requirements
 * CMake
 * A C++ compiler, e.g., GCC, 
 * DBus
+* sqlite3 (for local host test)
 
 How to build
 -----------
@@ -16,7 +17,7 @@ How to build
 ```
 mkdir build
 cd build
-cmake ../
+cmake ..
 make
 ```
 
@@ -26,7 +27,7 @@ Please see following sections on usage and demonstration of the rules-manager
 
 Example Rules
 ----------
-An example rules database has been provided in examplerules.txt use `cat examplerules.txt | sqlite3 adk.rules.db` to create the database (will require sqlite3 installed)
+An example rules database has been provided in examplerules.txt use `cat adk-rules.txt | sqlite3 adk.rules.db` to create the database (will require sqlite3 installed)
 
 Starting rules-manager
 ----------
@@ -52,13 +53,16 @@ Rules manager will need to be run in the same folder as the config file. `./rule
 
 Demonstration
 -----------
-If you have a program that emits messages on the dbus then you can configure the rules-manager by modifying the examplerules.txt file to include your events.
+If you have a program that emits ADK IPC messages then you can configure the rules-manager by modifying the examplerules.txt file to include your events.
 
-To monitor events on dbus use: 
+To monitor ADK IPC messages, use: 
 
-`dbus-monitor`
+`adk-message-monitor -a
 
-Use the following command to emit messages on the dbus. Use this in conjunction with the `dbus-monitor` to prove functionality. modify arg0, arg1, arg 2, arg3, string arguments according to the adk1.service specification
+To emit an ADK IPC message to see it converted by rules manager:
+`adk-message-send ' button_pressed { button:CAMFOCUS } '
+If using the example database (adk-rules.sql), you should see 2 messages in the adk-monitor view:
+First the button_pressed message (from adk-message-send), then led_start_pattern { pattern:3 };
+this second message is a result of the match rule.
 
-`dbus-send --session  --type=signal /com/qualcomm/qti/adk1 com.qualcomm.qti.adk1.service.QsapStatus string:"Audio" string:"volume" string:"mute:0, volume:1 (max:100)" string:""`
 

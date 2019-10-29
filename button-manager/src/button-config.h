@@ -55,9 +55,9 @@ enum ButtonEvent {
 /**
  * @class ButtonConfig
  * @brief Represents the button manager configuration file, from which values
- * are loaded using the ADK Config library. Contains button and IPC signal
+ * are loaded using the ADK Config library. Contains button and ADK message
  * mapping tables, along with other configurable values. Used by the Button
- * Manager to convert keys and press durations to ADK IPC status signals.
+ * Manager to convert keys and press durations to ADK messages.
  */
 class ButtonConfig {
  public:
@@ -96,7 +96,7 @@ class ButtonConfig {
    * @brief Look up a key combination in the button map and get the
    * corresponding virtual button name used on the ADK IPC bus.
    * @param[in] key_combo Set of keys to look up.
-   * @returns The ADK IPC name for the given set of keys.
+   * @returns The button name for the ADK button_*_press message.
    */
   std::string GetButtonName(const KeyCombo& key_combo) const;
 
