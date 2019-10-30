@@ -185,7 +185,7 @@ static bool get_transport_state_from_string(std::string str_state, bt_transport_
     return true;
 }
 
-bool is_transport_acquired(bt_transport_state_t curr_state) {
+static bool is_transport_acquired(bt_transport_state_t curr_state) {
     if (curr_state == TRANSPORT_STATE_ACTIVE)
         return true;
     return false;
@@ -193,7 +193,7 @@ bool is_transport_acquired(bt_transport_state_t curr_state) {
 
 // Utility method for sd message handling
 template <typename T>
-int append_property(sd_bus_message *msg, const char *name, const char *type,
+static int append_property(sd_bus_message *msg, const char *name, const char *type,
     T value) {
     ADK_LOG_DEBUG(LOGTAG "%s name: %s type: %s", __func__, name, type);
 
@@ -221,7 +221,7 @@ int append_property(sd_bus_message *msg, const char *name, const char *type,
     return r;
 }
 
-int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
+static int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
     A2dpType type) {
     ADK_LOG_DEBUG(LOGTAG "%s name: codec:%d type: %d", __func__,
         static_cast<int>(codec), static_cast<int>(type));
@@ -355,7 +355,7 @@ int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
 }
 
 template <typename T>
-int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
+static int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     int r = 0;
@@ -385,7 +385,7 @@ int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
 }
 
 template <typename T>
-int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
+static int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
     const char *arr_type, char ele_type) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
@@ -416,7 +416,7 @@ int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
     return r;
 }
 
-int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
+static int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const char *contents = NULL;
     int r;
@@ -678,9 +678,15 @@ static uint32_t aptx_ad_get_rate(uint8_t freq) {
 }
 
 A2dpSplit::A2dpSplit(adk::audiomanager::IAudioManager &audio_manager,
-    sd_bus *sys_bus)
-    : audio_manager_(audio_manager), sys_bus_(sys_bus) {
+    std::pair<sd_bus *, std::mutex *> sys_bus)
+    : audio_manager_(audio_manager), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+}
+
+A2dpSplit::~A2dpSplit() {
+    ADK_LOG_DEBUG("%s", __func__);
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
 }
 
 void A2dpSplit::HandlePowerOn() {
@@ -708,6 +714,11 @@ void A2dpSplit::HandlePowerOff() {
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
     //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+}
+
+void A2dpSplit::SetAsyncSystemd(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s %d", __func__, status);
+    sd_async_ = status;
 }
 
 void A2dpSplit::TransportStateChanged(std::string state, a2dp_transport_t *transport) {
@@ -792,7 +803,6 @@ void A2dpSplit::ReleaseTransport(a2dp_transport_t *transport) {
 int A2dpSplit::transport_acquire_cb(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    sd_bus_slot *slot = NULL;
     A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
     int r = 0;
 

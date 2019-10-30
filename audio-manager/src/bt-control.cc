@@ -75,7 +75,7 @@ const char *const UUID_A2DP[2] = {
     "0000110b-0000-1000-8000-00805f9b34fb"};  // SRC,SNK
 
 template <typename T>
-int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
+static int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
     int r = 0;
     do {
         r = sd_bus_message_enter_container(m, 'v', type);
@@ -103,9 +103,8 @@ int parse_property_internal(sd_bus_message *m, const char *type, T *value) {
 }
 
 template <typename T>
-int append_mpris_property(sd_bus_message *msg, const char *name,
+static int append_mpris_property(sd_bus_message *msg, const char *name,
     const char *type, T value) {
-    //    ADK_LOG_DEBUG(LOGTAG "%s name: %s type: %s", __func__, name, type);
     int r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
     if (r < 0)
         return r;
@@ -130,7 +129,7 @@ int append_mpris_property(sd_bus_message *msg, const char *name,
     return r;
 }
 
-int append_mpris_array_property(sd_bus_message *msg,
+static int append_mpris_array_property(sd_bus_message *msg,
     const char *name, const char *type, const char *value) {
     std::istringstream ss(value);
     std::string tmp;
@@ -170,7 +169,7 @@ int append_mpris_array_property(sd_bus_message *msg,
 }
 
 template <typename T>
-int parse_array_property(sd_bus_message *m, T *value) {
+static int parse_array_property(sd_bus_message *m, T *value) {
     int r = 0;
     do {
         size_t sz = 0;
@@ -202,7 +201,7 @@ int parse_array_property(sd_bus_message *m, T *value) {
     return r;
 }
 
-int parse_metadata(sd_bus_message *m,
+static int parse_metadata(sd_bus_message *m,
     std::map<adk::MediaPlayer::Tag, std::string> &metadata_) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     const char *contents = NULL;
@@ -355,9 +354,10 @@ BtControl::BtControl(adk::audiomanager::IAudioManager &audio_manager)
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 }
 
-void BtControl::Init(sd_bus *sys_bus) {
+void BtControl::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    sys_bus_ = sys_bus;
+    sys_bus_ = sys_bus.first;
+    sys_bus_mtx_ = sys_bus.second;
 
     sdbus_ = (sd_bus *)audio_manager_.GetDBusConnection();
     if (sdbus_ == NULL) {
@@ -453,6 +453,9 @@ void BtControl::Deinit() {
     if (adapter1_state_) {
         UnregisterMPRISObject();
     }
+
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
 }
 
 void BtControl::HandlePowerOn() {
@@ -477,6 +480,12 @@ void BtControl::HandlePowerOff() {
 
     adapter1_state_ = false;
     UnregisterMPRISObject();
+}
+
+void BtControl::SetAsyncSystemd(bool status) {
+    ADK_LOG_DEBUG(LOGTAG "%s %d", __func__, status);
+    // Post init all the dbus methods have to be async
+    sd_async_ = status;
 }
 
 void BtControl::UpdateActivePlayerEvent(
@@ -859,8 +868,6 @@ void BtControl::InitBluezIntfChangeHandlers() {
 
     if (NULL != reply)
         sd_bus_message_unref(reply);
-    // Post init all the dbus methods have to be async
-    sd_async_ = true;
 }
 
 void BtControl::BluezInterfaceUpdated() {
@@ -1186,7 +1193,13 @@ void BtControl::RegisterMPRISObject() {  //Should happen only on Adapter ON
                         break;
                     }
 
-                    res = sd_bus_call(sys_bus_, msg, 0, &error, NULL);
+                    if (sd_async_) {
+                        res = sd_bus_call_async(sys_bus_, NULL, msg,
+                            method_handler_cb, NULL, 0);
+                    } else {
+                        res = sd_bus_call(sys_bus_, msg, 0, &error, NULL);
+                    }
+
                     if (res < 0) {
                         ADK_LOG_ERROR(LOGTAG
                             "Failed to issue RegisterPlayer method call: %s",
@@ -1255,7 +1268,7 @@ void BtControl::PostMPRISPlaybackControlCmd(std::string command) {
     ADK_LOG_DEBUG(LOGTAG "%s cmd:%s", __func__, cmd);
     int r = 0;
 
-    if (sys_bus_) {
+    if (sdbus_) {
         r = sd_bus_call_method_async(sdbus_, NULL, active_mpris_player_.c_str(),
             MPRIS_PLAYER_PATH, MPRIS_PLAYER_INTF, cmd, method_handler_cb,
             NULL, NULL);
@@ -1429,8 +1442,6 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    sd_bus *bus = sd_bus_message_get_bus(m);
     const char *path = NULL;
     int r;
 
@@ -1769,7 +1780,6 @@ int BtControl::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
         }
     } while (0);
 
-    ADK_LOG_DEBUG(LOGTAG "%s exit", __func__);
     return 0;
 }
 
@@ -1911,11 +1921,12 @@ int BtControl::mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
                         }
 
                         if (btctrl->mpris_player_slot_) {
+                            std::lock_guard<std::mutex> sys_bus_lock(*(btctrl->sys_bus_mtx_));
                             r = sd_bus_emit_properties_changed(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
                                 MPRIS_PLAYER_INTF, contents, NULL);
+                            if (r < 0)
+                                ADK_LOG_ERROR(LOGTAG "Failed to emit Property %s Changed signal: %s", contents, strerror(-r));
                         }
-                        if (r < 0)
-                            ADK_LOG_ERROR(LOGTAG "Failed to emit Property %s Changed signal: %s", contents, strerror(-r));
 
                         r = sd_bus_message_exit_container(m);
                     }
@@ -1924,7 +1935,6 @@ int BtControl::mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
             }
         }
     }
-
     return 0;
 }
 
@@ -2236,6 +2246,7 @@ int BtControl::mpris_player_seeked(sd_bus_message *m, void *userdata,
         btctrl->btProxyPlayerProps.position_ = position;
         if ((!btctrl->active_mpris_player_.empty()) && (btctrl->mpris_player_slot_)) {
             if (unique_name.compare(btctrl->active_mpris_player_) == 0) {
+                std::lock_guard<std::mutex> sys_bus_lock(*(btctrl->sys_bus_mtx_));
                 r = sd_bus_emit_signal(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
                     MPRIS_PLAYER_INTF, "Seeked", "x", btctrl->btProxyPlayerProps.position_);
                 if (r < 0)
@@ -3090,12 +3101,12 @@ int BtControl::active_player_get_all_cb(sd_bus_message *m, void *userdata,
     }
 
     if (btctrl->mpris_player_slot_) {
+        std::lock_guard<std::mutex> sys_bus_lock(*(btctrl->sys_bus_mtx_));
         r = sd_bus_emit_properties_changed_strv(btctrl->sys_bus_, MPRIS_PLAYER_PATH,
             MPRIS_PLAYER_INTF, NULL);
         if (r < 0)
             ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal: %s", strerror(-r));
     }
-
     return r;
 }
 

@@ -50,6 +50,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
@@ -83,7 +84,7 @@ typedef struct MprisProxyProperties_ {
     int bCanSeek_;
     int bCanControl_;
     MprisProxyProperties_()
-        : playbackStatus_("stopped"), loopStatus_("None"), rate_(1.0), shuffle_(1), volume_(1.0), position_(0), minRate_(1.0), maxRate_(1.0), bCanNext_(1), bCanPrev_(1), bCanPlay_(1), bCanPause_(1), bCanSeek_(1), bCanControl_(1) {}
+        : playbackStatus_("Stopped"), loopStatus_("None"), rate_(1.0), shuffle_(1), volume_(1.0), position_(0), minRate_(1.0), maxRate_(1.0), bCanNext_(1), bCanPrev_(1), bCanPlay_(1), bCanPause_(1), bCanSeek_(1), bCanControl_(1) {}
 
     ~MprisProxyProperties_() {}
 } MprisProxyProperties;
@@ -107,10 +108,11 @@ class BtControl {
         ADK_LOG_DEBUG("%s", __func__);
     }
 
-    void Init(sd_bus *sys_bus);
+    void Init(std::pair<sd_bus *, std::mutex *> sys_bus);
     void Deinit();
     void HandlePowerOn();
     void HandlePowerOff();
+    void SetAsyncSystemd(bool status);
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -256,7 +258,6 @@ class BtControl {
         sd_bus_error *ret_error);
     static int mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
-
     static int get_selected_sinks_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int active_player_get_all_cb(sd_bus_message *m, void *userdata,
@@ -265,10 +266,10 @@ class BtControl {
     std::unique_ptr<adk::MediaPlayer> player_;
     adk::audiomanager::IAudioManager &audio_manager_;
     sd_bus *sdbus_ = NULL, *sys_bus_ = NULL;
+    std::mutex *sys_bus_mtx_ = NULL;
     bool sd_async_;
 
-    sd_bus_slot *bluez_prop_slot_ = NULL, *mpris_slot_ = NULL,
-                *mpris_player_slot_ = NULL;
+    sd_bus_slot *mpris_slot_ = NULL, *mpris_player_slot_ = NULL;
 
     bool adapter1_state_;
     std::string connected_device_path_;

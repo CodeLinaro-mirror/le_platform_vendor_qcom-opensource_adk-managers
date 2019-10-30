@@ -39,6 +39,8 @@
 
 #include <pulse/pulseaudio.h>
 #include <systemdq/sd-bus.h>
+#include <mutex>
+#include <utility>
 
 #include "adk/log.h"
 #include "audio-manager.h"
@@ -46,18 +48,18 @@
 
 class A2dpNonsplit : public IA2dpData {
  public:
-    A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager, sd_bus *sys_bus);
-    ~A2dpNonsplit() {
-        ADK_LOG_DEBUG("%s", __func__);
-    }
+    A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager, std::pair<sd_bus *, std::mutex *> sys_bus);
+    ~A2dpNonsplit();
 
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
+    virtual void SetAsyncSystemd(bool status);
     virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error);
     virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error);
 
  private:
     sd_bus *sys_bus_;
+    std::mutex *sys_bus_mtx_ = NULL;
     adk::audiomanager::IAudioManager &audio_manager_;
 };
 

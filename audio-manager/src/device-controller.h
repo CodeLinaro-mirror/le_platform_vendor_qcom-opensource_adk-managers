@@ -112,11 +112,6 @@ class DeviceController : public adk::audiomanager::IController {
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
 
-#ifdef HAVE_SYSTEMD
-    sd_bus *dbus_conn_;
-    sd_bus_slot *slot_;
-#endif
-
     uint32_t sources_cnt_;
     uint32_t sinks_cnt_;
     uint32_t selected_sinks_cnt_;
