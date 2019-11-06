@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -200,7 +200,7 @@ void GlobalControllerDBus::AudioMuteSet(bool mute) {
 }
 
 void GlobalControllerDBus::GlocalControllerDBusInit() {
-    priv_->gdbus_connection_ = (GDBusConnection *)priv_->global_controller_->audio_manager_.GetDBusConnection();
+    priv_->gdbus_connection_ = (GDBusConnection *)priv_->global_controller_->audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS);
     priv_->thread_main_context_ = (GMainContext *)priv_->global_controller_->audio_manager_.GetDBusThreadContext();
 
     priv_->source_gc = g_idle_source_new();

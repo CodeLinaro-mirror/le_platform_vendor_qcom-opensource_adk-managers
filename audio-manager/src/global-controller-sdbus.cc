@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -47,6 +47,7 @@ struct Private {
     }
 
     sd_bus *sdbus_connection_;
+    std::mutex *session_bus_mtx_ = NULL;
     sd_bus_slot *slot_;
     GlobalController *global_controller_;
 };
@@ -145,7 +146,8 @@ void GlobalControllerDBus::AudioMuteSet(bool mute) {
 }
 
 void GlobalControllerDBus::GlocalControllerDBusInit() {
-    priv_->sdbus_connection_ = (sd_bus *)priv_->global_controller_->audio_manager_.GetDBusConnection();
+    priv_->sdbus_connection_ = static_cast<sd_bus *>(priv_->global_controller_->audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+    priv_->session_bus_mtx_ = static_cast<std::mutex *>(priv_->global_controller_->audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SESSION_BUS));
 
     // The vtable implements the com.qualcomm.qti.adk.audiomanager.global-controller interface
     static const sd_bus_vtable gc_dbus_vtable[] = {
@@ -168,7 +170,7 @@ void GlobalControllerDBus::GlocalControllerDBusInit() {
 
         r = sd_bus_emit_object_added(priv_->sdbus_connection_, GC_DBUS_OBJ_PATH);
         if (r < 0) {
-            ADK_LOG_ERROR( "object manager failed to signal new path %s: %d - %s\n", GC_DBUS_OBJ_PATH, -r, strerror(-r));
+            ADK_LOG_ERROR("object manager failed to signal new path %s: %d - %s\n", GC_DBUS_OBJ_PATH, -r, strerror(-r));
         }
     }
 }
@@ -176,6 +178,9 @@ void GlobalControllerDBus::GlocalControllerDBusInit() {
 void GlobalControllerDBus::GlocalControllerDBusDeInit() {
     if (priv_->slot_)
         sd_bus_slot_unref(priv_->slot_);
+
+    if (priv_->session_bus_mtx_)
+        priv_->session_bus_mtx_ = NULL;
 }
 
 void GlobalControllerDBus::EmitDbusPropertyChangeSignal(std::string property) {

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -147,7 +147,6 @@ typedef struct PASourceDeviceInfo_ {
     std::vector<std::string> encoding_formats_;
     uint8_t channels_;
     std::vector<std::string> channel_map_;
-    std::map<std::string, uint32_t> src_list_;  //name, id
 } PASourceDeviceInfo;
 
 class IOEventsHandler {
@@ -178,6 +177,7 @@ class IOEventsHandler {
     void PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceRemoved(uint32_t id);
+    void PADelayUpdated();
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -188,7 +188,9 @@ class IOEventsHandler {
     std::string zone_obj_path;
     std::string profile_obj_path;
 
-    sd_bus *dbus_conn_;
+    sd_bus *dbus_conn_ = NULL, *sys_bus_ = NULL;
+    std::mutex *session_bus_mtx_ = NULL, *sys_bus_mtx_ = NULL;
+
     static int property_get_available_sources(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_available_sinks(sd_bus *bus, const char *path, const char *interface,
@@ -201,10 +203,13 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_get_pa_delay(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int method_pa_src_list(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_pa_src_device_info(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+    static int method_set_sink_delay(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);

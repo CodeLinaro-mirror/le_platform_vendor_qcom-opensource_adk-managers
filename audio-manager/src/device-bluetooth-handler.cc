@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -79,9 +79,7 @@ void BluetoothHandler::Init() {
         ADK_LOG_ERROR(LOGTAG "System Bus is not Initialised: %s",
             strerror(errno));
     } else {
-        if (sd_bus_request_name(sys_bus_,
-                "org.mpris.MediaPlayer2.btplayerproxy", 0)
-            < 0) {
+        if (sd_bus_request_name(sys_bus_, "org.mpris.MediaPlayer2.btplayerproxy", 0) < 0) {
             ADK_LOG_ERROR(LOGTAG
                 "Failed to acquire "
                 "org.mpris.MediaPlayer2.btplayerproxy name on system bus");
@@ -99,7 +97,7 @@ void BluetoothHandler::Init() {
     bt_control_.SetAsyncSystemd(true);
 
     sys_dbus_thread_ = std::move(
-        std::thread(&BluetoothHandler::ProcessSysBusRequests, this));
+        std::thread(&BluetoothHandler::ProcessBtSystemBusRequest, this));
 }
 
 void BluetoothHandler::Deinit() {
@@ -107,6 +105,7 @@ void BluetoothHandler::Deinit() {
 
     bt_control_.Deinit();
     bt_audio_.Deinit();
+
     eventfd_write(thread_stop_fd_, 1ULL);
     thread_stop_fd_ = -1;
 
@@ -134,7 +133,7 @@ void BluetoothHandler::SetupMatchHandlers() {
     }
 }
 
-void BluetoothHandler::ProcessSysBusRequests() {
+void BluetoothHandler::ProcessBtSystemBusRequest() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     int r;

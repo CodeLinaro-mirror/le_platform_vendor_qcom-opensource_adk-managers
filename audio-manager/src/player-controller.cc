@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -177,6 +177,23 @@ void PlayerController::UpdatePlayerChange(std::string unique_name) {
     strcpy(msg->data.player_changed.player_name, player_name.c_str());
     strcpy(msg->data.player_changed.unique_name, unique_name.c_str());
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::PlayerChanged, msg);
+}
+
+void PlayerController::UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    auto iter = player_list_.find(unique_name);
+    std::string player_name = (iter != player_list_.end()) ? iter->second : "";
+    if (!player_name.empty()) {
+        std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+        if (player_name.length() < sizeof(msg->data.src_pipeline_delay_update.src_name)) {
+            std::size_t length = player_name.copy(msg->data.src_pipeline_delay_update.src_name, player_name.length());
+            msg->data.src_pipeline_delay_update.src_name[length] = '\0';
+            msg->data.src_pipeline_delay_update.src_delay = delay;
+            audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::GSTPipelineDelayUpdate, msg);
+        } else {
+            ADK_LOG_ERROR("Size of destination string is less than source string");
+        }
+    }
 }
 
 int PlayerController::AddPlayerToList(std::string player_name, bool async) {

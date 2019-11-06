@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -74,19 +74,17 @@ class BluetoothHandler : public adk::audiomanager::IController {
     sd_bus *sys_bus_ = NULL;
     std::thread sys_dbus_thread_;
     int thread_stop_fd_;
+    std::mutex sys_bus_mtx_;
     adk::audiomanager::IAudioManager &audio_manager_;
 
     BtControl bt_control_;
     BtAudio bt_audio_;
     int adapter_pwr_status_ = 0;
-    std::mutex sys_bus_mtx_;
 
-    void ProcessSysBusRequests();
+    void ProcessBtSystemBusRequest();
     void SetupMatchHandlers();
-
     void AdapterPowerStateChanged(int newState);
     void InitAdapterState();
-
     void BtDaemonAppeared();
 
     // DBus Async callback handlers
