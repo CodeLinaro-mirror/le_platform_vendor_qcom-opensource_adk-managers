@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -58,9 +58,9 @@
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
-#include <systemdq/sd-bus.h>
-#define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
-#define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
+#    include <systemdq/sd-bus.h>
+#    define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
+#    define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
 
 #endif
 
@@ -78,6 +78,7 @@ class EffectsController : public adk::audiomanager::IController {
     bool soundx_init_ = false;
 #ifdef HAVE_SYSTEMD
     sd_bus *dbus_conn_;
+    std::mutex *session_bus_mtx_ = NULL;
 #endif
     std::unordered_map<std::string, std::string> effect_list_;
     std::shared_ptr<Bassboost> bassboost_;

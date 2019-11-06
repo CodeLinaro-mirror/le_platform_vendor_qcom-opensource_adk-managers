@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -326,12 +326,16 @@ bool AudioManager::SendMessageSignal(const msg::AdkMessage& payload) {
     return priv_->message_service_.Send(payload);
 }
 
-void* AudioManager::GetDBusConnection() {
-    return priv_->am_dbus_ctx_.GetDBusConnection();
+void* AudioManager::GetDBusConnection(DBusConnectionType type) {
+    return priv_->am_dbus_ctx_.GetDBusConnection(type);
 }
 
 void* AudioManager::GetDBusThreadContext() {
     return priv_->am_dbus_ctx_.GetDBusThreadContext();
+}
+
+void* AudioManager::GetDBusProcessThreadMutex(DBusConnectionType type) {
+    return priv_->am_dbus_ctx_.GetDBusProcessThreadMutex(type);
 }
 
 }  // namespace audiomanager

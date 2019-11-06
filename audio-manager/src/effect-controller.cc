@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -217,7 +217,9 @@ void EffectsController::Init() {
     if (r < 0)
         return;
 #ifdef HAVE_SYSTEMD
-    dbus_conn_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection());
+
+    dbus_conn_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+    session_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SESSION_BUS));
 
     static const sd_bus_vtable effects_dbus_vtable[] = {
         SD_BUS_VTABLE_START(0),
@@ -404,6 +406,9 @@ void EffectsController::Deinit() {
     }
     pa_qti_effect_deinit();
     PAQuit();
+
+    if (session_bus_mtx_)
+        session_bus_mtx_ = NULL;
 }
 
 EffectsController::~EffectsController() = default;

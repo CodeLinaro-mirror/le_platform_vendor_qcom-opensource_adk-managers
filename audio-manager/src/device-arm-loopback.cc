@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -70,8 +70,8 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this));
             //Post the delay update event
             std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-            msg->data.delay_update.delay = 200;
-            audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::DelayUpdate, msg);
+            msg->data.bt_delay_update.delay = 200;
+            audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayToRemoteSource, msg);
         }
     } else if (src_name == "hdmi-in") {
         r = sd_bus_call_method(bus_,

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -74,6 +74,7 @@ class PlayerControllerDBus {
     void UpdateTrackMetadataChange();
     std::string GetActivePlayer();
     void SetPlaybackRate(double rate);
+    void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
 
     std::shared_ptr<Private> priv_;
 };
@@ -119,6 +120,7 @@ class PlayerController : public adk::audiomanager::IController {
     void UpdateTrackPlayStatus(const char *status);
     void UpdatePlayerChange(std::string player_name);
     void UpdateTrackMetadataChange();
+    void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
 
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);

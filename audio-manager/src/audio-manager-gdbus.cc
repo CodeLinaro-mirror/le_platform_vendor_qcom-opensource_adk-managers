@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,10 +38,10 @@
 #include <gio/gio.h>
 #include <glib-unix.h>
 #include <glib.h>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 #include "adk/log.h"
-#include <mutex>
-#include <condition_variable>
 #include "audio-manager.h"
 
 namespace adk {
@@ -146,15 +146,24 @@ AudioManagerDBus::AudioManagerDBus(adk::audiomanager::AudioManager *am) {
     priv_ = std::make_shared<Private>(am);
 }
 
-void *AudioManagerDBus::GetDBusConnection() {
-    return priv_->gdbus_connection_;
+void *AudioManagerDBus::GetDBusConnection(DBusConnectionType type) {
+    if (DBusConnectionType::SESSION_BUS == type) {
+        return priv_->gdbus_connection_;
+    } else {
+        return NULL;
+    }
 }
 
 void *AudioManagerDBus::GetDBusThreadContext() {
     return priv_->thread_main_context_;
 }
 
-void AudioManagerDBus::ProcessDBusRequest() {}
+void *AudioManagerDBus::GetDBusProcessThreadMutex(DBusConnectionType type) {
+    return NULL;
+}
+
+void AudioManagerDBus::ProcessDBusRequest() {
+}
 
 void AudioManagerDBus::AudioManagerDBusInit() {
     priv_->thread_main_context_ = g_main_context_new();
