@@ -62,6 +62,8 @@ const char* kBTDiscoverableTimeOut = "connectivity.bt.discoverable_timeout";
 const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_peer_device";
 /** @brief A2DP split mode*/
 const char* kBTA2DPSplitMode = "connectivity.bt.split_mode";
+/** @brief If the remote peer supports both source and sink, should we connect to Sink or Source*/
+const char* kBTPreferA2DPSink = "connectivity.bt.prefer_a2dp_sink";
 
 }  // namespace bt
 }  // namespace keys

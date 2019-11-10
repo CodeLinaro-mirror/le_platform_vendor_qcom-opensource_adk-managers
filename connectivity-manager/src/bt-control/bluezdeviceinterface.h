@@ -95,6 +95,13 @@ struct DeviceInterfaces {
         static const bool readable = true;
         static const bool writable = false;
       };
+      struct UUIDs {
+        static std::string name() { return "UUIDs"; }
+        typedef Device1 Interface;
+        typedef std::vector<std::string> ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
     };
 
     struct Methods {
@@ -108,7 +115,7 @@ struct DeviceInterfaces {
           return std::chrono::seconds{0};
         }
       };
-      struct Connect {
+     struct Connect {
         typedef Device1 Interface;
         inline static const std::string& name() {
           static const std::string s{"Connect"};
@@ -118,7 +125,17 @@ struct DeviceInterfaces {
           return std::chrono::seconds{1};
         }
       };
-      struct Disconnect {
+     struct ConnectProfile {
+        typedef Device1 Interface;
+        inline static const std::string& name() {
+          static const std::string s{"ConnectProfile"};
+          return s;
+        }
+        inline static const std::chrono::milliseconds default_timeout() {
+          return std::chrono::seconds{1};
+        }
+      };
+      struct Disconnect{
         typedef Device1 Interface;
         inline static const std::string& name() {
           static const std::string s{"Disconnect"};
@@ -128,7 +145,7 @@ struct DeviceInterfaces {
           return std::chrono::seconds{1};
         }
       };
-      struct CancelPairing {
+     struct CancelPairing {
         typedef Device1 Interface;
         inline static const std::string& name() {
           static const std::string s{"CancelPairing"};
