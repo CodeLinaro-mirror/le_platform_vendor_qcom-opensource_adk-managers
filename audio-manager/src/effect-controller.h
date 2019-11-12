@@ -54,6 +54,7 @@
 #include "effect-controller-trumpet.h"
 #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-virtualx-soundx.h"
+#include "effect-controller-dtsx-imax.h"
 
 #define CONTEXT "EffectsController"
 #ifdef HAVE_SYSTEMD
@@ -87,6 +88,7 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
     std::shared_ptr<meloD> meloD_;
+    std::shared_ptr<DtsXimax> dtsximax_;
 
  public:
     EffectsController(adk::audiomanager::IAudioManager &audio_manager);
