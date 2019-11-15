@@ -671,6 +671,13 @@ class WiFiControl::Private {
    */
   std::string GetAPModeBSSID(const std::string &conn_interface);
 
+  /**
+   * @fn GenerateAndUpdateMLANPassword
+   * @brief Generate a new MLAN AP Password and update the config database
+   * @returns True if generating a new password succeeded, else false.
+   */
+  bool GenerateAndUpdateMLANPassword();
+
 };
 
 }  // wifi

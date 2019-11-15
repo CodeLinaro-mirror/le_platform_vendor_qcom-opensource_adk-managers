@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -43,6 +43,7 @@
 #endif
 #include "audio-manager.h"
 
+static constexpr const char kEnableZonesConfig[] = "audio.manager.enable_zones_cfg";
 static constexpr const char kZonesCount[] = "audio.manager.zones_cnt";
 static constexpr const char kZone[] = "audio.manager.zone";
 static constexpr const char kZoneName[] = ".zone_name";
@@ -99,14 +100,14 @@ struct ZoneConfig {
     Zones *parent;
     std::string userName;
     uint16_t zoneId;
-    bool isIntraI2SZone;
-    uint16_t intraI2SZoneChannelCount;
-    std::vector<std::string> intraI2SZoneChannelList;
+    bool isIntraI2S;
+    uint16_t intraI2SChannelCount;
+    std::vector<std::string> intraI2SChannelList;
     uint16_t profileCount;
     uint16_t activeProfileId;
     std::map<uint16_t, ProfileConfig *> profiles;  // Profile ID and its Configuration with ID's starting from 1.
     ZoneConfig(Zones *p)
-        : parent(p), isIntraI2SZone(false), intraI2SZoneChannelCount(0), profileCount(1), activeProfileId(1) {}
+        : parent(p), isIntraI2S(false), intraI2SChannelCount(0), profileCount(1), activeProfileId(1) {}
     ~ZoneConfig() {
         for (auto it = profiles.begin(); it != profiles.end(); it++) {
             delete (it->second);
@@ -118,10 +119,11 @@ struct ZoneConfig {
 
 struct Zones {
     IOEventsHandler *io_evnt;
+    bool isZoneCfgEnabled;
     uint16_t zoneCount;
     std::map<uint16_t, ZoneConfig *> zoneList;  // Zone ID and its Configuration with ID's starting from 1.
     Zones(IOEventsHandler *p)
-        : io_evnt(p), zoneCount(1) {}
+        : io_evnt(p), zoneCount(0), isZoneCfgEnabled(false) {}
     ~Zones() {
         for (auto it = zoneList.begin(); it != zoneList.end(); it++) {
             delete (it->second);
@@ -141,18 +143,21 @@ class IOEventsHandler {
 
     void SourceUpdated();
     void SinksUpdated();
+    void LatencyLevelUpdated(adk::audiomanager::LatencyLevel level);
     bool RegisterZonesObject();
     bool RegisterZoneConfigObject(uint16_t zone_id);
     void RegisterProfileConfigObject(uint16_t zone_id);
     void UpdateProfileConfig(uint16_t zone_id);
     void UpdateUserConfig(uint16_t zone_id);
+    void EnableIntraI2S(uint16_t zone_id);
     void LoadZoneConfig();
     ChannelConfigInfo *GetActiveProfileConfiguration(uint16_t zone_id);
     ChannelConfigInfo *GetActiveUserConfiguration(uint16_t zone_id);
+    bool IsZoneCfgEnabled();
     uint16_t GetZoneCount();
-    bool IsIntraI2SZone(uint16_t zone_id);
-    uint16_t GetIntraI2SZoneChannelCount(uint16_t zone_id);
-    std::vector<std::string> GetIntraI2SZoneChannelList(uint16_t zone_id);
+    bool IsIntraI2SEnabled(uint16_t zone_id);
+    uint16_t GetIntraI2SChannelCount(uint16_t zone_id);
+    std::vector<std::string> GetIntraI2SChannelList(uint16_t zone_id);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -181,5 +186,10 @@ class IOEventsHandler {
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
     void HandleSourcePrev(const AdkMessage &command);
+
+    static int property_get_latency_level(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_latency_level(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 };
 #endif  //AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_

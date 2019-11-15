@@ -46,11 +46,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <adk/wakelock.h>
 #include "adk/message-service/adk-message-service.h"
 #include "adk/messages/messages.h"
+#include "utils/timer.h"
 
 using adk::config::Config;
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 using adk::msg::AdkMessage;
@@ -75,6 +74,7 @@ typedef struct DeviceParameters {
   bool connecting;
   bool connected;
   bool paired;
+  uint32_t reconnect_attempt_count;
   std::string name;
   adk::connectivity::bluetooth::BluezDeviceClient::Ptr device_interface;
 } DeviceParameters;
@@ -96,7 +96,10 @@ class BTControl::Private {
       : message_service_(connectivity),
         connectivity_queue(queue),
         auto_connect(false),
-        endpoints_registered(false) {}
+        endpoints_registered(false),
+        auto_reconnect(false),
+        reconnect_attempts(1),
+        reconnect_attempt_period(0){}
   std::unique_ptr<Config> connectivity_bt_config;
 
   std::unique_ptr<Config> connectivity_states_config;
@@ -107,6 +110,9 @@ class BTControl::Private {
 
   // Message listener thread for processing commands from the connectivity queue
   std::thread rx_thread_;
+
+  // Task that is calls function periodically
+  std::shared_ptr<Timer::Task> timer_task_;
 
   //  Connectivity Manager object for sending status signals
   AdkMessageService *message_service_;
@@ -125,6 +131,11 @@ class BTControl::Private {
 
   //  Flag indicating readiness of btdaemon to accept/initiate connections
   bool endpoints_registered;
+
+  //  Auto-reconnect on link loss
+  bool auto_reconnect;
+  int32_t reconnect_attempts;
+  std::chrono::milliseconds reconnect_attempt_period;
 
   //  BT Control receiver thread
   void BTControlRXThread();
@@ -205,6 +216,12 @@ class BTControl::Private {
   //  Initialise BT when enabled
   bool InitialiseBTWhenEnabled();
 
+  // Check for a user prompted disconnect
+  bool ValidDisconnect(DeviceParameters *device_params);
+
+  // Reconnect to device
+  void Reconnect(DeviceParameters *device_params);
+
   //  Send paired device list message
   bool SendBTPairedDeviceList(void);
 
@@ -260,7 +277,7 @@ BTControl::~BTControl() {
   ADK_LOG_DEBUG("BTControl::BTControl~ device_data deleted");
 }
 
-// Initialise BT control
+//  Initialise BT control
 bool BTControl::Init() {
   ADK_LOG_DEBUG("BTControl::Init()");
 
@@ -296,6 +313,26 @@ bool BTControl::Init() {
   data_->connectivity_bt_config->Read(
       &data_->auto_connect, adk::Connectivity::keys::bt::kBTAutoConnect);
 
+  if (!data_->connectivity_bt_config->Read(
+      &data_->auto_reconnect, adk::Connectivity::keys::bt::kBTLinkLossReconnect)) {
+    ADK_LOG_DEBUG("BTControl::Init: auto_reconnect not present in db");
+  }
+
+  if (data_->auto_reconnect) {
+    if (!data_->connectivity_bt_config->Read(
+        &data_->reconnect_attempts, adk::Connectivity::keys::bt::kBTLinkLossReconnectRetryAttempts)) {
+      ADK_LOG_ERROR("BTControl::Init: reconnect_attempts not present in db");
+    }
+
+    int32_t reconnect_attempt_period_db = 0;
+    if (!data_->connectivity_bt_config->Read(
+        &reconnect_attempt_period_db, adk::Connectivity::keys::bt::kBTLinkLossReconnectAttemptPeriod)) {
+      ADK_LOG_ERROR("BTControl::Init: reconnect_attempt_period not present in db");
+    } else {
+      data_->reconnect_attempt_period = std::chrono::milliseconds(reconnect_attempt_period_db);
+    }
+  }
+
   // Register for the callbacks from BT-daemon over D-bus
   data_->RegisterAdapterCallbacks();
 
@@ -328,6 +365,11 @@ void BTControl::Stop() {
   // Wait for thread to exit
   if (data_->rx_thread_.joinable()) {
     data_->rx_thread_.join();
+  }
+
+    if (data_->timer_task_) {
+    data_->timer_task_->cancel(true);
+    data_->timer_task_.reset();
   }
 }
 
@@ -1040,6 +1082,7 @@ void BTControl::Private::BTControlRXThread() {
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
         device_params->name = name;
+        device_params->reconnect_attempt_count = 0;
 
         //  Create the device interface as the peer side also
         //  can initiate a connection. The BT-control can then get
@@ -1236,6 +1279,13 @@ void BTControl::Private::BTControlRXThread() {
         } else {
           UpdateBTConnectedState(address, false);
           SendBTDisconnectStatus(address);
+          DeviceParameters *device_params = GetDeviceData(address);
+          if (device_params) {
+          device_params->reconnect_attempt_count = 0;
+            if(auto_reconnect && !ValidDisconnect(device_params)) {
+              Reconnect(device_params);
+            }
+          }
         }
         break;
       }
@@ -1365,7 +1415,7 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
   if (send_message.IsInitialized()) {
     ADK_LOG_DEBUG("BTControl::SENDING MESSAGE:connectivity_bt_pairlist()");
     if (!message_service_->Send(send_message)) {
-            ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
+      ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
     }
   } else {
     ADK_LOG_ERROR("BTControl:: connectivity_bt_pairlist() message not Initialised");
@@ -2129,6 +2179,40 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
   adapter_interface->StartDiscovery();
 
   return true;
+}
+
+// Get HCI code for disconnect and determine if it is a valid user prompted disconnect
+// or an invalid disconnect
+bool BTControl::Private::ValidDisconnect(DeviceParameters *device_params) {
+  bool ValidDisconnect = true;
+
+  uint32_t DisconnectCode;
+
+  if(device_params->device_interface->GetDisconnectReason(DisconnectCode)) {
+    const uint32_t kHCITimeoutErrorCode = 0x08;
+    ValidDisconnect = (kHCITimeoutErrorCode != DisconnectCode);
+  } else {
+    ADK_LOG_ERROR("BTControl::AttemptReconnect Failed to retrieve disconnect code");
+  }
+
+  return ValidDisconnect;
+}
+
+void BTControl::Private::Reconnect(DeviceParameters *device_params) {
+      ADK_LOG_DEBUG("BTControl::Reconnect()");
+
+  if (device_params) {
+    if (!device_params->connected && (device_params->reconnect_attempt_count < reconnect_attempts)) {
+      ADK_LOG_DEBUG("BTControl::Reconnect() No connection - retry");
+      ADK_LOG_DEBUG("device_params->reconnect_attempt_count %d\n", device_params->reconnect_attempt_count);
+      device_params->device_interface->Connect();
+      timer_task_ = Timer::create()->createTask([this, device_params]() { Reconnect(device_params); },
+                                           reconnect_attempt_period);
+      device_params->reconnect_attempt_count++;
+    } else {
+      ADK_LOG_DEBUG("BTControl::Reconnect() No retry connected:%d reconnect_attempt_count %d", device_params->connected, device_params->reconnect_attempt_count);
+    }
+  }
 }
 
 }  //  namespace bluetooth

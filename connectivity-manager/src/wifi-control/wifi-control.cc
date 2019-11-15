@@ -46,14 +46,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <regex>
 #include <string>
 #include <tuple>
+#include <random>
 
 #include <boost/assign/list_of.hpp>
 #include <boost/property_tree/json_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include <boost/algorithm/string.hpp>
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 using adk::config::Config;
@@ -164,6 +163,15 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
   if (!ExecuteSystem(cmd.c_str())) {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s failed", cmd.c_str());
     return false;
+  }
+
+  // Create MLAN AP password during the very first init (config key value is empty)
+  std::string mlan_ap_password;
+  if (!data_->connectivity_wifi_config_->Read(
+    &mlan_ap_password, adk::Connectivity::keys::wifi::kWiFiMlanAPPassword) || mlan_ap_password.empty() ) {
+    if (!data_->GenerateAndUpdateMLANPassword()) {
+      return false;
+    }
   }
 
   // Reset the Ethernet connected state and wait for Ethernet grace period so that
@@ -3209,6 +3217,36 @@ std::string WiFiControl::Private::GetAPModeBSSID(const std::string &conn_interfa
   cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
   return (boost::to_upper_copy<std::string>(cmd_return));
+}
+
+//  Generate and update new MLAN AP Password
+bool WiFiControl::Private::GenerateAndUpdateMLANPassword() {
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::GenerateAndUpdateMLANPassword()");
+  std::string mlan_ap_password;
+
+  // Generate a new random password of 15 characters from numbers, alphabets and few special characters
+  static constexpr const int kPasswordSize=15;
+  static constexpr const char kPasswordCharset[] = "0123456789"
+                                                   "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                                   "abcdefghijklmnopqrstuvwxyz"
+                                                   "#%$&+-?@_=*!<>";
+
+  mlan_ap_password.reserve(kPasswordSize);
+  std::mt19937 generator(std::random_device{}());
+  std::uniform_int_distribution<> dist(0, sizeof(kPasswordCharset)-1);
+  for (int count = 0; count < kPasswordSize; ++count) {
+    mlan_ap_password += kPasswordCharset[dist(generator)];
+  }
+
+  // Write the new password into the config key
+  if (!connectivity_wifi_config_->Write(
+      mlan_ap_password, adk::Connectivity::keys::wifi::kWiFiMlanAPPassword)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi MLAN password write failed");
+    return false;
+  }
+
+  return true;
 }
 
 }  //  namespace wifi

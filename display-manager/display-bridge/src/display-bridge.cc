@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -42,11 +42,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "google/protobuf/util/json_util.h"
 #include "sse-server.h"
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
-#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
-#define DEBUG
 
 using adk::display::DisplayBridge;
 using adk::display::SSEServer;
@@ -74,9 +71,6 @@ struct DisplayBridge::Private {
 DisplayBridge::DisplayBridge() : self_(new Private()) {}
 
 DisplayBridge::~DisplayBridge() {
-#ifdef DEBUG
-  ADK_LOG_INFO("~DisplayBridge()");
-#endif  // DEBUG
 }
 bool DisplayBridge::Start() {
   // Bind this class instance of Load Listeners and create the function callback
@@ -104,9 +98,6 @@ void DisplayBridge::SetRunAsCGI(bool run_as_cgi) {
 
 bool DisplayBridge::Stop() {
   if (self_->sse_server.StopServer()) {
-#ifdef DEBUG
-    ADK_LOG_INFO("sse_server stopped");
-#endif  // DEBUG
     return true;
   }
   return false;
@@ -126,9 +117,7 @@ void DisplayBridge::LoadListeners(const std::string& query_string) {
   for (const SubscriptionArgument& subscription_argument : subscription_list) {
     adk::msg::SubscriptionToken token;
     if (subscription_argument.subscription_type_ == DisplayBridge::SubscriptionArgument::Group) {
-#ifdef DEBUG
-      ADK_LOG_INFO("Display Manager: Subscribing to group: %s", subscription_argument.argument_.c_str());
-#endif  // DEBUG
+      ADK_LOG_DEBUG("Display Manager: Subscribing to group: %s", subscription_argument.argument_.c_str());
       // Register handler for the group of interest.
       self_->message_service_.Subscribe(
           subscription_argument.argument_,
@@ -138,9 +127,7 @@ void DisplayBridge::LoadListeners(const std::string& query_string) {
     }
 
     if (subscription_argument.subscription_type_ == DisplayBridge::SubscriptionArgument::MessageName) {
-#ifdef DEBUG
-      ADK_LOG_INFO("Display Manager: Subscribing to message: %s", subscription_argument.argument_.c_str());
-#endif  // DEBUG
+      ADK_LOG_DEBUG("Display Manager: Subscribing to message: %s", subscription_argument.argument_.c_str());
       // Find the message case from the string name
       auto it = adk::msg::msg_name_to_oneof_id.find(subscription_argument.argument_);
       if (it == adk::msg::msg_name_to_oneof_id.end()) {

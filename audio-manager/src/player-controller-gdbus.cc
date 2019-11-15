@@ -243,23 +243,28 @@ void PlayerControllerDBus::PlayerControllerDBusInit() {
 
         if (error != NULL) {
             g_error_free(error);
+
+            if (proxy)
+                g_object_unref(proxy);
+
             break;
         }
 
-        do {
-            if (proxy) {
-                var = g_dbus_proxy_call_sync(proxy,  //A GDBusProxy
-                    "ListNames",                     //Name of method to invoke
-                    NULL,
-                    G_DBUS_CALL_FLAGS_NONE,
-                    -1,    //The timeout in milliseconds
-                    NULL,  //A GCancellable
-                    &error);
-            }
-        } while (false);
+        if (proxy) {
+            var = g_dbus_proxy_call_sync(proxy,  //A GDBusProxy
+                "ListNames",                     //Name of method to invoke
+                NULL,
+                G_DBUS_CALL_FLAGS_NONE,
+                -1,    //The timeout in milliseconds
+                NULL,  //A GCancellable
+                &error);
+        }
 
         if (error) {
             g_error_free(error);
+
+            if (proxy)
+                g_object_unref(proxy);
 
             if (var)
                 g_variant_unref(var);
@@ -281,14 +286,14 @@ void PlayerControllerDBus::PlayerControllerDBusInit() {
             }
         }
 
+        priv_->source_pc = g_idle_source_new();
+        g_source_set_callback(priv_->source_pc, (GSourceFunc)PCSubscriptions, this, NULL);
+        g_source_attach(priv_->source_pc, priv_->thread_main_context_);
+
         if (var)
             g_variant_unref(var);
         if (proxy)
             g_object_unref(proxy);
-
-        priv_->source_pc = g_idle_source_new();
-        g_source_set_callback(priv_->source_pc, (GSourceFunc)PCSubscriptions, this, NULL);
-        g_source_attach(priv_->source_pc, priv_->thread_main_context_);
     } while (false);
 }
 
@@ -394,59 +399,56 @@ int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
     do {
         // Get already available player services on the session bus
         GVariant *var = NULL;
-        gsize length;
-        GDBusProxy *proxy;
+        GDBusProxy *proxy = NULL;
+        GError *error = NULL;
         std::string unique_name;
 
-        // create a playerinfo object and add to the list
-        // Get the status of the service
         if (priv_->gdbus_connection_) {
-            do {
-                GError *error = NULL;
-                proxy = g_dbus_proxy_new_sync(priv_->gdbus_connection_,  //A GBusConnection
-                    G_DBUS_PROXY_FLAGS_NONE,                             //Flags used when constructing the proxy
-                    NULL,                                                //GDBusInterfaceInfo
-                    player_name.c_str(),                                 //A bus name
-                    "/org/mpris/MediaPlayer2",                           //An object path
-                    "org.freedesktop.DBus.Properties",                   //A D-Bus interface name
-                    NULL,                                                //GCancellable
+            proxy = g_dbus_proxy_new_sync(priv_->gdbus_connection_,  //A GBusConnection
+                G_DBUS_PROXY_FLAGS_NONE,                             //Flags used when constructing the proxy
+                NULL,                                                //GDBusInterfaceInfo
+                player_name.c_str(),                                 //A bus name
+                "/org/mpris/MediaPlayer2",                           //An object path
+                "org.freedesktop.DBus.Properties",                   //A D-Bus interface name
+                NULL,                                                //GCancellable
+                &error);
+
+            if (error != NULL) {
+                g_error_free(error);
+
+                if (proxy)
+                    g_object_unref(proxy);
+
+                break;
+            }
+
+            if (proxy) {
+                var = g_dbus_proxy_call_sync(proxy,  //A GDBusProxy
+                    "Get",                           //Name of method to invoke
+                    g_variant_new("(ss)", "org.mpris.MediaPlayer2.Player", "PlaybackStatus"),
+                    G_DBUS_CALL_FLAGS_NONE,
+                    -1,    //The timeout in milliseconds
+                    NULL,  //A GCancellable
                     &error);
+            }
 
-                if (error != NULL) {
-                    g_error_free(error);
-                    break;
-                }
+            if (error) {
+                ADK_LOG_ERROR(LOGTAG "Failed to issue method call for getting PlaybackStatus %s\n", error->message);
+                g_error_free(error);
 
-                do {
-                    if (proxy) {
-                        var = g_dbus_proxy_call_sync(proxy,  //A GDBusProxy
-                            "Get",                           //Name of method to invoke
-                            g_variant_new("(ss)", "org.mpris.MediaPlayer2.Player", "PlaybackStatus"),
-                            G_DBUS_CALL_FLAGS_NONE,
-                            -1,    //The timeout in milliseconds
-                            NULL,  //A GCancellable
-                            &error);
-                    }
-                } while (false);
+                if (proxy)
+                    g_object_unref(proxy);
 
-                if (error) {
-                    g_error_free(error);
-
-                    if (var)
-                        g_variant_unref(var);
-
-                    ADK_LOG_ERROR(LOGTAG "Failed to issue method call for getting PlaybackStatus\n");
-                    break;
-                }
-            } while (false);
+                if (var)
+                    g_variant_unref(var);
+                break;
+            }
 
             std::string unique_name = g_dbus_proxy_get_name_owner(proxy);
-            const gchar *playback_status = g_variant_get_string(var, &length);
+            const gchar *playback_status;
+            g_variant_get(var, "(s)", &playback_status);
 
-            if (var)
-                g_variant_unref(var);
-            if (proxy)
-                g_object_unref(proxy);
+            ADK_LOG_INFO(LOGTAG "playback_status : %s\n", playback_status);
 
             // If the player status is playing, set the player as the current player
             if (g_strcmp0(playback_status, "Playing") == 0) {
@@ -455,6 +457,13 @@ int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
 
             priv_->player_controller_->player_list_[unique_name] =
                 player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START);
+
+            if (var)
+                g_variant_unref(var);
+            if (proxy)
+                g_object_unref(proxy);
         }
     } while (false);
+
+    return 1;
 }

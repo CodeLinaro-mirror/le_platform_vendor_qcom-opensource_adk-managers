@@ -331,6 +331,15 @@ int parse_metadata(sd_bus_message *m,
     return r;
 }
 
+static TransportState get_transport_state_from_string(std::string state) {
+    if (state.compare("active") == 0)
+        return TransportState::ACTIVE;
+    else if (state.compare("pending") == 0)
+        return TransportState::PENDING;
+    else
+        return TransportState::IDLE;
+}
+
 static int method_handler_cb(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     const sd_bus_error *e = sd_bus_message_get_error(m);
@@ -713,6 +722,25 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         const char *path = sd_bus_message_get_path(m);
                         btctrl->OnTransportVolumeChange(path, volume);
+                    } else if (name.compare("State") == 0) {
+                        const char *state = NULL;
+                        r = parse_property_internal<const char *>(m, "s", &state);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "State err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 State: %s",
+                            state);
+                        const char *path = sd_bus_message_get_path(m);
+                        (btctrl->transports[path]).state = get_transport_state_from_string(state);
+                        if (((btctrl->transports[path]).profile == A2dpTypes::SINK) && ((btctrl->transports[path]).state == TransportState::ACTIVE)
+                            && ((btctrl->transports[path]).delay)) {
+                            btctrl->UpdateBtTransport<uint16_t>(path, "Delay", "q", ((btctrl->transports[path]).delay) * 10);
+                        }
                     }
                 }
                 // Skip Processing of the rest of the containers
@@ -1615,6 +1643,19 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
 
                     ADK_LOG_INFO(LOGTAG "Initial mute status: %d", isMuted);
                     transport.mute = (isMuted) ? true : false;
+
+                } else if (strcmp(prop, "State") == 0) {
+                    const char *state = NULL;
+                    r = sd_bus_message_read(m, "v", "s", &state);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "State err: %s",
+                            strerror(-r));
+                    }
+
+                    ADK_LOG_INFO(LOGTAG "Initial transport state: %s", state);
+                    transport.state = get_transport_state_from_string(state);
                 }
 
                 else {
@@ -2783,7 +2824,10 @@ void BtControl::OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) 
     // Get the Transports info from Transport list and update the delay for the transport associated to A2DpSink
     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
         if (itr->second.profile == A2dpTypes::SINK) {
-            UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", delay * 10);
+            itr->second.delay = delay;
+            if (itr->second.state == TransportState::ACTIVE) {
+                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", (itr->second.delay) * 10);
+            }
         }
     }
 }

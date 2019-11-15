@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -179,10 +179,15 @@ class GlobalController : public adk::audiomanager::IController {
     void UpdateMicMuteChange(bool mute);
     void UpdateDefaultSinkInfo(std::string sink_name);
 
+    //latency level changed event handler
+    int latency_level_changed_event_key;
+    void HandleLatencyLevelChangedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+
     /// Pulse audio specific members
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
+    bool bPAReady_ = false;
     std::map<std::string, std::vector<std::string>> role_mix_map_, role_duck_map_, role_cork_map_, role_ignore_map_;
     uint32_t voiceui_session_loopback_id_ = PA_INVALID_INDEX;
     std::string module_role_exclusive_, module_role_duck_, module_role_cork_, module_role_ignore_, module_role_mix_;

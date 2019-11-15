@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -39,11 +39,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 #define RECEIVE_BUFFER_LENGTH 500
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDERR
-#define ADK_LOG_LEVEL adk_log_level::INFO
 #include "adk/log.h"
 
-#define DEBUG
 
 using adk::display::SSEServer;
 struct SSEServer::Private {
@@ -63,9 +60,7 @@ SSEServer::SSEServer() : self_(new SSEServer::Private(kPortNumber)) {}
 SSEServer::~SSEServer() {
   close(self_->server_socket);
   close(self_->server_file_descriptor);
-#ifdef DEBUG
-  ADK_LOG_INFO("SSE Server closed");
-#endif  // DEBUG
+  ADK_LOG_DEBUG("SSE Server closed");
 }
 
 bool SSEServer::StartServer(bool run_as_cgi) {
@@ -192,20 +187,16 @@ void SSEServer::ConnectionListenWorker() {
                     reinterpret_cast<socklen_t *>(&addrlen))) < 0) {
       close(server_socket);
     } else {
-#ifdef DEBUG
       // Print out the connecting ip address as known to the application
       char address_string[INET_ADDRSTRLEN];
       inet_ntop(AF_INET, &(address.sin_addr), address_string, INET_ADDRSTRLEN);
-      ADK_LOG_INFO("Connection request from: %s", address_string);
-#endif  // DEBUG
+      ADK_LOG_DEBUG("Connection request from: %s", address_string);
       // Block connections if not from localhost
       if (ntohl(address.sin_addr.s_addr) == kLocalHostAddress) {
         // Receive a new HTTP GET request
         char receive_buffer[RECEIVE_BUFFER_LENGTH] = {0};
         recv(server_socket, receive_buffer, sizeof(receive_buffer), 0);
-#ifdef DEBUG
-        ADK_LOG_INFO("RECEIVED: %s", receive_buffer);
-#endif  // DEBUG
+        ADK_LOG_DEBUG("RECEIVED: %s", receive_buffer);
         // Update server_socket for active connection.
         self_->server_socket = server_socket;
 
