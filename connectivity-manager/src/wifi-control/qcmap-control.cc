@@ -254,6 +254,20 @@ bool adk::QCMAPControl::enableMobileap() {
   return result;
 }
 
+bool adk::QCMAPControl::setWebserverWWANAccess(bool enable) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::setWebserverWWANAccess()");
+
+  bool result =
+    data_->qcmap_client->SetWebserverWWANAccess(enable,
+                                                &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to set WebserverWWANAccess: %x", qmiErrNum);
+  }
+  return result;
+}
+
 bool adk::QCMAPControl::setNATTypeToPortRestricted() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 

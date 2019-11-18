@@ -199,6 +199,12 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
     return false;
   }
 
+  //  Set webserver WWAN access as enabled
+  if (!data_->qcmap_control_->setWebserverWWANAccess(true)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set webserver WWAN access failed - EXITING");
+    return false;
+  }
+
   //  Set NAT type to restrict the port numbers configured by QCMAP
   if (!data_->qcmap_control_->setNATTypeToPortRestricted()) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set NAT Type failed - EXITING");
