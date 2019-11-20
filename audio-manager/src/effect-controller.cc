@@ -54,7 +54,6 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-    dap_sink_ = 3;
     virtualx_sink_ = 3;
 }
 
@@ -80,9 +79,6 @@ sd_bus *EffectsController::GetDbusConn() {
     return dbus_conn_;
 }
 
-std::string EffectsController::get_dap_sink() {
-    return "";
-}
 std::string EffectsController::get_virtualx_sink() {
     return std::to_string(virtualx_sink_);
 }
@@ -357,9 +353,7 @@ void EffectsController::get_sink_info_callback(pa_context *c,
         ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
             __func__, ec->sink_.index, ec->sink_.name);
     }
-    if (strcmp(i->name, dap_sink_name) == 0) {
-        ec->dap_sink_ = i->index;
-    }
+
     if (strcmp(i->name, virtualx_sink_name) == 0) {
         ec->virtualx_sink_ = i->index;
         if (ec->soundx_init_ == false) {
