@@ -175,6 +175,15 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
         return sd_bus_send(NULL, reply, NULL);
     }
 
+    // adding dtsximax to list
+    r = sd_bus_message_append(reply, "{ss}",
+        DTSXIMAX_UUID, "DTSX iMAX");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s, failed to append message, error %d - %s ",
+            __LINE__, __func__, r, strerror(-r));
+        return sd_bus_send(NULL, reply, NULL);
+    }
+
     r = sd_bus_message_close_container(reply);
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
@@ -269,6 +278,10 @@ void EffectsController::Init() {
     ADK_LOG_DEBUG("meloD \n ");
     meloD_ = std::make_shared<meloD>(this);
     meloD_->Init();
+
+    ADK_LOG_DEBUG("DtsXimax \n ");
+    dtsximax_ = std::make_shared<DtsXimax>(this);
+    dtsximax_->Init();
 #endif
     ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
 }
