@@ -57,7 +57,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
     // Set the Source Device port to selected src incase of linein/hdmi/spdif
     // if the source is BT, it has to be setup upon availability of the bt source device
 
-    if (src_name == "linein") {
+    /*if (src_name == "linein") {
         // Set the qahw source device active port to the selected port
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
@@ -66,7 +66,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             modarg += " adjust_time=0";
         }
         pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
-    } else if (src_name == "bluetooth") {
+    } else*/ if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!pa_bt_dev_name.empty()) {
@@ -91,7 +91,6 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             "ss",
             "hdmi-player.service",
             "replace");
-        ADK_LOG_INFO("value of return value for Start unit is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue start unit method call for hdmi with error= %s r=%s\n", error.message, strerror(-r));
         }
@@ -106,9 +105,22 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             "ss",
             "spdif-player.service",
             "replace");
-        ADK_LOG_INFO("value of r is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue start unit method call for spdif with error= %s r=%s\n", error.message, strerror(-r));
+        }
+    } else if (src_name == "linein") {
+        r = sd_bus_call_method(bus_,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StartUnit",
+            &error,
+            &m,
+            "ss",
+            "linein-player.service",
+            "replace");
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to issue start unit method call for linein with error= %s r=%s\n", error.message, strerror(-r));
         }
     }
     if ((loopback_id_ != PA_INVALID_INDEX) || (r == 1)) {
@@ -139,10 +151,6 @@ void ARMLoopback::TeardownLoopback() {
         if (context)
             pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
         loopback_id_ = PA_INVALID_INDEX;
-        if (player_arm_) {
-            player_arm_->Stop();
-            device_controller_.ReleasePlayer(std::move(player_arm_));
-        }
     }
     std::string src = device_controller_.GetSelectedSource();
     if (src == "hdmi-in") {
@@ -156,14 +164,8 @@ void ARMLoopback::TeardownLoopback() {
             "ss",
             "hdmi-player.service",
             "replace");
-        ADK_LOG_INFO("value of r for Stop unit is %d", r);
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
-        } else if (r == 1) {
-            if (player_arm_) {
-                player_arm_->Stop();
-                device_controller_.ReleasePlayer(std::move(player_arm_));
-            }
         }
     } else if (src == "spdif-in") {
         r = sd_bus_call_method(bus_,
@@ -178,12 +180,25 @@ void ARMLoopback::TeardownLoopback() {
             "replace");
         if (r < 0) {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
-        } else if (r == 1) {
-            if (player_arm_) {
-                player_arm_->Stop();
-                device_controller_.ReleasePlayer(std::move(player_arm_));
-            }
         }
+    } else if (src == "linein") {
+        r = sd_bus_call_method(bus_,
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StopUnit",
+            &error,
+            &m,
+            "ss",
+            "linein-player.service",
+            "replace");
+        if (r < 0) {
+            ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
+        }
+    }
+    if (player_arm_) {
+        player_arm_->Stop();
+        device_controller_.ReleasePlayer(std::move(player_arm_));
     }
     sd_bus_error_free(&error);
     if (m != NULL)
