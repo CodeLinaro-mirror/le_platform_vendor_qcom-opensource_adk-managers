@@ -1106,10 +1106,6 @@ void BTControl::Private::BTControlRXThread() {
         if (powered == "true") {
           ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Powered = true");
 
-          //  TO-DO: wait for few seconds for the BT-daemon to actually power-ON
-          //  TBD: is it really required?
-          sleep(5);
-
           if (!InitialiseBTWhenEnabled()) {
             ADK_LOG_ERROR("BTControl::InitialiseBTWhenEnabled() failed");
             SendBTEnableStatus(false);
@@ -1117,10 +1113,6 @@ void BTControl::Private::BTControlRXThread() {
 
         } else {
           ADK_LOG_DEBUG("BTControl::BTControlRXThread():Powered = false");
-
-          //  TO-DO: wait for few seconds for the BT-daemon to actually power-OFF
-          //  TBD: is it really required?
-          sleep(2);
           ConfigUpdateBTEnableState(false);
           SendBTDisableStatus(true);
         }
