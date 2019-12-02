@@ -280,7 +280,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetAlias: %s", name.c_str());
 
     try {
-      properties.alias->set(name);
+      set_property<Interfaces::Adapter1::Properties::Alias>(name);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetAlias: %s", e.what());
@@ -313,7 +313,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPowered: %d", value);
 
     try {
-      properties.powered->set(value);
+      set_property<Interfaces::Adapter1::Properties::Powered>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetPowered: %s", e.what());
@@ -351,7 +351,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: %d", value);
 
     try {
-      properties.splitmode->set(value);
+      set_property<Interfaces::Adapter1::Properties::SplitMode>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetSplitMode: %s", e.what());
@@ -369,7 +369,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetDiscoverable: %d", value);
 
     try {
-      properties.discoverable->set(value);
+      set_property<Interfaces::Adapter1::Properties::Discoverable>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverable: %s", e.what());
@@ -387,7 +387,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairable: %d", value);
 
     try {
-      properties.pairable->set(value);
+      set_property<Interfaces::Adapter1::Properties::Pairable>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetPairable: %s", e.what());
@@ -406,7 +406,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
                   value);
 
     try {
-      properties.discoverabletimeout->set(value);
+      set_property<Interfaces::Adapter1::Properties::DiscoverableTimeout>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetDiscoverableTimeout: %s", e.what());
@@ -424,7 +424,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::SetPairableTimeout: %d", value);
 
     try {
-      properties.pairabletimeout->set(value);
+      set_property<Interfaces::Adapter1::Properties::PairableTimeout>(value);
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetPairableTimeout: %s", e.what());
@@ -523,6 +523,29 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   }
 
  private:
+  /** @fn set_property
+   *  @brief Call org.freedesktop.DBus.Properties.Set() on a remote DBus object
+   *  @param Property Type of property to set the value of (template parameter)
+   *  @param value New value to set the property to
+   *  @returns None
+   */
+  template <typename Property>
+  void inline set_property(typename Property::ValueType& value) {
+    // Do not use the convenience method "core::dbus::Property::set()", as there
+    // is a bug in dbus-cpp, whereby doing so for a client/stub will immediately
+    // trigger the core::Property::changed() signal internally (client side),
+    // without waiting for the actual PropertiesChanged response from the
+    // server (over DBus). Invoke the org.freedesktop.DBus.Properties.Set()
+    // method call directly, instead.
+    if (!Property::writable) {
+        throw std::runtime_error("Property is not writable");
+    }
+    adapter_->invoke_method_synchronously<
+        core::dbus::interfaces::Properties::Set, void>(
+        Property::Interface::name(), Property::name(),
+        core::dbus::types::TypedVariant<typename Property::ValueType>(value));
+  }
+
   struct {
     std::shared_ptr<
         core::dbus::Signal<Interfaces::ObjectManager::Signals::InterfacesAdded,
