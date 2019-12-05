@@ -12,9 +12,6 @@ CREATE TABLE meta_table( id INTEGER PRIMARY KEY, description TEXT, value_type TE
 INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("UKNOWN",NULL,"Default constraints for UKNOWN types");
 
 INSERT INTO database_meta_table(key,value) VALUES ("database_version","1.0");
-INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("int",'{"list":[1,2,5,6]}',"A GPIO mapping of a button");
-INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'{"list":["VOL_UP","VOL_DOWN","PWR","PLAY_PAUSE"]}',"The name of the button");
-INSERT INTO meta_table(value_type,value_constraints,description) VALUES ("str",'{"list":["QSAP_VOLUME","QSAP_POWER","QSAP_AUDIO"]}',"QSAP event when this button is pressed");
 
 INSERT INTO config_table VALUES ("ui.led.count", 1, 0, 1, 0, 0);
 INSERT INTO config_table VALUES ("ui.led.0.gpio", 45, 0, 1, 0, 0);
