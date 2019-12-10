@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -142,13 +142,6 @@ class QCMAPControl final {
      * @returns true if type is set successfully, else returns false
      */
     bool setNATTypeToPortRestricted();
-
-    /**
-     * @brief Set webserver WWAN access
-     * @param enable enable/disable the access
-     * @returns true if the access is set successfully, else returns false
-     */
-    bool setWebserverWWANAccess(bool enable);
 
     /**
      * @brief SetLANConfig
