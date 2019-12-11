@@ -109,6 +109,13 @@ struct DeviceInterfaces {
         static const bool readable = true;
         static const bool writable = false;
       };
+      struct ConnectedUUIDs {
+        static std::string name() { return "ConnectedUUIDs"; }
+        typedef Device1 Interface;
+        typedef std::vector<std::string> ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
     };
 
     struct Methods {

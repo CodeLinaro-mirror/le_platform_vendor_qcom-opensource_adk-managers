@@ -387,6 +387,15 @@ bool adk::ConnectivityManager::Private::StartSignalListeners() {
                                bt_control_queue_->add(connectivity_command);
                              });
 
+    proto_service_.Subscribe(AdkMessage::kConnectivityBtGetRemoteProp,
+                             [this](adk::msg::AdkMessage& command) {
+                               command.PrintDebugString();
+                               ConnectivityCommand connectivity_command;
+                               connectivity_command.command =
+                                   CONNECTIVITY_BT_GET_DEVICE_PROP_CMD;
+                               connectivity_command.payload_adk_ipc = command;
+                               bt_control_queue_->add(connectivity_command);
+                             });
     proto_service_.Subscribe(AdkMessage::kConnectivityBtDisconnect,
                              [this](adk::msg::AdkMessage& command) {
                                command.PrintDebugString();

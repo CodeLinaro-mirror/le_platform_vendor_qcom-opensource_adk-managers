@@ -1450,6 +1450,17 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      case CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND: {
+        std::string address;
+        if (received_command.payload_btdaemon.find("address") ==
+          received_command.payload_btdaemon.end()) {
+          ADK_LOG_ERROR("BTControl::connected_ext ind address err from BT-daemon");
+          break;
+        }
+        address = received_command.payload_btdaemon.find("address")->second;
+        SendBTConnectExtStatus(address);
+        break;
+      }
       default:
         ADK_LOG_ERROR("BTControl::Command not yet supported: %d",
                       received_command.command);
@@ -1994,6 +2005,15 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(
     connectivity_queue->add(connectivity_command);
     });
 
+  // ConnectedUUID change property change
+  device_interface->ConnectedUUIDs()->changed().connect(
+    [this, address](std::vector<std::string> ConnectedUUIDs) {  // NO LINT
+    // generate an internal event - CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND
+    ConnectivityCommand connectivity_command;
+    connectivity_command.command = CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND;
+    connectivity_command.payload_btdaemon["address"] = address;
+    connectivity_queue->add(connectivity_command);
+  });
 }
 
 void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
@@ -2258,6 +2278,93 @@ void BTControl::Private::SendBTConnectStatus(const std::string &address) {
     }
   } else {
     ADK_LOG_ERROR("BTControl:: connectivity_bt_connected() message not Initialised");
+  }
+}
+
+//  Send BT connect ext status
+void BTControl::Private::SendBTConnectExtStatus(const std::string &address) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_connected_ext();
+  ADK_LOG_DEBUG("BTControl::SendBTConnectExtStatus():address: %s",
+                address.c_str());
+
+  // get device info.
+  DeviceParameters *device_params = GetDeviceData(address);
+  if (device_params == nullptr) {
+    ADK_LOG_ERROR("BTControl::SendBTConnectExtStatus(): %s not available",
+                  address.c_str());
+    SendBTErrorResponse("no remote device was found", "");
+    return;
+  }
+
+  // update UUIDs 
+  std::vector<std::string> uuids_vector = device_params->device_interface->ConnectedUUIDs()->get();
+  ADK_LOG_ERROR("BTControl::uuid - size:%d", uuids_vector.size());
+  std::string uuids_str = "";
+  for (std::string str:uuids_vector)
+  {
+    ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
+    uuids_str += str.substr(4,4) + ';';
+  }
+  // update COD
+  char cod_str [16];
+  std::uint32_t cod_uint32 = device_params->device_interface->Class()->get();
+  snprintf (cod_str, 16, "%X", cod_uint32);
+
+  connected_msg->set_address(address);
+  connected_msg->set_cod(std::string(cod_str));
+  connected_msg->set_uuids(uuids_str);
+  if(!uuids_vector.empty()){
+    //  Creation of mutable object initializes the AdkMessage obejct
+    if (send_message.IsInitialized()) {
+      ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:connectivity_bt_connected_ext()");
+      if (!message_service_->Send(send_message)) {
+        ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+      }
+    } else {
+      ADK_LOG_ERROR("BTControl:: connectivity_bt_connected_ext() message not Initialised");
+    }
+  }
+}
+
+//  Send BT prop
+void BTControl::Private::SendBTRemoteProp (const std::string &address){
+  AdkMessage send_message;
+  auto remote_prop_msg = send_message.mutable_connectivity_bt_remote_prop();
+  ADK_LOG_DEBUG("BTControl::SendBTRemoteProp():address: %s",
+      address.c_str());
+  // get device info.
+  DeviceParameters *device_params = GetDeviceData(address);
+  if (device_params == nullptr) {
+    ADK_LOG_ERROR("BTControl::SendBTRemoteProp(): %s not available",
+       address.c_str());
+    SendBTErrorResponse("no remote device was found", "");
+    return;
+  }
+  // update UUIDs
+  std::vector<std::string> uuids_vector = device_params->uuids;
+  ADK_LOG_ERROR("BTControl::uuid - size:%d", uuids_vector.size());
+  std::string uuids_str = "";
+  for (std::string str:uuids_vector)
+  {
+    ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
+    uuids_str += str.substr(4,4) + ';';
+  }
+  // update COD
+  char cod_str [16];
+  std::uint32_t cod_uint32 = device_params->device_interface->Class()->get();
+  snprintf (cod_str, 16, "%X", cod_uint32);
+  remote_prop_msg->set_address(address);
+  remote_prop_msg->set_cod(std::string(cod_str));
+  remote_prop_msg->set_uuids(uuids_str);
+  // Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:connectivity_bt_remote_prop()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: connectivity_bt_remote_prop() message not Initialised");
   }
 }
 

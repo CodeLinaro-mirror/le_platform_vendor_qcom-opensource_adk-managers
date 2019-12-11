@@ -84,6 +84,8 @@ class BluezDeviceClient {
         object_->get_property<DeviceInterfaces::Device1::Properties::UUIDs>();
     properties.connectedA2DPUUID =
         object_->get_property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>();
+    properties.ConnectedUUIDs =
+        object_->get_property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>();
   }
 
   ~BluezDeviceClient() {
@@ -148,6 +150,15 @@ class BluezDeviceClient {
       core::dbus::Property<DeviceInterfaces::Device1::Properties::UUIDs>>
   UUIDs() {
     return properties.UUIDs;
+  }
+  /** @fn ConnectedUUIDs
+   *  @brief Get pointer for BT remote device UUID property.
+   *  @returns BT device ConnectedUUID pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>>
+  ConnectedUUIDs() {
+    return properties.ConnectedUUIDs;
   }
 
   /** @fn ConnectedA2DPUUID
@@ -342,6 +353,9 @@ class BluezDeviceClient {
     std::shared_ptr<
        core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>>
        connectedA2DPUUID;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>>
+        ConnectedUUIDs;
   } properties;
 
   core::dbus::Object::Ptr object_;
