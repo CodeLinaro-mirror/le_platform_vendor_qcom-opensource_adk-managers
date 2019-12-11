@@ -168,11 +168,20 @@ class BTControl::Private {
   //  Send BT connect status in ADK-IPC
   void SendBTConnectStatus(const std::string &btaddress);
 
+  //  Send BT connect status in ADK-IPC
+  void SendBTConnectExtStatus(const std::string &btaddress);
+
+  //  Send BT remote property in ADK-IPC
+  void SendBTRemoteProp(const std::string &btaddress);
+
   //  Send BT disconnect status in ADK-IPC
   void SendBTDisconnectStatus(const std::string &btaddress);
 
   //  Send BT scan status in ADK-IPC
   void SendBTScanStatus(const std::string &btaddress, const std::string &name);
+
+  //  Send BT scan status in ADK-IPC
+  void SendBTScanStatusExt(const std::string &address, const std::string &name, const std::string &cod);
 
   //  Send BT scan stopped status in ADK-IPC
   void SendBTScanStoppedStatus();
@@ -1145,6 +1154,8 @@ void BTControl::Private::BTControlRXThread() {
 
         std::string connected_a2dp_uuid =
             received_command.payload_btdaemon.find("connected_a2dp_uuid")->second;
+        std::string cod =
+            received_command.payload_btdaemon.find("class")->second;
 
         core::dbus::types::ObjectPath object_path =
             core::dbus::types::ObjectPath(
@@ -1214,6 +1225,8 @@ void BTControl::Private::BTControlRXThread() {
         if (adapter_interface->GetDiscovering(&discovering_state)) {
           if (discovering_state) {
             SendBTScanStatus(address, name);
+            // send bt scan status ext
+            SendBTScanStatusExt(address, name, cod);
           }
         } else {
           ADK_LOG_ERROR("BTControl::GetDiscovering call failed - btdaemon may not be up");
@@ -1243,6 +1256,7 @@ void BTControl::Private::BTControlRXThread() {
               "initiate connection of preferred profiles with new UUIDs");
           ConnectPreferredA2dp(address);
         }
+        SendBTRemoteProp(address); // additional
         break;
       }
 
@@ -1395,6 +1409,7 @@ void BTControl::Private::BTControlRXThread() {
         if (connected == "true") {
           UpdateBTConnectedState(address, true);
           SendBTConnectStatus(address);
+          SendBTConnectExtStatus(address); // additional
         } else {
           UpdateBTConnectedState(address, false);
           SendBTDisconnectStatus(address);
@@ -1447,6 +1462,22 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_ERROR("BTControl:: Error: Failed to send message");
         }
 
+        break;
+      }
+      // prop update indication
+      case CONNECTIVITY_BT_GET_DEVICE_PROP_CMD: {
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT get remote prop cmd");
+        //  Check if BT is enabled or not
+        if (!BTEnabledInConfig()) {
+          ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
+          SendBTErrorResponse("bt_not_enabled", "");
+          break;
+        }
+        std::string address;
+        // Check if the input message contains peer bt address or not,
+        // if not try to get the address from config db file
+        address = received_command.payload_adk_ipc.connectivity_bt_get_remote_prop().address();
+        SendBTRemoteProp(address); // additional
         break;
       }
 
@@ -1868,6 +1899,7 @@ void BTControl::Private::RegisterAdapterCallbacks() {
       bool connected        = item_map.find("Connected")->second.as<bool>();
       std::string connectedA2dpUuid   =
            item_map.find("ConnectedA2DPUUID")->second.as<std::string>();
+      std::uint32_t remote_device_class = item_map.find("Class")->second.as<std::uint32_t>();
 
       ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s",
                        address.c_str());
@@ -1882,7 +1914,11 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 
       connectivity_command.payload_btdaemon["address"] = address;
       connectivity_command.payload_btdaemon["name"] = name;
+      char str_cod [16];
+      snprintf(str_cod, 16, "%X", remote_device_class);
 
+      connectivity_command.payload_btdaemon["class"] = std::string(str_cod);
+      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): COD:%s", connectivity_command.payload_btdaemon["class"].c_str());
       //  TO-DO: don't pass the boolean as string!
       connectivity_command.payload_btdaemon["paired"] =
           (paired ? "true" : "false");
@@ -1972,7 +2008,7 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(
   //  Class change property change
   device_interface->Class()->changed().connect(
       [this, address](std::uint32_t Class) {  // NO LINT
-        ADK_LOG_DEBUG("BTControl::BT-daemon Class():Class: %d ", Class);
+        ADK_LOG_DEBUG("BTControl::BT-daemon Class():Class: 0x%x ", Class);
       });
 
   //  Uuid change property change
@@ -2436,6 +2472,30 @@ void BTControl::Private::SendBTScanStatus(const std::string &address,
     }
   } else {
     ADK_LOG_ERROR("BTControl::connectivity_bt_scanresult() message not Initialised");
+  }
+}
+
+//  Send BT scan results
+void BTControl::Private::SendBTScanStatusExt(const std::string &address,
+                                          const std::string &name,
+                                          const std::string &cod) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_scanresult_ext();
+  ADK_LOG_DEBUG("BTControl::SendBTScanStatusExt():address: %s, name: %s, cod: %s",
+                address.c_str(), name.c_str(), cod.c_str());
+
+  connected_msg->set_address(address);
+  connected_msg->set_name(name);
+  connected_msg->set_cod(cod);
+  //  Creation of mutable object initializes the AdkMessage obejct
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl::SENDING MESSAGE:connectivity_bt_scanresult_ext()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl::connectivity_bt_scanresult_ext() message not Initialised");
   }
 }
 
