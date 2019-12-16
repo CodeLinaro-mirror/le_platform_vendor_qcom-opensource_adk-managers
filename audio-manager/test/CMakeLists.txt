@@ -24,6 +24,7 @@ set(COMMON_SOURCES
   ../src/effect-controller-virtualx-soundx.cc
   ../src/effect-controller-virtualx-mcdynamics.cc
   ../src/effect-controller-meloD.cc
+  ../src/effect-controller-dtsx-imax.cc
 )
 
 if(SYSTEMD_FOUND)
@@ -31,8 +32,10 @@ if(SYSTEMD_FOUND)
   add_definitions(-DWITH_SYSTEMD)
   set(PLAYER_CONTROLLER_SOURCES
   ../src/player-controller.cc
+  ../src/player-controller-sdbus.cc
   ../src/prompt-controller.cc
   ../src/device-controller.cc
+  ../src/pa-sink-graph.cc
   ../src/device-ioevents-handler.cc
   ../src/device-arm-loopback.cc
   ../src/device-dsp-loopback.cc
@@ -41,6 +44,8 @@ if(SYSTEMD_FOUND)
   ../src/bt-audio.cc
   ../src/bt-control.cc
   ../src/device-bluetooth-handler.cc
+  ../src/audio-manager-sdbus.cc
+  ../src/global-controller-sdbus.cc
   )
 endif()
 
