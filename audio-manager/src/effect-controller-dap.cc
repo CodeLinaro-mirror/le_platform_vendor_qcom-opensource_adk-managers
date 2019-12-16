@@ -95,6 +95,13 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
     SD_BUS_PROPERTY("HeightSpeakerAngleRange", "a{sv}",
         Dap::property_get_heightspeakeranglerange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("RearHeightSpeakerAngle", "y",
+        Dap::property_get_rearheightspeakerangle,
+        Dap::property_set_rearheightspeakerangle, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("RearHeightSpeakerAngleRange", "a{sv}",
+        Dap::property_get_rearheightspeakeranglerange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("HeightFilterEn", "b",
         Dap::property_get_heightfilteren,
         Dap::property_set_heightfilteren, 0,
@@ -114,10 +121,6 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
     SD_BUS_PROPERTY("VmcalRange", "a{sv}",
         Dap::property_get_vmcalrange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("Post", "b",
-        Dap::property_get_post,
-        Dap::property_set_post, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("XmlFile", "s",
         Dap::property_get_xmlfile,
         Dap::property_set_xmlfile, 0,
@@ -239,6 +242,31 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
     SD_BUS_PROPERTY("BassCutoffFreqRange", "a{sv}",
         Dap::property_get_basscutofffreqrange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassEnhancementEnable", "b",
+        Dap::property_get_bassenhancementenable,
+        Dap::property_set_bassenhancementenable, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("BassEnhancementBoost", "i",
+        Dap::property_get_bassenhancementboost,
+        Dap::property_set_bassenhancementboost, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassEnhancementBoostRange", "a{sv}",
+        Dap::property_get_bassenhancementboostrange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassEnhancementCutoffFreq", "i",
+        Dap::property_get_bassenhancementcutofffreq,
+        Dap::property_set_bassenhancementcutofffreq, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassEnhancementCutoffFreqRange", "a{sv}",
+        Dap::property_get_bassenhancementcutofffreqrange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassEnhancementWidth", "i",
+        Dap::property_get_bassenhancementwidth,
+        Dap::property_set_bassenhancementwidth, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassEnhancementWidthRange", "a{sv}",
+        Dap::property_get_bassenhancementwidthrange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("PreGain", "i",
         Dap::property_get_pregain,
         Dap::property_set_pregain, 0,
@@ -267,10 +295,6 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
     SD_BUS_PROPERTY("CalibrationBoostRange", "a{sv}",
         Dap::property_get_calibrationboostrange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("AudioOptimizerEnable", "b",
-        Dap::property_get_audiooptimizerenable,
-        Dap::property_set_audiooptimizerenable, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("AudioRegulatorEnable", "b",
         Dap::property_get_audioregulatorenable,
         Dap::property_set_audioregulatorenable, 0,
@@ -293,14 +317,6 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
     SD_BUS_PROPERTY("RegulatorTimbrePreservationRange", "a{sv}",
         Dap::property_get_regulatortimbrepreservationrange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("DirectDec", "b",
-        Dap::property_get_directdec,
-        Dap::property_set_directdec, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("TuningMode", "b",
-        Dap::property_get_tuningmode,
-        Dap::property_set_tuningmode, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("LoudnessManagement", "b",
         Dap::property_get_loudnessmanagement,
         Dap::property_set_loudnessmanagement, 0,
@@ -536,6 +552,14 @@ int Dap::SetPropertiesFromDB() {
         heightspeakeranglerange_.max = static_cast<uint8_t>(value_int);
     }
 
+    if (LoadFromDB(kdp_rearheightspeakeranglerange_min, value_int)) {
+        rearheightspeakeranglerange_.min = static_cast<uint8_t>(value_int);
+    }
+
+    if (LoadFromDB(kdp_rearheightspeakeranglerange_max, value_int)) {
+        rearheightspeakeranglerange_.max = static_cast<uint8_t>(value_int);
+    }
+
     if (LoadFromDB(kdp_vmcalrange_min, value_double)) {
         vmcalrange_.min = value_double;
     }
@@ -630,6 +654,30 @@ int Dap::SetPropertiesFromDB() {
 
     if (LoadFromDB(kdp_basscutofffreqrange_max, value_int)) {
         basscutofffreqrange_.max = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementboostrange_min, value_int)) {
+        bassenhancementboostrange_.min = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementboostrange_max, value_int)) {
+        bassenhancementboostrange_.max = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementcutofffreqrange_min, value_int)) {
+        bassenhancementcutofffreqrange_.min = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementcutofffreqrange_max, value_int)) {
+        bassenhancementcutofffreqrange_.max = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementwidthrange_min, value_int)) {
+        bassenhancementwidthrange_.min = value_int;
+    }
+
+    if (LoadFromDB(kdp_bassenhancementwidthrange_max, value_int)) {
+        bassenhancementwidthrange_.max = value_int;
     }
 
     if (LoadFromDB(kdp_pregainrange_min, value_int)) {
@@ -754,6 +802,13 @@ int Dap::SetPropertiesFromDB() {
         }
     }
 
+    if (LoadFromDB(kdp_rearheightspeakerangle, value_int)) {
+        if (InRange(rearheightspeakeranglerange_, static_cast<uint8_t>(value_int), r)) {
+            SetProperty("rearheightspeakerangle", "y",
+                static_cast<uint8_t>(value_int), nullptr, r);
+        }
+    }
+
     if (LoadFromDB(kdp_heightfilteren, value_int)) {
         SetProperty("heightfilteren", "b",
             value_int, nullptr, r);
@@ -774,11 +829,6 @@ int Dap::SetPropertiesFromDB() {
             SetProperty("vmcal", "d",
                 value_double, nullptr, r);
         }
-    }
-
-    if (LoadFromDB(kdp_post, value_int)) {
-        SetProperty("post", "b",
-            value_int, nullptr, r);
     }
 
     if (LoadFromDB(kdp_xmlfile, value_str)) {
@@ -913,6 +963,32 @@ int Dap::SetPropertiesFromDB() {
         }
     }
 
+    if (LoadFromDB(kdp_bassenhancementenable, value_int)) {
+        SetProperty("bassenhancementenable", "b",
+            value_int, nullptr, r);
+    }
+
+    if (LoadFromDB(kdp_bassenhancementboost, value_int)) {
+        if (InRange(bassenhancementboostrange_, value_int, r)) {
+            SetProperty("bassenhancementboost", "i",
+                value_int, nullptr, r);
+        }
+    }
+
+    if (LoadFromDB(kdp_bassenhancementcutofffreq, value_int)) {
+        if (InRange(bassenhancementcutofffreqrange_, value_int, r)) {
+            SetProperty("bassenhancementcutofffreq", "i",
+                value_int, nullptr, r);
+        }
+    }
+
+    if (LoadFromDB(kdp_bassenhancementwidth, value_int)) {
+        if (InRange(bassenhancementwidthrange_, value_int, r)) {
+            SetProperty("bassenhancementwidth", "i",
+                value_int, nullptr, r);
+        }
+    }
+
     if (LoadFromDB(kdp_pregain, value_int)) {
         if (InRange(pregainrange_, value_int, r)) {
             SetProperty("pregain", "i",
@@ -941,11 +1017,6 @@ int Dap::SetPropertiesFromDB() {
         }
     }
 
-    if (LoadFromDB(kdp_audiooptimizerenable, value_int)) {
-        SetProperty("audiooptimizerenable", "b",
-            value_int, nullptr, r);
-    }
-
     if (LoadFromDB(kdp_audioregulatorenable, value_int)) {
         SetProperty("audioregulatorenable", "b",
             value_int, nullptr, r);
@@ -968,16 +1039,6 @@ int Dap::SetPropertiesFromDB() {
             SetProperty("regulatortimbrepreservation", "y",
                 static_cast<uint8_t>(value_int), nullptr, r);
         }
-    }
-
-    if (LoadFromDB(kdp_directdec, value_int)) {
-        SetProperty("directdec", "b",
-            value_int, nullptr, r);
-    }
-
-    if (LoadFromDB(kdp_tuningmode, value_int)) {
-        SetProperty("tuningmode", "b",
-            value_int, nullptr, r);
     }
 
     if (LoadFromDB(kdp_loudnessmanagement, value_int)) {
@@ -1386,6 +1447,59 @@ int Dap::property_get_heightspeakeranglerange(
         "Max", "y", dp->heightspeakeranglerange_.max);
 }
 
+int Dap::property_set_rearheightspeakerangle(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint8_t rearheightspeakerangle;
+    int r;
+    if (dp->ReadMsg(reply, "y", rearheightspeakerangle, r)) {
+        if (dp->InRange(dp->rearheightspeakeranglerange_, rearheightspeakerangle, r)) {
+            if (dp->SetProperty(kbus_RearHeightSpeakerAngle, "y", rearheightspeakerangle, error, r)) {
+                dp->EmitChange("RearHeightSpeakerAngle", r);
+            }
+        }
+    }
+    return r;
+}
+
+int Dap::property_get_rearheightspeakerangle(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint8_t rearheightspeakerangle;
+    int r;
+    sd_bus_message *m = nullptr;
+    if (dp->GetProperty(kbus_RearHeightSpeakerAngle, &m, error, r)) {
+        if (dp->ReadMsg(m, "v", "y", rearheightspeakerangle, r)) {
+            dp->SaveToDB(kdp_rearheightspeakerangle, static_cast<int>(rearheightspeakerangle));
+            r = sd_bus_message_append(reply, "y", rearheightspeakerangle);
+        }
+    }
+    sd_bus_message_unref(m);
+    return r;
+}
+
+int Dap::property_get_rearheightspeakeranglerange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    Dap *dp = static_cast<Dap *>(userdata);
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "y", dp->rearheightspeakeranglerange_.min,
+        "Max", "y", dp->rearheightspeakeranglerange_.max);
+}
+
 int Dap::property_set_heightfilteren(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
@@ -1554,45 +1668,6 @@ int Dap::property_get_vmcalrange(
     return sd_bus_message_append(reply, "a{sv}", 2,
         "Min", "d", dp->vmcalrange_.min,
         "Max", "d", dp->vmcalrange_.max);
-}
-
-int Dap::property_set_post(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    int post;
-    if (dp->ReadMsg(reply, "b", post, r)) {
-        if (dp->SetProperty(kbus_Post, "b", post, error, r)) {
-            dp->EmitChange("Post", r);
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_post(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    int post;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_Post, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "b", post, r)) {
-            dp->SaveToDB(kdp_post, post);
-            r = sd_bus_message_append(reply, "b", post);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
 }
 
 int Dap::property_set_xmlfile(
@@ -2606,6 +2681,204 @@ int Dap::property_get_basscutofffreqrange(
         "Max", "i", dp->basscutofffreqrange_.max);
 }
 
+int Dap::property_set_bassenhancementenable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+    int r;
+    int bassenhancementenable;
+    if (dp->ReadMsg(reply, "b", bassenhancementenable, r)) {
+        if (dp->SetProperty(kbus_BassEnhancementEnable, "b", bassenhancementenable, error, r)) {
+            dp->EmitChange("BassEnhancementEnable", r);
+        }
+    }
+    return r;
+}
+
+int Dap::property_get_bassenhancementenable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int bassenhancementenable;
+    bool success = false;
+    int r;
+    sd_bus_message *m = nullptr;
+    if (dp->GetProperty(kbus_BassEnhancementEnable, &m, error, r)) {
+        if (dp->ReadMsg(m, "v", "b", bassenhancementenable, r)) {
+            dp->SaveToDB(kdp_bassenhancementenable, bassenhancementenable);
+            r = sd_bus_message_append(reply, "b", bassenhancementenable);
+        }
+    }
+    sd_bus_message_unref(m);
+    return r;
+}
+
+int Dap::property_set_bassenhancementboost(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementboost;
+    int r;
+    if (dp->ReadMsg(reply, "i", bassenhancementboost, r)) {
+        if (dp->InRange(dp->bassenhancementboostrange_, bassenhancementboost, r)) {
+            if (dp->SetProperty(kbus_BassEnhancementBoost, "i", bassenhancementboost, error, r)) {
+                dp->EmitChange("BassEnhancementBoost", r);
+            }
+        }
+    }
+    return r;
+}
+
+int Dap::property_get_bassenhancementboost(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementboost;
+    int r;
+    sd_bus_message *m = nullptr;
+    if (dp->GetProperty(kbus_BassEnhancementBoost, &m, error, r)) {
+        if (dp->ReadMsg(m, "v", "i", bassenhancementboost, r)) {
+            dp->SaveToDB(kdp_bassenhancementboost, static_cast<int>(bassenhancementboost));
+            r = sd_bus_message_append(reply, "i", bassenhancementboost);
+        }
+    }
+    sd_bus_message_unref(m);
+    return r;
+}
+
+int Dap::property_get_bassenhancementboostrange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    Dap *dp = static_cast<Dap *>(userdata);
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", dp->bassenhancementboostrange_.min,
+        "Max", "i", dp->bassenhancementboostrange_.max);
+}
+
+int Dap::property_set_bassenhancementcutofffreq(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementcutofffreq;
+    int r;
+    if (dp->ReadMsg(reply, "i", bassenhancementcutofffreq, r)) {
+        if (dp->InRange(dp->bassenhancementcutofffreqrange_, bassenhancementcutofffreq, r)) {
+            if (dp->SetProperty(kbus_BassEnhancementCutoffFreq, "i", bassenhancementcutofffreq, error, r)) {
+                dp->EmitChange("BassEnhancementCutoffFreq", r);
+            }
+        }
+    }
+    return r;
+}
+
+int Dap::property_get_bassenhancementcutofffreq(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementcutofffreq;
+    int r;
+    sd_bus_message *m = nullptr;
+    if (dp->GetProperty(kbus_BassEnhancementCutoffFreq, &m, error, r)) {
+        if (dp->ReadMsg(m, "v", "i", bassenhancementcutofffreq, r)) {
+            dp->SaveToDB(kdp_bassenhancementcutofffreq, static_cast<int>(bassenhancementcutofffreq));
+            r = sd_bus_message_append(reply, "i", bassenhancementcutofffreq);
+        }
+    }
+    sd_bus_message_unref(m);
+    return r;
+}
+
+int Dap::property_get_bassenhancementcutofffreqrange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    Dap *dp = static_cast<Dap *>(userdata);
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", dp->bassenhancementcutofffreqrange_.min,
+        "Max", "i", dp->bassenhancementcutofffreqrange_.max);
+}
+
+int Dap::property_set_bassenhancementwidth(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementwidth;
+    int r;
+    if (dp->ReadMsg(reply, "i", bassenhancementwidth, r)) {
+        if (dp->InRange(dp->bassenhancementwidthrange_, bassenhancementwidth, r)) {
+            if (dp->SetProperty(kbus_BassEnhancementWidth, "i", bassenhancementwidth, error, r)) {
+                dp->EmitChange("BassEnhancementWidth", r);
+            }
+        }
+    }
+    return r;
+}
+
+int Dap::property_get_bassenhancementwidth(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    int32_t bassenhancementwidth;
+    int r;
+    sd_bus_message *m = nullptr;
+    if (dp->GetProperty(kbus_BassEnhancementWidth, &m, error, r)) {
+        if (dp->ReadMsg(m, "v", "i", bassenhancementwidth, r)) {
+            dp->SaveToDB(kdp_bassenhancementwidth, static_cast<int>(bassenhancementwidth));
+            r = sd_bus_message_append(reply, "i", bassenhancementwidth);
+        }
+    }
+    sd_bus_message_unref(m);
+    return r;
+}
+
+int Dap::property_get_bassenhancementwidthrange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    Dap *dp = static_cast<Dap *>(userdata);
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", dp->bassenhancementwidthrange_.min,
+        "Max", "i", dp->bassenhancementwidthrange_.max);
+}
+
 int Dap::property_set_pregain(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
@@ -2818,45 +3091,6 @@ int Dap::property_get_calibrationboostrange(
         "Max", "y", dp->calibrationboostrange_.max);
 }
 
-int Dap::property_set_audiooptimizerenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    int audiooptimizerenable;
-    if (dp->ReadMsg(reply, "b", audiooptimizerenable, r)) {
-        if (dp->SetProperty(kbus_AudioOptimizerEnable, "b", audiooptimizerenable, error, r)) {
-            dp->EmitChange("AudioOptimizerEnable", r);
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_audiooptimizerenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    int audiooptimizerenable;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_AudioOptimizerEnable, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "b", audiooptimizerenable, r)) {
-            dp->SaveToDB(kdp_audiooptimizerenable, audiooptimizerenable);
-            r = sd_bus_message_append(reply, "b", audiooptimizerenable);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
 int Dap::property_set_audioregulatorenable(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
@@ -3039,84 +3273,6 @@ int Dap::property_get_regulatortimbrepreservationrange(
     return sd_bus_message_append(reply, "a{sv}", 2,
         "Min", "y", dp->regulatortimbrepreservationrange_.min,
         "Max", "y", dp->regulatortimbrepreservationrange_.max);
-}
-
-int Dap::property_set_directdec(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    int directdec;
-    if (dp->ReadMsg(reply, "b", directdec, r)) {
-        if (dp->SetProperty(kbus_DirectDec, "b", directdec, error, r)) {
-            dp->EmitChange("DirectDec", r);
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_directdec(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    int directdec;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_DirectDec, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "b", directdec, r)) {
-            dp->SaveToDB(kdp_directdec, directdec);
-            r = sd_bus_message_append(reply, "b", directdec);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int Dap::property_set_tuningmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    int tuningmode;
-    if (dp->ReadMsg(reply, "b", tuningmode, r)) {
-        if (dp->SetProperty(kbus_TuningMode, "b", tuningmode, error, r)) {
-            dp->EmitChange("TuningMode", r);
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_tuningmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    int tuningmode;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_TuningMode, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "b", tuningmode, r)) {
-            dp->SaveToDB(kdp_tuningmode, tuningmode);
-            r = sd_bus_message_append(reply, "b", tuningmode);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
 }
 
 int Dap::property_set_loudnessmanagement(

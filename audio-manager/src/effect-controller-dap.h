@@ -100,6 +100,12 @@ const char kdp_heightspeakeranglerange_min[] =
     "audio.manager.dp_heightspeakeranglerange_min";
 const char kdp_heightspeakeranglerange_max[] =
     "audio.manager.dp_heightspeakeranglerange_max";
+const char kdp_rearheightspeakerangle[] =
+    "audio.manager.dp_rearheightspeakerangle";
+const char kdp_rearheightspeakeranglerange_min[] =
+    "audio.manager.dp_rearheightspeakeranglerange_min";
+const char kdp_rearheightspeakeranglerange_max[] =
+    "audio.manager.dp_rearheightspeakeranglerange_max";
 const char kdp_heightfilteren[] =
     "audio.manager.dp_heightfilteren";
 const char kdp_vlampen[] =
@@ -112,8 +118,6 @@ const char kdp_vmcalrange_min[] =
     "audio.manager.dp_vmcalrange_min";
 const char kdp_vmcalrange_max[] =
     "audio.manager.dp_vmcalrange_max";
-const char kdp_post[] =
-    "audio.manager.dp_post";
 const char kdp_xmlfile[] =
     "audio.manager.dp_xmlfile";
 const char kdp_intelligenteqenable[] =
@@ -202,6 +206,26 @@ const char kdp_basscutofffreqrange_min[] =
     "audio.manager.dp_basscutofffreqrange_min";
 const char kdp_basscutofffreqrange_max[] =
     "audio.manager.dp_basscutofffreqrange_max";
+const char kdp_bassenhancementenable[] =
+    "audio.manager.dp_bassenhancementenable";
+const char kdp_bassenhancementboost[] =
+    "audio.manager.dp_bassenhancementboost";
+const char kdp_bassenhancementboostrange_min[] =
+    "audio.manager.dp_bassenhancementboostrange_min";
+const char kdp_bassenhancementboostrange_max[] =
+    "audio.manager.dp_bassenhancementboostrange_max";
+const char kdp_bassenhancementcutofffreq[] =
+    "audio.manager.dp_bassenhancementcutofffreq";
+const char kdp_bassenhancementcutofffreqrange_min[] =
+    "audio.manager.dp_bassenhancementcutofffreqrange_min";
+const char kdp_bassenhancementcutofffreqrange_max[] =
+    "audio.manager.dp_bassenhancementcutofffreqrange_max";
+const char kdp_bassenhancementwidth[] =
+    "audio.manager.dp_bassenhancementwidth";
+const char kdp_bassenhancementwidthrange_min[] =
+    "audio.manager.dp_bassenhancementwidthrange_min";
+const char kdp_bassenhancementwidthrange_max[] =
+    "audio.manager.dp_bassenhancementwidthrange_max";
 const char kdp_pregain[] =
     "audio.manager.dp_pregain";
 const char kdp_pregainrange_min[] =
@@ -226,8 +250,6 @@ const char kdp_calibrationboostrange_min[] =
     "audio.manager.dp_calibrationboostrange_min";
 const char kdp_calibrationboostrange_max[] =
     "audio.manager.dp_calibrationboostrange_max";
-const char kdp_audiooptimizerenable[] =
-    "audio.manager.dp_audiooptimizerenable";
 const char kdp_audioregulatorenable[] =
     "audio.manager.dp_audioregulatorenable";
 const char kdp_regulatorspeakerdistortionenable[] =
@@ -244,10 +266,6 @@ const char kdp_regulatortimbrepreservationrange_min[] =
     "audio.manager.dp_regulatortimbrepreservationrange_min";
 const char kdp_regulatortimbrepreservationrange_max[] =
     "audio.manager.dp_regulatortimbrepreservationrange_max";
-const char kdp_directdec[] =
-    "audio.manager.dp_directdec";
-const char kdp_tuningmode[] =
-    "audio.manager.dp_tuningmode";
 const char kdp_loudnessmanagement[] =
     "audio.manager.dp_loudnessmanagement";
 const char kdp_drcenable[] =
@@ -277,25 +295,25 @@ const char kbus_SpeakerPresenceMask[] =
 const char kbus_VirtualizationMode[] =
     "virt_mode";
 const char kbus_FrontSpeakerAngle[] =
-    "front_angle";
+    "Virtualizer_front_speaker_angle";
 const char kbus_SurroundSpeakerAngle[] =
-    "surr_angle";
+    "Virtualizer_surround_speaker_angle";
 const char kbus_RearSurroundSpeaker[] =
-    "rear_surr_angle";
+    "Virtualizer_rear_surround_speaker_angle";
 const char kbus_HeightSpeakerAngle[] =
-    "height_angle";
+    "Virtualizer_height_speaker_angle";
+const char kbus_RearHeightSpeakerAngle[] =
+    "Virtualizer_rear_height_speaker_angle";
 const char kbus_HeightFilterEn[] =
     "height_filter_en";
 const char kbus_VlampEn[] =
-    "vlamp_en";
+    "volume_leveler_enable";
 const char kbus_UpmixEnable[] =
-    "upmix _enable";
+    "DlbSurroundMode";
 const char kbus_Vmcal[] =
     "vmcal";
-const char kbus_Post[] =
-    "post";
 const char kbus_XmlFile[] =
-    "xml_file";
+    "xml_file_name";
 const char kbus_IntelligentEqEnable[] =
     "intelligent_eq_enable";
 const char kbus_IntelligentEqNumber[] =
@@ -311,15 +329,15 @@ const char kbus_VolLevelerOutTarget[] =
 const char kbus_GraphicEqEnable[] =
     "graphic_eq_enable";
 const char kbus_DialogueEnhancerEnable[] =
-    "dialogue_enhancer_enable";
+    "dialog_enhancer_enable";
 const char kbus_DialogueEnhancerAmount[] =
-    "dialogue_enhancer_amount";
+    "dialog_enhancer_amount";
 const char kbus_DialogueEnhancerDucking[] =
-    "dialogue_enhancer_ducking";
+    "dialog_enhancer_ducking";
 const char kbus_SurroundBoost[] =
     "surround_decoder_boost";
 const char kbus_CenterSpread[] =
-    "center_spreading_enable";
+    "DlbSurroundCenterSpread";
 const char kbus_DialogEnhancerEnable[] =
     "mi_dialog_enhancer_enable";
 const char kbus_VolLevelerEnable[] =
@@ -331,13 +349,21 @@ const char kbus_SurroundCompressorEnable[] =
 const char kbus_VolumeModelerEnable[] =
     "volume_modeler_enable";
 const char kbus_VolumeMaxBoost[] =
-    "volume_maximiser_boost";
+    "volume_maximizer_boost";
 const char kbus_BassExtractionEnable[] =
     "bass_extraction_enable";
 const char kbus_BassLfeGain[] =
     "bass_lfe_gain";
 const char kbus_BassCutoffFreq[] =
     "bass_cutoff_freq";
+const char kbus_BassEnhancementEnable[] =
+    "bass_enhancement_enable";
+const char kbus_BassEnhancementBoost[] =
+    "bass_enhancement_boost";
+const char kbus_BassEnhancementCutoffFreq[] =
+    "bass_enhancement_cutoff_freq";
+const char kbus_BassEnhancementWidth[] =
+    "bass_enhancement_width";
 const char kbus_PreGain[] =
     "pre_gain";
 const char kbus_PostGain[] =
@@ -346,8 +372,6 @@ const char kbus_SystemGain[] =
     "system_gain";
 const char kbus_CalibrationBoost[] =
     "volume_calibration_boost";
-const char kbus_AudioOptimizerEnable[] =
-    "audio_optimizer_enable";
 const char kbus_AudioRegulatorEnable[] =
     "audio_regulator_enable";
 const char kbus_RegulatorSpeakerDistortionEnable[] =
@@ -356,10 +380,6 @@ const char kbus_RegulatorRelaxationAmount[] =
     "audio_regulator_relaxation_amount";
 const char kbus_RegulatorTimbrePreservation[] =
     "audio_regulator_timbre_preservation";
-const char kbus_DirectDec[] =
-    "directdec";
-const char kbus_TuningMode[] =
-    "tuning_mode";
 const char kbus_LoudnessManagement[] =
     "nolm";
 const char kbus_DrcEnable[] =
@@ -399,6 +419,7 @@ class Dap {
     range_uint8 surroundspeakeranglerange_;
     range_uint8 rearsurroundspeakerrange_;
     range_uint8 heightspeakeranglerange_;
+    range_uint8 rearheightspeakeranglerange_;
     range_double vmcalrange_;
     range_uint8 intelligenteqnumberrange_;
     range_uint8 intelligenteqamountrange_;
@@ -411,6 +432,9 @@ class Dap {
     range_int32 volumemaxboostrange_;
     range_int32 basslfegainrange_;
     range_int32 basscutofffreqrange_;
+    range_int32 bassenhancementboostrange_;
+    range_int32 bassenhancementcutofffreqrange_;
+    range_int32 bassenhancementwidthrange_;
     range_int32 pregainrange_;
     range_int32 postgainrange_;
     range_int32 systemgainrange_;
@@ -596,6 +620,27 @@ class Dap {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
+    static int property_get_rearheightspeakerangle(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_set_rearheightspeakerangle(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_rearheightspeakeranglerange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
     static int property_get_heightfilteren(sd_bus *bus,
         const char *path,
         const char *interface,
@@ -653,20 +698,6 @@ class Dap {
         void *userdata,
         sd_bus_error *error);
     static int property_get_vmcalrange(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_post(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_post(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
@@ -1058,6 +1089,83 @@ class Dap {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
+    static int property_get_bassenhancementenable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_set_bassenhancementenable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementboost(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_set_bassenhancementboost(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementboostrange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementcutofffreq(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_set_bassenhancementcutofffreq(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementcutofffreqrange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementwidth(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_set_bassenhancementwidth(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int property_get_bassenhancementwidthrange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
     static int property_get_pregain(sd_bus *bus,
         const char *path,
         const char *interface,
@@ -1142,20 +1250,6 @@ class Dap {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_audiooptimizerenable(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_audiooptimizerenable(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
     static int property_get_audioregulatorenable(sd_bus *bus,
         const char *path,
         const char *interface,
@@ -1220,34 +1314,6 @@ class Dap {
         void *userdata,
         sd_bus_error *error);
     static int property_get_regulatortimbrepreservationrange(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_directdec(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_directdec(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_tuningmode(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_tuningmode(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
