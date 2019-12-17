@@ -711,6 +711,14 @@ void WiFiControl::Scan() {
 void WiFiControl::EnableInOnboardMode() {
   ADK_LOG_DEBUG("Wi-Fi-Control::EnableInOnboardMode()");
 
+  // Extract the Onboard AP ssid prefix (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_onboard().has_ssid_prefix()) {
+    std::string ssid = data_->received_command_.payload_adk_ipc.connectivity_wifi_onboard().ssid_prefix();
+
+    // Update the onboard AP SSID prefix in ADK config file
+    data_->SetOnboardAPSSIDPrefix(ssid);
+  }
+
   // It's expected that the application will first stop MLAN before starting onboarding again
 
   // Disable radio 2 if it's currently used for MLAN
@@ -1059,6 +1067,40 @@ void WiFiControl::StartHomeStaMlanLead() {
 
   WlanRadio wlan_radio = data_->mlan_ap_radio;
 
+  // Dynamic configuration of MLAN AP parameters that can be updated by the upper applications
+
+  // Extract the MLAN AP ssid prefix (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_ssid_prefix()) {
+    ssid = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().ssid_prefix();
+
+    // Update the MLAN AP SSID prefix in ADK config file
+    data_->SetMlanAPSSIDPrefix(ssid);
+  }
+
+  // Extract the MLAN ACS enable flag (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_enable_acs()) {
+    bool enable_acs = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().enable_acs();
+
+    // Update the MLAN AP ACS enable flag in ADK config file
+    data_->SetMlanAPACSEnable(enable_acs);
+  }
+
+  // Extract the MLAN enable DFS channel flag (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_acs_exclude_dfs()) {
+    bool acs_exclude_dfs = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().acs_exclude_dfs();
+
+    // Update the MLAN AP ACS exclude DFS flag in ADK config file
+    data_->SetMlanAPExcludeDFS(acs_exclude_dfs);
+  }
+
+  // Extract the MLAN VHT channel bandwidth (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_vht_oper_chwidth()) {
+    bool channel_bandwidth = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().vht_oper_chwidth();
+
+    // Update the MLAN AP channel bandwidth in ADK config file
+    data_->SetMlanAPChannelBandwidth(channel_bandwidth);
+  }
+
   if (wlan_radio == kWlanRadio2) {
     // radio 1 (STA mode) is not re-enabled when MLAN AP is over radio 2
     ret_value = data_->PerformSetMlanApMode(wlan_radio);
@@ -1083,6 +1125,40 @@ void WiFiControl::StartMlanLead() {
   ADK_LOG_DEBUG("Wi-Fi-Control::StartMlanLead()");
 
   std::string ssid, password;
+
+  // Dynamic configuration of the MLAN AP parameters that can be updated by the upper applications
+
+  // Extract the MLAN AP ssid prefix (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_ssid_prefix()) {
+    ssid = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().ssid_prefix();
+
+    // Update the MLAN AP SSID prefix in ADK config file
+    data_->SetMlanAPSSIDPrefix(ssid);
+  }
+
+  // Extract the MLAN ACS enable flag (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_enable_acs()) {
+    bool enable_acs = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().enable_acs();
+
+    // Update the MLAN AP ACS enable flag in ADK config file
+    data_->SetMlanAPACSEnable(enable_acs);
+  }
+
+  // Extract the MLAN enable DFS channel flag (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_acs_exclude_dfs()) {
+    bool acs_exclude_dfs = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().acs_exclude_dfs();
+
+    // Update the MLAN AP ACS exclude DFS flag in ADK config file
+    data_->SetMlanAPExcludeDFS(acs_exclude_dfs);
+  }
+
+  // Extract the MLAN VHT channel bandwidth (if present) from the input ADK IPC message
+  if (data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().has_vht_oper_chwidth()) {
+    bool channel_bandwidth = data_->received_command_.payload_adk_ipc.connectivity_wifi_mlanstartlead().vht_oper_chwidth();
+
+    // Update the MLAN AP channel bandwidth in ADK config file
+    data_->SetMlanAPChannelBandwidth(channel_bandwidth);
+  }
 
   // Enable MLAN AP (lead)
   bool ret_val = data_->PerformSetMlanApMode(data_->mlan_ap_radio);
@@ -1199,53 +1275,52 @@ void WiFiControl::SendErrorMessage(int unhandled_event) {
   // Send ADK-IPC message responses (with status = fail) for the following unhandled events
   switch(unhandled_event) {
     case adk::connectivity::nsm::kNSMWiFiEnableEventID: {
-      data_->SendEnableStatus(false);
+      data_->SendError("enable_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiDisableEventID: {
-      data_->SendDisableStatus(false);
+      data_->SendError("disable_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiScanEventID: {
-      std::vector<ScanInfo> in_scan_list;
-      data_->SendScanResults(false, in_scan_list);
+      data_->SendError("scan_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiConnectEventID: {
-      data_->SendConnectStatus(false, "");
+      data_->SendError("connect_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiOnboardEventID: {
-      data_->SendOnboardingStatus(false);
+      data_->SendError("onboard_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiMlanOnboardingStartEventID: {
-      data_->SendMlanStartOnboardingStatus(false, "");
+      data_->SendError("mlan_onboarding_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiMlanOnboardingStopEventID: {
-      data_->SendMlanStopOnboardingStatus(false);
+      data_->SendError("mlan_onboarding_stop_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiMlanStartLeadEventID: {
-      data_->SendMlanStartLeadStatus(false, "", "");
+      data_->SendError("mlan_start_lead_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiMlanStopEventID: {
-      data_->SendMlanStopStatus(false);
+      data_->SendError("mlan_stop_unhandled");
       break;
     }
 
     case adk::connectivity::nsm::kNSMWiFiMlanStartSlaveEventID: {
-      data_->SendMlanStartSlaveStatus(false, "");
+      data_->SendError("mlan_start_slave_unhandled");
       break;
     }
 
@@ -1835,6 +1910,56 @@ bool WiFiControl::Private::SetMlanState(const MlanState state) {
   if (!connectivity_states_config_->Write(state,
       adk::Connectivity::keys::wifi::kWiFiMlanState)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set MLAN state write failed");
+    return false;
+  }
+  return true;
+}
+
+//  Set Wi-Fi Onboard AP SSID prefix
+bool WiFiControl::Private::SetOnboardAPSSIDPrefix(const std::string &ssid) {
+  if (!connectivity_wifi_config_->Write(ssid,
+      adk::Connectivity::keys::wifi::kWiFiOnboardAPSSIDPrefix)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set Onboard AP SSID prefix write failed");
+    return false;
+  }
+  return true;
+}
+
+//  Set Wi-Fi MLAN AP SSID prefix
+bool WiFiControl::Private::SetMlanAPSSIDPrefix(const std::string &ssid) {
+  if (!connectivity_wifi_config_->Write(ssid,
+      adk::Connectivity::keys::wifi::kWiFiMlanAPSSIDPrefix)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set MLAN SSID prefix write failed");
+    return false;
+  }
+  return true;
+}
+
+//  Set Wi-Fi MLAN AP ACS
+bool WiFiControl::Private::SetMlanAPACSEnable(const bool enable_acs) {
+  if (!connectivity_wifi_config_->Write(enable_acs,
+      adk::Connectivity::keys::wifi::kWiFiMlanAPEnableACS)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set MLAN AP enable_acs write failed");
+    return false;
+  }
+  return true;
+}
+
+//  Set Wi-Fi MLAN AP exclude DFS channels
+bool WiFiControl::Private::SetMlanAPExcludeDFS(const bool exclude_dfs_channels) {
+  if (!connectivity_wifi_config_->Write(exclude_dfs_channels,
+      adk::Connectivity::keys::wifi::kWiFiMlanAPExcludeDFSInACS)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set MLAN AP exclude DFS channels write failed");
+    return false;
+  }
+  return true;
+}
+
+//  Set Wi-Fi MLAN AP VHT channel bandwidth
+bool WiFiControl::Private::SetMlanAPChannelBandwidth(const int channel_bandwidth) {
+  if (!connectivity_wifi_config_->Write(channel_bandwidth,
+      adk::Connectivity::keys::wifi::kWiFiMlanAPVhtChwidth)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi set MLAN AP VHT channel width write failed");
     return false;
   }
   return true;
@@ -2815,6 +2940,26 @@ void WiFiControl::Private::SendOnboardStatus(const bool status, const std::strin
     }
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_onboarded() message not Initialised");
+  }
+}
+
+//  Send Wi-Fi Error message
+void WiFiControl::Private::SendError(const std::string &message) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_error();
+
+  connected_msg->set_message(message);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi error message:  %d", message);
+
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_error()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_error() message not Initialised");
   }
 }
 

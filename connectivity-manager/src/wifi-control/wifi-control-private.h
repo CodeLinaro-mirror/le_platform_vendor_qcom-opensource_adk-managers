@@ -327,6 +327,14 @@ class WiFiControl::Private {
   void SendOnboardStatus(const bool status, const std::string &ssid);
 
   /**
+   * @fn SendError
+   * @brief Send Wi-Fi error message in ADK-IPC bus
+   * @param message Error message
+   * @returns None
+   */
+  void SendError(const std::string &message);
+
+  /**
    * @fn SendScanResults
    * @brief Send Wi-Fi onboard status message in ADK-IPC bus
    * @param status status in the message
@@ -568,6 +576,46 @@ class WiFiControl::Private {
    * @returns if updating config file is successful, else returns false
    */
   bool SetMlanState(const MlanState state);
+
+  /**
+   * @fn SetOnboardAPSSIDPrefix
+   * @brief Set Onboard AP SSID prefix in ADK configuration file
+   * @param ssid Onboard AP SSID prefix
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetOnboardAPSSIDPrefix(const std::string &ssid);
+
+  /**
+   * @fn SetMlanAPSSIDPrefix
+   * @brief Set MLAN AP SSID prefix in ADK configuration file
+   * @param ssid MLAN AP SSID prefix
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPSSIDPrefix(const std::string &ssid);
+
+  /**
+   * @fn SetMlanAPACSEnable
+   * @brief Set MLAN AP ACS enable flag ADK configuration file
+   * @param enable_acs MLAN AP ACS enable flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPACSEnable(const bool enable_acs);
+
+  /**
+   * @fn SetMlanAPExcludeDFS
+   * @brief Set MLAN AP exclude DFS channels flag ADK configuration file
+   * @param exclude_dfs_channels MLAN AP exclude DFS channels flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPExcludeDFS(const bool exclude_dfs_channels);
+
+  /**
+   * @fn SetMlanAPChannelBandwidth
+   * @brief Set MLAN AP VHT channel bandwidth ADK configuration file
+   * @param channel_bandwidth MLAN AP VHT channel bandwidth flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPChannelBandwidth(const int channel_bandwidth);
 
   /**
    * @fn GetMlanState
