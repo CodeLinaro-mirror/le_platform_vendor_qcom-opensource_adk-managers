@@ -140,7 +140,7 @@ bool WifiBleOnboardingServer::StartAdvertisement() {
                                          NULL, NULL, NULL,
                                          bleServerAdvCb_);
   } catch(const std::exception &ex) {
-    ALOGE(LOGTAG"%s start Advertising exception  %s", __FUNCTION__, ex.what());
+    ADK_LOG_ERROR(LOGTAG"%s start Advertising exception  %s", __FUNCTION__, ex.what());
     return false;
   }
   return true;
