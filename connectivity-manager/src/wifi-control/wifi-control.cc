@@ -430,6 +430,11 @@ void WiFiControl::Private::ControlRXThread() {
           ADK_LOG_ERROR("Wi-Fi-Control::ControlRXThread():CONNECTIVITY_WIFI_EVENT_STA_CONNECTED could not create file: %s, error: %s",fileName.c_str(), strerror(errno));
         }
 
+        //  Set webserver WWAN access as enabled when STA is connected
+        if (!qcmap_control_->setWebserverWWANAccess(true)) {
+          ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP Set webserver WWAN access failed");
+        }
+
         // Send the connected indication to ADK-IPC bus for other ADK managers
         std::string ssid;
         GetStaConnectionSSID(&ssid);

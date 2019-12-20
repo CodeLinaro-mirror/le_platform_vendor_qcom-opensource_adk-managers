@@ -162,6 +162,13 @@ class QCMAPControl final {
     bool activateLAN();
 
     /**
+     * @brief Set webserver WWAN access
+     * @param enable enable/disable the access
+     * @returns true if the access is set successfully, else returns false
+     */
+     bool setWebserverWWANAccess(bool enable);
+
+    /**
      * @brief getWLANRadioPref
      * @returns true if getting the current WLAN radio preference is successful,
      *               else returns false
