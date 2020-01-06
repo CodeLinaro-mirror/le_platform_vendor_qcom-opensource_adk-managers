@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -220,5 +220,17 @@ void GattServerCb::onDescriptorWriteRequest(string deviceAddress,
       ADK_LOG_DEBUG(LOGTAG"%s response sent ", __FUNCTION__);
     }
   }
+}
+
+void GattServerCb::onMtuChanged(string deviceAddress, int mtu)
+{
+  ADK_LOG_INFO(LOGTAG "%s address: %s, mtu: %d ", __FUNCTION__, deviceAddress.c_str(), mtu);
+}
+
+void GattServerCb::onConnectionUpdated(string deviceAddress, int interval, int latency, int timeout, int status)
+{
+  ADK_LOG_INFO(LOGTAG "%s address: %s, interval: %d, latency: %d, timeout: %d, status: %d",
+                __FUNCTION__, deviceAddress.c_str(), interval, latency, timeout, status);
+
 }
 }  // namespace wbo

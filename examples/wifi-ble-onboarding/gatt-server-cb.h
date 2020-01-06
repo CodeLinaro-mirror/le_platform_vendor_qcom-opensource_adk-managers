@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -79,6 +79,14 @@ class GattServerCb final : public GattServerCallback {
                                   bool responseNeeded,
                                   int offset,
                                   uint8_t* value, int length);
+
+    void onMtuChanged(string deviceAddress, int mtu);
+
+    void onConnectionUpdated(string deviceAddress,
+                             int interval,
+                             int latency,
+                             int timeout,
+                             int status);
 
   private:
     GattServerCb(const GattServerCb&) = delete;
