@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -543,21 +543,21 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    *  @param value New value to set the property to
    *  @returns None
    */
-  template <typename Property>
-  void inline set_property(typename Property::ValueType& value) {
+  template <typename PropertyType>
+  void inline set_property(const typename PropertyType::ValueType& value) {
     // Do not use the convenience method "core::dbus::Property::set()", as there
     // is a bug in dbus-cpp, whereby doing so for a client/stub will immediately
     // trigger the core::Property::changed() signal internally (client side),
     // without waiting for the actual PropertiesChanged response from the
     // server (over DBus). Invoke the org.freedesktop.DBus.Properties.Set()
     // method call directly, instead.
-    if (!Property::writable) {
+    if (!PropertyType::writable) {
         throw std::runtime_error("Property is not writable");
     }
     adapter_->invoke_method_synchronously<
         core::dbus::interfaces::Properties::Set, void>(
-        Property::Interface::name(), Property::name(),
-        core::dbus::types::TypedVariant<typename Property::ValueType>(value));
+        PropertyType::Interface::name(), PropertyType::name(),
+        core::dbus::types::TypedVariant<typename PropertyType::ValueType>(value));
   }
 
   struct {
