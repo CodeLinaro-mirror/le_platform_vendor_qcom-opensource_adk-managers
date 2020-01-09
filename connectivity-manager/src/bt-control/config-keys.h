@@ -68,6 +68,8 @@ const char* kBTLinkLossReconnect = "connectivity.bt_reconnect_on_link_loss";
 const char* kBTLinkLossReconnectRetryAttempts = "connectivity.bt_num_of_reconnect_attempts";
 /** @brief Time, in milliseconds, between link loss reconnect attempts */
 const char* kBTLinkLossReconnectAttemptPeriod = "connectivity.bt_reconnect_attempt_period";
+/** @brief If the remote peer supports both source and sink, should we connect to Sink or Source*/
+const char* kBTPreferA2DPSink = "connectivity.bt.prefer_a2dp_sink";
 
 }  // namespace bt
 }  // namespace keys
