@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -441,6 +441,9 @@ void WiFiControl::Private::ControlRXThread() {
         SendConnectStatus(true, ssid);
 
         sta_connected_ = true;
+
+        // Set TSF file access
+        SetTSFModeFileAccess();
 
         //  Reset timer waiting for connection response
         ResetControlTimer();
@@ -1404,6 +1407,12 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
   //  Reset NSM timers
   ResetControlTimer();
 
+  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
+  ChangeLowLatencyMode(false);
+
+  // Restore the default bridge interface LAN configuration
+  RestoreDefaultLANConfiguration();
+
   if (wlan_radio > kWlanRadio2) {
     ADK_LOG_ERROR("Wi-Fi-Control::PerformDisable() unexpected wlan_radio: %d ", wlan_radio);
     return false;
@@ -1609,6 +1618,9 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode(const WlanRadio wlan_radi
   // STA will be configured in low latency mode after it's connected
   StaConnecting();
 
+  // Set TSF file access
+  SetTSFModeFileAccess();
+
   return true;
 }
 
@@ -1708,6 +1720,9 @@ bool WiFiControl::Private::PerformSetMlanApMode(const WlanRadio wlan_radio) {
   if (IsLowLatencyRequested()) {
     ApChangeLowLatencyMode(true, wlan_interface);
   }
+
+  // Set TSF file access
+  SetTSFModeFileAccess();
 
   return true;
 }
@@ -4300,7 +4315,7 @@ void WiFiControl::Private::StaChangeLowLatencyMode(bool enable, const std::strin
 
     // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
     if (enable) {
-      cmd += " setUnitTestCmd 0x2f 5 0 3 20 20 0x3e4b";
+      cmd += " setUnitTestCmd 0x2f 5 0 3 20 20 0x3e48";
     } else {
       cmd += " setUnitTestCmd 0x2f 5 0 0 0 0 0";
     }
@@ -4427,6 +4442,17 @@ bool WiFiControl::Private::GetCurrentApInterface(std::string &wlan_interface) {
     }
   }
   return true;
+}
+
+//  Set TSF mode file acess
+void WiFiControl::Private::SetTSFModeFileAccess() {
+  std::string cmd;
+
+  // Provide read access to the WLAN TSF file
+  cmd = "chmod a+r /sys/class/net/wlan*/tsf";
+  if (!ExecuteSystem(cmd.c_str())) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+  }
 }
 
 }  //  namespace wifi
