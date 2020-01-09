@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -32,91 +32,46 @@
  *  @brief   brief description
  *
  *  DESCRIPTION
- *    description
+ *    This code provide sdbus interface for audio-manager.
+ *    Audio-manager can call dts-imax dbus method/properties using
+ *    these wrappers.
  ***************************************************************/
 
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DTSX_IMAX_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DTSX_IMAX_H_
 
-#include <cstdint>
-#include "audio-manager.h"
 #include <systemdq/sd-bus.h>
 
-#define CONTEXT "EffectsControllerDtsxImax"
+#include <cstdint>
 
-#define DTSXIMAX_UUID "acc990e207fc4982818c038d69a2f32c"
-#define DTSXIMAX_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH "/" DTSXIMAX_UUID
-#define DTSXIMAX_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".dtsximax"
+const char kDtsXImaxUuid[] = "acc990e207fc4982818c038d69a2f32c";
+const char kDtsXImaxDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects/acc990e207fc4982818c038d69a2f32c";
+const char kDtsXImaxDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.dtsximax";
 
-#define BE_DTSXIMAX_IF_NAME "org.freedesktop.DBus.Properties"
-#define BE_DTSXIMAX_SERVICE_NAME "com.qti.loopback.stream.HDMI.config"
-#define BE_DTSXIMAX_DBUS_OBJ_PATH "/com/qti/loopback/stream/config"
-#define BE_DTSXIMAX_DBUS_IF_NAME "com.qti.loopback.stream.DTSX.config"
-
-//Database keys
-const char kdi_t1ccmode[] =
+// Database keys
+const char kDiT1CCMode[] =
     "audio.manager.di_t1ccmode";
-const char kdi_t1ccmoderange_min[] =
-    "audio.manager.di_t1ccmoderange_min";
-const char kdi_t1ccmoderange_max[] =
-    "audio.manager.di_t1ccmoderange_max";
-const char kdi_extppchannelenable[] =
+const char kDiGetInputLayout[] =
+    "audio.manager.di_getinputlayout";
+const char kDiGetT1CCState[] =
+    "audio.manager.di_gett1ccstate";
+const char kDiExtppChannelEnable[] =
     "audio.manager.di_extppchannelenable";
-const char kdi_extppchannelenablerange_min[] =
-    "audio.manager.di_extppchannelenablerange_min";
-const char kdi_extppchannelenablerange_max[] =
-    "audio.manager.di_extppchannelenablerange_max";
-const char kdi_extppbasslevel[] =
+const char kDiExtppBasslevel[] =
     "audio.manager.di_extppbasslevel";
-const char kdi_extppbasslevelrange_min[] =
-    "audio.manager.di_extppbasslevelrange_min";
-const char kdi_extppbasslevelrange_max[] =
-    "audio.manager.di_extppbasslevelrange_max";
-const char kdi_extppdynamics[] =
+const char kDiExtppDynamics[] =
     "audio.manager.di_extppdynamics";
-const char kdi_extppdynamicsrange_min[] =
-    "audio.manager.di_extppdynamicsrange_min";
-const char kdi_extppdynamicsrange_max[] =
-    "audio.manager.di_extppdynamicsrange_max";
-const char kdi_extppspeakersize[] =
+const char kDiExtppSpeakersize[] =
     "audio.manager.di_extppspeakersize";
-const char kdi_extppspeakersizerange_min[] =
-    "audio.manager.di_extppspeakersizerange_min";
-const char kdi_extppspeakersizerange_max[] =
-    "audio.manager.di_extppspeakersizerange_max";
-const char kdi_smallspeakermask[] =
+const char kDiSmallSpeakerMask[] =
     "audio.manager.di_smallspeakermask";
-const char kdi_smallspeakermaskrange_min[] =
-    "audio.manager.di_smallspeakermaskrange_min";
-const char kdi_smallspeakermaskrange_max[] =
-    "audio.manager.di_smallspeakermaskrange_max";
-
-//Dbus properties Names provided by DTSX iMAX config interface.
-const char DBUS_GetT1CCMode[] =
-    "GetT1CCMode";
-const char DBUS_SetT1CCMode[] =
-    "SetT1CCMode";
-const char DBUS_GetInputLayout[] =
-    "GetInputLayout";
-const char DBUS_GetT1CCState[] =
-    "GetT1CCState";
-const char DBUS_SetExtppChannelEnable[] =
-    "extpp_channel_enable";
-const char DBUS_SetExtppBasslevel[] =
-    "extpp_basslevel";
-const char DBUS_SetExtppDynamics[] =
-    "extpp_dynamics";
-const char DBUS_SetExtppSpeakersize[] =
-    "extpp_speakersize";
-const char DBUS_SetSmallSpeakerMask[] =
-    "small_speaker_mask";
 
 class EffectsController;
 
 class DtsXimax {
  private:
     EffectsController *effect_controller_;
-    sd_bus *bus_di_;
+    static const sd_bus_vtable dtsximax_dbus_vtable_[];
 
     struct range_double {
         double min;
@@ -128,141 +83,169 @@ class DtsXimax {
         int32_t max;
     };
 
-    range_int32 t1ccmoderange_;
-    range_int32 extppchannelenablerange_;
-    range_double extppbasslevelrange_;
-    range_double extppdynamicsrange_;
-    range_int32 extppspeakersizerange_;
-    range_int32 smallspeakermaskrange_;
+    int32_t t1_ccmode_;
+    range_int32 t1_ccmode_range_;
+    int32_t get_input_layout_;
+    int32_t get_t1_ccstate_;
+    int32_t extpp_channel_enable_;
+    range_int32 extpp_channel_enable_range_;
+    double extpp_basslevel_;
+    range_double extpp_basslevel_range_;
+    double extpp_dynamics_;
+    range_double extpp_dynamics_range_;
+    int32_t extpp_speakersize_;
+    range_int32 extpp_speakersize_range_;
+    int32_t small_speaker_mask_;
+    range_int32 small_speaker_mask_range_;
 
  public:
-    static const sd_bus_vtable dtsximax_dbus_vtable[];
-    DtsXimax(EffectsController *effect_controller);
+    explicit DtsXimax(EffectsController *effect_controller);
     int Init();
-    void SetPropertiesFromDB();
 
-    template <typename T>
-    bool SaveToDB(const char key[], T value, int &r);
-    template <typename T>
-    bool LoadFromDB(const char key[], T &value);
-    template <typename T>
-
-    bool SetProperty(const char property_name[], const char sig[], T value,
-        sd_bus_error *error, int &r);
+ private:
+    void InitPropertiesFromDB();
     void EmitChange(const char property_name[], int &r);
-    bool GetProperty(const char property_name[], sd_bus_message **m,
-        sd_bus_error *error, int &r);
-    template <typename T1, typename T2>
-    bool InRange(T1 range, T2 value, int &r);
 
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sigv[], const char sig[],
-        T &value, int &r);
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sig[], T &value, int &r);
-
-#ifdef HAVE_SYSTEMD
-    static int property_get_t1ccmode(sd_bus *bus, const char *path,
+    static int PropertyGetT1CCMode(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_t1ccmode(sd_bus *bus, const char *path,
+    static int PropertySetT1CCMode(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_t1ccmoderange(sd_bus *bus, const char *path,
+    static int PropertyGetT1CCModeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_inputlayout(sd_bus *bus, const char *path,
+    static int PropertyGetGetInputLayout(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_t1ccstate(sd_bus *bus, const char *path,
+    static int PropertyGetGetT1CCState(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppchannelenable(sd_bus *bus, const char *path,
+    static int PropertyGetExtppChannelEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_extppchannelenable(sd_bus *bus, const char *path,
+    static int PropertySetExtppChannelEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppchannelenablerange(sd_bus *bus, const char *path,
+    static int PropertyGetExtppChannelEnableRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppbasslevel(sd_bus *bus, const char *path,
+    static int PropertyGetExtppBasslevel(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_extppbasslevel(sd_bus *bus, const char *path,
+    static int PropertySetExtppBasslevel(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppbasslevelrange(sd_bus *bus, const char *path,
+    static int PropertyGetExtppBasslevelRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppdynamics(sd_bus *bus, const char *path,
+    static int PropertyGetExtppDynamics(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_extppdynamics(sd_bus *bus, const char *path,
+    static int PropertySetExtppDynamics(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppdynamicsrange(sd_bus *bus, const char *path,
+    static int PropertyGetExtppDynamicsRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppspeakersize(sd_bus *bus, const char *path,
+    static int PropertyGetExtppSpeakersize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_extppspeakersize(sd_bus *bus, const char *path,
+    static int PropertySetExtppSpeakersize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_extppspeakersizerange(sd_bus *bus, const char *path,
+    static int PropertyGetExtppSpeakersizeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_smallspeakermask(sd_bus *bus, const char *path,
+    static int PropertyGetSmallSpeakerMask(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_smallspeakermask(sd_bus *bus, const char *path,
+    static int PropertySetSmallSpeakerMask(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_get_smallspeakermaskrange(sd_bus *bus, const char *path,
+    static int PropertyGetSmallSpeakerMaskRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-#endif
 };
 
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DTSX_IMAX_H_

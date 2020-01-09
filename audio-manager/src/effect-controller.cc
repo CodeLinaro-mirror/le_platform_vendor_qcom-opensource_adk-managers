@@ -27,6 +27,7 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 #include "effect-controller.h"
+
 #include <fstream>
 #include <iostream>
 #include <mutex>
@@ -34,7 +35,6 @@
 #include <utility>
 
 #define UUID_NODE_ARRAY_SIZE 6
-using namespace std::placeholders;
 std::mutex pa1;
 
 /** desc_uuid_to_string helper function to convert uuid into string
@@ -53,7 +53,19 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-    virtualx_sink_ = 3;
+}
+
+void EffectsController::EmitPropertyChange(const std::string &property_name, int &r) {
+    if (dbus_conn_) {
+        r = sd_bus_emit_properties_changed(dbus_conn_,
+            kEffectsDbusObjPath,
+            kEffectsDbusIface, property_name.c_str(),
+            NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR("EffectsController::%s, Failed to emit for property %s, error %d - %s",
+                __func__, property_name, r, strerror(-r));
+        }
+    }
 }
 
 /** AddListeners and AddSender are empty functions
@@ -68,32 +80,13 @@ void EffectsController::AddListeners() {
         equalizer_->AddListeners();
     if (presetreverb_)
         presetreverb_->AddListeners();
-    if (dap_)
-        dap_->AddListeners();
     return;
 }
 
-void EffectsController::EmitPropertyChange(const std::string &property_name, int &r) {
-    if (dbus_conn_) {
-        r = sd_bus_emit_properties_changed(dbus_conn_,
-            kEffectsDbusObjPath,
-            kEffectsDbusIface, property_name.c_str(),
-            NULL);
-        if (r < 0) {
-            ADK_LOG_ERROR("EffectsController::%s, Failed to emit for property %s, error %d - %s ",
-             __func__, property_name, r, strerror(-r));
-        }
-    }
-}
-
-#ifdef HAVE_SYSTEMD
 sd_bus *EffectsController::GetDbusConn() {
     return dbus_conn_;
 }
 
-std::string EffectsController::get_virtualx_sink() {
-    return std::to_string(virtualx_sink_);
-}
 uint32_t EffectsController::GetSinkId() {
     return sink_.index;
 }
@@ -101,9 +94,8 @@ uint32_t EffectsController::GetSinkId() {
 adk::audiomanager::IAudioManager &EffectsController::GetAudioManger() {
     return audio_manager_;
 }
-/** method_listeffects will store effects in a{ss} container and
-append it to reply*/
-int EffectsController::ListEffects() {
+
+std::unordered_map<std::string, std::string> EffectsController::ListPAEffects() {
     uint32_t num_effects = 0;
     int r = -1;
     std::string effect_uuid;
@@ -111,101 +103,18 @@ int EffectsController::ListEffects() {
     pa1.lock();
     r = pa_qti_module_get_supported_effects(&num_effects, desc);
     pa1.unlock();
+    std::unordered_map<std::string, std::string> effect_list;
     if (r < 0) {
         ADK_LOG_ERROR("line %d %s:", __LINE__, __func__);
         ADK_LOG_ERROR(" pa_qti_module_get_supported_effects failed %d\n", r);
-        return r;
+        return effect_list;
     }
     for (int i = 0; i < num_effects; i++) {
         effect_uuid = desc_uuid_to_string(desc, i);
-        effect_list_.insert(
-            std::pair<std::string, std::string>(effect_uuid, desc[i].name));
+        effect_list.emplace(effect_uuid, std::string(desc[i].name));
     }
-    return r;
+    return effect_list;
 }
-
-int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
-    sd_bus_error *error) {
-    EffectsController *ec = static_cast<EffectsController *>(userdata);
-    int r = 0;
-    sd_bus_message *reply = NULL;
-    r = sd_bus_message_new_method_return(m, &reply);
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to create new bus message r = %d\n", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-    r = sd_bus_message_open_container(reply, 'a', "{ss}");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to open container r = %d\n", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-    for (auto itr = ec->effect_list_.begin(); itr != ec->effect_list_.end();
-         ++itr) {
-        if (itr->first == BASSBOOST_UUID || itr->first == EQUALIZER_UUID || itr->first == PRESETREVERB_UUID || itr->first == TRUMPET_UUID) {
-            r = sd_bus_message_append(reply, "{ss}", itr->first.c_str(),
-                itr->second.c_str());
-        }
-        if (r < 0) {
-            ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-            return sd_bus_send(NULL, reply, NULL);
-        }
-    }
-    // adding DAP effect in list
-    r = sd_bus_message_append(reply, "{ss}", DAP_UUID, "DAP");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-
-    // adding virtualx effect in list
-    r = sd_bus_message_append(reply, "{ss}",
-        VIRTUALX_MCDYNAMICS_UUID, "Virtualx MCDynamics");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-
-    r = sd_bus_message_append(reply, "{ss}",
-        VIRTUALX_SOUNDX_UUID, "Virtualx Soundx");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-
-    // adding melod to list
-    r = sd_bus_message_append(reply, "{ss}",
-        kMeloDUuid, "meloD");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to append message r = %d\n ", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-
-    // adding dtsximax to list
-    r = sd_bus_message_append(reply, "{ss}",
-        DTSXIMAX_UUID, "DTSX iMAX");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s, failed to append message, error %d - %s ",
-            __LINE__, __func__, r, strerror(-r));
-        return sd_bus_send(NULL, reply, NULL);
-    }
-
-    r = sd_bus_message_close_container(reply);
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("failed to close container r = %d\n ", r);
-        return sd_bus_send(NULL, reply, NULL);
-    }
-    return sd_bus_send(NULL, reply, NULL);
-}
-
-#endif
 
 // Init is called from Audio Manager
 void EffectsController::Init() {
@@ -225,79 +134,170 @@ void EffectsController::Init() {
         return;
     }
     ADK_LOG_DEBUG("%s: pa_qti_effect_init success %d \n ", __func__, r);
-    r = ListEffects();
-    if (r < 0)
-        return;
-#ifdef HAVE_SYSTEMD
 
     dbus_conn_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS));
     session_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SESSION_BUS));
 
     static const sd_bus_vtable effects_dbus_vtable[] = {
         SD_BUS_VTABLE_START(0),
+        SD_BUS_PROPERTY("SupportedEffects", "a{s(sb)}",
+            EffectsController::PropertyGetSupportedEffects, 0,
+            SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_METHOD("EnableEffect", "s", NULL,
+            EffectsController::MethodEnableEffect, 0),
+        SD_BUS_METHOD("DisableEffect", "s", NULL,
+            EffectsController::MethodDisableEffect, 0),
         SD_BUS_METHOD("ListEffects", NULL, "a{ss}",
-            EffectsController::method_listeffects, 0),
+            EffectsController::MethodListEffects, 0),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
         int r = sd_bus_add_object_vtable(dbus_conn_, NULL,
             kEffectsDbusObjPath,  // object path
-            kEffectsDbusIface,   // interface name
+            kEffectsDbusIface,    // interface name
             effects_dbus_vtable, this);
 
         if (r < 0) {
             ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("Effects VTable creation failed\n");
+            ADK_LOG_ERROR("Effects VTable creation failed: %d %s\n", r, strerror(-r));
             return;
         }
         ADK_LOG_DEBUG("Effects VTable creation success \n");
+        InitSupportedEffects();
+        r = sd_bus_emit_object_added(dbus_conn_, kEffectsDbusObjPath);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Object added emission failed\n ");
+        }
     }
-    for (auto itr = effect_list_.begin(); itr != effect_list_.end(); ++itr) {
-        if (itr->first == TRUMPET_UUID) {
-            ADK_LOG_DEBUG("Tumpet Effect Supported \n");
+
+    ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
+}
+
+void EffectsController::InitSupportedEffects() {
+    // Init the supported effects structure based on supported pa_qti_effects
+    std::unordered_map<std::string, std::string> pa_effects = ListPAEffects();
+    for (auto &pa_effect : pa_effects) {
+        if (std::string(kTrumpetUuid) == pa_effect.first) {
             trumpet_ = std::make_shared<Trumpet>(this);
             trumpet_->Init();
-        }
-        if (itr->first == BASSBOOST_UUID) {
-            ADK_LOG_DEBUG("BassBoost Effect Supported \n");
+
+            EffectInfo trumpet_info;
+            trumpet_info.name = pa_effect.second;
+            trumpet_info.db_key = std::string(kTpEnabled);
+            trumpet_info.update_effect_status = [this](bool status) {
+                int result = trumpet_->SetEnable(static_cast<int32_t>(status));
+                if (result < 0) {
+                    return false;
+                }
+                return true;
+            };
+
+            bool status = false;
+            LoadFromDB(trumpet_info.db_key.c_str(), status);
+            supported_effects_.emplace(std::string(kTrumpetUuid), std::make_tuple(trumpet_info, status));
+            trumpet_info.update_effect_status(status);
+        } else if (std::string(kBassboostUuid) == pa_effect.first) {
             bassboost_ = std::make_shared<Bassboost>(this);
             bassboost_->Init();
-        }
-        if (itr->first == EQUALIZER_UUID) {
-            ADK_LOG_DEBUG("Equalizer Effect Supported \n");
+
+            EffectInfo bb_info;
+            bb_info.name = pa_effect.second;
+            bb_info.db_key = std::string(kTpEnabled);
+            bb_info.update_effect_status = [this](bool status) {
+                if (status) {
+                    return bassboost_->Enable();
+                }
+                return bassboost_->Disable();
+            };
+
+            bool status = false;
+            LoadFromDB(bb_info.db_key.c_str(), status);
+            supported_effects_.emplace(std::string(kBassboostUuid), std::make_tuple(bb_info, status));
+            bb_info.update_effect_status(status);
+        } else if (std::string(kEqualizerUuid) == pa_effect.first) {
             equalizer_ = std::make_shared<Equalizer>(this);
             equalizer_->Init();
-        }
-        if (itr->first == PRESETREVERB_UUID) {
-            ADK_LOG_DEBUG("PresetReverb Effect Supported \n ");
+
+            EffectInfo eq_info;
+            eq_info.name = pa_effect.second;
+            eq_info.db_key = std::string(kEqEnabled);
+            eq_info.update_effect_status = [this](bool status) {
+                if (status) {
+                    return equalizer_->Enable();
+                }
+                return equalizer_->Disable();
+            };
+
+            bool status = false;
+            LoadFromDB(eq_info.db_key.c_str(), status);
+            supported_effects_.emplace(std::string(kEqualizerUuid), std::make_tuple(eq_info, status));
+            eq_info.update_effect_status(status);
+        } else if (std::string(kPresetReverbUuid) == pa_effect.first) {
             presetreverb_ = std::make_shared<PresetReverb>(this);
             presetreverb_->Init();
+
+            EffectInfo pr_info;
+            pr_info.name = pa_effect.second;
+            pr_info.db_key = std::string(kPrEnabled);
+            pr_info.update_effect_status = [this](bool status) {
+                if (status) {
+                    return presetreverb_->Enable();
+                }
+                return presetreverb_->Disable();
+            };
+
+            bool status = false;
+            LoadFromDB(pr_info.db_key.c_str(), status);
+            supported_effects_.emplace(std::string(kPresetReverbUuid), std::make_tuple(pr_info, status));
+            pr_info.update_effect_status(status);
         }
     }
+    {
+        dap_ = std::make_shared<Dap>(this);
+        dap_->Init();
 
-    ADK_LOG_DEBUG("Dap Effect Supported\n ");
-    dap_ = std::make_shared<Dap>(this);
-    dap_->Init();
+        bool status = false;
+        EffectInfo dap_info = {"Dap", kDpEnabled, nullptr};
+        LoadFromDB(dap_info.db_key.c_str(), status);
+        supported_effects_.emplace(kDapUuid, std::make_tuple(dap_info, status));
+    }
+    {
+        virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
+        virtualx_soundx_->Init();
 
-    ADK_LOG_DEBUG("VirtualXSoundX \n ");
-    virtualx_soundx_ = std::make_shared<VirtualXSoundX>(this);
-    // virtualx_soundx_->Init();
-    // moving this call after virtualx_sink_ is updated
+        bool status = false;
+        EffectInfo soundx_info = {"VirtualX SoundX", kVsEnabled, nullptr};
+        LoadFromDB(soundx_info.db_key.c_str(), status);
+        supported_effects_.emplace(kVirtualXSoundXUuid, std::make_tuple(soundx_info, status));
+    }
+    {
+        virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
+        virtualx_mcdynamics_->Init();
 
-    ADK_LOG_DEBUG("VirtualXMcdynamics \n ");
-    virtualx_mcdynamics_ = std::make_shared<VirtualXMCDynamics>(this);
-    // virtualx_mcdynamics_->Init();
-    // moving this call after virtualx_sink_ is updated
+        bool status = false;
+        EffectInfo mcdyn_info = {"VirtualX MCDynamics", kVmEnabled, nullptr};
+        LoadFromDB(mcdyn_info.db_key.c_str(), status);
+        supported_effects_.emplace(kVirtualXMCDynamicsUuid, std::make_tuple(mcdyn_info, status));
+    }
+    {
+        dtsximax_ = std::make_shared<DtsXimax>(this);
+        dtsximax_->Init();
 
-    ADK_LOG_DEBUG("meloD \n ");
-    meloD_ = std::make_shared<MeloD>(this);
-    meloD_->Init();
+        bool status = false;
+        EffectInfo dtsx_imax_info = {"Dtsx iMAX", kDiEnabled, nullptr};
+        LoadFromDB(dtsx_imax_info.db_key.c_str(), status);
+        supported_effects_.emplace(kDtsXImaxUuid, std::make_tuple(dtsx_imax_info, status));
+    }
+    {
+        meloD_ = std::make_shared<MeloD>(this);
+        meloD_->Init();
 
-    ADK_LOG_DEBUG("DtsXimax \n ");
-    dtsximax_ = std::make_shared<DtsXimax>(this);
-    dtsximax_->Init();
-#endif
-    ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
+        bool status = false;
+        EffectInfo melod_info = {"MeloD", kMdEnabled, nullptr};
+        LoadFromDB(melod_info.db_key.c_str(), status);
+        supported_effects_.emplace(kMeloDUuid, std::make_tuple(melod_info, status));
+    }
 }
 
 bool EffectsController::PAInit() {
@@ -380,18 +380,6 @@ void EffectsController::get_sink_info_callback(pa_context *c,
         ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
             __func__, ec->sink_.index, ec->sink_.name);
     }
-
-    if (strcmp(i->name, virtualx_sink_name) == 0) {
-        ec->virtualx_sink_ = i->index;
-        if (ec->soundx_init_ == false) {
-            ec->virtualx_soundx_->Init();
-            ec->soundx_init_ = true;
-        }
-        if (ec->mcdynamic_init_ == false) {
-            ec->virtualx_mcdynamics_->Init();
-            ec->mcdynamic_init_ = true;
-        }
-    }
 }
 
 int EffectsController::PARun() {
@@ -421,4 +409,150 @@ void EffectsController::Deinit() {
 
     if (session_bus_mtx_)
         session_bus_mtx_ = NULL;
+}
+
+int EffectsController::PropertyGetSupportedEffects(
+    sd_bus *bus,
+    const char *path,
+    const char *interface,
+    const char *property,
+    sd_bus_message *reply,
+    void *userdata,
+    sd_bus_error *error) {
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+    int r = 0;
+    r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{s(sb)}");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to open container r = %d\n", r);
+        return r;
+    }
+
+    for (auto &effect : ec->supported_effects_) {
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "s(sb)");
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+            ADK_LOG_ERROR("failed to open dict container r = %d\n", r);
+            break;
+        }
+
+        sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, effect.first.c_str());
+
+        bool status;
+        EffectInfo info;
+        std::tie(info, status) = effect.second;
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "sb");
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+            ADK_LOG_ERROR("failed to open struct container r = %d\n", r);
+            // close dict container
+            sd_bus_message_close_container(reply);
+            break;
+        }
+        sd_bus_message_append(reply, "sb", info.name.c_str(), static_cast<uint32_t>(status));
+        // close struct container
+        sd_bus_message_close_container(reply);
+        // close dict container
+        sd_bus_message_close_container(reply);
+    }
+    // close array container
+    sd_bus_message_close_container(reply);
+    return r;
+}
+
+// Legacy dbus method
+int EffectsController::MethodListEffects(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+    int r = 0;
+    sd_bus_message *reply = NULL;
+    r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to create new bus message r = %d\n", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
+    r = sd_bus_message_open_container(reply, 'a', "{ss}");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to open container r = %d\n", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
+    for (auto &effect : ec->supported_effects_) {
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "ss");
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+            ADK_LOG_ERROR("failed to open dict container r = %d\n", r);
+            break;
+        }
+
+        bool status;
+        EffectInfo info;
+        std::tie(info, status) = effect.second;
+        sd_bus_message_append(reply, "ss", info.name.c_str(), effect.first.c_str());
+        // close dict container
+        sd_bus_message_close_container(reply);
+    }
+
+    // close array container
+    r = sd_bus_message_close_container(reply);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to close container r = %d\n ", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
+    return sd_bus_send(NULL, reply, NULL);
+}
+
+int EffectsController::MethodEnableEffect(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+    int r = 0;
+    char *uuid;
+    r = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &uuid);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to read message r = %d\n", r);
+        return r;
+    }
+
+    if (ec->UpdateEffectStatus(std::string(uuid), true)) {
+        ec->EmitPropertyChange("SupportedEffects", r);
+    }
+    return r;
+}
+
+int EffectsController::MethodDisableEffect(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+    int r = 0;
+    char *uuid;
+    r = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &uuid);
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController :: %s ", __LINE__, __func__);
+        ADK_LOG_ERROR("failed to read message r = %d\n", r);
+        return r;
+    }
+
+    if (ec->UpdateEffectStatus(std::string(uuid), false)) {
+        ec->EmitPropertyChange("SupportedEffects", r);
+    }
+    return r;
+}
+
+bool EffectsController::UpdateEffectStatus(const std::string &uuid, bool status) {
+    if (supported_effects_.find(uuid) == supported_effects_.end()) {
+        return false;
+    }
+    EffectInfo info;
+    bool current_status;
+    std::tie(info, current_status) = supported_effects_[uuid];
+    if (info.update_effect_status) {
+        if (info.update_effect_status(status)) {
+            SaveToDB(info.db_key.c_str(), status);
+            supported_effects_[uuid] = std::make_tuple(info, status);
+            return true;
+        }
+        return false;
+    }
+    SaveToDB(info.db_key.c_str(), status);
+    supported_effects_[uuid] = std::make_tuple(info, status);
+    return true;
 }

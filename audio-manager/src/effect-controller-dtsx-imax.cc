@@ -26,172 +26,108 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*************************************************************
+ *  @file    effect-controller-dts-imax.cc
+ *  @brief   brief description
+ *
+ *  DESCRIPTION
+ *    This code provide sdbus interface for audio-manager.
+ *    Audio-manager can call dts-imax dbus method/properties using
+ *    these wrappers.
+ ***************************************************************/
 
 #include <iostream>
 #include <mutex>
 #include <tuple>
+
 #include "adk/log.h"
 #include "effect-controller.h"
-using namespace std::placeholders;
 
-const sd_bus_vtable DtsXimax::dtsximax_dbus_vtable[] = {
+const sd_bus_vtable DtsXimax::dtsximax_dbus_vtable_[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_WRITABLE_PROPERTY("T1CCMode", "i",
-        DtsXimax::property_get_t1ccmode,
-        DtsXimax::property_set_t1ccmode, 0,
+        DtsXimax::PropertyGetT1CCMode,
+        DtsXimax::PropertySetT1CCMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("T1CCModeRange", "a{sv}",
-        DtsXimax::property_get_t1ccmoderange, 0,
+        DtsXimax::PropertyGetT1CCModeRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_PROPERTY("GetInputLayout", "i",
-        DtsXimax::property_get_inputlayout, 0,
+        DtsXimax::PropertyGetGetInputLayout, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_PROPERTY("GetT1CCState", "i",
-        DtsXimax::property_get_t1ccstate, 0,
+        DtsXimax::PropertyGetGetT1CCState, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("ExtppChannelEnable", "i",
-        DtsXimax::property_get_extppchannelenable,
-        DtsXimax::property_set_extppchannelenable, 0,
+        DtsXimax::PropertyGetExtppChannelEnable,
+        DtsXimax::PropertySetExtppChannelEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ExtppChannelEnableRange", "a{sv}",
-        DtsXimax::property_get_extppchannelenablerange, 0,
+        DtsXimax::PropertyGetExtppChannelEnableRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("ExtppBasslevel", "d",
-        DtsXimax::property_get_extppbasslevel,
-        DtsXimax::property_set_extppbasslevel, 0,
+        DtsXimax::PropertyGetExtppBasslevel,
+        DtsXimax::PropertySetExtppBasslevel, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ExtppBasslevelRange", "a{sv}",
-        DtsXimax::property_get_extppbasslevelrange, 0,
+        DtsXimax::PropertyGetExtppBasslevelRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("ExtppDynamics", "d",
-        DtsXimax::property_get_extppdynamics,
-        DtsXimax::property_set_extppdynamics, 0,
+        DtsXimax::PropertyGetExtppDynamics,
+        DtsXimax::PropertySetExtppDynamics, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ExtppDynamicsRange", "a{sv}",
-        DtsXimax::property_get_extppdynamicsrange, 0,
+        DtsXimax::PropertyGetExtppDynamicsRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("ExtppSpeakersize", "i",
-        DtsXimax::property_get_extppspeakersize,
-        DtsXimax::property_set_extppspeakersize, 0,
+        DtsXimax::PropertyGetExtppSpeakersize,
+        DtsXimax::PropertySetExtppSpeakersize, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ExtppSpeakersizeRange", "a{sv}",
-        DtsXimax::property_get_extppspeakersizerange, 0,
+        DtsXimax::PropertyGetExtppSpeakersizeRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("SmallSpeakerMask", "i",
-        DtsXimax::property_get_smallspeakermask,
-        DtsXimax::property_set_smallspeakermask, 0,
+        DtsXimax::PropertyGetSmallSpeakerMask,
+        DtsXimax::PropertySetSmallSpeakerMask, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("SmallSpeakerMaskRange", "a{sv}",
-        DtsXimax::property_get_smallspeakermaskrange, 0,
+        DtsXimax::PropertyGetSmallSpeakerMaskRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_VTABLE_END};
 
-//DtsXimax constructor
+// DtsXimax constructor
 DtsXimax::DtsXimax(EffectsController *effect_controller)
     : effect_controller_{effect_controller} {
     ADK_LOG_DEBUG("constructor :  %s", __func__);
-}
 
-template <typename T1, typename T2>
-bool DtsXimax::InRange(T1 range, T2 value, int &r) {
-    if (value < range.min || range.max < value) {
-        ADK_LOG_ERROR("DtsXimax::%s, value - %lu is not in range, range of accepted values"
-           " is [%lu, %lu] ", __func__, value, range.min, range.max);
-        r = -1;
-        return false;
-    }
-    r = 0;
-    return true;
-}
-
-template <typename T>
-bool DtsXimax::SaveToDB(const char key[], T value, int &r) {
-    if (effect_controller_->GetAudioManger().Save(key, value)) {
-        ADK_LOG_INFO("key %s saved to database ", key);
-        r = 0;
-        return true;
-    } else {
-        ADK_LOG_ERROR("key %s failed to save to database ", key);
-        r = -1;
-        return false;
-    }
-}
-
-template <typename T>
-bool DtsXimax::LoadFromDB(const char key[], T &value) {
-    if (effect_controller_->GetAudioManger().Load(key, &value)) {
-        ADK_LOG_INFO("key %s read from database ", key);
-        return true;
-    }
-    ADK_LOG_ERROR("key %s failed to read from database", key);
-    return false;
-}
-
-template <typename T>
-bool DtsXimax::ReadMsg(sd_bus_message *m, const char sig[], T &value, int &r) {
-    r = sd_bus_message_read(m, sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "DtsXimax :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool DtsXimax::ReadMsg(sd_bus_message *m, const char sigv[], const char sig[],
-    T &value, int &r) {
-    r = sd_bus_message_read(m, sigv, sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "DtsXimax :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool DtsXimax::SetProperty(const char property_name[], const char sig[], T value,
-    sd_bus_error *error, int &r) {
-    ADK_LOG_INFO("DtsXimax :: %s called for %s ", __func__, property_name);
-    r = sd_bus_call_method(bus_di_, BE_DTSXIMAX_SERVICE_NAME, BE_DTSXIMAX_DBUS_OBJ_PATH,
-        BE_DTSXIMAX_IF_NAME, "Set", error, nullptr, "ssv",
-        BE_DTSXIMAX_DBUS_IF_NAME,
-        property_name, sig, value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "DtsXimax :: %s sd_bus_call_method for property - %s failed error %d - %s\n",
-            __func__, property_name, r, strerror(-r));
-        if (error != NULL) {
-            ADK_LOG_ERROR("error.message = %s", error->message);
-        }
-        return false;
-    }
-    return true;
-}
-
-bool DtsXimax::GetProperty(const char property_name[], sd_bus_message **m,
-    sd_bus_error *error, int &r) {
-    ADK_LOG_INFO("DtsXimax :: %s called for %s ", __func__, property_name);
-    r = sd_bus_call_method(bus_di_, BE_DTSXIMAX_SERVICE_NAME, BE_DTSXIMAX_DBUS_OBJ_PATH,
-        BE_DTSXIMAX_IF_NAME, "Get", error, m, "ss",
-        BE_DTSXIMAX_DBUS_IF_NAME, property_name);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "DtsXimax :: %s sd_bus_call_method for property - %s failed error %d - %s\n",
-            __func__, property_name, r, strerror(-r));
-        return false;
-    }
-    return true;
+    // Set default values for all dbus properties
+    t1_ccmode_ = 0;
+    t1_ccmode_range_.min = 0;
+    t1_ccmode_range_.max = 10;
+    get_input_layout_ = 0;
+    get_t1_ccstate_ = 0;
+    extpp_channel_enable_ = 0;
+    extpp_channel_enable_range_.min = 0;
+    extpp_channel_enable_range_.max = 10;
+    extpp_basslevel_ = 0;
+    extpp_basslevel_range_.min = 0;
+    extpp_basslevel_range_.max = 10;
+    extpp_dynamics_ = 0;
+    extpp_dynamics_range_.min = 0;
+    extpp_dynamics_range_.max = 10;
+    extpp_speakersize_ = 0;
+    extpp_speakersize_range_.min = 0;
+    extpp_speakersize_range_.max = 10;
+    small_speaker_mask_ = 0;
+    small_speaker_mask_range_.min = 0;
+    small_speaker_mask_range_.max = 10;
 }
 
 void DtsXimax::EmitChange(const char property_name[], int &r) {
     if (effect_controller_->GetDbusConn()) {
         r = sd_bus_emit_properties_changed(effect_controller_->GetDbusConn(),
-            DTSXIMAX_DBUS_OBJ_PATH,
-            DTSXIMAX_DBUS_IF_NAME, property_name,
+            kDtsXImaxDbusObjPath,
+            kDtsXImaxDbusIfName, property_name,
             NULL);
         if (r < 0)
             ADK_LOG_ERROR("DtsXimax::%s, failed for property - %s, erorr %d - %s",
@@ -203,17 +139,12 @@ int DtsXimax::Init() {
     ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
     // registering vtable with bus
     int r = 0;
-    r = sd_bus_open_user(&bus_di_);
-    if (r < 0) {
-        ADK_LOG_ERROR("Failed to connect to system bus: %s\n", strerror(-r));
-        return r;
-    }
 
     if (effect_controller_->GetDbusConn()) {
         r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-            DTSXIMAX_DBUS_OBJ_PATH,  // object path
-            DTSXIMAX_DBUS_IF_NAME,   // interface name
-            dtsximax_dbus_vtable, this);
+            kDtsXImaxDbusObjPath,  // object path
+            kDtsXImaxDbusIfName,   // interface name
+            dtsximax_dbus_vtable_, this);
 
         if (r < 0) {
             ADK_LOG_ERROR("Line %d DtsXimax::%s, VTable creation failed, error %d - %s",
@@ -221,404 +152,347 @@ int DtsXimax::Init() {
             return r;
         }
         ADK_LOG_DEBUG("DtsXimax::%s VTable creation success \n", __func__);
-        SetPropertiesFromDB();
-        sd_bus_emit_object_added(effect_controller_->GetDbusConn(), DTSXIMAX_DBUS_OBJ_PATH);
-    } else {
-        ADK_LOG_ERROR("No effect controller dbus connection");
-        sd_bus_unref(bus_di_);
-        return -1;
+        InitPropertiesFromDB();
+        r = sd_bus_emit_object_added(effect_controller_->GetDbusConn(), kDtsXImaxDbusObjPath);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d DtsXimax::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Object added emission failed \n");
+        }
     }
-
     return r;
 }
 
-void DtsXimax::SetPropertiesFromDB() {
+void DtsXimax::InitPropertiesFromDB() {
     int value_int;
     double value_double;
     int r;
 
-    if (LoadFromDB(kdi_t1ccmoderange_min, value_int)) {
-        t1ccmoderange_.min = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_t1ccmoderange_max, value_int)) {
-        t1ccmoderange_.max = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_extppchannelenablerange_min, value_int)) {
-        extppchannelenablerange_.min = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_extppchannelenablerange_max, value_int)) {
-        extppchannelenablerange_.max = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_extppbasslevelrange_min, value_double)) {
-        extppbasslevelrange_.min = value_double;
-    }
-
-    if (LoadFromDB(kdi_extppbasslevelrange_max, value_double)) {
-        extppbasslevelrange_.max = value_double;
-    }
-
-    if (LoadFromDB(kdi_extppdynamicsrange_min, value_double)) {
-        extppdynamicsrange_.min = value_double;
-    }
-
-    if (LoadFromDB(kdi_extppdynamicsrange_max, value_double)) {
-        extppdynamicsrange_.max = value_double;
-    }
-
-    if (LoadFromDB(kdi_extppspeakersizerange_min, value_int)) {
-        extppspeakersizerange_.min = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_extppspeakersizerange_max, value_int)) {
-        extppspeakersizerange_.max = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_smallspeakermaskrange_min, value_int)) {
-        smallspeakermaskrange_.min = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_smallspeakermaskrange_max, value_int)) {
-        smallspeakermaskrange_.max = static_cast<int32_t>(value_int);
-    }
-
-    if (LoadFromDB(kdi_t1ccmode, value_int)) {
-        if (InRange(t1ccmoderange_, static_cast<int32_t>(value_int), r)){
-            SetProperty(DBUS_SetT1CCMode, "i", static_cast<int32_t>(value_int),
-                nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiT1CCMode, value_int)) {
+        if (effect_controller_->InRange(t1_ccmode_range_, value_int) == 0) {
+            t1_ccmode_ = static_cast<int32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kdi_extppchannelenable, value_int)) {
-        if (InRange(extppchannelenablerange_, static_cast<int32_t>(value_int), r)){
-            SetProperty(DBUS_SetExtppChannelEnable, "i", static_cast<int32_t>(value_int),
-                nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiGetInputLayout, value_int)) {
+        get_input_layout_ = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kDiGetT1CCState, value_int)) {
+        get_t1_ccstate_ = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kDiExtppChannelEnable, value_int)) {
+        if (effect_controller_->InRange(extpp_channel_enable_range_, value_int) == 0) {
+            extpp_channel_enable_ = static_cast<int32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kdi_extppbasslevel, value_double)) {
-        if (InRange(extppbasslevelrange_, value_double, r)){
-            SetProperty(DBUS_SetExtppBasslevel, "d", value_double, nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiExtppBasslevel, value_double)) {
+        if (effect_controller_->InRange(extpp_basslevel_range_, value_double) == 0) {
+            extpp_basslevel_ = value_double;
         }
     }
-
-    if (LoadFromDB(kdi_extppdynamics, value_double)) {
-        if (InRange(extppdynamicsrange_, value_double, r)){
-            SetProperty(DBUS_SetExtppDynamics, "d", value_double, nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiExtppDynamics, value_double)) {
+        if (effect_controller_->InRange(extpp_dynamics_range_, value_double) == 0) {
+            extpp_dynamics_ = value_double;
         }
     }
-
-    if (LoadFromDB(kdi_extppspeakersize, value_int)) {
-        if (InRange(extppspeakersizerange_, static_cast<int32_t>(value_int), r)){
-            SetProperty(DBUS_SetExtppSpeakersize, "i", static_cast<int32_t>(value_int),
-                nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiExtppSpeakersize, value_int)) {
+        if (effect_controller_->InRange(extpp_speakersize_range_, value_int) == 0) {
+            extpp_speakersize_ = static_cast<int32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kdi_smallspeakermask, value_int)) {
-        if (InRange(smallspeakermaskrange_, static_cast<int32_t>(value_int), r)){
-            SetProperty(DBUS_SetSmallSpeakerMask, "i", static_cast<int32_t>(value_int),
-                nullptr, r);
+    if (effect_controller_->LoadFromDB(kDiSmallSpeakerMask, value_int)) {
+        if (effect_controller_->InRange(small_speaker_mask_range_, value_int) == 0) {
+            small_speaker_mask_ = static_cast<int32_t>(value_int);
         }
     }
 }
 
-int DtsXimax::property_get_t1ccmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertyGetT1CCMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int r;
-    sd_bus_message *m = nullptr;
-    if (di->GetProperty(DBUS_GetT1CCMode, &m, error, r)) {
-        int32_t t1ccmode;
-        if (di->ReadMsg(m, "v", "i", t1ccmode, r)) {
-            if (di->SaveToDB(kdi_t1ccmode, t1ccmode, r)) {
-                r = sd_bus_message_append(reply, "i", t1ccmode);
-            }
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
+
+    return sd_bus_message_append(reply, "i", di->t1_ccmode_);
 }
 
-int DtsXimax::property_set_t1ccmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertySetT1CCMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t t1ccmode;
-    int r;
-    if (di->ReadMsg(reply, "i", t1ccmode, r)) {
-        if (di->InRange(di->t1ccmoderange_, t1ccmode, r)){
-            if (di->SetProperty(DBUS_SetT1CCMode, "i", t1ccmode, error, r)) {
-                di->EmitChange("T1CCMode", r);
-            }
-        }
+
+    int32_t t1_ccmode;
+    int r = 0;
+    r = sd_bus_message_read(reply, "i", &t1_ccmode);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->t1_ccmode_range_, t1_ccmode) == 0) {
+        di->effect_controller_->SaveToDB(kDiT1CCMode, static_cast<int>(t1_ccmode));
+        di->t1_ccmode_ = t1_ccmode;
+        di->EmitChange("T1CCMode", r);
     }
     return r;
 }
-
-int DtsXimax::property_get_t1ccmoderange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertyGetT1CCModeRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int r = sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "i", di->t1ccmoderange_.min,
-        "Max", "i", di->t1ccmoderange_.max);
-    return r;
-}
 
-int DtsXimax::property_get_inputlayout(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int r;
-    sd_bus_message *m = nullptr;
-    if (di->GetProperty(DBUS_GetInputLayout, &m, error, r)) {
-        int32_t getinputlayout;
-        if (di->ReadMsg(m, "v", "i", getinputlayout, r)) {
-            r = sd_bus_message_append(reply, "i", getinputlayout);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int DtsXimax::property_get_t1ccstate(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int r;
-    sd_bus_message *m = nullptr;
-    if (di->GetProperty(DBUS_GetT1CCState, &m, error, r)) {
-        int32_t gett1ccstate;
-        if (di->ReadMsg(m, "v", "i", gett1ccstate, r)) {
-            r = sd_bus_message_append(reply, "i", gett1ccstate);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int DtsXimax::property_get_extppchannelenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t extppchannelenable;
-    di->LoadFromDB(kdi_extppchannelenable, extppchannelenable);
-    return sd_bus_message_append(reply, "i", extppchannelenable);
-}
-
-int DtsXimax::property_set_extppchannelenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t extppchannelenable;
-    int r;
-    if (di->ReadMsg(reply, "i", extppchannelenable, r)) {
-        if (di->InRange(di->extppchannelenablerange_, extppchannelenable, r)){
-            if (di->SetProperty(DBUS_SetExtppChannelEnable, "i", extppchannelenable,
-                error, r)) {
-                if (di->SaveToDB(kdi_extppchannelenable, extppchannelenable, r)) {
-                    di->EmitChange("ExtppChannelEnable", r);
-                }
-            }
-        }
-    }
-    return r;
-}
-
-int DtsXimax::property_get_extppchannelenablerange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "i", di->extppchannelenablerange_.min,
-        "Max", "i", di->extppchannelenablerange_.max);
+        "Min", "i", di->t1_ccmode_range_.min,
+        "Max", "i", di->t1_ccmode_range_.max);
 }
 
-int DtsXimax::property_get_extppbasslevel(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    double extppbasslevel;
-    di->LoadFromDB(kdi_extppbasslevel, extppbasslevel);
-    return sd_bus_message_append(reply, "d", extppbasslevel);
-}
-
-int DtsXimax::property_set_extppbasslevel(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertyGetGetInputLayout(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    double extppbasslevel;
-    int r;
-    if (di->ReadMsg(reply, "d", extppbasslevel, r)) {
-        if (di->InRange(di->extppbasslevelrange_, extppbasslevel, r)){
-            if (di->SetProperty(DBUS_SetExtppBasslevel, "d", extppbasslevel, error, r)) {
-                if (di->SaveToDB(kdi_extppbasslevel, extppbasslevel, r)) {
-                    di->EmitChange("ExtppBasslevel", r);
-                }
-            }
-        }
-    }
-    return r;
+
+    return sd_bus_message_append(reply, "i", di->get_input_layout_);
 }
 
-int DtsXimax::property_get_extppbasslevelrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", di->extppbasslevelrange_.min,
-        "Max", "d", di->extppbasslevelrange_.max);
-}
-
-int DtsXimax::property_get_extppdynamics(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    double extppdynamics;
-    di->LoadFromDB(kdi_extppdynamics, extppdynamics);
-    return sd_bus_message_append(reply, "d", extppdynamics);
-}
-
-int DtsXimax::property_set_extppdynamics(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertyGetGetT1CCState(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    double extppdynamics;
-    int r;
-    if (di->ReadMsg(reply, "d", extppdynamics, r)) {
-        if (di->InRange(di->extppdynamicsrange_, extppdynamics, r)){
-            if (di->SetProperty(DBUS_SetExtppDynamics, "d", extppdynamics, error, r)) {
-                if (di->SaveToDB(kdi_extppdynamics, extppdynamics, r)) {
-                    di->EmitChange("ExtppDynamics", r);
-                }
-            }
-        }
-    }
-    return r;
+
+    return sd_bus_message_append(reply, "i", di->get_t1_ccstate_);
 }
 
-int DtsXimax::property_get_extppdynamicsrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", di->extppdynamicsrange_.min,
-        "Max", "d", di->extppdynamicsrange_.max);
-}
-
-int DtsXimax::property_get_extppspeakersize(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t extppspeakersize;
-    di->LoadFromDB(kdi_extppspeakersize, extppspeakersize);
-    return sd_bus_message_append(reply, "i", extppspeakersize);
-}
-
-int DtsXimax::property_set_extppspeakersize(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertyGetExtppChannelEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t extppspeakersize;
-    int r;
-    if (di->ReadMsg(reply, "i", extppspeakersize, r)) {
-        if (di->InRange(di->extppspeakersizerange_, extppspeakersize, r)){
-            if (di->SetProperty(DBUS_SetExtppSpeakersize, "i", extppspeakersize, error, r)) {
-                if (di->SaveToDB(kdi_extppspeakersize, extppspeakersize, r)) {
-                    di->EmitChange("ExtppSpeakersize", r);
-                }
-            }
-        }
-    }
-    return r;
+
+    return sd_bus_message_append(reply, "i", di->extpp_channel_enable_);
 }
 
-int DtsXimax::property_get_extppspeakersizerange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "i", di->extppspeakersizerange_.min,
-        "Max", "i", di->extppspeakersizerange_.max);
-}
-
-int DtsXimax::property_get_smallspeakermask(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
-    DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t smallspeakermask;
-    di->LoadFromDB(kdi_smallspeakermask, smallspeakermask);
-    return sd_bus_message_append(reply, "i", smallspeakermask);
-}
-
-int DtsXimax::property_set_smallspeakermask(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+int DtsXimax::PropertySetExtppChannelEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
     sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
-    int32_t smallspeakermask;
-    int r;
-    if (di->ReadMsg(reply, "i", smallspeakermask, r)) {
-        if (di->InRange(di->smallspeakermaskrange_, smallspeakermask, r)){
-            if (di->SetProperty(DBUS_SetSmallSpeakerMask, "i", smallspeakermask, error, r)) {
-                if (di->SaveToDB(kdi_smallspeakermask, smallspeakermask, r)) {
-                    di->EmitChange("SmallSpeakerMask", r);
-                }
-            }
-        }
+
+    int32_t extpp_channel_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "i", &extpp_channel_enable);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->extpp_channel_enable_range_, extpp_channel_enable) == 0) {
+        di->effect_controller_->SaveToDB(kDiExtppChannelEnable, static_cast<int>(extpp_channel_enable));
+        di->extpp_channel_enable_ = extpp_channel_enable;
+        di->EmitChange("ExtppChannelEnable", r);
     }
     return r;
 }
-
-int DtsXimax::property_get_smallspeakermaskrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
+int DtsXimax::PropertyGetExtppChannelEnableRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
     DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "i", di->smallspeakermaskrange_.min,
-        "Max", "i", di->smallspeakermaskrange_.max);
+        "Min", "i", di->extpp_channel_enable_range_.min,
+        "Max", "i", di->extpp_channel_enable_range_.max);
+}
+
+int DtsXimax::PropertyGetExtppBasslevel(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "d", di->extpp_basslevel_);
+}
+
+int DtsXimax::PropertySetExtppBasslevel(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    double extpp_basslevel;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &extpp_basslevel);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->extpp_basslevel_range_, extpp_basslevel) == 0) {
+        di->effect_controller_->SaveToDB(kDiExtppBasslevel, static_cast<double>(extpp_basslevel));
+        di->extpp_basslevel_ = extpp_basslevel;
+        di->EmitChange("ExtppBasslevel", r);
+    }
+    return r;
+}
+int DtsXimax::PropertyGetExtppBasslevelRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "d", di->extpp_basslevel_range_.min,
+        "Max", "d", di->extpp_basslevel_range_.max);
+}
+
+int DtsXimax::PropertyGetExtppDynamics(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "d", di->extpp_dynamics_);
+}
+
+int DtsXimax::PropertySetExtppDynamics(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    double extpp_dynamics;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &extpp_dynamics);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->extpp_dynamics_range_, extpp_dynamics) == 0) {
+        di->effect_controller_->SaveToDB(kDiExtppDynamics, static_cast<double>(extpp_dynamics));
+        di->extpp_dynamics_ = extpp_dynamics;
+        di->EmitChange("ExtppDynamics", r);
+    }
+    return r;
+}
+int DtsXimax::PropertyGetExtppDynamicsRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "d", di->extpp_dynamics_range_.min,
+        "Max", "d", di->extpp_dynamics_range_.max);
+}
+
+int DtsXimax::PropertyGetExtppSpeakersize(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "i", di->extpp_speakersize_);
+}
+
+int DtsXimax::PropertySetExtppSpeakersize(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    int32_t extpp_speakersize;
+    int r = 0;
+    r = sd_bus_message_read(reply, "i", &extpp_speakersize);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->extpp_speakersize_range_, extpp_speakersize) == 0) {
+        di->effect_controller_->SaveToDB(kDiExtppSpeakersize, static_cast<int>(extpp_speakersize));
+        di->extpp_speakersize_ = extpp_speakersize;
+        di->EmitChange("ExtppSpeakersize", r);
+    }
+    return r;
+}
+int DtsXimax::PropertyGetExtppSpeakersizeRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", di->extpp_speakersize_range_.min,
+        "Max", "i", di->extpp_speakersize_range_.max);
+}
+
+int DtsXimax::PropertyGetSmallSpeakerMask(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "i", di->small_speaker_mask_);
+}
+
+int DtsXimax::PropertySetSmallSpeakerMask(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    int32_t small_speaker_mask;
+    int r = 0;
+    r = sd_bus_message_read(reply, "i", &small_speaker_mask);
+    if (r < 0) {
+        return r;
+    }
+    if (di->effect_controller_->InRange(di->small_speaker_mask_range_, small_speaker_mask) == 0) {
+        di->effect_controller_->SaveToDB(kDiSmallSpeakerMask, static_cast<int>(small_speaker_mask));
+        di->small_speaker_mask_ = small_speaker_mask;
+        di->EmitChange("SmallSpeakerMask", r);
+    }
+    return r;
+}
+int DtsXimax::PropertyGetSmallSpeakerMaskRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("DtsXimax::%s\n", __func__);
+    DtsXimax *di = static_cast<DtsXimax *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", di->small_speaker_mask_range_.min,
+        "Max", "i", di->small_speaker_mask_range_.max);
 }

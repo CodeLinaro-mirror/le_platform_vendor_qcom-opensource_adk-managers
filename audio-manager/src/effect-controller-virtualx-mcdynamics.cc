@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020 The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -26,1625 +26,1334 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*************************************************************
+ *  @file    effect-controller-virtualx-mcdynamics.cc
+ *  @brief   brief description
+ *
+ *  DESCRIPTION
+ *    This code provide sdbus interface for audio-manager.
+ *    Audio-manager can call VirtualX MCDynamics dbus method/properties using
+ *    these wrappers.
+ ***************************************************************/
 #include <iostream>
 #include <mutex>
 #include <tuple>
+
 #include "adk/log.h"
-#include "effect-controller.h"  // SOUNDX HEADER FILE
-using namespace std::placeholders;
+#include "effect-controller.h"
+
 std::mutex pa6;
-const sd_bus_vtable VirtualXMCDynamics::virtualx_mcdynamics_dbus_vtable[] = {
+const sd_bus_vtable VirtualXMCDynamics::virtualx_mcdynamics_dbus_vtable_[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_WRITABLE_PROPERTY("Enabled", "b",
-        VirtualXMCDynamics::property_get_enabled,
-        VirtualXMCDynamics::property_set_enabled, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlIoModeRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhliomoderange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlIoModeRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlIoMode", "u",
-        VirtualXMCDynamics::property_get_mbhliomode,
-        VirtualXMCDynamics::property_set_mbhliomode, 0,
+        VirtualXMCDynamics::PropertyGetMbhlIoMode,
+        VirtualXMCDynamics::PropertySetMbhlIoMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("MbhlMVolEnable", "b",
-        VirtualXMCDynamics::property_get_mbhlmvolenable,
-        VirtualXMCDynamics::property_set_mbhlmvolenable, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMVolEnable,
+        VirtualXMCDynamics::PropertySetMbhlMVolEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlMVolRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlmvolrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlMVolRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlMVol", "u",
-        VirtualXMCDynamics::property_get_mbhlmvol,
-        VirtualXMCDynamics::property_set_mbhlmvol, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMVol,
+        VirtualXMCDynamics::PropertySetMbhlMVol, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("MbhlMVolMute", "b",
-        VirtualXMCDynamics::property_get_mbhlmvolmute,
-        VirtualXMCDynamics::property_set_mbhlmvolmute, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMVolMute,
+        VirtualXMCDynamics::PropertySetMbhlMVolMute, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("MbhlEnable", "b",
-        VirtualXMCDynamics::property_get_mbhlenable,
-        VirtualXMCDynamics::property_set_mbhlenable, 0,
+        VirtualXMCDynamics::PropertyGetMbhlEnable,
+        VirtualXMCDynamics::PropertySetMbhlEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlOutputGainRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhloutputgainrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlOutputGainRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlOutputGain", "d",
-        VirtualXMCDynamics::property_get_mbhloutputgain,
-        VirtualXMCDynamics::property_set_mbhloutputgain, 0,
+        VirtualXMCDynamics::PropertyGetMbhlOutputGain,
+        VirtualXMCDynamics::PropertySetMbhlOutputGain, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlAntiClipRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlanticliprange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlAntiClipRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlAntiClip", "d",
-        VirtualXMCDynamics::property_get_mbhlanticlip,
-        VirtualXMCDynamics::property_set_mbhlanticlip, 0,
+        VirtualXMCDynamics::PropertyGetMbhlAntiClip,
+        VirtualXMCDynamics::PropertySetMbhlAntiClip, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlCompAttacksRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlcompattacksrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlCompAttacksRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlCompAttacks", "u",
-        VirtualXMCDynamics::property_get_mbhlcompattacks,
-        VirtualXMCDynamics::property_set_mbhlcompattacks,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlCompAttacks,
+        VirtualXMCDynamics::PropertySetMbhlCompAttacks, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlLowCompDecayRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhllowcompdecayrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlLowCompDecayRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlLowCompDecay", "u",
-        VirtualXMCDynamics::property_get_mbhllowcompdecay,
-        VirtualXMCDynamics::property_set_mbhllowcompdecay,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlLowCompDecay,
+        VirtualXMCDynamics::PropertySetMbhlLowCompDecay, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlMidCompDecayRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlmidcompdecayrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlMidCompDecayRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlMidCompDecay", "u",
-        VirtualXMCDynamics::property_get_mbhlmidcompdecay,
-        VirtualXMCDynamics::property_set_mbhlmidcompdecay,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlMidCompDecay,
+        VirtualXMCDynamics::PropertySetMbhlMidCompDecay, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlHighCompDecayRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlhighcompdecayrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlHighCompDecayRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlHighCompDecay", "u",
-        VirtualXMCDynamics::property_get_mbhlhighcompdecay,
-        VirtualXMCDynamics::property_set_mbhlhighcompdecay,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("MbhlCompRatioRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlcompratiorange, 0,
+        VirtualXMCDynamics::PropertyGetMbhlHighCompDecay,
+        VirtualXMCDynamics::PropertySetMbhlHighCompDecay, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("MbhlCompRatioRange", "a{sv}",
+        VirtualXMCDynamics::PropertyGetMbhlCompRatioRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlCompRatio", "d",
-        VirtualXMCDynamics::property_get_mbhlcompratio,
-        VirtualXMCDynamics::property_set_mbhlcompratio, 0,
+        VirtualXMCDynamics::PropertyGetMbhlCompRatio,
+        VirtualXMCDynamics::PropertySetMbhlCompRatio, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlModeRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlmoderange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlModeRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlMode", "u",
-        VirtualXMCDynamics::property_get_mbhlmode,
-        VirtualXMCDynamics::property_set_mbhlmode, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMode,
+        VirtualXMCDynamics::PropertySetMbhlMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlBoostRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlboostrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlBoostRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlBoost", "d",
-        VirtualXMCDynamics::property_get_mbhlboost,
-        VirtualXMCDynamics::property_set_mbhlboost, 0,
+        VirtualXMCDynamics::PropertyGetMbhlBoost,
+        VirtualXMCDynamics::PropertySetMbhlBoost, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlLowCrossRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhllowcrossrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlLowCrossRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlLowCross", "u",
-        VirtualXMCDynamics::property_get_mbhllowcross,
-        VirtualXMCDynamics::property_set_mbhllowcross, 0,
+        VirtualXMCDynamics::PropertyGetMbhlLowCross,
+        VirtualXMCDynamics::PropertySetMbhlLowCross, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlMidCrossRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlmidcrossrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlMidCrossRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlMidCross", "u",
-        VirtualXMCDynamics::property_get_mbhlmidcross,
-        VirtualXMCDynamics::property_set_mbhlmidcross, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMidCross,
+        VirtualXMCDynamics::PropertySetMbhlMidCross, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlLowCompThreshRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhllowcompthreshrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlLowCompThreshRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlLowCompThresh", "d",
-        VirtualXMCDynamics::property_get_mbhllowcompthresh,
-        VirtualXMCDynamics::property_set_mbhllowcompthresh,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlLowCompThresh,
+        VirtualXMCDynamics::PropertySetMbhlLowCompThresh, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlMidCompThreshRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlmidcompthreshrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        VirtualXMCDynamics::PropertyGetMbhlMidCompThreshRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MbhlMidCompThresh", "d",
-        VirtualXMCDynamics::property_get_mbhlmidcompthresh,
-        VirtualXMCDynamics::property_set_mbhlmidcompthresh,
-        0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("MbhlHighCompThreshRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlhighcompthreshrange, 0,
+        VirtualXMCDynamics::PropertyGetMbhlMidCompThresh,
+        VirtualXMCDynamics::PropertySetMbhlMidCompThresh, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY(
-        "MbhlHighCompThresh", "d",
-        VirtualXMCDynamics::property_get_mbhlhighcompthresh,
-        VirtualXMCDynamics::property_set_mbhlhighcompthresh, 0,
+    SD_BUS_PROPERTY("MbhlHighCompThreshRange", "a{sv}",
+        VirtualXMCDynamics::PropertyGetMbhlHighCompThreshRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("MbhlHighCompThresh", "d",
+        VirtualXMCDynamics::PropertyGetMbhlHighCompThresh,
+        VirtualXMCDynamics::PropertySetMbhlHighCompThresh, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("MbhlCompMakeUpGainRange", "a{sv}",
-        VirtualXMCDynamics::property_get_mbhlcompmakeupgainrange, 0,
+        VirtualXMCDynamics::PropertyGetMbhlCompMakeUpGainRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("MbhlCompMakeUpGain", "d",
+        VirtualXMCDynamics::PropertyGetMbhlCompMakeUpGain,
+        VirtualXMCDynamics::PropertySetMbhlCompMakeUpGain, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY(
-        "MbhlCompMakeUpGain", "d",
-        VirtualXMCDynamics::property_get_mbhlcompmakeupgain,
-        VirtualXMCDynamics::property_set_mbhlcompmakeupgain, 0,
+    SD_BUS_PROPERTY("SoundXAppFrtMcdynLowCrossRange", "a{sv}",
+        VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynLowCrossRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("SoundXAppFrtMcdynLowCross", "d",
+        VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynLowCross,
+        VirtualXMCDynamics::PropertySetSoundXAppFrtMcdynLowCross, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY(
-        "SoundXAppFrtMcdynLowCrossRange", "a{sv}",
-        VirtualXMCDynamics::property_get_soundxappfrtmcdynlowcrossrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY(
-        "SoundXAppFrtMcdynLowCross", "d",
-        VirtualXMCDynamics::property_get_soundxappfrtmcdynlowcross,
-        VirtualXMCDynamics::property_set_soundxappfrtmcdynlowcross, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY(
-        "SoundXAppFrtMcdynMidCrossRange", "a{sv}",
-        VirtualXMCDynamics::property_get_soundxappfrtmcdynmidcrossrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY(
-        "SoundXAppFrtMcdynMidCross", "d",
-        VirtualXMCDynamics::property_get_soundxappfrtmcdynmidcross,
-        VirtualXMCDynamics::property_set_soundxappfrtmcdynmidcross, 0,
+    SD_BUS_PROPERTY("SoundXAppFrtMcdynMidCrossRange", "a{sv}",
+        VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynMidCrossRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("SoundXAppFrtMcdynMidCross", "d",
+        VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynMidCross,
+        VirtualXMCDynamics::PropertySetSoundXAppFrtMcdynMidCross, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
-bool VirtualXMCDynamics::InRange(range_uint32 range, uint32_t value) {
-    if (value < range.min || range.max < value) {
-        ADK_LOG_ERROR("VirtualXMCDynamics :: %lu out of range", value);
-        ADK_LOG_ERROR("accepted values are in range [%lu, %lu] ", range.min, range.max);
-        return false;
-    }
-    return true;
-}
-
-bool VirtualXMCDynamics::InRange(range_double range, double value) {
-    if (value < range.min || range.max < value) {
-        ADK_LOG_ERROR("VirtualXMCDynamics :: %f out of range", value);
-        ADK_LOG_ERROR("accepted values are in range [%f, %f] ", range.min, range.max);
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool VirtualXMCDynamics::LoadFromDB(const char key[], T &value) {
-    if (effect_controller_->GetAudioManger().Load(key, &value)) {
-        ADK_LOG_INFO("key %s read from database ", key);
-        return true;
-    }
-    ADK_LOG_ERROR("key %s failed to read from database", key);
-    return false;
-}
-
-template <typename T>
-void VirtualXMCDynamics::SaveToDB(const char key[], T value) {
-    if (effect_controller_->GetAudioManger().Save(key, value)) {
-        ADK_LOG_INFO("key %s saved to database ", key);
-    } else {
-        ADK_LOG_ERROR("key %s failed to save to database ", key);
-    }
-    std::cout << "value " << value << std::endl;
-}
-
-template <typename T>
-bool VirtualXMCDynamics::ReadMsg(sd_bus_message *m, const char sig[], T &value) {
-    int r = sd_bus_message_read(m, sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "VirtualXMCDynamics :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool VirtualXMCDynamics::ReadMsg(sd_bus_message *m, const char UNUSED(sigv[]), const char sig[], T &value) {
-    int r = sd_bus_message_read(m, "v", sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "VirtualXMCDynamics :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool VirtualXMCDynamics::SetProperty(const char property_name[], const char sig[], T value) {
-    ADK_LOG_INFO("VirtualXMCDynamics :: %s called for %s ", __func__, property_name);
-    std::string object_path =
-        BE_VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH + effect_controller_->get_virtualx_sink();
-    int r = -1;
-    r = sd_bus_call_method(bus_vx_, nullptr, object_path.c_str(),
-        BE_VIRTUALX_IF_NAME, "Set", nullptr, nullptr, "ssv",
-        BE_VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,
-        property_name, sig, value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "VirtualXMCDynamics :: %s sd_bus_set_property failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-bool VirtualXMCDynamics::GetProperty(const char property_name[], sd_bus_message *m) {
-    ADK_LOG_INFO("VirtualXMCDynamics :: %s called for %s ", __func__, property_name);
-    std::string object_path =
-        BE_VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH + effect_controller_->get_virtualx_sink();
-    int r = sd_bus_call_method(bus_vx_, nullptr, object_path.c_str(),
-        BE_VIRTUALX_IF_NAME, "Get", NULL, &m, "ss",
-        BE_VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, property_name);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "VirtualXMCDynamics :: %s sd_bus_set_property failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-void VirtualXMCDynamics::EmitChange(const char property_name[]) {
-    if (effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed(effect_controller_->GetDbusConn(),
-            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,
-            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME, property_name,
-            NULL);
-    }
-}
-
-/** VirtualXMCDynamics Constructor*/
-
 VirtualXMCDynamics::VirtualXMCDynamics(EffectsController *effect_controller)
     : effect_controller_{effect_controller} {
-    ADK_LOG_DEBUG("%s", __func__);
-    mbhliomoderange_.min = 0;
-    mbhliomoderange_.max = 5;
+    ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
 
-    mbhlmvolrange_.min = 0;
-    mbhlmvolrange_.max = 100;
-
-    mbhloutputgainrange_.min = 0.0000;
-    mbhloutputgainrange_.max = 1.0000;
-
-    mbhlanticliprange_.min = 0.0000;
-    mbhlanticliprange_.max = 1.0000;
-
-    mbhlcompattacksrange_.min = 0;
-    mbhlcompattacksrange_.max = 100;
-
-    mbhllowcompdecayrange_.min = 100;
-    mbhllowcompdecayrange_.max = 2000;
-
-    mbhlmidcompdecayrange_.min = 100;
-    mbhlmidcompdecayrange_.max = 2000;
-
-    mbhlhighcompdecayrange_.min = 100;
-    mbhlhighcompdecayrange_.max = 2000;
-
-    mbhlcompratiorange_.min = 1.0000;
-    mbhlcompratiorange_.max = 20.0000;
-
-    mbhlmoderange_.min = 0;
-    mbhlmoderange_.max = 3;
-
-    mbhlboostrange_.min = 0.00025;
-    mbhlboostrange_.max = 4000.0000;
-
-    mbhllowcrossrange_.min = 0;
-    mbhllowcrossrange_.max = 16;
-
-    mbhlmidcrossrange_.min = 0;
-    mbhlmidcrossrange_.max = 9;
-
-    mbhllowcompthreshrange_.min = 0.000065;
-    mbhllowcompthreshrange_.max = 1.0000;
-
-    mbhlmidcompthreshrange_.min = 0.000065;
-    mbhlmidcompthreshrange_.max = 1.0000;
-
-    mbhlhighcompthreshrange_.min = 0.000065;
-    mbhlhighcompthreshrange_.max = 1.0000;
-
-    mbhlcompmakeupgainrange_.min = 1.0000;
-    mbhlcompmakeupgainrange_.max = 8.0000;
-
-    soundxappfrtmcdynlowcrossrange_.min = 40.0000;
-    soundxappfrtmcdynlowcrossrange_.max = 600.0000;
-
-    soundxappfrtmcdynmidcrossrange_.min = 800.0000;
-    soundxappfrtmcdynmidcrossrange_.max = 10000.0000;
+    // Set default values for all dbus properties
+    mbhl_io_mode_range_.min = 0;
+    mbhl_io_mode_range_.max = 5;
+    mbhl_io_mode_ = 0;
+    mbhl_mvol_enable_ = 1;
+    mbhl_mvol_range_.min = 0;
+    mbhl_mvol_range_.max = 100;
+    mbhl_mvol_ = 20;
+    mbhl_mvol_mute_ = 0;
+    mbhl_enable_ = 1;
+    mbhl_output_gain_range_.min = 0;
+    mbhl_output_gain_range_.max = 1;
+    mbhl_output_gain_ = 1;
+    mbhl_anti_clip_range_.min = 0;
+    mbhl_anti_clip_range_.max = 1;
+    mbhl_anti_clip_ = 0.1999878;
+    mbhl_comp_attacks_range_.min = 0;
+    mbhl_comp_attacks_range_.max = 100;
+    mbhl_comp_attacks_ = 5;
+    mbhl_low_comp_decay_range_.min = 100;
+    mbhl_low_comp_decay_range_.max = 2000;
+    mbhl_low_comp_decay_ = 1000;
+    mbhl_mid_comp_decay_range_.min = 100;
+    mbhl_mid_comp_decay_range_.max = 2000;
+    mbhl_mid_comp_decay_ = 500;
+    mbhl_high_comp_decay_range_.min = 100;
+    mbhl_high_comp_decay_range_.max = 2000;
+    mbhl_high_comp_decay_ = 200;
+    mbhl_comp_ratio_range_.min = 1;
+    mbhl_comp_ratio_range_.max = 20;
+    mbhl_comp_ratio_ = 4;
+    mbhl_mode_range_.min = 0;
+    mbhl_mode_range_.max = 3;
+    mbhl_mode_ = 0;
+    mbhl_boost_range_.min = 0.00025;
+    mbhl_boost_range_.max = 4000;
+    mbhl_boost_ = 31.62;
+    mbhl_low_cross_range_.min = 0;
+    mbhl_low_cross_range_.max = 16;
+    mbhl_low_cross_ = 7;
+    mbhl_mid_cross_range_.min = 0;
+    mbhl_mid_cross_range_.max = 9;
+    mbhl_mid_cross_ = 6;
+    mbhl_low_comp_thresh_range_.min = 0.000065;
+    mbhl_low_comp_thresh_range_.max = 1;
+    mbhl_low_comp_thresh_ = 0.125;
+    mbhl_mid_comp_thresh_range_.min = 0.000065;
+    mbhl_mid_comp_thresh_range_.max = 1;
+    mbhl_mid_comp_thresh_ = 0.125;
+    mbhl_high_comp_thresh_range_.min = 0.000065;
+    mbhl_high_comp_thresh_range_.max = 1;
+    mbhl_high_comp_thresh_ = 0.125;
+    mbhl_comp_make_up_gain_range_.min = 1;
+    mbhl_comp_make_up_gain_range_.max = 8;
+    mbhl_comp_make_up_gain_ = 1;
+    sound_xapp_frt_mcdyn_low_cross_range_.min = 40;
+    sound_xapp_frt_mcdyn_low_cross_range_.max = 600;
+    sound_xapp_frt_mcdyn_low_cross_ = 300;
+    sound_xapp_frt_mcdyn_mid_cross_range_.min = 800;
+    sound_xapp_frt_mcdyn_mid_cross_range_.max = 10000;
+    sound_xapp_frt_mcdyn_mid_cross_ = 5000;
+}
+void VirtualXMCDynamics::EmitChange(const char property_name[], int &r) {
+    if (effect_controller_->GetDbusConn()) {
+        r = sd_bus_emit_properties_changed(effect_controller_->GetDbusConn(),
+            kVirtualXMCDynamicsDbusObjPath,
+            kVirtualXMCDynamicsDbusIfName, property_name,
+            NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR("VirtualXMCDynamics::%s, Failed to emit for property %s, error %d - %s",
+                __func__, property_name, r, strerror(-r));
+        }
+    }
 }
 
 int VirtualXMCDynamics::Init() {
-    SetPropertiesFromDB();
-
-    // initializing the backend bus
-    int r = sd_bus_new(&bus_vx_);
-    if (r < 0) {
-        ADK_LOG_ERROR("Failed create new bus: %d - %s", r, strerror(-r));
-    }
-    r = sd_bus_set_address(bus_vx_, "unix:path=/var/run/pulse/dbus-socket");
-    if (r < 0) {
-        ADK_LOG_ERROR("Failed to set bus address: %d - %s", r, strerror(-r));
-    }
-    r = sd_bus_set_anonymous(bus_vx_, TRUE);
-    if (r < 0) {
-        ADK_LOG_ERROR("Failed to set bus to anonymous: %d - %s", r, strerror(-r));
-        return r;
-    }
-    if (sd_bus_start(bus_vx_) < 0) {
-        ADK_LOG_ERROR("D-Bus is not Initialised for virtualx\n");
-        return r;
-    }
+    ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
+    // registering vtable with bus
+    int r = 0;
 
     if (effect_controller_->GetDbusConn()) {
         int r = sd_bus_add_object_vtable(
             effect_controller_->GetDbusConn(), NULL,
-            VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH,  // object path
-            VIRTUALX_MCDYNAMICS_DBUS_IF_NAME,   // interface name
-            virtualx_mcdynamics_dbus_vtable, this);
+            kVirtualXMCDynamicsDbusObjPath,  // object path
+            kVirtualXMCDynamicsDbusIfName,   // interface name
+            virtualx_mcdynamics_dbus_vtable_, this);
 
         if (r < 0) {
             ADK_LOG_ERROR("Line %d VirtualXMCDynamics::%s ", __LINE__, __func__);
             ADK_LOG_ERROR("VTable creation failed\n ");
-        } else {
-            ADK_LOG_DEBUG("VirtualXMCDynamics::%s VTable creation success \n",
-                __func__);
-            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
-                VIRTUALX_MCDYNAMICS_DBUS_OBJ_PATH);
+            return r;
+        }
+        ADK_LOG_DEBUG("VirtualXMCDynamics::%s VTable creation success \n",
+            __func__);
+        InitPropertiesFromDB();
+        r = sd_bus_emit_object_added(effect_controller_->GetDbusConn(), kVirtualXMCDynamicsDbusObjPath);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d VirtualXMCDynamics::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Object added emission failed\n ");
         }
     }
-
     return r;
 }
 
-int VirtualXMCDynamics ::SetPropertiesFromDB() {
+void VirtualXMCDynamics::InitPropertiesFromDB() {
     int value_int;
-    uint32_t value_uint32;
     double value_double;
+    bool value_bool;
+    int r;
 
-
-    if(LoadFromDB(kvm_enabled, value_int)){
-        SetProperty("mcd-process-en", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kvm_mbhliomode, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhliomoderange_, value_uint32)) {
-            SetProperty("mcd-mbhl-io-mode", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlIoMode, value_int)) {
+        if (effect_controller_->InRange(mbhl_io_mode_range_, value_int) == 0) {
+            mbhl_io_mode_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if(LoadFromDB(kvm_mbhlmvolenable, value_int)){
-        SetProperty("mcd-mbhl-mvol-en", "b", static_cast<int>(value_int));
+    if (effect_controller_->LoadFromDB(kVmMbhlMVolEnable, value_bool)) {
+        mbhl_mvol_enable_ = static_cast<uint32_t>(value_bool);
     }
-
-    if (LoadFromDB(kvm_mbhlmvol, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlmvolrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-mvol-step", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlMVol, value_int)) {
+        if (effect_controller_->InRange(mbhl_mvol_range_, value_int) == 0) {
+            mbhl_mvol_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if(LoadFromDB(kvm_mbhlmvolmute, value_int)){
-        SetProperty("mcd-mbhl-mvol-mute", "b", static_cast<int>(value_int));
+    if (effect_controller_->LoadFromDB(kVmMbhlMVolMute, value_bool)) {
+        mbhl_mvol_mute_ = static_cast<uint32_t>(value_bool);
     }
-
-    if(LoadFromDB(kvm_mbhlenable, value_int)){
-        SetProperty("mcd-mbhl-en", "b", static_cast<int>(value_int));
+    if (effect_controller_->LoadFromDB(kVmMbhlEnable, value_bool)) {
+        mbhl_enable_ = static_cast<uint32_t>(value_bool);
     }
-
-    if (LoadFromDB(kvm_mbhloutputgain, value_double)) {
-        if (InRange(mbhloutputgainrange_, value_double)) {
-            SetProperty("mcd-mbhl-output-gain", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlOutputGain, value_double)) {
+        if (effect_controller_->InRange(mbhl_output_gain_range_, value_double) == 0) {
+            mbhl_output_gain_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlanticlip, value_double)) {
-        if (InRange(mbhlanticliprange_, value_double)) {
-            SetProperty("mcd-mbhl-anticlip-lvl", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlAntiClip, value_double)) {
+        if (effect_controller_->InRange(mbhl_anti_clip_range_, value_double) == 0) {
+            mbhl_anti_clip_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlcompattacks, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlcompattacksrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-comp-attacks", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlCompAttacks, value_int)) {
+        if (effect_controller_->InRange(mbhl_comp_attacks_range_, value_int) == 0) {
+            mbhl_comp_attacks_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhllowcompdecay, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhllowcompdecayrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-lowcomp-decay", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlLowCompDecay, value_int)) {
+        if (effect_controller_->InRange(mbhl_low_comp_decay_range_, value_int) == 0) {
+            mbhl_low_comp_decay_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhlmidcompdecay, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlmidcompdecayrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-midcomp-decay", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlMidCompDecay, value_int)) {
+        if (effect_controller_->InRange(mbhl_mid_comp_decay_range_, value_int) == 0) {
+            mbhl_mid_comp_decay_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhlhighcompdecay, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlhighcompdecayrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-highcomp-decay", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlHighCompDecay, value_int)) {
+        if (effect_controller_->InRange(mbhl_high_comp_decay_range_, value_int) == 0) {
+            mbhl_high_comp_decay_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhlcompratio, value_double)) {
-        if (InRange(mbhlcompratiorange_, value_double)) {
-            SetProperty("mcd-mbhl-comp-ratio", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlCompRatio, value_double)) {
+        if (effect_controller_->InRange(mbhl_comp_ratio_range_, value_double) == 0) {
+            mbhl_comp_ratio_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlmode, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlmoderange_, value_uint32)) {
-            SetProperty("mcd-mbhl-mode", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlMode, value_int)) {
+        if (effect_controller_->InRange(mbhl_mode_range_, value_int) == 0) {
+            mbhl_mode_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhlboost, value_double)) {
-        if (InRange(mbhlboostrange_, value_double)) {
-            SetProperty("mcd-mbhl-boost", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlBoost, value_double)) {
+        if (effect_controller_->InRange(mbhl_boost_range_, value_double) == 0) {
+            mbhl_boost_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhllowcross, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhllowcrossrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-lowcross", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlLowCross, value_int)) {
+        if (effect_controller_->InRange(mbhl_low_cross_range_, value_int) == 0) {
+            mbhl_low_cross_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhlmidcross, value_int)) {
-        value_uint32 = static_cast<uint32_t>(value_int);
-        if (InRange(mbhlmidcrossrange_, value_uint32)) {
-            SetProperty("mcd-mbhl-midcross", "u", value_uint32);
+    if (effect_controller_->LoadFromDB(kVmMbhlMidCross, value_int)) {
+        if (effect_controller_->InRange(mbhl_mid_cross_range_, value_int) == 0) {
+            mbhl_mid_cross_ = static_cast<uint32_t>(value_int);
         }
     }
-
-    if (LoadFromDB(kvm_mbhllowcompthresh, value_double)) {
-        if (InRange(mbhllowcompthreshrange_, value_double)) {
-            SetProperty("mcd-mbhl-lowcompthresh", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlLowCompThresh, value_double)) {
+        if (effect_controller_->InRange(mbhl_low_comp_thresh_range_, value_double) == 0) {
+            mbhl_low_comp_thresh_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlmidcompthresh, value_double)) {
-        if (InRange(mbhlmidcompthreshrange_, value_double)) {
-            SetProperty("mcd-mbhl-midcompthresh", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlMidCompThresh, value_double)) {
+        if (effect_controller_->InRange(mbhl_mid_comp_thresh_range_, value_double) == 0) {
+            mbhl_mid_comp_thresh_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlhighcompthresh, value_double)) {
-        if (InRange(mbhlhighcompthreshrange_, value_double)) {
-            SetProperty("mcd-mbhl-highcompthresh", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlHighCompThresh, value_double)) {
+        if (effect_controller_->InRange(mbhl_high_comp_thresh_range_, value_double) == 0) {
+            mbhl_high_comp_thresh_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_mbhlcompmakeupgain, value_double)) {
-        if (InRange(mbhlcompmakeupgainrange_, value_double)) {
-            SetProperty("mcd-mbhl-compmakeupgain", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmMbhlCompMakeUpGain, value_double)) {
+        if (effect_controller_->InRange(mbhl_comp_make_up_gain_range_, value_double) == 0) {
+            mbhl_comp_make_up_gain_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_soundxappfrtmcdynlowcross, value_double)) {
-        if (InRange(soundxappfrtmcdynlowcrossrange_, value_double)) {
-            SetProperty("soundx-app-frt-mcdyn-lowcross", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmSoundXAppFrtMcdynLowCross, value_double)) {
+        if (effect_controller_->InRange(sound_xapp_frt_mcdyn_low_cross_range_, value_double) == 0) {
+            sound_xapp_frt_mcdyn_low_cross_ = value_double;
         }
     }
-
-    if (LoadFromDB(kvm_soundxappfrtmcdynmidcross, value_double)) {
-        if (InRange(soundxappfrtmcdynmidcrossrange_, value_double)) {
-            SetProperty("soundx-app-frt-mcdyn-midcross", "d", value_double);
+    if (effect_controller_->LoadFromDB(kVmSoundXAppFrtMcdynMidCross, value_double)) {
+        if (effect_controller_->InRange(sound_xapp_frt_mcdyn_mid_cross_range_, value_double) == 0) {
+            sound_xapp_frt_mcdyn_mid_cross_ = value_double;
         }
     }
-
-    return 0;
 }
 
-int VirtualXMCDynamics::property_get_enabled(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlIoModeRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int enabled;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-process-en", m)) {
-        if (vm->ReadMsg(m, "v", "b", enabled)) {
-            vm->SaveToDB(kvm_enabled, enabled);
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_enabled, enabled);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", enabled);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_set_enabled(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
-    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int enabled;
-    if (vm->ReadMsg(reply, "b", enabled)) {
-        if (vm->SetProperty("mcd-process-en", "b", enabled)) {
-            vm->EmitChange("Enabled");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-
-int VirtualXMCDynamics::property_get_mbhliomoderange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
-    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhliomoderange_.min,
-        "Max", "u", vm->mbhliomoderange_.max);
+        "Min", "u", vm->mbhl_io_mode_range_.min,
+        "Max", "u", vm->mbhl_io_mode_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhliomode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlIoMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhliomode_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-io-mode", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhliomode_uint32)) {
-            vm->SaveToDB(kvm_mbhliomode, static_cast<int>(mbhliomode_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhliomode_int;
-        vm->LoadFromDB(kvm_mbhliomode, mbhliomode_int);
-        mbhliomode_uint32 = static_cast<uint32_t>(mbhliomode_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhliomode_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_io_mode_);
 }
 
-int VirtualXMCDynamics::property_set_mbhliomode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlIoMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhliomode;
-    if (vm->ReadMsg(reply, "u", mbhliomode)) {
-        if (vm->InRange(vm->mbhliomoderange_, mbhliomode)) {
-            if (vm->SetProperty("mcd-mbhl-io-mode", "u", mbhliomode)) {
-                vm->EmitChange("MbhlIoMode");
-            }
-        }
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    uint32_t mbhl_io_mode;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_io_mode);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    if (vm->effect_controller_->InRange(vm->mbhl_io_mode_range_, mbhl_io_mode) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlIoMode, static_cast<int>(mbhl_io_mode));
+        vm->mbhl_io_mode_ = mbhl_io_mode;
+        vm->EmitChange("MbhlIoMode", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlMVolEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "b", vm->mbhl_mvol_enable_);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmvolenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMVolEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlmvolenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-mvol-en", m)) {
-        if (vm->ReadMsg(m, "v", "b", mbhlmvolenable)) {
-            vm->SaveToDB(kvm_mbhlmvolenable, mbhlmvolenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlmvolenable, mbhlmvolenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", mbhlmvolenable);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_set_mbhlmvolenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
-    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlmvolenable;
-    if (vm->ReadMsg(reply, "b", mbhlmvolenable)) {
-        if (vm->SetProperty("mcd-mbhl-mvol-en", "b", mbhlmvolenable)) {
-            vm->EmitChange("MbhlMVolEnable");
-        }
+    uint32_t mbhl_mvol_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &mbhl_mvol_enable);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    vm->effect_controller_->SaveToDB(kVmMbhlMVolEnable, static_cast<bool>(mbhl_mvol_enable));
+    vm->mbhl_mvol_enable_ = mbhl_mvol_enable;
+    vm->EmitChange("MbhlMVolEnable", r);
+    return r;
 }
-
-int VirtualXMCDynamics::property_get_mbhlmvolrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMVolRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlmvolrange_.min,
-        "Max", "u", vm->mbhlmvolrange_.max);
+        "Min", "u", vm->mbhl_mvol_range_.min,
+        "Max", "u", vm->mbhl_mvol_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmvol(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMVol(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmvol_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-mvol-step", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlmvol_uint32)) {
-            vm->SaveToDB(kvm_mbhlmvol, static_cast<int>(mbhlmvol_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlmvol_int;
-        vm->LoadFromDB(kvm_mbhlmvol, mbhlmvol_int);
-        mbhlmvol_uint32 = static_cast<uint32_t>(mbhlmvol_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlmvol_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_mvol_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmvol(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMVol(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmvol;
-    if (vm->ReadMsg(reply, "u", mbhlmvol)) {
-        if (vm->InRange(vm->mbhlmvolrange_, mbhlmvol)) {
-            if (vm->SetProperty("mcd-mbhl-mvol-step", "u", mbhlmvol)) {
-                vm->EmitChange("MbhlMVol");
-            }
-        }
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    uint32_t mbhl_mvol;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_mvol);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    if (vm->effect_controller_->InRange(vm->mbhl_mvol_range_, mbhl_mvol) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlMVol, static_cast<int>(mbhl_mvol));
+        vm->mbhl_mvol_ = mbhl_mvol;
+        vm->EmitChange("MbhlMVol", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlMVolMute(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "b", vm->mbhl_mvol_mute_);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmvolmute(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMVolMute(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlmvolmute;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-mvol-mute", m)) {
-        if (vm->ReadMsg(m, "v", "b", mbhlmvolmute)) {
-            vm->SaveToDB(kvm_mbhlmvolmute, mbhlmvolmute);
-            success = true;
-        }
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    uint32_t mbhl_mvol_mute;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &mbhl_mvol_mute);
+    if (r < 0) {
+        return r;
     }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlmvolmute, mbhlmvolmute);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", mbhlmvolmute);
+    vm->effect_controller_->SaveToDB(kVmMbhlMVolMute, static_cast<bool>(mbhl_mvol_mute));
+    vm->mbhl_mvol_mute_ = mbhl_mvol_mute;
+    vm->EmitChange("MbhlMVolMute", r);
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "b", vm->mbhl_enable_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmvolmute(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlmvolmute;
-    if (vm->ReadMsg(reply, "b", mbhlmvolmute)) {
-        if (vm->SetProperty("mcd-mbhl-mvol-mute", "b", mbhlmvolmute)) {
-            vm->EmitChange("MbhlMVolMute");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
-    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-en", m)) {
-        if (vm->ReadMsg(m, "v", "b", mbhlenable)) {
-            vm->SaveToDB(kvm_mbhlenable, mbhlenable);
-            success = true;
-        }
+    uint32_t mbhl_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &mbhl_enable);
+    if (r < 0) {
+        return r;
     }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlenable, mbhlenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", mbhlenable);
+    vm->effect_controller_->SaveToDB(kVmMbhlEnable, static_cast<bool>(mbhl_enable));
+    vm->mbhl_enable_ = mbhl_enable;
+    vm->EmitChange("MbhlEnable", r);
+    return r;
 }
-
-int VirtualXMCDynamics::property_set_mbhlenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlOutputGainRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    int mbhlenable;
-    if (vm->ReadMsg(reply, "b", mbhlenable)) {
-        if (vm->SetProperty("mcd-mbhl-en", "b", mbhlenable)) {
-            vm->EmitChange("MbhlEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-
-int VirtualXMCDynamics::property_get_mbhloutputgainrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
-    ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhloutputgainrange_.min,
-        "Max", "d", vm->mbhloutputgainrange_.max);
+        "Min", "d", vm->mbhl_output_gain_range_.min,
+        "Max", "d", vm->mbhl_output_gain_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhloutputgain(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlOutputGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhloutputgain;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-output-gain", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhloutputgain)) {
-            vm->SaveToDB(kvm_mbhloutputgain, static_cast<double>(mbhloutputgain));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhloutputgain, mbhloutputgain);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhloutputgain);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_output_gain_);
 }
 
-int VirtualXMCDynamics::property_set_mbhloutputgain(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlOutputGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhloutputgain;
-    if (vm->ReadMsg(reply, "d", mbhloutputgain)) {
-        if (vm->InRange(vm->mbhloutputgainrange_, mbhloutputgain)) {
-            if (vm->SetProperty("mcd-mbhl-output-gain", "d", static_cast<double>(mbhloutputgain))) {
-                vm->EmitChange("MbhlOutputGain");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlanticliprange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_output_gain;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_output_gain);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_output_gain_range_, mbhl_output_gain) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlOutputGain, static_cast<double>(mbhl_output_gain));
+        vm->mbhl_output_gain_ = mbhl_output_gain;
+        vm->EmitChange("MbhlOutputGain", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlAntiClipRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlanticliprange_.min,
-        "Max", "d", vm->mbhlanticliprange_.max);
+        "Min", "d", vm->mbhl_anti_clip_range_.min,
+        "Max", "d", vm->mbhl_anti_clip_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlanticlip(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlAntiClip(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlanticlip;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-anticlip-lvl", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlanticlip)) {
-            vm->SaveToDB(kvm_mbhlanticlip, static_cast<double>(mbhlanticlip));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlanticlip, mbhlanticlip);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlanticlip);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_anti_clip_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlanticlip(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlAntiClip(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlanticlip;
-    if (vm->ReadMsg(reply, "d", mbhlanticlip)) {
-        if (vm->InRange(vm->mbhlanticliprange_, mbhlanticlip)) {
-            if (vm->SetProperty("mcd-mbhl-anticlip-lvl", "d", static_cast<double>(mbhlanticlip))) {
-                vm->EmitChange("MbhlAntiClip");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlcompattacksrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_anti_clip;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_anti_clip);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_anti_clip_range_, mbhl_anti_clip) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlAntiClip, static_cast<double>(mbhl_anti_clip));
+        vm->mbhl_anti_clip_ = mbhl_anti_clip;
+        vm->EmitChange("MbhlAntiClip", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlCompAttacksRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlcompattacksrange_.min,
-        "Max", "u", vm->mbhlcompattacksrange_.max);
+        "Min", "u", vm->mbhl_comp_attacks_range_.min,
+        "Max", "u", vm->mbhl_comp_attacks_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlcompattacks(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlCompAttacks(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlcompattacks_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-comp-attacks", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlcompattacks_uint32)) {
-            vm->SaveToDB(kvm_mbhlcompattacks, static_cast<int>(mbhlcompattacks_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlcompattacks_int;
-        vm->LoadFromDB(kvm_mbhlcompattacks, mbhlcompattacks_int);
-        mbhlcompattacks_uint32 = static_cast<uint32_t>(mbhlcompattacks_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlcompattacks_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_comp_attacks_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlcompattacks(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlCompAttacks(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlcompattacks;
-    if (vm->ReadMsg(reply, "u", mbhlcompattacks)) {
-        if (vm->InRange(vm->mbhlcompattacksrange_, mbhlcompattacks)) {
-            if (vm->SetProperty("mcd-mbhl-comp-attacks", "u", mbhlcompattacks)) {
-                vm->EmitChange("MbhlCompAttacks");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhllowcompdecayrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_comp_attacks;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_comp_attacks);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_comp_attacks_range_, mbhl_comp_attacks) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlCompAttacks, static_cast<int>(mbhl_comp_attacks));
+        vm->mbhl_comp_attacks_ = mbhl_comp_attacks;
+        vm->EmitChange("MbhlCompAttacks", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlLowCompDecayRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhllowcompdecayrange_.min,
-        "Max", "u", vm->mbhllowcompdecayrange_.max);
+        "Min", "u", vm->mbhl_low_comp_decay_range_.min,
+        "Max", "u", vm->mbhl_low_comp_decay_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhllowcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlLowCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhllowcompdecay_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-lowcomp-decay", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhllowcompdecay_uint32)) {
-            vm->SaveToDB(kvm_mbhllowcompdecay, static_cast<int>(mbhllowcompdecay_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhllowcompdecay_int;
-        vm->LoadFromDB(kvm_mbhllowcompdecay, mbhllowcompdecay_int);
-        mbhllowcompdecay_uint32 = static_cast<uint32_t>(mbhllowcompdecay_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhllowcompdecay_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_low_comp_decay_);
 }
 
-int VirtualXMCDynamics::property_set_mbhllowcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlLowCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhllowcompdecay;
-    if (vm->ReadMsg(reply, "u", mbhllowcompdecay)) {
-        if (vm->InRange(vm->mbhllowcompdecayrange_, mbhllowcompdecay)) {
-            if (vm->SetProperty("mcd-mbhl-lowcomp-decay", "u", mbhllowcompdecay)) {
-                vm->EmitChange("MbhlLowCompDecay");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlmidcompdecayrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_low_comp_decay;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_low_comp_decay);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_low_comp_decay_range_, mbhl_low_comp_decay) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlLowCompDecay, static_cast<int>(mbhl_low_comp_decay));
+        vm->mbhl_low_comp_decay_ = mbhl_low_comp_decay;
+        vm->EmitChange("MbhlLowCompDecay", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlMidCompDecayRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlmidcompdecayrange_.min,
-        "Max", "u", vm->mbhlmidcompdecayrange_.max);
+        "Min", "u", vm->mbhl_mid_comp_decay_range_.min,
+        "Max", "u", vm->mbhl_mid_comp_decay_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmidcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMidCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmidcompdecay_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-midcomp-decay", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlmidcompdecay_uint32)) {
-            vm->SaveToDB(kvm_mbhlmidcompdecay, static_cast<int>(mbhlmidcompdecay_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlmidcompdecay_int;
-        vm->LoadFromDB(kvm_mbhlmidcompdecay, mbhlmidcompdecay_int);
-        mbhlmidcompdecay_uint32 = static_cast<uint32_t>(mbhlmidcompdecay_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlmidcompdecay_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_mid_comp_decay_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmidcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMidCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmidcompdecay;
-    if (vm->ReadMsg(reply, "u", mbhlmidcompdecay)) {
-        if (vm->InRange(vm->mbhlmidcompdecayrange_, mbhlmidcompdecay)) {
-            if (vm->SetProperty("mcd-mbhl-midcomp-decay", "u", mbhlmidcompdecay)) {
-                vm->EmitChange("MbhlMidCompDecay");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlhighcompdecayrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_mid_comp_decay;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_mid_comp_decay);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_mid_comp_decay_range_, mbhl_mid_comp_decay) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlMidCompDecay, static_cast<int>(mbhl_mid_comp_decay));
+        vm->mbhl_mid_comp_decay_ = mbhl_mid_comp_decay;
+        vm->EmitChange("MbhlMidCompDecay", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlHighCompDecayRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlhighcompdecayrange_.min,
-        "Max", "u", vm->mbhlhighcompdecayrange_.max);
+        "Min", "u", vm->mbhl_high_comp_decay_range_.min,
+        "Max", "u", vm->mbhl_high_comp_decay_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlhighcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlHighCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlhighcompdecay_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-highcomp-decay", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlhighcompdecay_uint32)) {
-            vm->SaveToDB(kvm_mbhlhighcompdecay, static_cast<int>(mbhlhighcompdecay_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlhighcompdecay_int;
-        vm->LoadFromDB(kvm_mbhlhighcompdecay, mbhlhighcompdecay_int);
-        mbhlhighcompdecay_uint32 = static_cast<uint32_t>(mbhlhighcompdecay_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlhighcompdecay_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_high_comp_decay_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlhighcompdecay(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlHighCompDecay(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlhighcompdecay;
-    if (vm->ReadMsg(reply, "u", mbhlhighcompdecay)) {
-        if (vm->InRange(vm->mbhlhighcompdecayrange_, mbhlhighcompdecay)) {
-            if (vm->SetProperty("mcd-mbhl-highcomp-decay", "u", mbhlhighcompdecay)) {
-                vm->EmitChange("MbhlHighCompDecay");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlcompratiorange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_high_comp_decay;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_high_comp_decay);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_high_comp_decay_range_, mbhl_high_comp_decay) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlHighCompDecay, static_cast<int>(mbhl_high_comp_decay));
+        vm->mbhl_high_comp_decay_ = mbhl_high_comp_decay;
+        vm->EmitChange("MbhlHighCompDecay", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlCompRatioRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlcompratiorange_.min,
-        "Max", "d", vm->mbhlcompratiorange_.max);
+        "Min", "d", vm->mbhl_comp_ratio_range_.min,
+        "Max", "d", vm->mbhl_comp_ratio_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlcompratio(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlCompRatio(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlcompratio;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-comp-ratio", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlcompratio)) {
-            vm->SaveToDB(kvm_mbhlcompratio, static_cast<double>(mbhlcompratio));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlcompratio, mbhlcompratio);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlcompratio);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_comp_ratio_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlcompratio(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlCompRatio(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlcompratio;
-    if (vm->ReadMsg(reply, "d", mbhlcompratio)) {
-        if (vm->InRange(vm->mbhlcompratiorange_, mbhlcompratio)) {
-            if (vm->SetProperty("mcd-mbhl-comp-ratio", "d", static_cast<double>(mbhlcompratio))) {
-                vm->EmitChange("MbhlCompRatio");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlmoderange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_comp_ratio;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_comp_ratio);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_comp_ratio_range_, mbhl_comp_ratio) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlCompRatio, static_cast<double>(mbhl_comp_ratio));
+        vm->mbhl_comp_ratio_ = mbhl_comp_ratio;
+        vm->EmitChange("MbhlCompRatio", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlModeRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlmoderange_.min,
-        "Max", "u", vm->mbhlmoderange_.max);
+        "Min", "u", vm->mbhl_mode_range_.min,
+        "Max", "u", vm->mbhl_mode_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmode_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-mode", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlmode_uint32)) {
-            vm->SaveToDB(kvm_mbhlmode, static_cast<int>(mbhlmode_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlmode_int;
-        vm->LoadFromDB(kvm_mbhlmode, mbhlmode_int);
-        mbhlmode_uint32 = static_cast<uint32_t>(mbhlmode_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlmode_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_mode_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmode;
-    if (vm->ReadMsg(reply, "u", mbhlmode)) {
-        if (vm->InRange(vm->mbhlmoderange_, mbhlmode)) {
-            if (vm->SetProperty("mcd-mbhl-mode", "u", mbhlmode)) {
-                vm->EmitChange("MbhlMode");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlboostrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_mode;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_mode);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_mode_range_, mbhl_mode) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlMode, static_cast<int>(mbhl_mode));
+        vm->mbhl_mode_ = mbhl_mode;
+        vm->EmitChange("MbhlMode", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlBoostRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlboostrange_.min,
-        "Max", "d", vm->mbhlboostrange_.max);
+        "Min", "d", vm->mbhl_boost_range_.min,
+        "Max", "d", vm->mbhl_boost_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlboost(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlBoost(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlboost;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-boost", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlboost)) {
-            vm->SaveToDB(kvm_mbhlboost, static_cast<double>(mbhlboost));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlboost, mbhlboost);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlboost);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_boost_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlboost(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlBoost(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlboost;
-    if (vm->ReadMsg(reply, "d", mbhlboost)) {
-        if (vm->InRange(vm->mbhlboostrange_, mbhlboost)) {
-            if (vm->SetProperty("mcd-mbhl-boost", "d", static_cast<double>(mbhlboost))) {
-                vm->EmitChange("MbhlBoost");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhllowcrossrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_boost;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_boost);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_boost_range_, mbhl_boost) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlBoost, static_cast<double>(mbhl_boost));
+        vm->mbhl_boost_ = mbhl_boost;
+        vm->EmitChange("MbhlBoost", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlLowCrossRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhllowcrossrange_.min,
-        "Max", "u", vm->mbhllowcrossrange_.max);
+        "Min", "u", vm->mbhl_low_cross_range_.min,
+        "Max", "u", vm->mbhl_low_cross_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhllowcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlLowCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhllowcross_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-lowcross", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhllowcross_uint32)) {
-            vm->SaveToDB(kvm_mbhllowcross, static_cast<int>(mbhllowcross_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhllowcross_int;
-        vm->LoadFromDB(kvm_mbhllowcross, mbhllowcross_int);
-        mbhllowcross_uint32 = static_cast<uint32_t>(mbhllowcross_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhllowcross_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_low_cross_);
 }
 
-int VirtualXMCDynamics::property_set_mbhllowcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlLowCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhllowcross;
-    if (vm->ReadMsg(reply, "u", mbhllowcross)) {
-        if (vm->InRange(vm->mbhllowcrossrange_, mbhllowcross)) {
-            if (vm->SetProperty("mcd-mbhl-lowcross", "u", mbhllowcross)) {
-                vm->EmitChange("MbhlLowCross");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlmidcrossrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_low_cross;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_low_cross);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_low_cross_range_, mbhl_low_cross) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlLowCross, static_cast<int>(mbhl_low_cross));
+        vm->mbhl_low_cross_ = mbhl_low_cross;
+        vm->EmitChange("MbhlLowCross", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlMidCrossRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "u", vm->mbhlmidcrossrange_.min,
-        "Max", "u", vm->mbhlmidcrossrange_.max);
+        "Min", "u", vm->mbhl_mid_cross_range_.min,
+        "Max", "u", vm->mbhl_mid_cross_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmidcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMidCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmidcross_uint32;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-midcross", m)) {
-        if (vm->ReadMsg(m, "v", "u", mbhlmidcross_uint32)) {
-            vm->SaveToDB(kvm_mbhlmidcross, static_cast<int>(mbhlmidcross_uint32));
-            success = true;
-        }
-    }
-    if (!success) {
-        int mbhlmidcross_int;
-        vm->LoadFromDB(kvm_mbhlmidcross, mbhlmidcross_int);
-        mbhlmidcross_uint32 = static_cast<uint32_t>(mbhlmidcross_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "u", mbhlmidcross_uint32);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "u", vm->mbhl_mid_cross_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmidcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMidCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    uint32_t mbhlmidcross;
-    if (vm->ReadMsg(reply, "u", mbhlmidcross)) {
-        if (vm->InRange(vm->mbhlmidcrossrange_, mbhlmidcross)) {
-            if (vm->SetProperty("mcd-mbhl-midcross", "u", mbhlmidcross)) {
-                vm->EmitChange("MbhlMidCross");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhllowcompthreshrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    uint32_t mbhl_mid_cross;
+    int r = 0;
+    r = sd_bus_message_read(reply, "u", &mbhl_mid_cross);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_mid_cross_range_, mbhl_mid_cross) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlMidCross, static_cast<int>(mbhl_mid_cross));
+        vm->mbhl_mid_cross_ = mbhl_mid_cross;
+        vm->EmitChange("MbhlMidCross", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlLowCompThreshRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhllowcompthreshrange_.min,
-        "Max", "d", vm->mbhllowcompthreshrange_.max);
+        "Min", "d", vm->mbhl_low_comp_thresh_range_.min,
+        "Max", "d", vm->mbhl_low_comp_thresh_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhllowcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlLowCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhllowcompthresh;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-lowcompthresh", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhllowcompthresh)) {
-            vm->SaveToDB(kvm_mbhllowcompthresh, static_cast<double>(mbhllowcompthresh));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhllowcompthresh, mbhllowcompthresh);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhllowcompthresh);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_low_comp_thresh_);
 }
 
-int VirtualXMCDynamics::property_set_mbhllowcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlLowCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhllowcompthresh;
-    if (vm->ReadMsg(reply, "d", mbhllowcompthresh)) {
-        if (vm->InRange(vm->mbhllowcompthreshrange_, mbhllowcompthresh)) {
-            if (vm->SetProperty("mcd-mbhl-lowcompthresh", "d", static_cast<double>(mbhllowcompthresh))) {
-                vm->EmitChange("MbhlLowCompThresh");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlmidcompthreshrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_low_comp_thresh;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_low_comp_thresh);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_low_comp_thresh_range_, mbhl_low_comp_thresh) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlLowCompThresh, static_cast<double>(mbhl_low_comp_thresh));
+        vm->mbhl_low_comp_thresh_ = mbhl_low_comp_thresh;
+        vm->EmitChange("MbhlLowCompThresh", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlMidCompThreshRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlmidcompthreshrange_.min,
-        "Max", "d", vm->mbhlmidcompthreshrange_.max);
+        "Min", "d", vm->mbhl_mid_comp_thresh_range_.min,
+        "Max", "d", vm->mbhl_mid_comp_thresh_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlmidcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlMidCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlmidcompthresh;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-midcompthresh", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlmidcompthresh)) {
-            vm->SaveToDB(kvm_mbhlmidcompthresh, static_cast<double>(mbhlmidcompthresh));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlmidcompthresh, mbhlmidcompthresh);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlmidcompthresh);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_mid_comp_thresh_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlmidcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlMidCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlmidcompthresh;
-    if (vm->ReadMsg(reply, "d", mbhlmidcompthresh)) {
-        if (vm->InRange(vm->mbhlmidcompthreshrange_, mbhlmidcompthresh)) {
-            if (vm->SetProperty("mcd-mbhl-midcompthresh", "d", static_cast<double>(mbhlmidcompthresh))) {
-                vm->EmitChange("MbhlMidCompThresh");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlhighcompthreshrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_mid_comp_thresh;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_mid_comp_thresh);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_mid_comp_thresh_range_, mbhl_mid_comp_thresh) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlMidCompThresh, static_cast<double>(mbhl_mid_comp_thresh));
+        vm->mbhl_mid_comp_thresh_ = mbhl_mid_comp_thresh;
+        vm->EmitChange("MbhlMidCompThresh", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlHighCompThreshRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlhighcompthreshrange_.min,
-        "Max", "d", vm->mbhlhighcompthreshrange_.max);
+        "Min", "d", vm->mbhl_high_comp_thresh_range_.min,
+        "Max", "d", vm->mbhl_high_comp_thresh_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlhighcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlHighCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlhighcompthresh;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-highcompthresh", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlhighcompthresh)) {
-            vm->SaveToDB(kvm_mbhlhighcompthresh, static_cast<double>(mbhlhighcompthresh));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlhighcompthresh, mbhlhighcompthresh);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlhighcompthresh);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_high_comp_thresh_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlhighcompthresh(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlHighCompThresh(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlhighcompthresh;
-    if (vm->ReadMsg(reply, "d", mbhlhighcompthresh)) {
-        if (vm->InRange(vm->mbhlhighcompthreshrange_, mbhlhighcompthresh)) {
-            if (vm->SetProperty("mcd-mbhl-highcompthresh", "d", static_cast<double>(mbhlhighcompthresh))) {
-                vm->EmitChange("MbhlHighCompThresh");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_mbhlcompmakeupgainrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_high_comp_thresh;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_high_comp_thresh);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_high_comp_thresh_range_, mbhl_high_comp_thresh) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlHighCompThresh, static_cast<double>(mbhl_high_comp_thresh));
+        vm->mbhl_high_comp_thresh_ = mbhl_high_comp_thresh;
+        vm->EmitChange("MbhlHighCompThresh", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetMbhlCompMakeUpGainRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->mbhlcompmakeupgainrange_.min,
-        "Max", "d", vm->mbhlcompmakeupgainrange_.max);
+        "Min", "d", vm->mbhl_comp_make_up_gain_range_.min,
+        "Max", "d", vm->mbhl_comp_make_up_gain_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_mbhlcompmakeupgain(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetMbhlCompMakeUpGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlcompmakeupgain;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("mcd-mbhl-compmakeupgain", m)) {
-        if (vm->ReadMsg(m, "v", "d", mbhlcompmakeupgain)) {
-            vm->SaveToDB(kvm_mbhlcompmakeupgain, static_cast<double>(mbhlcompmakeupgain));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_mbhlcompmakeupgain, mbhlcompmakeupgain);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", mbhlcompmakeupgain);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->mbhl_comp_make_up_gain_);
 }
 
-int VirtualXMCDynamics::property_set_mbhlcompmakeupgain(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetMbhlCompMakeUpGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double mbhlcompmakeupgain;
-    if (vm->ReadMsg(reply, "d", mbhlcompmakeupgain)) {
-        if (vm->InRange(vm->mbhlcompmakeupgainrange_, mbhlcompmakeupgain)) {
-            if (vm->SetProperty("mcd-mbhl-compmakeupgain", "d", static_cast<double>(mbhlcompmakeupgain))) {
-                vm->EmitChange("MbhlCompMakeUpGain");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_soundxappfrtmcdynlowcrossrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double mbhl_comp_make_up_gain;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &mbhl_comp_make_up_gain);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->mbhl_comp_make_up_gain_range_, mbhl_comp_make_up_gain) == 0) {
+        vm->effect_controller_->SaveToDB(kVmMbhlCompMakeUpGain, static_cast<double>(mbhl_comp_make_up_gain));
+        vm->mbhl_comp_make_up_gain_ = mbhl_comp_make_up_gain;
+        vm->EmitChange("MbhlCompMakeUpGain", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynLowCrossRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->soundxappfrtmcdynlowcrossrange_.min,
-        "Max", "d", vm->soundxappfrtmcdynlowcrossrange_.max);
+        "Min", "d", vm->sound_xapp_frt_mcdyn_low_cross_range_.min,
+        "Max", "d", vm->sound_xapp_frt_mcdyn_low_cross_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_soundxappfrtmcdynlowcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynLowCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double soundxappfrtmcdynlowcross;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("soundx-app-frt-mcdyn-lowcross", m)) {
-        if (vm->ReadMsg(m, "v", "d", soundxappfrtmcdynlowcross)) {
-            vm->SaveToDB(kvm_soundxappfrtmcdynlowcross, static_cast<double>(soundxappfrtmcdynlowcross));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_soundxappfrtmcdynlowcross, soundxappfrtmcdynlowcross);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", soundxappfrtmcdynlowcross);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->sound_xapp_frt_mcdyn_low_cross_);
 }
 
-int VirtualXMCDynamics::property_set_soundxappfrtmcdynlowcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetSoundXAppFrtMcdynLowCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double soundxappfrtmcdynlowcross;
-    if (vm->ReadMsg(reply, "d", soundxappfrtmcdynlowcross)) {
-        if (vm->InRange(vm->soundxappfrtmcdynlowcrossrange_, soundxappfrtmcdynlowcross)) {
-            if (vm->SetProperty("soundx-app-frt-mcdyn-lowcross", "d", static_cast<double>(soundxappfrtmcdynlowcross))) {
-                vm->EmitChange("SoundXAppFrtMcdynLowCross");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
 
-int VirtualXMCDynamics::property_get_soundxappfrtmcdynmidcrossrange(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+    double sound_xapp_frt_mcdyn_low_cross;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &sound_xapp_frt_mcdyn_low_cross);
+    if (r < 0) {
+        return r;
+    }
+    if (vm->effect_controller_->InRange(vm->sound_xapp_frt_mcdyn_low_cross_range_, sound_xapp_frt_mcdyn_low_cross) == 0) {
+        vm->effect_controller_->SaveToDB(kVmSoundXAppFrtMcdynLowCross, static_cast<double>(sound_xapp_frt_mcdyn_low_cross));
+        vm->sound_xapp_frt_mcdyn_low_cross_ = sound_xapp_frt_mcdyn_low_cross;
+        vm->EmitChange("SoundXAppFrtMcdynLowCross", r);
+    }
+    return r;
+}
+int VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynMidCrossRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", vm->soundxappfrtmcdynmidcrossrange_.min,
-        "Max", "d", vm->soundxappfrtmcdynmidcrossrange_.max);
+        "Min", "d", vm->sound_xapp_frt_mcdyn_mid_cross_range_.min,
+        "Max", "d", vm->sound_xapp_frt_mcdyn_mid_cross_range_.max);
 }
 
-int VirtualXMCDynamics::property_get_soundxappfrtmcdynmidcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertyGetSoundXAppFrtMcdynMidCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double soundxappfrtmcdynmidcross;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (vm->GetProperty("soundx-app-frt-mcdyn-midcross", m)) {
-        if (vm->ReadMsg(m, "v", "d", soundxappfrtmcdynmidcross)) {
-            vm->SaveToDB(kvm_soundxappfrtmcdynmidcross, static_cast<double>(soundxappfrtmcdynmidcross));
-            success = true;
-        }
-    }
-    if (!success) {
-        vm->LoadFromDB(kvm_soundxappfrtmcdynmidcross, soundxappfrtmcdynmidcross);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "d", soundxappfrtmcdynmidcross);
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    return sd_bus_message_append(reply, "d", vm->sound_xapp_frt_mcdyn_mid_cross_);
 }
 
-int VirtualXMCDynamics::property_set_soundxappfrtmcdynmidcross(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+int VirtualXMCDynamics::PropertySetSoundXAppFrtMcdynMidCross(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
     ADK_LOG_DEBUG("VirtualXMCDynamics::%s\n", __func__);
-    double soundxappfrtmcdynmidcross;
-    if (vm->ReadMsg(reply, "d", soundxappfrtmcdynmidcross)) {
-        if (vm->InRange(vm->soundxappfrtmcdynmidcrossrange_, soundxappfrtmcdynmidcross)) {
-            if (vm->SetProperty("soundx-app-frt-mcdyn-midcross", "d", static_cast<double>(soundxappfrtmcdynmidcross))) {
-                vm->EmitChange("SoundXAppFrtMcdynMidCross");
-            }
-        }
+    VirtualXMCDynamics *vm = static_cast<VirtualXMCDynamics *>(userdata);
+
+    double sound_xapp_frt_mcdyn_mid_cross;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &sound_xapp_frt_mcdyn_mid_cross);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    if (vm->effect_controller_->InRange(vm->sound_xapp_frt_mcdyn_mid_cross_range_, sound_xapp_frt_mcdyn_mid_cross) == 0) {
+        vm->effect_controller_->SaveToDB(kVmSoundXAppFrtMcdynMidCross, static_cast<double>(sound_xapp_frt_mcdyn_mid_cross));
+        vm->sound_xapp_frt_mcdyn_mid_cross_ = sound_xapp_frt_mcdyn_mid_cross;
+        vm->EmitChange("SoundXAppFrtMcdynMidCross", r);
+    }
+    return r;
 }
