@@ -40,333 +40,114 @@
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DAP_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DAP_H_
 
-#include <cstdint>
-#include "audio-manager.h"
-
-#define CONTEXT "EffectsControllerDap"
 #include <systemdq/sd-bus.h>
 
-#define DAP_UUID "109ddea4d91c4969a2346fbe2ad0ef3a"
-#define DAP_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH "/" DAP_UUID
-#define DAP_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".dap"
+#include <cstdint>
 
-#define BE_DAP_IF_NAME "com.qcom.dolby.harmonious.properties.DAP"
-#define BE_DAP_SERVICE_NAME "com.qcom.dolby.harmonious.properties.DAP"
-#define BE_DAP_DBUS_OBJ_PATH "/com/qcom/dolby/harmonious/properties/DAP"
-#define BE_DAP_DBUS_IF_NAME "com.qcom.dolby.harmonious.properties"
-
-#define UINT64_MAX std::numeric_limits<uint64_t>::max()
+const char kDapUuid[] = "109ddea4d91c4969a2346fbe2ad0ef3a";
+const char kDapDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.dap";
+const char kDapDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects/109ddea4d91c4969a2346fbe2ad0ef3a";
 
 // Data Base Keys
-const char kdp_mode[] =
+const char kDpMode[] =
     "audio.manager.dp_mode";
-const char kdp_moderange_min[] =
-    "audio.manager.dp_moderange_min";
-const char kdp_moderange_max[] =
-    "audio.manager.dp_moderange_max";
-const char kdp_speakerpresencemask[] =
+const char kDpSpeakerPresenceMask[] =
     "audio.manager.dp_speakerpresencemask";
-const char kdp_speakerpresencemaskrange_min[] =
-    "audio.manager.dp_speakerpresencemaskrange_min";
-const char kdp_speakerpresencemaskrange_max[] =
-    "audio.manager.dp_speakerpresencemaskrange_max";
-const char kdp_virtualizationmode[] =
+const char kDpVirtualizationMode[] =
     "audio.manager.dp_virtualizationmode";
-const char kdp_virtualizationmoderange_min[] =
-    "audio.manager.dp_virtualizationmoderange_min";
-const char kdp_virtualizationmoderange_max[] =
-    "audio.manager.dp_virtualizationmoderange_max";
-const char kdp_frontspeakerangle[] =
+const char kDpFrontSpeakerAngle[] =
     "audio.manager.dp_frontspeakerangle";
-const char kdp_frontspeakeranglerange_min[] =
-    "audio.manager.dp_frontspeakeranglerange_min";
-const char kdp_frontspeakeranglerange_max[] =
-    "audio.manager.dp_frontspeakeranglerange_max";
-const char kdp_surroundspeakerangle[] =
+const char kDpSurroundSpeakerAngle[] =
     "audio.manager.dp_surroundspeakerangle";
-const char kdp_surroundspeakeranglerange_min[] =
-    "audio.manager.dp_surroundspeakeranglerange_min";
-const char kdp_surroundspeakeranglerange_max[] =
-    "audio.manager.dp_surroundspeakeranglerange_max";
-const char kdp_rearsurroundspeaker[] =
+const char kDpRearSurroundSpeaker[] =
     "audio.manager.dp_rearsurroundspeaker";
-const char kdp_rearsurroundspeakerrange_min[] =
-    "audio.manager.dp_rearsurroundspeakerrange_min";
-const char kdp_rearsurroundspeakerrange_max[] =
-    "audio.manager.dp_rearsurroundspeakerrange_max";
-const char kdp_heightspeakerangle[] =
+const char kDpHeightSpeakerAngle[] =
     "audio.manager.dp_heightspeakerangle";
-const char kdp_heightspeakeranglerange_min[] =
-    "audio.manager.dp_heightspeakeranglerange_min";
-const char kdp_heightspeakeranglerange_max[] =
-    "audio.manager.dp_heightspeakeranglerange_max";
-const char kdp_rearheightspeakerangle[] =
+const char kDpRearHeightSpeakerAngle[] =
     "audio.manager.dp_rearheightspeakerangle";
-const char kdp_rearheightspeakeranglerange_min[] =
-    "audio.manager.dp_rearheightspeakeranglerange_min";
-const char kdp_rearheightspeakeranglerange_max[] =
-    "audio.manager.dp_rearheightspeakeranglerange_max";
-const char kdp_heightfilteren[] =
+const char kDpHeightFilterEn[] =
     "audio.manager.dp_heightfilteren";
-const char kdp_vlampen[] =
+const char kDpVlampEn[] =
     "audio.manager.dp_vlampen";
-const char kdp_upmixenable[] =
+const char kDpUpmixEnable[] =
     "audio.manager.dp_upmixenable";
-const char kdp_vmcal[] =
+const char kDpVmcal[] =
     "audio.manager.dp_vmcal";
-const char kdp_vmcalrange_min[] =
-    "audio.manager.dp_vmcalrange_min";
-const char kdp_vmcalrange_max[] =
-    "audio.manager.dp_vmcalrange_max";
-const char kdp_xmlfile[] =
+const char kDpXmlFile[] =
     "audio.manager.dp_xmlfile";
-const char kdp_intelligenteqenable[] =
+const char kDpIntelligentEqEnable[] =
     "audio.manager.dp_intelligenteqenable";
-const char kdp_intelligenteqnumber[] =
+const char kDpIntelligentEqNumber[] =
     "audio.manager.dp_intelligenteqnumber";
-const char kdp_intelligenteqnumberrange_min[] =
-    "audio.manager.dp_intelligenteqnumberrange_min";
-const char kdp_intelligenteqnumberrange_max[] =
-    "audio.manager.dp_intelligenteqnumberrange_max";
-const char kdp_intelligenteqamount[] =
+const char kDpIntelligentEqAmount[] =
     "audio.manager.dp_intelligenteqamount";
-const char kdp_intelligenteqamountrange_min[] =
-    "audio.manager.dp_intelligenteqamountrange_min";
-const char kdp_intelligenteqamountrange_max[] =
-    "audio.manager.dp_intelligenteqamountrange_max";
-const char kdp_volleveleramount[] =
+const char kDpVolLevelerAmount[] =
     "audio.manager.dp_volleveleramount";
-const char kdp_volleveleramountrange_min[] =
-    "audio.manager.dp_volleveleramountrange_min";
-const char kdp_volleveleramountrange_max[] =
-    "audio.manager.dp_volleveleramountrange_max";
-const char kdp_vollevelerintarget[] =
+const char kDpVolLevelerInTarget[] =
     "audio.manager.dp_vollevelerintarget";
-const char kdp_vollevelerintargetrange_min[] =
-    "audio.manager.dp_vollevelerintargetrange_min";
-const char kdp_vollevelerintargetrange_max[] =
-    "audio.manager.dp_vollevelerintargetrange_max";
-const char kdp_vollevelerouttarget[] =
+const char kDpVolLevelerOutTarget[] =
     "audio.manager.dp_vollevelerouttarget";
-const char kdp_vollevelerouttargetrange_min[] =
-    "audio.manager.dp_vollevelerouttargetrange_min";
-const char kdp_vollevelerouttargetrange_max[] =
-    "audio.manager.dp_vollevelerouttargetrange_max";
-const char kdp_graphiceqenable[] =
+const char kDpGraphicEqEnable[] =
     "audio.manager.dp_graphiceqenable";
-const char kdp_dialogueenhancerenable[] =
+const char kDpDialogueEnhancerEnable[] =
     "audio.manager.dp_dialogueenhancerenable";
-const char kdp_dialogueenhanceramount[] =
+const char kDpDialogueEnhancerAmount[] =
     "audio.manager.dp_dialogueenhanceramount";
-const char kdp_dialogueenhanceramountrange_min[] =
-    "audio.manager.dp_dialogueenhanceramountrange_min";
-const char kdp_dialogueenhanceramountrange_max[] =
-    "audio.manager.dp_dialogueenhanceramountrange_max";
-const char kdp_dialogueenhancerducking[] =
+const char kDpDialogueEnhancerDucking[] =
     "audio.manager.dp_dialogueenhancerducking";
-const char kdp_dialogueenhancerduckingrange_min[] =
-    "audio.manager.dp_dialogueenhancerduckingrange_min";
-const char kdp_dialogueenhancerduckingrange_max[] =
-    "audio.manager.dp_dialogueenhancerduckingrange_max";
-const char kdp_surroundboost[] =
+const char kDpSurroundBoost[] =
     "audio.manager.dp_surroundboost";
-const char kdp_surroundboostrange_min[] =
-    "audio.manager.dp_surroundboostrange_min";
-const char kdp_surroundboostrange_max[] =
-    "audio.manager.dp_surroundboostrange_max";
-const char kdp_centerspread[] =
+const char kDpCenterSpread[] =
     "audio.manager.dp_centerspread";
-const char kdp_dialogenhancerenable[] =
+const char kDpDialogEnhancerEnable[] =
     "audio.manager.dp_dialogenhancerenable";
-const char kdp_vollevelerenable[] =
+const char kDpVolLevelerEnable[] =
     "audio.manager.dp_vollevelerenable";
-const char kdp_inteqenable[] =
+const char kDpIntEqEnable[] =
     "audio.manager.dp_inteqenable";
-const char kdp_surroundcompressorenable[] =
+const char kDpSurroundCompressorEnable[] =
     "audio.manager.dp_surroundcompressorenable";
-const char kdp_volumemodelerenable[] =
+const char kDpVolumeModelerEnable[] =
     "audio.manager.dp_volumemodelerenable";
-const char kdp_volumemaxboost[] =
+const char kDpVolumeMaxBoost[] =
     "audio.manager.dp_volumemaxboost";
-const char kdp_volumemaxboostrange_min[] =
-    "audio.manager.dp_volumemaxboostrange_min";
-const char kdp_volumemaxboostrange_max[] =
-    "audio.manager.dp_volumemaxboostrange_max";
-const char kdp_bassextractionenable[] =
+const char kDpBassExtractionEnable[] =
     "audio.manager.dp_bassextractionenable";
-const char kdp_basslfegain[] =
+const char kDpBassLfeGain[] =
     "audio.manager.dp_basslfegain";
-const char kdp_basslfegainrange_min[] =
-    "audio.manager.dp_basslfegainrange_min";
-const char kdp_basslfegainrange_max[] =
-    "audio.manager.dp_basslfegainrange_max";
-const char kdp_basscutofffreq[] =
+const char kDpBassCutoffFreq[] =
     "audio.manager.dp_basscutofffreq";
-const char kdp_basscutofffreqrange_min[] =
-    "audio.manager.dp_basscutofffreqrange_min";
-const char kdp_basscutofffreqrange_max[] =
-    "audio.manager.dp_basscutofffreqrange_max";
-const char kdp_bassenhancementenable[] =
+const char kDpBassEnhancementEnable[] =
     "audio.manager.dp_bassenhancementenable";
-const char kdp_bassenhancementboost[] =
+const char kDpBassEnhancementBoost[] =
     "audio.manager.dp_bassenhancementboost";
-const char kdp_bassenhancementboostrange_min[] =
-    "audio.manager.dp_bassenhancementboostrange_min";
-const char kdp_bassenhancementboostrange_max[] =
-    "audio.manager.dp_bassenhancementboostrange_max";
-const char kdp_bassenhancementcutofffreq[] =
+const char kDpBassEnhancementCutoffFreq[] =
     "audio.manager.dp_bassenhancementcutofffreq";
-const char kdp_bassenhancementcutofffreqrange_min[] =
-    "audio.manager.dp_bassenhancementcutofffreqrange_min";
-const char kdp_bassenhancementcutofffreqrange_max[] =
-    "audio.manager.dp_bassenhancementcutofffreqrange_max";
-const char kdp_bassenhancementwidth[] =
+const char kDpBassEnhancementWidth[] =
     "audio.manager.dp_bassenhancementwidth";
-const char kdp_bassenhancementwidthrange_min[] =
-    "audio.manager.dp_bassenhancementwidthrange_min";
-const char kdp_bassenhancementwidthrange_max[] =
-    "audio.manager.dp_bassenhancementwidthrange_max";
-const char kdp_pregain[] =
+const char kDpPreGain[] =
     "audio.manager.dp_pregain";
-const char kdp_pregainrange_min[] =
-    "audio.manager.dp_pregainrange_min";
-const char kdp_pregainrange_max[] =
-    "audio.manager.dp_pregainrange_max";
-const char kdp_postgain[] =
+const char kDpPostGain[] =
     "audio.manager.dp_postgain";
-const char kdp_postgainrange_min[] =
-    "audio.manager.dp_postgainrange_min";
-const char kdp_postgainrange_max[] =
-    "audio.manager.dp_postgainrange_max";
-const char kdp_systemgain[] =
+const char kDpSystemGain[] =
     "audio.manager.dp_systemgain";
-const char kdp_systemgainrange_min[] =
-    "audio.manager.dp_systemgainrange_min";
-const char kdp_systemgainrange_max[] =
-    "audio.manager.dp_systemgainrange_max";
-const char kdp_calibrationboost[] =
+const char kDpCalibrationBoost[] =
     "audio.manager.dp_calibrationboost";
-const char kdp_calibrationboostrange_min[] =
-    "audio.manager.dp_calibrationboostrange_min";
-const char kdp_calibrationboostrange_max[] =
-    "audio.manager.dp_calibrationboostrange_max";
-const char kdp_audioregulatorenable[] =
+const char kDpAudioRegulatorEnable[] =
     "audio.manager.dp_audioregulatorenable";
-const char kdp_regulatorspeakerdistortionenable[] =
+const char kDpRegulatorSpeakerDistortionEnable[] =
     "audio.manager.dp_regulatorspeakerdistortionenable";
-const char kdp_regulatorrelaxationamount[] =
+const char kDpRegulatorRelaxationAmount[] =
     "audio.manager.dp_regulatorrelaxationamount";
-const char kdp_regulatorrelaxationamountrange_min[] =
-    "audio.manager.dp_regulatorrelaxationamountrange_min";
-const char kdp_regulatorrelaxationamountrange_max[] =
-    "audio.manager.dp_regulatorrelaxationamountrange_max";
-const char kdp_regulatortimbrepreservation[] =
+const char kDpRegulatorTimbrePreservation[] =
     "audio.manager.dp_regulatortimbrepreservation";
-const char kdp_regulatortimbrepreservationrange_min[] =
-    "audio.manager.dp_regulatortimbrepreservationrange_min";
-const char kdp_regulatortimbrepreservationrange_max[] =
-    "audio.manager.dp_regulatortimbrepreservationrange_max";
-
-// Dbus Properties Names
-const char kbus_Mode[] =
-    "mode";
-const char kbus_SpeakerPresenceMask[] =
-    "updated_speaker_mask";
-const char kbus_VirtualizationMode[] =
-    "virt_mode";
-const char kbus_FrontSpeakerAngle[] =
-    "Virtualizer_front_speaker_angle";
-const char kbus_SurroundSpeakerAngle[] =
-    "Virtualizer_surround_speaker_angle";
-const char kbus_RearSurroundSpeaker[] =
-    "Virtualizer_rear_surround_speaker_angle";
-const char kbus_HeightSpeakerAngle[] =
-    "Virtualizer_height_speaker_angle";
-const char kbus_RearHeightSpeakerAngle[] =
-    "Virtualizer_rear_height_speaker_angle";
-const char kbus_HeightFilterEn[] =
-    "height_filter_en";
-const char kbus_VlampEn[] =
-    "volume_leveler_enable";
-const char kbus_UpmixEnable[] =
-    "DlbSurroundMode";
-const char kbus_Vmcal[] =
-    "vmcal";
-const char kbus_XmlFile[] =
-    "xml_file_name";
-const char kbus_IntelligentEqEnable[] =
-    "intelligent_eq_enable";
-const char kbus_IntelligentEqNumber[] =
-    "intelligent_eq_num";
-const char kbus_IntelligentEqAmount[] =
-    "intelligent_eq_amount";
-const char kbus_VolLevelerAmount[] =
-    "volume_leveler_amount";
-const char kbus_VolLevelerInTarget[] =
-    "volume_leveler_in_target";
-const char kbus_VolLevelerOutTarget[] =
-    "volume_leveler_out_target";
-const char kbus_GraphicEqEnable[] =
-    "graphic_eq_enable";
-const char kbus_DialogueEnhancerEnable[] =
-    "dialog_enhancer_enable";
-const char kbus_DialogueEnhancerAmount[] =
-    "dialog_enhancer_amount";
-const char kbus_DialogueEnhancerDucking[] =
-    "dialog_enhancer_ducking";
-const char kbus_SurroundBoost[] =
-    "surround_decoder_boost";
-const char kbus_CenterSpread[] =
-    "DlbSurroundCenterSpread";
-const char kbus_DialogEnhancerEnable[] =
-    "mi_dialog_enhancer_enable";
-const char kbus_VolLevelerEnable[] =
-    "mi_vol_leveler_enable";
-const char kbus_IntEqEnable[] =
-    "mi_ieq_enable";
-const char kbus_SurroundCompressorEnable[] =
-    "mi_surround_boost_enable";
-const char kbus_VolumeModelerEnable[] =
-    "volume_modeler_enable";
-const char kbus_VolumeMaxBoost[] =
-    "volume_maximizer_boost";
-const char kbus_BassExtractionEnable[] =
-    "bass_extraction_enable";
-const char kbus_BassLfeGain[] =
-    "bass_lfe_gain";
-const char kbus_BassCutoffFreq[] =
-    "bass_cutoff_freq";
-const char kbus_BassEnhancementEnable[] =
-    "bass_enhancement_enable";
-const char kbus_BassEnhancementBoost[] =
-    "bass_enhancement_boost";
-const char kbus_BassEnhancementCutoffFreq[] =
-    "bass_enhancement_cutoff_freq";
-const char kbus_BassEnhancementWidth[] =
-    "bass_enhancement_width";
-const char kbus_PreGain[] =
-    "pre_gain";
-const char kbus_PostGain[] =
-    "post_gain";
-const char kbus_SystemGain[] =
-    "system_gain";
-const char kbus_CalibrationBoost[] =
-    "volume_calibration_boost";
-const char kbus_AudioRegulatorEnable[] =
-    "audio_regulator_enable";
-const char kbus_RegulatorSpeakerDistortionEnable[] =
-    "audio_regulator_speaker_dist_enable";
-const char kbus_RegulatorRelaxationAmount[] =
-    "audio_regulator_relaxation_amount";
-const char kbus_RegulatorTimbrePreservation[] =
-    "audio_regulator_timbre_preservation";
 
 class EffectsController;
+
 class Dap {
  private:
     EffectsController *effect_controller_;
-    sd_bus *bus_dp_;
-    bool is_playing_ = false;
+    static const sd_bus_vtable dap_dbus_vtable_[];
 
     struct range_double {
         double min;
@@ -384,911 +165,938 @@ class Dap {
         int32_t min;
         int32_t max;
     };
-    range_uint8 moderange_;
-    range_uint64 speakerpresencemaskrange_;
-    range_uint8 virtualizationmoderange_;
-    range_uint8 frontspeakeranglerange_;
-    range_uint8 surroundspeakeranglerange_;
-    range_uint8 rearsurroundspeakerrange_;
-    range_uint8 heightspeakeranglerange_;
-    range_uint8 rearheightspeakeranglerange_;
-    range_double vmcalrange_;
-    range_uint8 intelligenteqnumberrange_;
-    range_uint8 intelligenteqamountrange_;
-    range_uint8 volleveleramountrange_;
-    range_int32 vollevelerintargetrange_;
-    range_int32 vollevelerouttargetrange_;
-    range_uint8 dialogueenhanceramountrange_;
-    range_uint8 dialogueenhancerduckingrange_;
-    range_uint8 surroundboostrange_;
-    range_int32 volumemaxboostrange_;
-    range_int32 basslfegainrange_;
-    range_int32 basscutofffreqrange_;
-    range_int32 bassenhancementboostrange_;
-    range_int32 bassenhancementcutofffreqrange_;
-    range_int32 bassenhancementwidthrange_;
-    range_int32 pregainrange_;
-    range_int32 postgainrange_;
-    range_int32 systemgainrange_;
-    range_uint8 calibrationboostrange_;
-    range_uint8 regulatorrelaxationamountrange_;
-    range_uint8 regulatortimbrepreservationrange_;
+
+    // Local variables to store DAP properties
+    uint8_t mode_;
+    range_uint8 mode_range_;
+    uint64_t speaker_presence_mask_;
+    range_uint64 speaker_presence_mask_range_;
+    uint8_t virtualization_mode_;
+    range_uint8 virtualization_mode_range_;
+    uint8_t front_speaker_angle_;
+    range_uint8 front_speaker_angle_range_;
+    uint8_t surround_speaker_angle_;
+    range_uint8 surround_speaker_angle_range_;
+    uint8_t rear_surround_speaker_;
+    range_uint8 rear_surround_speaker_range_;
+    uint8_t height_speaker_angle_;
+    range_uint8 height_speaker_angle_range_;
+    uint8_t rear_height_speaker_angle_;
+    range_uint8 rear_height_speaker_angle_range_;
+    uint32_t height_filter_en_;
+    uint32_t vlamp_en_;
+    uint32_t upmix_enable_;
+    double vmcal_;
+    range_double vmcal_range_;
+    std::string xml_file_;
+    uint32_t intelligent_eq_enable_;
+    uint8_t intelligent_eq_number_;
+    range_uint8 intelligent_eq_number_range_;
+    uint8_t intelligent_eq_amount_;
+    range_uint8 intelligent_eq_amount_range_;
+    uint8_t vol_leveler_amount_;
+    range_uint8 vol_leveler_amount_range_;
+    int32_t vol_leveler_in_target_;
+    range_int32 vol_leveler_in_target_range_;
+    int32_t vol_leveler_out_target_;
+    range_int32 vol_leveler_out_target_range_;
+    uint32_t graphic_eq_enable_;
+    uint32_t dialogue_enhancer_enable_;
+    uint8_t dialogue_enhancer_amount_;
+    range_uint8 dialogue_enhancer_amount_range_;
+    uint8_t dialogue_enhancer_ducking_;
+    range_uint8 dialogue_enhancer_ducking_range_;
+    uint8_t surround_boost_;
+    range_uint8 surround_boost_range_;
+    uint32_t center_spread_;
+    uint32_t dialog_enhancer_enable_;
+    uint32_t vol_leveler_enable_;
+    uint32_t int_eq_enable_;
+    uint32_t surround_compressor_enable_;
+    uint32_t volume_modeler_enable_;
+    int32_t volume_max_boost_;
+    range_int32 volume_max_boost_range_;
+    uint32_t bass_extraction_enable_;
+    int32_t bass_lfe_gain_;
+    range_int32 bass_lfe_gain_range_;
+    int32_t bass_cutoff_freq_;
+    range_int32 bass_cutoff_freq_range_;
+    uint32_t bass_enhancement_enable_;
+    int32_t bass_enhancement_boost_;
+    range_int32 bass_enhancement_boost_range_;
+    int32_t bass_enhancement_cutoff_freq_;
+    range_int32 bass_enhancement_cutoff_freq_range_;
+    int32_t bass_enhancement_width_;
+    range_int32 bass_enhancement_width_range_;
+    int32_t pre_gain_;
+    range_int32 pre_gain_range_;
+    int32_t post_gain_;
+    range_int32 post_gain_range_;
+    int32_t system_gain_;
+    range_int32 system_gain_range_;
+    uint8_t calibration_boost_;
+    range_uint8 calibration_boost_range_;
+    uint32_t audio_regulator_enable_;
+    uint32_t regulator_speaker_distortion_enable_;
+    uint8_t regulator_relaxation_amount_;
+    range_uint8 regulator_relaxation_amount_range_;
+    uint8_t regulator_timbre_preservation_;
+    range_uint8 regulator_timbre_preservation_range_;
 
  public:
-    static const sd_bus_vtable dap_dbus_vtable[];
-    Dap(EffectsController *effect_controller);
+    explicit Dap(EffectsController *effect_controller);
     int Init();
-    int SetPropertiesFromDB();
-    void AddListeners();
-    void HandleAudioPlayerStatusUpdate(const AdkMessage &command);
 
-    template <typename T>
-    void SaveToDB(const char key[], T value);
-    template <typename T>
-    bool LoadFromDB(const char key[], T &value);
-
-    template <typename T>
-    bool SetProperty(const char property_name[], const char sig[], T value, sd_bus_error *error, int &r);
-    bool GetProperty(const char property_name[], sd_bus_message **m, sd_bus_error *error, int &r);
-
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sigv[], const char sig[], T &value, int &r);
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sig[], T &value, int &r);
-
-    template <typename T1, typename T2>
-    bool InRange(T1 range, T2 value, int &r);
+ private:
+    void InitPropertiesFromDB();
     void EmitChange(const char property_name[], int &r);
 
-#ifdef HAVE_SYSTEMD
-
-    static int property_get_mode(sd_bus *bus,
+    static int PropertyGetMode(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_mode(sd_bus *bus,
+    static int PropertySetMode(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_moderange(sd_bus *bus,
+    static int PropertyGetModeRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_speakerpresencemask(sd_bus *bus,
+    static int PropertyGetSpeakerPresenceMask(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_speakerpresencemask(sd_bus *bus,
+    static int PropertySetSpeakerPresenceMask(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_speakerpresencemaskrange(sd_bus *bus,
+    static int PropertyGetSpeakerPresenceMaskRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_virtualizationmode(sd_bus *bus,
+    static int PropertyGetVirtualizationMode(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualizationmode(sd_bus *bus,
+    static int PropertySetVirtualizationMode(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_virtualizationmoderange(sd_bus *bus,
+    static int PropertyGetVirtualizationModeRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_frontspeakerangle(sd_bus *bus,
+    static int PropertyGetFrontSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_frontspeakerangle(sd_bus *bus,
+    static int PropertySetFrontSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_frontspeakeranglerange(sd_bus *bus,
+    static int PropertyGetFrontSpeakerAngleRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_surroundspeakerangle(sd_bus *bus,
+    static int PropertyGetSurroundSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_surroundspeakerangle(sd_bus *bus,
+    static int PropertySetSurroundSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_surroundspeakeranglerange(sd_bus *bus,
+    static int PropertyGetSurroundSpeakerAngleRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_rearsurroundspeaker(sd_bus *bus,
+    static int PropertyGetRearSurroundSpeaker(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_rearsurroundspeaker(sd_bus *bus,
+    static int PropertySetRearSurroundSpeaker(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_rearsurroundspeakerrange(sd_bus *bus,
+    static int PropertyGetRearSurroundSpeakerRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_heightspeakerangle(sd_bus *bus,
+    static int PropertyGetHeightSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_heightspeakerangle(sd_bus *bus,
+    static int PropertySetHeightSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_heightspeakeranglerange(sd_bus *bus,
+    static int PropertyGetHeightSpeakerAngleRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_rearheightspeakerangle(sd_bus *bus,
+    static int PropertyGetRearHeightSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_rearheightspeakerangle(sd_bus *bus,
+    static int PropertySetRearHeightSpeakerAngle(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_rearheightspeakeranglerange(sd_bus *bus,
+    static int PropertyGetRearHeightSpeakerAngleRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_heightfilteren(sd_bus *bus,
+    static int PropertyGetHeightFilterEn(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_heightfilteren(sd_bus *bus,
+    static int PropertySetHeightFilterEn(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vlampen(sd_bus *bus,
+    static int PropertyGetVlampEn(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_vlampen(sd_bus *bus,
+    static int PropertySetVlampEn(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_upmixenable(sd_bus *bus,
+    static int PropertyGetUpmixEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_upmixenable(sd_bus *bus,
+    static int PropertySetUpmixEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vmcal(sd_bus *bus,
+    static int PropertyGetVmcal(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_vmcal(sd_bus *bus,
+    static int PropertySetVmcal(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vmcalrange(sd_bus *bus,
+    static int PropertyGetVmcalRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_xmlfile(sd_bus *bus,
+    static int PropertyGetXmlFile(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_xmlfile(sd_bus *bus,
+    static int PropertySetXmlFile(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_intelligenteqenable(sd_bus *bus,
+    static int PropertyGetIntelligentEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_intelligenteqenable(sd_bus *bus,
+    static int PropertySetIntelligentEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_intelligenteqnumber(sd_bus *bus,
+    static int PropertyGetIntelligentEqNumber(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_intelligenteqnumber(sd_bus *bus,
+    static int PropertySetIntelligentEqNumber(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_intelligenteqnumberrange(sd_bus *bus,
+    static int PropertyGetIntelligentEqNumberRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_intelligenteqamount(sd_bus *bus,
+    static int PropertyGetIntelligentEqAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_intelligenteqamount(sd_bus *bus,
+    static int PropertySetIntelligentEqAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_intelligenteqamountrange(sd_bus *bus,
+    static int PropertyGetIntelligentEqAmountRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_volleveleramount(sd_bus *bus,
+    static int PropertyGetVolLevelerAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_volleveleramount(sd_bus *bus,
+    static int PropertySetVolLevelerAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_volleveleramountrange(sd_bus *bus,
+    static int PropertyGetVolLevelerAmountRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vollevelerintarget(sd_bus *bus,
+    static int PropertyGetVolLevelerInTarget(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_vollevelerintarget(sd_bus *bus,
+    static int PropertySetVolLevelerInTarget(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vollevelerintargetrange(sd_bus *bus,
+    static int PropertyGetVolLevelerInTargetRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vollevelerouttarget(sd_bus *bus,
+    static int PropertyGetVolLevelerOutTarget(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_vollevelerouttarget(sd_bus *bus,
+    static int PropertySetVolLevelerOutTarget(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vollevelerouttargetrange(sd_bus *bus,
+    static int PropertyGetVolLevelerOutTargetRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_graphiceqenable(sd_bus *bus,
+    static int PropertyGetGraphicEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_graphiceqenable(sd_bus *bus,
+    static int PropertySetGraphicEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogueenhancerenable(sd_bus *bus,
+    static int PropertyGetDialogueEnhancerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_dialogueenhancerenable(sd_bus *bus,
+    static int PropertySetDialogueEnhancerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogueenhanceramount(sd_bus *bus,
+    static int PropertyGetDialogueEnhancerAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_dialogueenhanceramount(sd_bus *bus,
+    static int PropertySetDialogueEnhancerAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogueenhanceramountrange(sd_bus *bus,
+    static int PropertyGetDialogueEnhancerAmountRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogueenhancerducking(sd_bus *bus,
+    static int PropertyGetDialogueEnhancerDucking(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_dialogueenhancerducking(sd_bus *bus,
+    static int PropertySetDialogueEnhancerDucking(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogueenhancerduckingrange(sd_bus *bus,
+    static int PropertyGetDialogueEnhancerDuckingRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_surroundboost(sd_bus *bus,
+    static int PropertyGetSurroundBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_surroundboost(sd_bus *bus,
+    static int PropertySetSurroundBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_surroundboostrange(sd_bus *bus,
+    static int PropertyGetSurroundBoostRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_centerspread(sd_bus *bus,
+    static int PropertyGetCenterSpread(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_centerspread(sd_bus *bus,
+    static int PropertySetCenterSpread(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_dialogenhancerenable(sd_bus *bus,
+    static int PropertyGetDialogEnhancerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_dialogenhancerenable(sd_bus *bus,
+    static int PropertySetDialogEnhancerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_vollevelerenable(sd_bus *bus,
+    static int PropertyGetVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_vollevelerenable(sd_bus *bus,
+    static int PropertySetVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_inteqenable(sd_bus *bus,
+    static int PropertyGetIntEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_inteqenable(sd_bus *bus,
+    static int PropertySetIntEqEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_surroundcompressorenable(sd_bus *bus,
+    static int PropertyGetSurroundCompressorEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_surroundcompressorenable(sd_bus *bus,
+    static int PropertySetSurroundCompressorEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_volumemodelerenable(sd_bus *bus,
+    static int PropertyGetVolumeModelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_volumemodelerenable(sd_bus *bus,
+    static int PropertySetVolumeModelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_volumemaxboost(sd_bus *bus,
+    static int PropertyGetVolumeMaxBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_volumemaxboost(sd_bus *bus,
+    static int PropertySetVolumeMaxBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_volumemaxboostrange(sd_bus *bus,
+    static int PropertyGetVolumeMaxBoostRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassextractionenable(sd_bus *bus,
+    static int PropertyGetBassExtractionEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_bassextractionenable(sd_bus *bus,
+    static int PropertySetBassExtractionEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_basslfegain(sd_bus *bus,
+    static int PropertyGetBassLfeGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_basslfegain(sd_bus *bus,
+    static int PropertySetBassLfeGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_basslfegainrange(sd_bus *bus,
+    static int PropertyGetBassLfeGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_basscutofffreq(sd_bus *bus,
+    static int PropertyGetBassCutoffFreq(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_basscutofffreq(sd_bus *bus,
+    static int PropertySetBassCutoffFreq(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_basscutofffreqrange(sd_bus *bus,
+    static int PropertyGetBassCutoffFreqRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementenable(sd_bus *bus,
+    static int PropertyGetBassEnhancementEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_bassenhancementenable(sd_bus *bus,
+    static int PropertySetBassEnhancementEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementboost(sd_bus *bus,
+    static int PropertyGetBassEnhancementBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_bassenhancementboost(sd_bus *bus,
+    static int PropertySetBassEnhancementBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementboostrange(sd_bus *bus,
+    static int PropertyGetBassEnhancementBoostRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementcutofffreq(sd_bus *bus,
+    static int PropertyGetBassEnhancementCutoffFreq(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_bassenhancementcutofffreq(sd_bus *bus,
+    static int PropertySetBassEnhancementCutoffFreq(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementcutofffreqrange(sd_bus *bus,
+    static int PropertyGetBassEnhancementCutoffFreqRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementwidth(sd_bus *bus,
+    static int PropertyGetBassEnhancementWidth(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_bassenhancementwidth(sd_bus *bus,
+    static int PropertySetBassEnhancementWidth(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_bassenhancementwidthrange(sd_bus *bus,
+    static int PropertyGetBassEnhancementWidthRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_pregain(sd_bus *bus,
+    static int PropertyGetPreGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_pregain(sd_bus *bus,
+    static int PropertySetPreGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_pregainrange(sd_bus *bus,
+    static int PropertyGetPreGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_postgain(sd_bus *bus,
+    static int PropertyGetPostGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_postgain(sd_bus *bus,
+    static int PropertySetPostGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_postgainrange(sd_bus *bus,
+    static int PropertyGetPostGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_systemgain(sd_bus *bus,
+    static int PropertyGetSystemGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_systemgain(sd_bus *bus,
+    static int PropertySetSystemGain(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_systemgainrange(sd_bus *bus,
+    static int PropertyGetSystemGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_calibrationboost(sd_bus *bus,
+    static int PropertyGetCalibrationBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_calibrationboost(sd_bus *bus,
+    static int PropertySetCalibrationBoost(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_calibrationboostrange(sd_bus *bus,
+    static int PropertyGetCalibrationBoostRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_audioregulatorenable(sd_bus *bus,
+    static int PropertyGetAudioRegulatorEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_audioregulatorenable(sd_bus *bus,
+    static int PropertySetAudioRegulatorEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_regulatorspeakerdistortionenable(sd_bus *bus,
+    static int PropertyGetRegulatorSpeakerDistortionEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_regulatorspeakerdistortionenable(sd_bus *bus,
+    static int PropertySetRegulatorSpeakerDistortionEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_regulatorrelaxationamount(sd_bus *bus,
+    static int PropertyGetRegulatorRelaxationAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_regulatorrelaxationamount(sd_bus *bus,
+    static int PropertySetRegulatorRelaxationAmount(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_regulatorrelaxationamountrange(sd_bus *bus,
+    static int PropertyGetRegulatorRelaxationAmountRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_regulatortimbrepreservation(sd_bus *bus,
+    static int PropertyGetRegulatorTimbrePreservation(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_regulatortimbrepreservation(sd_bus *bus,
+    static int PropertySetRegulatorTimbrePreservation(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_get_regulatortimbrepreservationrange(sd_bus *bus,
+    static int PropertyGetRegulatorTimbrePreservationRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-#endif
 };
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DAP_H_

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -28,166 +28,195 @@
  */
 
 /*************************************************************
- *  @file    Effect-Controller.h
+ *  @file    Effect-Controller-virtualx-soundx.h
  *  @brief   brief description
  *
  *  DESCRIPTION
- *    description
+ *    This code provide sdbus interface for audio-manager.
+ *    Audio-manager can call virtualx soundx dbus method/properties using
+ *    these wrappers.
  ***************************************************************/
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_VIRTUALX_SOUNDX_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_VIRTUALX_SOUNDX_H_
 
-#include <cstdint>
-#include "audio-manager.h"
-
-#define CONTEXT "EffectsControllerVirtualXSoundX"
 #include <systemdq/sd-bus.h>
 
-#define VIRTUALX_SOUNDX_UUID \
-    "ba53503374c641d0b2b02545f17a3a3c"  // UPDATE VIRTUALX SOUNDX UUID
-#define VIRTUALX_SOUNDX_DBUS_OBJ_PATH \
-    EFFECTS_DBUS_OBJ_PATH "/" VIRTUALX_SOUNDX_UUID
-#define VIRTUALX_SOUNDX_DBUS_IF_NAME \
-    AUDIOMANAGER_DBUS_IF_NAME ".virtualx.soundx"
+#include <cstdint>
 
-#define BE_VIRTUALX_SERVICE "org.freedesktop.DBus.Properties"
-#define BE_VIRTUALX_IF_NAME \
-    "org.freedesktop.DBus.Properties"  //  "com.qti.dts.virtualx.properties.virtualx_"
-#define BE_VIRTUALX_SOUNDX_DBUS_OBJ_PATH \
-    "/com/qti/dts/virtualx/properties/virtualx_"
-#define BE_VIRTUALX_SOUNDX_DBUS_IF_NAME "com.qti.dts.virtualx.properties.soundx"
+const char kVirtualXSoundXUuid[] = "ba53503374c641d0b2b02545f17a3a3c";
+const char kVirtualXSoundXDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.virtualx.soundx";
+const char kVirtualXSoundXDbusObjPath[] =
+    "/com/qualcomm/qti/adk/audiomanager/effects/ba53503374c641d0b2b02545f17a3a3c";
 
-const char virtualx_sink_name[] = "offload0.virtualxsink";
-const char kvs_enabled[] = "audio.manager.vs_enabled";
-const char kvs_discard[] = "audio.manager.vs_discard";
-const char kvs_heightdiscard[] = "audio.manager.vs_heightdiscard";
-const char kvs_inmode[] = "audio.manager.vs_inmode";
-const char kvs_outmode[] = "audio.manager.vs_outmode";
-const char kvs_ingain[] = "audio.manager.vs_ingain";
-const char kvs_outgain[] = "audio.manager.vs_outgain";
-const char kvs_downmixcoeff[] = "audio.manager.vs_downmixcoeff";
-const char kvs_virtualheightenable[] = "audio.manager.vs_virtualheightenable";
-const char kvs_virtualheightdecorrenable[] =
+// Data Base Keys
+const char kVsDiscard[] =
+    "audio.manager.vs_discard";
+const char kVsHeightDiscard[] =
+    "audio.manager.vs_heightdiscard";
+const char kVsInMode[] =
+    "audio.manager.vs_inmode";
+const char kVsOutMode[] =
+    "audio.manager.vs_outmode";
+const char kVsInGain[] =
+    "audio.manager.vs_ingain";
+const char kVsOutGain[] =
+    "audio.manager.vs_outgain";
+const char kVsDownMixCoEff[] =
+    "audio.manager.vs_downmixcoeff";
+const char kVsVirtualHeightEnable[] =
+    "audio.manager.vs_virtualheightenable";
+const char kVsVirtualHeightDecorrEnable[] =
     "audio.manager.vs_virtualheightdecorrenable";
-const char kvs_virtualheightelevfltenable[] =
+const char kVsVirtualHeightElevfltEnable[] =
     "audio.manager.vs_virtualheightelevfltenable";
-const char kvs_virtualheightsurroundenable[] =
+const char kVsVirtualHeightSurroundEnable[] =
     "audio.manager.vs_virtualheightsurroundenable";
-const char kvs_virtualheighttoneadjust[] =
+const char kVsVirtualHeightToneAdjust[] =
     "audio.manager.vs_virtualheighttoneadjust";
-const char kvs_virtualheightupmixenable[] =
+const char kVsVirtualHeightUpmixEnable[] =
     "audio.manager.vs_virtualheightupmixenable";
-const char kvs_heightupmixdelay[] = "audio.manager.vs_heightupmixdelay";
-const char kvs_heightupmixhpbenable[] = "audio.manager.vs_heightupmixhpbenable";
-const char kvs_heightupmixhpbpan[] = "audio.manager.vs_heightupmixhpbpan";
-const char kvs_heightupmixqclscutgain[] =
+const char kVsHeightUpmixDelay[] =
+    "audio.manager.vs_heightupmixdelay";
+const char kVsHeightUpmixHpbEnable[] =
+    "audio.manager.vs_heightupmixhpbenable";
+const char kVsHeightUpmixHpbPan[] =
+    "audio.manager.vs_heightupmixhpbpan";
+const char kVsHeightUpmixQclsCutGain[] =
     "audio.manager.vs_heightupmixqclscutgain";
-const char kvs_heightupmixqclsboostgain[] =
+const char kVsHeightUpmixQclsBoostGain[] =
     "audio.manager.vs_heightupmixqclsboostgain";
-const char kvs_tshd2horizenable[] = "audio.manager.vs_tshd2horizenable";
-const char kvs_tshd2horizcentfrntmix[] =
+const char kVsTshd2HorizEnable[] =
+    "audio.manager.vs_tshd2horizenable";
+const char kVsTshd2HorizCentFrntMix[] =
     "audio.manager.vs_tshd2horizcentfrntmix";
-const char kvs_tshd2horizsurenable[] = "audio.manager.vs_tshd2horizsurenable";
-const char kvs_tshd2horizsurlevel[] = "audio.manager.vs_tshd2horizsurlevel";
-const char kvs_tshd2horizpercurselenable[] =
+const char kVsTshd2HorizSurEnable[] =
+    "audio.manager.vs_tshd2horizsurenable";
+const char kVsTshd2HorizSurLevel[] =
+    "audio.manager.vs_tshd2horizsurlevel";
+const char kVsTshd2HorizPercurSelEnable[] =
     "audio.manager.vs_tshd2horizpercurselenable";
-const char kvs_tshd2horizftrtbhdxenable[] =
+const char kVsTshd2HorizFtrTbhdxEnable[] =
     "audio.manager.vs_tshd2horizftrtbhdxenable";
-const char kvs_tshd2horizftrtbhdxprocmode[] =
+const char kVsTshd2HorizFtrTbhdxProcMode[] =
     "audio.manager.vs_tshd2horizftrtbhdxprocmode";
-const char kvs_tshd2horizfrttbhdxspksz[] =
+const char kVsTshd2HorizFrtTbhdxSpkSz[] =
     "audio.manager.vs_tshd2horizfrttbhdxspksz";
-const char kvs_tshd2horizfrttbhdxdynms[] =
+const char kVsTshd2HorizFrtTbhdxDynms[] =
     "audio.manager.vs_tshd2horizfrttbhdxdynms";
-const char kvs_tshd2horizfrttbhdxhpenable[] =
+const char kVsTshd2HorizFrtTbhdxHpEnable[] =
     "audio.manager.vs_tshd2horizfrttbhdxhpenable";
-const char kvs_tshd2horizfrttbhdxhporder[] =
+const char kVsTshd2HorizFrtTbhdxHpOrder[] =
     "audio.manager.vs_tshd2horizfrttbhdxhporder";
-const char kvs_tshd2horizfrttbhdxbass[] =
+const char kVsTshd2HorizFrtTbhdxBass[] =
     "audio.manager.vs_tshd2horizfrttbhdxbass";
-const char kvs_tshd2horizfrttbhdxextrabass[] =
+const char kVsTshd2HorizFrtTbhdxExtraBass[] =
     "audio.manager.vs_tshd2horizfrttbhdxextrabass";
-const char kvs_tshd2horizctrtbhdxenable[] =
+const char kVsTshd2HorizCtrTbhdxEnable[] =
     "audio.manager.vs_tshd2horizctrtbhdxenable";
-const char kvs_tshd2horizctrtbhdxspksz[] =
+const char kVsTshd2HorizCtrTbhdxSpkSz[] =
     "audio.manager.vs_tshd2horizctrtbhdxspksz";
-const char kvs_tshd2horizctrtbhdxdynms[] =
+const char kVsTshd2HorizCtrTbhdxDynms[] =
     "audio.manager.vs_tshd2horizctrtbhdxdynms";
-const char kvs_tshd2horizctrtbhdxhpenable[] =
+const char kVsTshd2HorizCtrTbhdxHpEnable[] =
     "audio.manager.vs_tshd2horizctrtbhdxhpenable";
-const char kvs_tshd2horizctrtbhdxhporder[] =
+const char kVsTshd2HorizCtrTbhdxHpOrder[] =
     "audio.manager.vs_tshd2horizctrtbhdxhporder";
-const char kvs_tshd2horizctrtbhdxbass[] =
+const char kVsTshd2HorizCtrTbhdxBass[] =
     "audio.manager.vs_tshd2horizctrtbhdxbass";
-const char kvs_tshd2horizctrtbhdxextrabass[] =
+const char kVsTshd2HorizCtrTbhdxExtraBass[] =
     "audio.manager.vs_tshd2horizctrtbhdxextrabass";
-const char kvs_tshd2horizsurtbhdxenable[] =
+const char kVsTshd2HorizSurTbhdxEnable[] =
     "audio.manager.vs_tshd2horizsurtbhdxenable";
-const char kvs_tshd2horizsurtbhdxprocmode[] =
+const char kVsTshd2HorizSurTbhdxProcMode[] =
     "audio.manager.vs_tshd2horizsurtbhdxprocmode";
-const char kvs_tshd2horizsurtbhdxspksz[] =
+const char kVsTshd2HorizSurTbhdxSpkSz[] =
     "audio.manager.vs_tshd2horizsurtbhdxspksz";
-const char kvs_tshd2horizsurtbhdxdynms[] =
+const char kVsTshd2HorizSurTbhdxDynms[] =
     "audio.manager.vs_tshd2horizsurtbhdxdynms";
-const char kvs_tshd2horizsurtbhdxhpenable[] =
+const char kVsTshd2HorizSurTbhdxHpEnable[] =
     "audio.manager.vs_tshd2horizsurtbhdxhpenable";
-const char kvs_tshd2horizsurtbhdxhporder[] =
+const char kVsTshd2HorizSurTbhdxHpOrder[] =
     "audio.manager.vs_tshd2horizsurtbhdxhporder";
-const char kvs_tshd2horizsurtbhdxbass[] =
+const char kVsTshd2HorizSurTbhdxBass[] =
     "audio.manager.vs_tshd2horizsurtbhdxbass";
-const char kvs_tshd2horizsurtbhdxextrabass[] =
+const char kVsTshd2HorizSurTbhdxExtraBass[] =
     "audio.manager.vs_tshd2horizsurtbhdxextrabass";
-const char kvs_tshd2horizlfetbhdxprocmode[] =
-    "audio.manager.vs_tshd2horizlfetbhdxprocmode";
-const char kvs_tshd2horizlfetbhdxspksz[] =
+const char kVsTshd2HorixLfeTbhdxEnable[] =
+    "audio.manager.vs_tshd2horixlfetbhdxenable";
+const char kVsTshd2HorizLfeTbhdxSpkSz[] =
     "audio.manager.vs_tshd2horizlfetbhdxspksz";
-const char kvs_tshd2horizlfetbhdxbass[] =
+const char kVsTshd2HorizLfeTbhdxBass[] =
     "audio.manager.vs_tshd2horizlfetbhdxbass";
-const char kvs_tshd2horizlfetbhdxgain[] =
+const char kVsTshd2HorizLfeTbhdxGain[] =
     "audio.manager.vs_tshd2horizlfetbhdxgain";
-const char kvs_tshd2horizfrtdefenable[] =
+const char kVsTshd2HorizFrtDefEnable[] =
     "audio.manager.vs_tshd2horizfrtdefenable";
-const char kvs_tshd2horizfrtdef[] = "audio.manager.vs_tshd2horizfrtdef";
-const char kvs_tshd2horizsurdefenable[] =
+const char kVsTshd2HorizFrtDef[] =
+    "audio.manager.vs_tshd2horizfrtdef";
+const char kVsTshd2HorizSurDefEnable[] =
     "audio.manager.vs_tshd2horizsurdefenable";
-const char kvs_tshd2horizsurdef[] = "audio.manager.vs_tshd2horizsurdef";
-const char kvs_tshd2horizctrdefenable[] =
+const char kVsTshd2HorizSurDef[] =
+    "audio.manager.vs_tshd2horizsurdef";
+const char kVsTshd2HorizCtrDefEnable[] =
     "audio.manager.vs_tshd2horizctrdefenable";
-const char kvs_tshd2horizctrdef[] = "audio.manager.vs_tshd2horizctrdef";
-const char kvs_tshd2horizdialogcenable[] =
+const char kVsTshd2HorizCtrDef[] =
+    "audio.manager.vs_tshd2horizctrdef";
+const char kVsTshd2HorizDialogCEnable[] =
     "audio.manager.vs_tshd2horizdialogcenable";
-const char kvs_tshd2horizdialogc[] = "audio.manager.vs_tshd2horizdialogc";
-const char kvs_tshd2horizfrtshpfenable[] =
+const char kVsTshd2HorizDialogC[] =
+    "audio.manager.vs_tshd2horizdialogc";
+const char kVsTshd2HorizFrtShpfEnable[] =
     "audio.manager.vs_tshd2horizfrtshpfenable";
-const char kvs_tshd2horizfrtshpffreq[] =
+const char kVsTshd2HorizFrtShpfFreq[] =
     "audio.manager.vs_tshd2horizfrtshpffreq";
-const char kvs_tshd2horizsurshpfenable[] =
+const char kVsTshd2HorizSurShpfEnable[] =
     "audio.manager.vs_tshd2horizsurshpfenable";
-const char kvs_tshd2horizsurshpffreq[] =
+const char kVsTshd2HorizSurShpfFreq[] =
     "audio.manager.vs_tshd2horizsurshpffreq";
-const char kvs_appfrtspacehpffreq[] = "audio.manager.vs_appfrtspacehpffreq";
-const char kvs_appsurspacehpffreq[] = "audio.manager.vs_appsurspacehpffreq";
-const char kvs_appfrttbhdxspksize[] = "audio.manager.vs_appfrttbhdxspksize";
-const char kvs_appfrttbhdxgain[] = "audio.manager.vs_appfrttbhdxgain";
-const char kvs_appfrttbhdxhpr[] = "audio.manager.vs_appfrttbhdxhpr";
-const char kvs_appfrttbhdxextbass[] = "audio.manager.vs_appfrttbhdxextbass";
-const char kvs_appctrtbhdxspksize[] = "audio.manager.vs_appctrtbhdxspksize";
-const char kvs_appctrtbhdxgain[] = "audio.manager.vs_appctrtbhdxgain";
-const char kvs_appctrtbhdxhpr[] = "audio.manager.vs_appctrtbhdxhpr";
-const char kvs_appctrtbhdxextbass[] = "audio.manager.vs_appctrtbhdxextbass";
-const char kvs_appsurtbhdxspksize[] = "audio.manager.vs_appsurtbhdxspksize";
-const char kvs_appsurtbhdxgain[] = "audio.manager.vs_appsurtbhdxgain";
-const char kvs_appsurtbhdxhpr[] = "audio.manager.vs_appsurtbhdxhpr";
-const char kvs_appsurtbhdxextbass[] = "audio.manager.vs_appsurtbhdxextbass";
-const char kvs_appsubtbhdxspksize[] = "audio.manager.vs_appsubtbhdxspksize";
-const char kvs_appsubtbhdxgain[] = "audio.manager.vs_appsubtbhdxgain";
-const char kvs_appsubtbhdxhpr[] = "audio.manager.vs_appsubtbhdxhpr";
-const char kvs_appsubtbhdxextbass[] = "audio.manager.vs_appsubtbhdxextbass";
+const char kVsAppFrtSpacehpfFreq[] =
+    "audio.manager.vs_appfrtspacehpffreq";
+const char kVsAppSurSpacehpfFreq[] =
+    "audio.manager.vs_appsurspacehpffreq";
+const char kVsAppFrtTbhdxSpkSize[] =
+    "audio.manager.vs_appfrttbhdxspksize";
+const char kVsAppFrtTbhdxGain[] =
+    "audio.manager.vs_appfrttbhdxgain";
+const char kVsAppFrtTbhdxHpr[] =
+    "audio.manager.vs_appfrttbhdxhpr";
+const char kVsAppFrtTbhdxExtBass[] =
+    "audio.manager.vs_appfrttbhdxextbass";
+const char kVsAppCtrTbhdxSpkSize[] =
+    "audio.manager.vs_appctrtbhdxspksize";
+const char kVsAppCtrTbhdxGain[] =
+    "audio.manager.vs_appctrtbhdxgain";
+const char kVsAppCtrTbhdxHpr[] =
+    "audio.manager.vs_appctrtbhdxhpr";
+const char kVsAppCtrTbhdxExtBass[] =
+    "audio.manager.vs_appctrtbhdxextbass";
+const char kVsAppSurTbhdxSpkSize[] =
+    "audio.manager.vs_appsurtbhdxspksize";
+const char kVsAppSurTbhdxGain[] =
+    "audio.manager.vs_appsurtbhdxgain";
+const char kVsAppSurTbhdxHpr[] =
+    "audio.manager.vs_appsurtbhdxhpr";
+const char kVsAppSurTbhdxExtBass[] =
+    "audio.manager.vs_appsurtbhdxextbass";
+const char kVsAppSubTbhdxSpkSize[] =
+    "audio.manager.vs_appsubtbhdxspksize";
+const char kVsAppSubTbhdxGain[] =
+    "audio.manager.vs_appsubtbhdxgain";
+const char kVsAppSubTbhdxHpr[] =
+    "audio.manager.vs_appsubtbhdxhpr";
+const char kVsAppSubTbhdxExtBass[] =
+    "audio.manager.vs_appsubtbhdxextbass";
 
 class EffectsController;
 
 class VirtualXSoundX {
  private:
+    EffectsController *effect_controller_;
+    static const sd_bus_vtable virtualx_soundx_dbus_vtable_[];
+
     struct range_uint32 {
         uint32_t min;
         uint32_t max;
@@ -196,1329 +225,1641 @@ class VirtualXSoundX {
         double min;
         double max;
     };
-    sd_bus *bus_vx_ = NULL;
-    range_uint32 inmoderange_;
-    range_uint32 outmoderange_;
-    range_double ingainrange_;
-    range_double outgainrange_;
-    range_double downmixcoeffrange_;
-    range_uint32 heightupmixdelayrange_;
-    range_double heightupmixhpbpanrange_;
-    range_double heightupmixqclscutgainrange_;
-    range_double heightupmixqclsboostgainrange_;
-    range_double tshd2horizcentfrntmixrange_;
-    range_double tshd2horizsurlevelrange_;
-    range_uint32 tshd2horizfrttbhdxspkszrange_;
-    range_double tshd2horizfrttbhdxdynmsrange_;
-    range_uint32 tshd2horizfrttbhdxhporderrange_;
-    range_double tshd2horizfrttbhdxbassrange_;
-    range_double tshd2horizfrttbhdxextrabassrange_;
-    range_uint32 tshd2horizctrtbhdxspkszrange_;
-    range_double tshd2horizctrtbhdxdynmsrange_;
-    range_uint32 tshd2horizctrtbhdxhporderrange_;
-    range_double tshd2horizctrtbhdxbassrange_;
-    range_double tshd2horizctrtbhdxextrabassrange_;
-    range_uint32 tshd2horizsurtbhdxspkszrange_;
-    range_double tshd2horizsurtbhdxdynmsrange_;
-    range_uint32 tshd2horizsurtbhdxhporderrange_;
-    range_double tshd2horizsurtbhdxbassrange_;
-    range_double tshd2horizsurtbhdxextrabassrange_;
-    range_uint32 tshd2horizlfetbhdxspkszrange_;
-    range_double tshd2horizlfetbhdxbassrange_;
-    range_double tshd2horizlfetbhdxgainrange_;
-    range_double tshd2horizfrtdefrange_;
-    range_double tshd2horizsurdefrange_;
-    range_double tshd2horizctrdefrange_;
-    range_double tshd2horizdialogcrange_;
-    range_uint32 tshd2horizfrtshpffreqrange_;
-    range_uint32 tshd2horizsurshpffreqrange_;
-    range_double appfrtspacehpffreqrange_;
-    range_double appsurspacehpffreqrange_;;
-    range_uint32 appfrttbhdxspksizerange_;
-    range_double appfrttbhdxgainrange_;
-    range_double appfrttbhdxhprrange_;
-    range_double appfrttbhdxextbassrange_;
-    range_uint32 appctrtbhdxspksizerange_;
-    range_double appctrtbhdxgainrange_;
-    range_double appctrtbhdxhprrange_;
-    range_double appctrtbhdxextbassrange_;
-    range_uint32 appsurtbhdxspksizerange_;
-    range_double appsurtbhdxgainrange_;
-    range_double appsurtbhdxhprrange_;
-    range_double appsurtbhdxextbassrange_;
-    range_uint32 appsubtbhdxspksizerange_;
-    range_double appsubtbhdxgainrange_;
-    range_double appsubtbhdxhprrange_;
-    range_double appsubtbhdxextbassrange_;
-    pa_qti_effect_handle_t sink_effect_handle_;
-    std::shared_ptr<EffectsController> effect_controller_;
+
+    // Local variables to store Soundx dbus properties
+    uint32_t discard_;
+    uint32_t height_discard_;
+    range_uint32 in_mode_range_;
+    uint32_t in_mode_;
+    range_uint32 out_mode_range_;
+    uint32_t out_mode_;
+    range_double in_gain_range_;
+    double in_gain_;
+    range_double out_gain_range_;
+    double out_gain_;
+    range_double down_mix_co_eff_range_;
+    double down_mix_co_eff_;
+    uint32_t virtual_height_enable_;
+    uint32_t virtual_height_decorr_enable_;
+    uint32_t virtual_height_elevflt_enable_;
+    uint32_t virtual_height_surround_enable_;
+    uint32_t virtual_height_tone_adjust_;
+    uint32_t virtual_height_upmix_enable_;
+    range_uint32 height_upmix_delay_range_;
+    uint32_t height_upmix_delay_;
+    uint32_t height_upmix_hpb_enable_;
+    range_double height_upmix_hpb_pan_range_;
+    double height_upmix_hpb_pan_;
+    range_double height_upmix_qcls_cut_gain_range_;
+    double height_upmix_qcls_cut_gain_;
+    range_double height_upmix_qcls_boost_gain_range_;
+    double height_upmix_qcls_boost_gain_;
+    uint32_t tshd2_horiz_enable_;
+    range_double tshd2_horiz_cent_frnt_mix_range_;
+    double tshd2_horiz_cent_frnt_mix_;
+    uint32_t tshd2_horiz_sur_enable_;
+    range_double tshd2_horiz_sur_level_range_;
+    double tshd2_horiz_sur_level_;
+    uint32_t tshd2_horiz_percur_sel_enable_;
+    uint32_t tshd2_horiz_ftr_tbhdx_enable_;
+    uint32_t tshd2_horiz_ftr_tbhdx_proc_mode_;
+    range_uint32 tshd2_horiz_frt_tbhdx_spk_sz_range_;
+    uint32_t tshd2_horiz_frt_tbhdx_spk_sz_;
+    range_double tshd2_horiz_frt_tbhdx_dynms_range_;
+    double tshd2_horiz_frt_tbhdx_dynms_;
+    uint32_t tshd2_horiz_frt_tbhdx_hp_enable_;
+    range_uint32 tshd2_horiz_frt_tbhdx_hp_order_range_;
+    uint32_t tshd2_horiz_frt_tbhdx_hp_order_;
+    range_double tshd2_horiz_frt_tbhdx_bass_range_;
+    double tshd2_horiz_frt_tbhdx_bass_;
+    range_double tshd2_horiz_frt_tbhdx_extra_bass_range_;
+    double tshd2_horiz_frt_tbhdx_extra_bass_;
+    uint32_t tshd2_horiz_ctr_tbhdx_enable_;
+    range_uint32 tshd2_horiz_ctr_tbhdx_spk_sz_range_;
+    uint32_t tshd2_horiz_ctr_tbhdx_spk_sz_;
+    range_double tshd2_horiz_ctr_tbhdx_dynms_range_;
+    double tshd2_horiz_ctr_tbhdx_dynms_;
+    uint32_t tshd2_horiz_ctr_tbhdx_hp_enable_;
+    range_uint32 tshd2_horiz_ctr_tbhdx_hp_order_range_;
+    uint32_t tshd2_horiz_ctr_tbhdx_hp_order_;
+    range_double tshd2_horiz_ctr_tbhdx_bass_range_;
+    double tshd2_horiz_ctr_tbhdx_bass_;
+    range_double tshd2_horiz_ctr_tbhdx_extra_bass_range_;
+    double tshd2_horiz_ctr_tbhdx_extra_bass_;
+    uint32_t tshd2_horiz_sur_tbhdx_enable_;
+    uint32_t tshd2_horiz_sur_tbhdx_proc_mode_;
+    range_uint32 tshd2_horiz_sur_tbhdx_spk_sz_range_;
+    uint32_t tshd2_horiz_sur_tbhdx_spk_sz_;
+    range_double tshd2_horiz_sur_tbhdx_dynms_range_;
+    double tshd2_horiz_sur_tbhdx_dynms_;
+    uint32_t tshd2_horiz_sur_tbhdx_hp_enable_;
+    range_uint32 tshd2_horiz_sur_tbhdx_hp_order_range_;
+    uint32_t tshd2_horiz_sur_tbhdx_hp_order_;
+    range_double tshd2_horiz_sur_tbhdx_bass_range_;
+    double tshd2_horiz_sur_tbhdx_bass_;
+    range_double tshd2_horiz_sur_tbhdx_extra_bass_range_;
+    double tshd2_horiz_sur_tbhdx_extra_bass_;
+    uint32_t tshd2_horix_lfe_tbhdx_enable_;
+    range_uint32 tshd2_horiz_lfe_tbhdx_spk_sz_range_;
+    uint32_t tshd2_horiz_lfe_tbhdx_spk_sz_;
+    range_double tshd2_horiz_lfe_tbhdx_bass_range_;
+    double tshd2_horiz_lfe_tbhdx_bass_;
+    range_double tshd2_horiz_lfe_tbhdx_gain_range_;
+    double tshd2_horiz_lfe_tbhdx_gain_;
+    uint32_t tshd2_horiz_frt_def_enable_;
+    range_double tshd2_horiz_frt_def_range_;
+    double tshd2_horiz_frt_def_;
+    uint32_t tshd2_horiz_sur_def_enable_;
+    range_double tshd2_horiz_sur_def_range_;
+    double tshd2_horiz_sur_def_;
+    uint32_t tshd2_horiz_ctr_def_enable_;
+    range_double tshd2_horiz_ctr_def_range_;
+    double tshd2_horiz_ctr_def_;
+    uint32_t tshd2_horiz_dialog_cenable_;
+    range_double tshd2_horiz_dialog_crange_;
+    double tshd2_horiz_dialog_c_;
+    uint32_t tshd2_horiz_frt_shpf_enable_;
+    range_uint32 tshd2_horiz_frt_shpf_freq_range_;
+    uint32_t tshd2_horiz_frt_shpf_freq_;
+    uint32_t tshd2_horiz_sur_shpf_enable_;
+    range_uint32 tshd2_horiz_sur_shpf_freq_range_;
+    uint32_t tshd2_horiz_sur_shpf_freq_;
+    range_double app_frt_spacehpf_freq_range_;
+    double app_frt_spacehpf_freq_;
+    range_double app_sur_spacehpf_freq_range_;
+    double app_sur_spacehpf_freq_;
+    range_uint32 app_frt_tbhdx_spk_size_range_;
+    uint32_t app_frt_tbhdx_spk_size_;
+    range_double app_frt_tbhdx_gain_range_;
+    double app_frt_tbhdx_gain_;
+    range_double app_frt_tbhdx_hpr_range_;
+    double app_frt_tbhdx_hpr_;
+    range_double app_frt_tbhdx_ext_bass_range_;
+    double app_frt_tbhdx_ext_bass_;
+    range_uint32 app_ctr_tbhdx_spk_size_range_;
+    uint32_t app_ctr_tbhdx_spk_size_;
+    range_double app_ctr_tbhdx_gain_range_;
+    double app_ctr_tbhdx_gain_;
+    range_double app_ctr_tbhdx_hpr_range_;
+    double app_ctr_tbhdx_hpr_;
+    range_double app_ctr_tbhdx_ext_bass_range_;
+    double app_ctr_tbhdx_ext_bass_;
+    range_uint32 app_sur_tbhdx_spk_size_range_;
+    uint32_t app_sur_tbhdx_spk_size_;
+    range_double app_sur_tbhdx_gain_range_;
+    double app_sur_tbhdx_gain_;
+    range_double app_sur_tbhdx_hpr_range_;
+    double app_sur_tbhdx_hpr_;
+    range_double app_sur_tbhdx_ext_bass_range_;
+    double app_sur_tbhdx_ext_bass_;
+    range_uint32 app_sub_tbhdx_spk_size_range_;
+    uint32_t app_sub_tbhdx_spk_size_;
+    range_double app_sub_tbhdx_gain_range_;
+    double app_sub_tbhdx_gain_;
+    range_double app_sub_tbhdx_hpr_range_;
+    double app_sub_tbhdx_hpr_;
+    range_double app_sub_tbhdx_ext_bass_range_;
+    double app_sub_tbhdx_ext_bass_;
 
  public:
-    static const sd_bus_vtable virtualx_soundx_dbus_vtable[];
-    VirtualXSoundX(EffectsController *effect_controller);
-    /** Create is called from Init and creates Bassboost effect
-   *   and stores effect handle in sink_effect_handle_ before
-   */
+    explicit VirtualXSoundX(EffectsController *effect_controller);
     int Init();
-    int SetPropertiesFromDB();
-    template <typename T>
-    bool LoadFromDB(const char key[], T &value);
-    template <typename T>
-    bool SetProperty(const char property_name[], const char sig[], T value);
-    template <typename T>
-    void SaveToDB(const char key[], T value);
-    void EmitChange(const char property_name[]);
-    bool GetProperty(const char property_name[], sd_bus_message *m);
-    bool InRange(range_uint32 range, uint32_t value);
-    bool InRange(range_double range, double value);
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sigv[], const char sig[], T &value);
-    template <typename T>
-    bool ReadMsg(sd_bus_message *m, const char sig[], T &value);
-    /** Release is called from Deinit and it release effect handle
-   */
-#ifdef HAVE_SYSTEMD
-    /** D-Bus Controller property handlers */
-    /** property_get_enabled returns bool , true if enabled and false if not
-   * enabled. property_set_enabled , enables bassboost effect.
-   */
-    static int property_get_enabled(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
-        sd_bus_error *error);
-    static int property_set_enabled(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
-        sd_bus_error *error);
 
-    static int property_get_discard(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+ private:
+    void InitPropertiesFromDB();
+    void EmitChange(const char property_name[], int &r);
+
+    static int PropertyGetDiscard(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_discard(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertySetDiscard(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightdiscard(sd_bus *bus, const char *path,
+    static int PropertyGetHeightDiscard(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_heightdiscard(sd_bus *bus, const char *path,
+    static int PropertySetHeightDiscard(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_inmoderange(sd_bus *bus, const char *path,
+    static int PropertyGetInModeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_inmode(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertyGetInMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_inmode(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertySetInMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_outmoderange(sd_bus *bus, const char *path,
+    static int PropertyGetOutModeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_outmode(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertyGetOutMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_outmode(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertySetOutMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_ingainrange(sd_bus *bus, const char *path,
+    static int PropertyGetInGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_ingain(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertyGetInGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_ingain(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertySetInGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_outgainrange(sd_bus *bus, const char *path,
+    static int PropertyGetOutGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_outgain(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertyGetOutGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_outgain(sd_bus *bus, const char *path,
-        const char *interface, const char *property,
-        sd_bus_message *reply, void *userdata,
+    static int PropertySetOutGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_downmixcoeffrange(sd_bus *bus, const char *path,
+    static int PropertyGetDownMixCoEffRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_downmixcoeff(sd_bus *bus, const char *path,
+    static int PropertyGetDownMixCoEff(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_downmixcoeff(sd_bus *bus, const char *path,
+    static int PropertySetDownMixCoEff(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheightenable(sd_bus *bus, const char *path,
+    static int PropertyGetVirtualHeightEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheightenable(sd_bus *bus, const char *path,
+    static int PropertySetVirtualHeightEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheightdecorrenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetVirtualHeightDecorrEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheightdecorrenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetVirtualHeightDecorrEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheightelevfltenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetVirtualHeightElevfltEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheightelevfltenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetVirtualHeightElevfltEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheightsurroundenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetVirtualHeightSurroundEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheightsurroundenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetVirtualHeightSurroundEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheighttoneadjust(sd_bus *bus, const char *path,
+    static int PropertyGetVirtualHeightToneAdjust(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheighttoneadjust(sd_bus *bus, const char *path,
+    static int PropertySetVirtualHeightToneAdjust(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_virtualheightupmixenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetVirtualHeightUpmixEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_virtualheightupmixenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetVirtualHeightUpmixEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixdelayrange(sd_bus *bus, const char *path,
+    static int PropertyGetHeightUpmixDelayRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixdelay(sd_bus *bus, const char *path,
+    static int PropertyGetHeightUpmixDelay(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-    static int property_set_heightupmixdelay(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetHeightUpmixDelay(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-
-    static int property_get_heightupmixhpbenable(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetHeightUpmixHpbEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_heightupmixhpbenable(sd_bus *bus, const char *path,
+    static int PropertySetHeightUpmixHpbEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixhpbpanrange(sd_bus *bus, const char *path,
+    static int PropertyGetHeightUpmixHpbPanRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixhpbpan(sd_bus *bus, const char *path,
+    static int PropertyGetHeightUpmixHpbPan(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_heightupmixhpbpan(sd_bus *bus, const char *path,
+    static int PropertySetHeightUpmixHpbPan(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixqclscutgainrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetHeightUpmixQclsCutGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixqclscutgain(sd_bus *bus, const char *path,
+    static int PropertyGetHeightUpmixQclsCutGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_heightupmixqclscutgain(sd_bus *bus, const char *path,
+    static int PropertySetHeightUpmixQclsCutGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixqclsboostgainrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetHeightUpmixQclsBoostGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_heightupmixqclsboostgain(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetHeightUpmixQclsBoostGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_heightupmixqclsboostgain(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetHeightUpmixQclsBoostGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-    static int property_set_tshd2horizenable(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetTshd2HorizEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-
-    static int property_get_tshd2horizcentfrntmixrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizcentfrntmix(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCentFrntMixRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizcentfrntmix(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCentFrntMix(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurenable(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizCentFrntMix(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurlevelrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizSurEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurlevel(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurLevelRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurlevel(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurLevel(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizpercurselenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurLevel(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizpercurselenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizPercurSelEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizftrtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizPercurSelEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizftrtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFtrTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizftrtbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFtrTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizftrtbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFtrTbhdxProcMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxspkszrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFtrTbhdxProcMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxSpkSzRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxSpkSz(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxdynmsrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxSpkSz(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxDynmsRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxDynms(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxDynms(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFrtTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxhporderrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFrtTbhdxHpOrderRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFrtTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxbassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtTbhdxBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxextrabassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrttbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFrtTbhdxExtraBassRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrttbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizFrtTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxspkszrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxSpkSzRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxSpkSz(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxdynmsrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxSpkSz(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxDynmsRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxDynms(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxDynms(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxhporderrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxHpOrderRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxbassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrTbhdxBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxextrabassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrtbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxExtraBassRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrtbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizCtrTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizCtrTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxProcMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxspkszrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxProcMode(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxSpkSzRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxSpkSz(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxdynmsrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxSpkSz(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxDynmsRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxdynms(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxDynms(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxDynms(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxhpenable(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxhporderrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxHpEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxHpOrderRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxhporder(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxbassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxHpOrder(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurTbhdxBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxextrabassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurtbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxExtraBassRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurtbhdxextrabass(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorizSurTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurTbhdxExtraBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizlfetbhdxprocmode(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertyGetTshd2HorixLfeTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxspkszrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorixLfeTbhdxEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxSpkSzRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizlfetbhdxspksz(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxSpkSz(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxbassrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizLfeTbhdxSpkSz(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizlfetbhdxbass(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxgainrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizLfeTbhdxBass(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizlfetbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizlfetbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizLfeTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtdefenable(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizLfeTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrtdefenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtdefrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizFrtDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtdef(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtDefRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-    static int property_set_tshd2horizfrtdef(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetTshd2HorizFrtDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-
-    static int property_get_tshd2horizsurdefenable(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetTshd2HorizFrtDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurdefenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurdefrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizSurDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurdef(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurDefRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-    static int property_set_tshd2horizsurdef(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetTshd2HorizSurDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-
-    static int property_get_tshd2horizctrdefenable(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetTshd2HorizSurDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizctrdefenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrdefrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizCtrDefEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizctrdef(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizCtrDefRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-    static int property_set_tshd2horizctrdef(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetTshd2HorizCtrDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
-        void *userdata, sd_bus_error *error);
-
-    static int property_get_tshd2horizdialogcenable(sd_bus *bus, const char *path,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetTshd2HorizCtrDef(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizdialogcenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizDialogCEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizdialogcrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizDialogCEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizdialogc(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizDialogCRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizdialogc(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizDialogC(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtshpfenable(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizDialogC(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrtshpfenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtShpfEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtshpffreqrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizFrtShpfEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizfrtshpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtShpfFreqRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizfrtshpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizFrtShpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurshpfenable(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizFrtShpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurshpfenable(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurShpfEnable(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurshpffreqrange(
-        sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata,
+    static int PropertySetTshd2HorizSurShpfEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_tshd2horizsurshpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurShpfFreqRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_tshd2horizsurshpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetTshd2HorizSurShpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrtspacehpffreqrange(sd_bus *bus, const char *path,
+    static int PropertySetTshd2HorizSurShpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrtspacehpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtSpacehpfFreqRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appfrtspacehpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtSpacehpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurspacehpffreqrange(sd_bus *bus, const char *path,
+    static int PropertySetAppFrtSpacehpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurspacehpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurSpacehpfFreqRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appsurspacehpffreq(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurSpacehpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxspksizerange(sd_bus *bus, const char *path,
+    static int PropertySetAppSurSpacehpfFreq(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxSpkSizeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appfrttbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxgainrange(sd_bus *bus, const char *path,
+    static int PropertySetAppFrtTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetAppFrtTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appfrttbhdxgain(sd_bus *bus, const char *path,
+    static int PropertySetAppFrtTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxhprrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxHprRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appfrttbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertySetAppFrtTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxextbassrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxExtBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appfrttbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertyGetAppFrtTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appfrttbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertySetAppFrtTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxspksizerange(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxSpkSizeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appctrtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertySetAppCtrTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxgainrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appctrtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertySetAppCtrTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxhprrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxHprRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appctrtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertySetAppCtrTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxextbassrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxExtBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appctrtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertyGetAppCtrTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appctrtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertySetAppCtrTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxspksizerange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxSpkSizeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appsurtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertySetAppSurTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxgainrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appsurtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertySetAppSurTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxhprrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxHprRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appsurtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertySetAppSurTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxextbassrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxExtBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsurtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertyGetAppSurTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appsurtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertySetAppSurTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxspksizerange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxSpkSizeRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appsubtbhdxspksize(sd_bus *bus, const char *path,
+    static int PropertySetAppSubTbhdxSpkSize(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxgainrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxGainRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appsubtbhdxgain(sd_bus *bus, const char *path,
+    static int PropertySetAppSubTbhdxGain(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxhprrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxHprRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-    static int property_set_appsubtbhdxhpr(sd_bus *bus, const char *path,
+    static int PropertySetAppSubTbhdxHpr(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
-        sd_bus_message *reply, void *userdata,
+        sd_bus_message *reply,
+        void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxextbassrange(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxExtBassRange(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-    static int property_get_appsubtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertyGetAppSubTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int property_set_appsubtbhdxextbass(sd_bus *bus, const char *path,
+    static int PropertySetAppSubTbhdxExtBass(sd_bus *bus,
+        const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-
-#endif
 };
 
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_VIRTUALX_SOUNDX_H_
