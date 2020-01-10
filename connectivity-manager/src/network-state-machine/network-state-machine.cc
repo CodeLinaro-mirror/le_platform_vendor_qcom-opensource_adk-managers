@@ -1130,7 +1130,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
      // WIFI_MLAN_STA state
      msmf::Row<WiFiMlanSta, WiFiConnectedEvent, msmf::none,
                actionWiFiMlanSlaveConnected,
-               euml::Not_<IsWiFiMlanSlave> >,
+               msmf::none >,
 
      msmf::Row<WiFiMlanSta, WiFiMlanStopEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiReconnectToHomeAp>>,
@@ -1314,7 +1314,7 @@ NetworkState NetworkStateMachineInternal::GetCurrentState() {
 // Process the input NSM event
 void NetworkStateMachine::ProcessEvent(NetworkStateEventID nsm_event) {
 
-  ADK_LOG_DEBUG("~NetworkStateMachine::process_event() event:%d", nsm_event);
+  ADK_LOG_DEBUG("NetworkStateMachine::process_event() event:%d", nsm_event);
 
   switch (nsm_event) {
     case kNSMWiFiEnableEventID: {
