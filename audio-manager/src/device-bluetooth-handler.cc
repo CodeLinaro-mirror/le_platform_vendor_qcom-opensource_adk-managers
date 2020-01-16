@@ -41,6 +41,8 @@
 #include "device-bluetooth-handler.h"
 #include "device-controller.h"
 
+using namespace std::placeholders;
+
 #define LOGTAG "DEVICE_BLUETOOTHHANDLER "
 
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
@@ -67,6 +69,8 @@ BluetoothHandler::~BluetoothHandler() {
 }
 
 void BluetoothHandler::AddListeners() {
+  audio_manager_.AddMessageListener(AdkMessage::kAudioBtControl,
+      std::bind(&BluetoothHandler::HandleAudioBtControl, this, _1));
 }
 
 void BluetoothHandler::AddSender() {
@@ -113,6 +117,17 @@ void BluetoothHandler::Deinit() {
         sys_dbus_thread_.join();
 
     sd_bus_flush_close_unref(sys_bus_);
+}
+
+void BluetoothHandler::HandleAudioBtControl(const AdkMessage &command) {
+    if (command.audio_bt_control().has_disable_output()) {
+        bool disable = command.audio_bt_control().disable_output();
+        ADK_LOG_DEBUG("Received BT audio control, disable_output: %d\n", disable);
+
+        std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+        msg->data.bt_output_control.disable_audio = disable;
+        audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::BtOutputControl, msg);
+    }
 }
 
 void BluetoothHandler::SetupMatchHandlers() {

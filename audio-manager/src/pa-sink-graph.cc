@@ -406,4 +406,13 @@ uint64_t SinkGraph::GetSinkGraphDelay() {
     return 0;
 }
 
+uint32_t SinkGraph::GetSinkInputIndex(std::string snk_name) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+    auto p = GetSinkNodeByName(snk_name);
+    if (p) {
+        return p->si_index_;
+    }
+    return PA_INVALID_INDEX;
+}
+
 SinkGraph::~SinkGraph() = default;

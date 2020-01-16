@@ -110,6 +110,7 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void UpdateQahwConfiguration();
@@ -169,7 +170,9 @@ class DeviceController : public adk::audiomanager::IController {
     int update_bt_sink_mute_status_event_key;
     int bt_sink_delay_update_event_key;
     int gst_delay_update_event_key;
+    int bt_output_control_event_key;
     double bt_snk_volume;
+    bool bt_snk_audio_disabled = false;
 
     //Static Configurations
     BtMode bt_mode_;

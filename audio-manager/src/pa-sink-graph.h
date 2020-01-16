@@ -105,6 +105,8 @@ class SinkGraph {
     uint64_t GetSinkNodeDownstreamDelay(std::string snk_name);
     /** Get sink graph delay  */
     uint64_t GetSinkGraphDelay();
+    /** Get sink's sink-input index by sink's name */
+    uint32_t GetSinkInputIndex(std::string snk_name);
 
  private:
     /** Instance to communicate delay to parent */
