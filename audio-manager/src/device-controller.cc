@@ -196,6 +196,13 @@ void DeviceController::Init() {
         adk::audiomanager::IAudioManager::Event::SplitModeStatus,
         split_mode_event_handler);
 
+    auto bt_output_control_event_handler = std::bind(
+        std::mem_fn(&DeviceController::HandleBtOutputControlEvent), this,
+        std::placeholders::_1);
+    bt_output_control_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::BtOutputControl,
+        bt_output_control_event_handler);
+
     auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
     update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
 
@@ -315,6 +322,7 @@ void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(update_bt_sink_mute_status_event_key);
     audio_manager_.UnRegisterEvent(bt_sink_delay_update_event_key);
     audio_manager_.UnRegisterEvent(gst_delay_update_event_key);
+    audio_manager_.UnRegisterEvent(bt_output_control_event_key);
     // Unload PA's Bluetooth module that is loaded incase of Non-Split mode
     if (bt_discover_id_ != PA_INVALID_INDEX) {
         pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
@@ -1652,6 +1660,28 @@ void DeviceController::get_sink_volume_callback(pa_context *c, const pa_sink_inf
     sink_info->mute_ = (i->mute) ? true : false;
 
     pa_threaded_mainloop_signal(sink_info->mainloop_, 0);
+}
+
+void DeviceController::HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+
+    bt_snk_audio_disabled = msg->data.bt_output_control.disable_audio;
+
+    if (!bt_snk_name_.empty()) {
+        uint32_t si_index = snk_graph_.GetSinkInputIndex(bt_snk_name_);
+
+        if (si_index != PA_INVALID_INDEX) {
+            pa_operation *o = NULL;
+            pa_threaded_mainloop_lock(mainloop_);
+            o = pa_context_set_sink_input_mute(context_,
+                si_index, bt_snk_audio_disabled, simple_callback, this);
+            if (o)
+                pa_operation_unref(o);
+            pa_threaded_mainloop_unlock(mainloop_);
+        }
+    } else {
+        ADK_LOG_INFO(LOGTAG "BT sink not available\n");
+    }
 }
 
 void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg) {

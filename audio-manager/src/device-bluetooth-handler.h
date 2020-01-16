@@ -47,6 +47,8 @@
 #include "bt-audio.h"
 #include "bt-control.h"
 
+using adk::msg::AdkMessage;
+
 const char *const BLUEZ_SERVICE = "org.bluez";
 const char *const BLUEZ_SERVICE_HCI_PATH = "/org/bluez/hci0";
 const char *const BLUEZ_MEDIA1_INTF = "org.bluez.Media1";
@@ -80,6 +82,8 @@ class BluetoothHandler : public adk::audiomanager::IController {
     BtControl bt_control_;
     BtAudio bt_audio_;
     int adapter_pwr_status_ = 0;
+
+    void HandleAudioBtControl(const AdkMessage &command);
 
     void ProcessBtSystemBusRequest();
     void SetupMatchHandlers();
