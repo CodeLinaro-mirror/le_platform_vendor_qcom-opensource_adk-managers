@@ -3926,7 +3926,7 @@ bool WiFiControl::Private::RestoreDefaultLANConfiguration() {
 
     int lease_time;
     if (!connectivity_states_config_->Read(
-            &input_string,
+            &lease_time,
             adk::Connectivity::keys::wifi::kWiFiBridgeDefaultDHCPLeaseTime)) {
       ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi default bridge DHCP lease time read failed");
       return false;
