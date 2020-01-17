@@ -815,6 +815,13 @@ void IOEventsHandler::Init() {
             this);
         if (r < 0) {
             ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+        } else {
+            ADK_LOG_DEBUG("IOEventsHandler::%sVTable creation success \n", __func__);
+            r = sd_bus_emit_object_added(dbus_conn_, DBUS_OBJ_PATH);
+            if (r < 0) {
+                ADK_LOG_ERROR( "object manager failed to signal new path %s: %d - %s\n",
+                    DBUS_OBJ_PATH, -r, strerror(-r));
+            }
         }
     }
 
