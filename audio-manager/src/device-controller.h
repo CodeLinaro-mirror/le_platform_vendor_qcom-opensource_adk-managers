@@ -51,8 +51,12 @@
 #include "device-ioevents-handler.h"
 #include "pa-sink-graph.h"
 
-#define DEFAULT_PIPELINE_DELAY_IN_MS 80
-#define DEFAULT_SINK_GRAPH_DELAY_IN_MS 100
+#define DEFAULT_PCM_PIPELINE_DELAY_IN_MS 20
+#define DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS 10
+#define DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS 10
+#define DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS 30
+#define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 30
+#define DEFAULT_SINK_GRAPH_DELAY_IN_MS 20
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
 static constexpr const char kSourceList[] = "audio.manager.sources_list";
@@ -87,7 +91,6 @@ enum class LoopbackMode {
 typedef struct LiveSrcInfo_ {
     uint32_t index_;
     pa_source_state_t state_;
-    uint64_t gst_pipeline_delay_ = DEFAULT_PIPELINE_DELAY_IN_MS;
 } LiveSrcInfo;
 
 class DeviceController : public adk::audiomanager::IController {
@@ -153,7 +156,7 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::string selected_source_;
     std::list<std::string> selected_sinks_;
-    std::map<std::string, std::list<std::string>> groups_;
+
     std::set<std::string> sink_wake_locks_;
 
     std::unique_ptr<adk::MediaPlayer> player_;
@@ -223,6 +226,14 @@ class DeviceController : public adk::audiomanager::IController {
     uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS;
     std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
     std::mutex latency_mtx_;
+    std::map<std::string, uint64_t> gst_pipeline_delay_{
+        {std::string{"regular-linein"}, DEFAULT_PCM_PIPELINE_DELAY_IN_MS},
+        {std::string{"regular-spdif-in"}, DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS},
+        {std::string{"regular-hdmi-in"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
+        {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
+        {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS},
+        {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS},
+        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS}};
 
     bool is_server_info_available_ = false;
 

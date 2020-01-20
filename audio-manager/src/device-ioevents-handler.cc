@@ -128,11 +128,53 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
         return r;
     }
 
-    r = append_array_property<std::string>(m, "SupportedEncoding", "as", pa_si->encoding_formats_);
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_DICT_ENTRY, "sv");
     if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to append SupportedEncoding msg: %s", __func__, strerror(-r));
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
         return r;
     }
+
+    r = sd_bus_message_append(m, "s", "SupportedEncoding");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_VARIANT, "a{sv}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_array_property<std::string>(m, "Format", "as", pa_si->encoding_formats_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Encoding Formats to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<const char *>(m, "Proplist", "s", pa_si->format_proplist_.c_str());
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Format Proplist to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = sd_bus_message_close_container(m);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
+        return r;
+    }
+
     r = append_property<uint8_t>(m, "Channels", "y", pa_si->channels_);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to append Channels to msg: %s", __func__, strerror(-r));
@@ -141,6 +183,11 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
     r = append_array_property<std::string>(m, "ChannelMap", "as", pa_si->channel_map_);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to append ChannelMap to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint64_t>(m, "BufferSize", "t", pa_si->buffer_size_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append BufferSize to msg: %s", __func__, strerror(-r));
         return r;
     }
     r = sd_bus_message_close_container(m);
