@@ -64,7 +64,8 @@ class ButtonManager {
   /**
    * @brief Starts the main event handler loop in a separate thread, and
    * returns once it is set up and listening for input events.
-   * @param[in] Enable test mode (allows uevents to be written through a file pipe)
+   * @param[in] test_mode (allows uevents to be written through a file pipe); only
+   *            valid if HAVE_UEVENT_BUTTONS is defined.
    * @returns True if started successfully, false indicates an error.
    */
   bool Run(bool test_mode=false);

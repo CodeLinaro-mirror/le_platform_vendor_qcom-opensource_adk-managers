@@ -150,10 +150,43 @@ class QCMAPControl final {
     bool setLANConfig(qcmap_msgr_lan_config_v01 lan_config);
 
     /**
+     * @brief getLANConfig
+     * @returns true if get LAN configuration is successful, else returns false
+     */
+    bool getLANConfig(qcmap_msgr_lan_config_v01 &lan_config);
+
+    /**
      * @brief activateLAN
      * @returns true if LAN activation is successful, else returns false
      */
     bool activateLAN();
+
+    /**
+     * @brief Set webserver WWAN access
+     * @param enable enable/disable the access
+     * @returns true if the access is set successfully, else returns false
+     */
+     bool setWebserverWWANAccess(bool enable);
+
+    /**
+     * @brief getWLANRadioPref
+     * @returns true if getting the current WLAN radio preference is successful,
+     *               else returns false
+     */
+    bool getWLANRadioPref(uint8 &current_radio);
+
+    /**
+     * @brief setWLANRadioPref
+     * @returns true if getting current WLAN preference is successful, else returns false
+     */
+    bool setWLANRadioPref(const uint8 radio);
+
+    /**
+     * @brief getRadioCount
+     * @param radio_count Number of WLAN radios in the platform
+     * @returns true if getting radio count is successful, else returns false
+     */
+    bool getRadioCount(int &radio_count);
 
  private:
     /**

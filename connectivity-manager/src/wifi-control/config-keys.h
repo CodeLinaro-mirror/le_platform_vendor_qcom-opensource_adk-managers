@@ -99,6 +99,21 @@ const char* kWiFiMlanAPMaxNumStations = "connectivity.wifi.mlan_ap_max_num_sta";
 const char* kWiFiMlanAPMaxTxPower = "connectivity.wifi.mlan_ap_tx_power";
 /** @brief MLAN AP Ignore broadcast SSID*/
 const char* kWiFiMlanAPIgnoreBroadcastSSID = "connectivity.wifi.mlan_ap_ignore_broadcast_ssid";
+/** @brief MLAN AP enable Automatic Channel Selection (ACS) */
+const char* kWiFiMlanAPEnableACS = "connectivity.wifi.mlan_ap_enable_acs";
+/** @brief MLAN AP exclude DFS channels during Automatic Channel Selection (ACS) */
+const char* kWiFiMlanAPExcludeDFSInACS = "connectivity.wifi.mlan_ap_exclude_dfs_in_acs";
+/** @brief MLAN AP VHT channel bandwidth */
+const char* kWiFiMlanAPVhtChwidth = "connectivity.wifi.mlan_ap_vht_oper_chwidth";
+
+/** @brief MLAN AP Disable TSF drift adjustments*/
+const char* kWiFiMlanAPDisableTSFDriftAdjustment = "connectivity.wifi.mlan_ap_disable_tsf_drfit_adjustment";
+
+/** @brief Radio for MLAN STA (slave) mode on dual radio platforms */
+const char* kWiFiMlanStaRadio = "connectivity.wifi.mlan_slave_radio_on_dual_radio_platforms";
+
+/** @brief Radio for MLAN AP (lead) mode on dual radio platforms */
+const char* kWiFiMlanApRadio = "connectivity.wifi.mlan_lead_radio_on_dual_radio_platforms";
 
 /** @brief Onboarding complete timeout (in seconds)*/
 const char* kWiFiOnboardingCompleteTimeout = "connectivity.wifi.onboarding_complete_timeout";
@@ -119,13 +134,24 @@ const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";
 /** @brief Wi-Fi MLAN internal status*/
 const char* kWiFiMlanState = "connectivity.states.wifi_mlan_state";
 
+/** @brief Wi-Fi bridge default gateway IP address*/
+const char* kWiFiBridgeDefaultGatewayAddr = "connectivity.states.wifi_bridge_default_gateway_address";
+/** @brief Wi-Fi bridge default netmask*/
+const char* kWiFiBridgeDefaultNetmask = "connectivity.states.wifi_bridge_default_netmask_address";
+/** @brief Wi-Fi bridge default DHCP enable status*/
+const char* kWiFiBridgeDefaultDHCPEnabled = "connectivity.states.wifi_bridge_default_dhcp_enabled";
+/** @brief Wi-Fi bridge default DHCP start address*/
+const char* kWiFiBridgeDefaultDHCPStartAddr = "connectivity.states.wifi_bridge_default_dhcp_start_address";
+/** @brief Wi-Fi bridge default DHCP end address*/
+const char* kWiFiBridgeDefaultDHCPEndAddr = "connectivity.states.wifi_bridge_default_dhcp_end_address";
+/** @brief Wi-Fi bridge default DHCP lease time */
+const char* kWiFiBridgeDefaultDHCPLeaseTime = "connectivity.states.wifi_bridge_default_dhcp_lease_time";
+
+
 /** @brief Ethernet up timeout */
 // Wait for the timeout (in seconds) to detect the Ethernet connection status
 // during boot.
 const char* kEthernetUpTimeout = "connectivity.ethernet.reset_grace_period";
-
-/** @brief Path of wpa_supplicant conf file*/
-const char* kWpaSupplicantConfFile = "/etc/misc/wifi/wpa_supplicant.conf";
 
 }  // namespace wifi
 }  // namespace keys

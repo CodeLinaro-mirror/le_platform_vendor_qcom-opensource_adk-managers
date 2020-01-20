@@ -61,7 +61,7 @@ adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCo
                       unsigned int, void *, unsigned int, void *)>::cb);
 
   data_->qcmap_client = new QCMAP_Client(call_back);
-  data_->wifi_control_queue = queue;;
+  data_->wifi_control_queue = queue;
   registerWlanInd(true);
 }
 
@@ -441,6 +441,16 @@ bool adk::QCMAPControl::setLANConfig(qcmap_msgr_lan_config_v01 lan_config) {
   return result;
 }
 
+bool adk::QCMAPControl::getLANConfig(qcmap_msgr_lan_config_v01 &lan_config) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  bool result = data_->qcmap_client->GetLANConfig(&lan_config, &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to get LAN config: %x", qmiErrNum);
+  }
+  return result;
+}
+
 bool adk::QCMAPControl::activateLAN() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
@@ -449,5 +459,65 @@ bool adk::QCMAPControl::activateLAN() {
     ADK_LOG_ERROR("QCMAPControl::Failed to activate LAN config: %x", qmiErrNum);
   }
   return result;
+}
+
+bool adk::QCMAPControl::setWebserverWWANAccess(bool enable) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+  ADK_LOG_DEBUG("QCMAPControl::setWebserverWWANAccess()");
+
+  bool result = data_->qcmap_client->SetWebserverWWANAccess(enable,
+                                               &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to set WebserverWWANAccess: %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::getWLANRadioPref(uint8 &current_radio) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  bool result = data_->qcmap_client->GetWLANRadioPref(&current_radio, &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to getWLANRadioPref : %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::setWLANRadioPref(const uint8 set_radio) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  bool result = data_->qcmap_client->SetWLANRadioPref(set_radio, &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to getWLANRadioPref : %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::getRadioCount(int &radio_count) {
+
+  ADK_LOG_DEBUG("QCMAPControl::getRadioCount()");
+
+  qmi_error_type_v01 qmi_err_num = QMI_ERR_NONE_V01;
+  qcmap_msgr_wlan_radio_info_t radio_list = {0};
+
+  bool result = data_->qcmap_client->GetWLANRadioList(&radio_list, &qmi_err_num);
+
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Get WLAN Radio List failed %x", qmi_err_num);
+    return false;
+  }
+
+  // Log the radio info
+  for(int index = 0; index < radio_list.wlan_radio_list_len; index++){
+    ADK_LOG_DEBUG("QCMAP::WLAN Radio list index %d", radio_list.wlan_radio_arr[index].radio_index);
+    if(radio_list.wlan_radio_arr[index].radio_name_len > 0) {
+      ADK_LOG_DEBUG("QCMAP::WLAN Radio names: %s", radio_list.wlan_radio_arr[index].radio_name);
+    }
+  }
+
+  // Set the radio count
+  radio_count = radio_list.wlan_radio_list_len;
+
+  return true;
 }
 

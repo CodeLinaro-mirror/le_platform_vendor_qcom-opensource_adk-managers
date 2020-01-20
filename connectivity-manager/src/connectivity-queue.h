@@ -21,6 +21,7 @@ limitations under the License.
 #include <mutex>
 #include <queue>
 #include <string>
+#include <vector>
 
 #include <core/dbus/types/struct.h>
 #include "adk/message-service/adk-message-service.h"
@@ -89,10 +90,12 @@ typedef enum CONNECTIVITY_COMMAND {
   // BT daemon - device interface
   CONNECTIVITY_BT_DEVICE_PAIRED_IND = 260,
   CONNECTIVITY_BT_DEVICE_CONNECTED_IND = 261,
+  CONNECTIVITY_BT_DEVICE_UUIDS_CHANGED_IND = 262,
 
   // ZigBee commands from ADK applications
-  CONNECTIVITY_ZIGBEE_NETWORK_FORMED_IND = 262,
-  CONNECTIVITY_ZIGBEE_DISABLED_IND = 263,
+  CONNECTIVITY_ZIGBEE_NETWORK_FORMED_IND = 280,
+  CONNECTIVITY_ZIGBEE_DISABLED_IND = 281,
+
 
   // Control commands internal to Connectivity-manager
   CONNECTIVITY_MANAGER_EXIT_CMD = 300,
@@ -106,6 +109,7 @@ typedef struct ConnectivityCommand {
   // TO-DO: use a union and/or message structure (for BT-daemon payload) here
   adk::msg::AdkMessage payload_adk_ipc;
   std::map<std::string, std::string> payload_btdaemon;
+  std::vector<std::string> btdaemon_uuids;
 } ConnectivityCommand;
 
 template <typename T>

@@ -80,6 +80,8 @@ class BluezDeviceClient {
         object_->get_property<DeviceInterfaces::Device1::Properties::Connected>();
     properties.Class =
         object_->get_property<DeviceInterfaces::Device1::Properties::Class>();
+    properties.UUIDs =
+        object_->get_property<DeviceInterfaces::Device1::Properties::UUIDs>();
     properties.disconnectreason =
         object_->get_property<DeviceInterfaces::Device1::Properties::DisconnectReason>();
   }
@@ -138,6 +140,17 @@ class BluezDeviceClient {
     return properties.Class;
   }
 
+  /** @fn UUIDs
+   *  @brief Get pointer for BT remote device UUIDs property.
+   *  @returns BT device UUIDs pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::UUIDs>>
+  UUIDs() {
+    return properties.UUIDs;
+  }
+
+
   /** @fn Pair
    *  @brief Invoke BlueZ Pair method
    *  @returns None
@@ -159,6 +172,18 @@ class BluezDeviceClient {
 
     object_->invoke_method_asynchronously<
     DeviceInterfaces::Device1::Methods::Connect, void>();
+    return;
+  }
+
+  /** @fn ConnectProfile
+   *  @brief Invoke BlueZ ConnectProfile method
+   *  @returns None
+   */
+  inline void ConnectProfile(std::string uuid) {
+    ADK_LOG_DEBUG("BluezDeviceClient::ConnectProfile %s -->", uuid.c_str());
+
+    object_->invoke_method_asynchronously<
+    DeviceInterfaces::Device1::Methods::ConnectProfile, void>(uuid);
     return;
   }
 
@@ -279,6 +304,9 @@ class BluezDeviceClient {
     std::shared_ptr<
         core::dbus::Property<DeviceInterfaces::Device1::Properties::Class>>
         Class;
+     std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::UUIDs>>
+        UUIDs;
     std::shared_ptr<
         core::dbus::Property<DeviceInterfaces::Device1::Properties::DisconnectReason>>
         disconnectreason;

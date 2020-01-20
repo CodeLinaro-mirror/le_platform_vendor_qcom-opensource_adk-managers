@@ -35,17 +35,15 @@ convPassphraseToPsk() {
         wpa_passphrase "$ssid" "$passphrase" | grep '^\s*psk=' | sed 's/^\s*psk=//'
 }
 
-while getopts "s:p:" opt
+while getopts "s:p:f:" opt
 do
   case ${opt} in
     s ) ssid=$OPTARG;;
     p ) key=$OPTARG;;
-    ? ) echo "Enter: update_wpa_supplicant_conf -s ssid -p password"
+    f ) file=$OPTARG;;
+    ? ) echo "Enter: update_wpa_supplicant_conf -s ssid -p password -f file"
   esac
 done
-
-# Location of wpa_supplicant conf file
-file="/etc/misc/wifi/wpa_supplicant.conf"
 
 #hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
 
@@ -59,7 +57,7 @@ fi
 # Update wpa_supplicant conf file in the temp location
 # Add the input SSID and password
 if [ "$ssid" != "" ]; then
-cat > /data/wpa_supplicant.conf.tmp <<-EOF
+cat > /tmp/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	p2p_disabled=1
 	wowlan_triggers=any
@@ -73,7 +71,7 @@ cat > /data/wpa_supplicant.conf.tmp <<-EOF
 	EOF
 else
 # No valid SSID, so comment out the entries to avoid connecting to open networks
-cat > /data/wpa_supplicant.conf.tmp <<-EOF
+cat > /tmp/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	p2p_disabled=1
 	wowlan_triggers=any
@@ -87,5 +85,5 @@ cat > /data/wpa_supplicant.conf.tmp <<-EOF
 fi
 
 # Now copy the temp file to the correct location
-cp /data/wpa_supplicant.conf.tmp "$file"
+cp /tmp/wpa_supplicant.conf.tmp "$file"
 

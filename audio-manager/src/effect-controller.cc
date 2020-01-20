@@ -54,7 +54,6 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
-    dap_sink_ = 3;
     virtualx_sink_ = 3;
 }
 
@@ -80,9 +79,6 @@ sd_bus *EffectsController::GetDbusConn() {
     return dbus_conn_;
 }
 
-std::string EffectsController::get_dap_sink() {
-    return "";
-}
 std::string EffectsController::get_virtualx_sink() {
     return std::to_string(virtualx_sink_);
 }
@@ -176,6 +172,15 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("failed to append message r = %d\n ", r);
+        return sd_bus_send(NULL, reply, NULL);
+    }
+
+    // adding dtsximax to list
+    r = sd_bus_message_append(reply, "{ss}",
+        DTSXIMAX_UUID, "DTSX iMAX");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d EffectsController::%s, failed to append message, error %d - %s ",
+            __LINE__, __func__, r, strerror(-r));
         return sd_bus_send(NULL, reply, NULL);
     }
 
@@ -273,6 +278,10 @@ void EffectsController::Init() {
     ADK_LOG_DEBUG("meloD \n ");
     meloD_ = std::make_shared<meloD>(this);
     meloD_->Init();
+
+    ADK_LOG_DEBUG("DtsXimax \n ");
+    dtsximax_ = std::make_shared<DtsXimax>(this);
+    dtsximax_->Init();
 #endif
     ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
 }
@@ -357,9 +366,7 @@ void EffectsController::get_sink_info_callback(pa_context *c,
         ADK_LOG_DEBUG("EffectsController::%s Stored sink_id is %u sink_name %s",
             __func__, ec->sink_.index, ec->sink_.name);
     }
-    if (strcmp(i->name, dap_sink_name) == 0) {
-        ec->dap_sink_ = i->index;
-    }
+
     if (strcmp(i->name, virtualx_sink_name) == 0) {
         ec->virtualx_sink_ = i->index;
         if (ec->soundx_init_ == false) {

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -59,6 +59,14 @@ namespace adk {
 namespace connectivity {
 namespace wifi {
 
+/**
+ * We support up to 2 Wi-Fi radios on the platform
+ */
+enum WlanRadio {
+  kWlanRadio1 = 1,
+  kWlanRadio2 = 2
+};
+
 //  Private data structure for Wi-Fi Control
 class WiFiControl::Private {
  public:
@@ -103,6 +111,15 @@ class WiFiControl::Private {
   // Sources (clients) requested for low latency mode
   std::unordered_set<std::string> low_latency_sources_;
 
+  // Dual radio platform
+  bool dual_radio_enabled_;
+
+  // WLAN radio for MLAN AP mode
+  WlanRadio mlan_ap_radio;
+
+  // WLAN radio for MLAN STA mode
+  WlanRadio mlan_sta_radio;
+
    /**
    * @fn IsLowLatencyRequested
    * @brief Check if low latency mode is requested
@@ -129,16 +146,18 @@ class WiFiControl::Private {
   /**
    * @fn PerformDisable
    * @brief Disable Wi-Fi by invoking QCMAP API
+   * @param wlan_radio WLAN radio
    * @returns true if Wi-Fi is disabled, else returns false
    */
-  bool PerformDisable();
+  bool PerformDisable(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformOnboarding
    * @brief Start Wi-Fi onboarding
+   * @param wlan_radio Wi-Fi radio for Onboarding
    * @returns true if Wi-Fi onboarding is started, else returns false
    */
-  bool PerformOnboarding();
+  bool PerformOnboarding(const WlanRadio wlan_radio);
 
   /**
    * @fn StaConnectedIndWaitTimeout
@@ -157,37 +176,42 @@ class WiFiControl::Private {
   /**
    * @fn PerformSetHomeStaMode
    * @brief Set Wi-Fi STA (for home-AP)
+   * @param wlan_radio Wi-Fi radio for home-AP connection
    * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
    */
-  bool PerformSetHomeStaMode();
+  bool PerformSetHomeStaMode(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformSetMlanApMode
    * @brief Set Wi-Fi in MLAN AP mode
+   * @param wlan_radio Wi-Fi radio for MLAN AP mode
    * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
    */
-  bool PerformSetMlanApMode();
+  bool PerformSetMlanApMode(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformSetHomeStaMlanApMode
    * @brief Set Wi-Fi in STA + MLAN AP mode
+   * @param wlan_radio Wi-Fi radio for home-AP connection + MLAN AP
    * @returns True if Wi-Fi set mode and activate Wi-Fi is successful, else false
    */
-  bool PerformSetHomeStaMlanApMode();
+  bool PerformSetHomeStaMlanApMode(const WlanRadio wlan_radio);
 
   /**
    * @fn StartStaReconnectToHomeAP
    * @brief Reconnect to home-AP (STA mode re-connection)
+   * @param wlan_radio Wi-Fi radio for home-AP connection
    * @returns True if Wi-Fi re-connection is started successfully, else false
    */
-  bool StartStaReconnectToHomeAP();
+  bool StartStaReconnectToHomeAP(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformSetMlanSlaveMode
    * @brief Set MLAN slave mode for reconnection to MLAN AP
+   * @param wlan_radio Wi-Fi radio for MLAN slave (STA) mode
    * @returns True if Wi-Fi re-connection is started successfully, else false
    */
-  bool PerformSetMlanSlaveMode();
+  bool PerformSetMlanSlaveMode(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformWaitingForOnboardCompleteMessage
@@ -220,14 +244,6 @@ class WiFiControl::Private {
   bool SetOnboardState(const bool state);
 
   /**
-   * @fn UpdateCountryCode
-   * @brief Update Wi-Fi driver with ADK config country code
-   * @param config_key Input key
-   * @returns True if updating is successful, else returns false
-   */
-  bool UpdateCountryCode(const char *config_key);
-
-  /**
    * @fn UpdateOnboardAPConfig
    * @brief Set Wi-Fi onboard AP configuration in /etc/misc/wifi/ files
    * @param sta_mode_active flag to keep sta mode
@@ -248,9 +264,17 @@ class WiFiControl::Private {
    * @fn UpdateMlanAPTxPower
    * @brief Update Wi-Fi Tx power for MLAN AP
    * @param wlan_interface Wi-Fi interface for setting the Tx power
-   * @returns True if updating config file is successful, else returns false
+   * @returns True if configuring Tx power is successful, else returns false
    */
   bool UpdateMlanAPTxPower(const std::string &wlan_interface);
+
+  /**
+   * @fn UpdateMlanAPTSFDriftAdjustment
+   * @brief Disable/Enable TSF drift adjustment by Wi-Fi driver
+   * @param wlan_interface Wi-Fi interface for changing the TSF drift adjustment
+   * @returns True if configuring drift adjustment is successful, else returns false
+   */
+  bool UpdateMlanAPTSFDriftAdjustment(const std::string &wlan_interface);
 
   /**
    * @fn SendEnableStatus
@@ -301,6 +325,14 @@ class WiFiControl::Private {
    * @returns None
    */
   void SendOnboardStatus(const bool status, const std::string &ssid);
+
+  /**
+   * @fn SendError
+   * @brief Send Wi-Fi error message in ADK-IPC bus
+   * @param message Error message
+   * @returns None
+   */
+  void SendError(const std::string &message);
 
   /**
    * @fn SendScanResults
@@ -368,16 +400,18 @@ class WiFiControl::Private {
   /**
    * @fn BackupMlanWPASupplicantConf
    * @brief Take a back-up of the wpa_supplicant conf file for MLAN connection
+   * @param wlan_radio Wi-Fi radio for MLAN slave connection
    * @returns None
    */
-  bool BackupMlanWPASupplicantConf();
+  bool BackupMlanWPASupplicantConf(const WlanRadio wlan_radio);
 
   /**
    * @fn RestoreMlanWPASupplicantConf
    * @brief Restore the backed-up wpa_supplicant conf file for MLAN connection
+   * @param wlan_radio Wi-Fi radio for MLAN slave connection
    * @returns None
    */
-  bool RestoreMlanWPASupplicantConf();
+  bool RestoreMlanWPASupplicantConf(const WlanRadio wlan_radio);
 
   /**
    * @fn StaConnecting
@@ -398,17 +432,34 @@ class WiFiControl::Private {
       adk::msg::AdkMessage input_data, std::string *ssid,
       std::string *passphrase);
 
+
+  /**
+   * @fn PerformEnableStaMode
+   * @brief Re-enable Wi-Fi in STA mode
+   * @param ssid SSID of the remote-AP
+   * @param password Password of the remote-AP
+   * @param connect_with_wps_router Flag for establishing a WPS connection
+   * @param wlan_radio WLAN radio for STA connection
+   * @returns true if connection is initiated successfully, else false
+   */
+  bool PerformEnableStaMode(const std::string &ssid,
+                            const std::string &password,
+                            bool  connect_with_wps_router,
+                            const WlanRadio wlan_radio);
+
   /**
    * @fn StaConnect
    * @brief STA Connect
    * @param ssid SSID of the remote-AP
    * @param password Password of the remote-AP
    * @param connect_with_wps_router Flag for establishing a WPS connection
+   * @param wlan_radio WLAN radio for STA connection
    * @returns true if connection is initiated successfully, else false
    */
   bool StaConnect(const std::string &ssid,
                   const std::string &password,
-                  bool  connect_with_wps_router);
+                  bool  connect_with_wps_router,
+                  const WlanRadio wlan_radio);
 
   /**
    * @fn SendMlanStartOnboardingStatus
@@ -527,12 +578,66 @@ class WiFiControl::Private {
   bool SetMlanState(const MlanState state);
 
   /**
+   * @fn SetOnboardAPSSIDPrefix
+   * @brief Set Onboard AP SSID prefix in ADK configuration file
+   * @param ssid Onboard AP SSID prefix
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetOnboardAPSSIDPrefix(const std::string &ssid);
+
+  /**
+   * @fn SetMlanAPSSIDPrefix
+   * @brief Set MLAN AP SSID prefix in ADK configuration file
+   * @param ssid MLAN AP SSID prefix
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPSSIDPrefix(const std::string &ssid);
+
+  /**
+   * @fn SetMlanAPACSEnable
+   * @brief Set MLAN AP ACS enable flag ADK configuration file
+   * @param enable_acs MLAN AP ACS enable flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPACSEnable(const bool enable_acs);
+
+  /**
+   * @fn SetMlanAPExcludeDFS
+   * @brief Set MLAN AP exclude DFS channels flag ADK configuration file
+   * @param exclude_dfs_channels MLAN AP exclude DFS channels flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPExcludeDFS(const bool exclude_dfs_channels);
+
+  /**
+   * @fn SetMlanAPChannelBandwidth
+   * @brief Set MLAN AP VHT channel bandwidth ADK configuration file
+   * @param channel_bandwidth MLAN AP VHT channel bandwidth flag
+   * @returns if updating config file is successful, else returns false
+   */
+  bool SetMlanAPChannelBandwidth(const int channel_bandwidth);
+
+  /**
    * @fn GetMlanState
    * @brief Get MLAN state from ADK configuration file
    * @param state Ponter to return the MLAN state
    * @returns if reading config file is successful, else returns false
    */
   bool GetMlanState(MlanState *state);
+
+  /**
+   * @fn BackupDefaultLANConfiguration
+   * @brief Backup the default bridge interface network configuration
+   * @returns if backup is successful, else returns false
+   */
+  bool BackupDefaultLANConfiguration();
+
+  /**
+   * @fn RestoreDefaultLANConfiguration
+   * @brief Restore the default bridge interface network configuration
+   * @returns if restore is successful, else returns false
+   */
+  bool RestoreDefaultLANConfiguration();
 
   /**
    * @fn UpdateAPLANConfiguration
@@ -586,10 +691,12 @@ class WiFiControl::Private {
    * @brief Update wpa_supplicant conf file with the input parameters
    * @ssid SSID (of remote-AP) value to be written into wpa_supplicant_conf file
    * @password Password (of remote-AP) value to be written into wpa_supplicant_conf file
+   * @wlan_radio WLAN radio for applying the wpa_supplicant conf file
    * @returns if updating is successful, else returns false
    */
   bool UpdateWPASupplicantConfFile(const std::string &ssid,
-                                   const std::string &password);
+                                   const std::string &password,
+                                   const WlanRadio wlan_radio);
 
   /**
    * @fn EscapeForShell
@@ -667,9 +774,10 @@ class WiFiControl::Private {
   /**
    * @fn GetStaConnectedRSSI
    * @brief Get the RSSI of the STA mode connection
+   * @conn_interface Interface
    * @returns RSSI in dBm
    */
-  int GetStaConnectedRSSI();
+  int GetStaConnectedRSSI(const std::string &conn_interface);
 
   /**
    * @fn GetStaConnectedEncryption
@@ -721,9 +829,10 @@ class WiFiControl::Private {
    * @fn StaChangeLowLatencyMode
    * @brief Change low latency mode in STA mode interface
    * @param enable Enable/disable low latency mode
+   * @param wlan_interface WLAN STA mode interface
    * @returns None.
    */
-  void StaChangeLowLatencyMode(bool enable);
+  void StaChangeLowLatencyMode(bool enable, const std::string &wlan_interface);
 
   /**
    * @fn ApChangeLowLatencyMode
@@ -734,6 +843,28 @@ class WiFiControl::Private {
    */
   void ApChangeLowLatencyMode(bool enable, const std::string &wlan_interface);
 
+  /**
+   * @fn GetCurrentStaInterface
+   * @brief Get the current STA mode wlan interface
+   * @param wlan_interface WLAN interface to be returned
+   * @returns True if there's a valid STA mode interface, else returns false.
+   */
+  bool GetCurrentStaInterface(std::string &wlan_interface);
+
+  /**
+   * @fn GetCurrentApInterface
+   * @brief Get the current AP mode wlan interface
+   * @param wlan_interface WLAN interface to be returned
+   * @returns True if there's a valid AP mode interface, else returns false.
+   */
+  bool GetCurrentApInterface(std::string &wlan_interface);
+
+  /**
+   * @fn SetTSFModeFileAccess
+   * @brief Set TSF mode file access
+   * @returns None
+   */
+  void SetTSFModeFileAccess();
 };
 
 }  // wifi

@@ -95,25 +95,14 @@ See the documentation
 ADK IPC Commands
 -----------------
 
-The following ADK IPC Commands are currently supported:
-
-| Namespace | Message | Arg | Arg | Description |
-|-----------|---------|-----|-----|-------------|
-| led | start_pattern | pattern=P | N/A | Start pattern P running, stops previous pattern on the same group |
-| led | stop_pattern | pattern=P | N/A | Stop pattern P from running, or any other pattern in its group |
-| led | indicate_direction_pattern | pattern=P, direction=D | N/A | Using pattern P, indicate angle D on the circluar LED array |
-| led | reverse_direction_pattern | pattern=P, direction=D | N/A | Using pattern P, rewind the direction pattern from angle D on the circluar LED array |
-| led | indicate_percent_pattern | pattern=P, percent=N | N/A | Using pattern P, indicate percentage N on the circluar LED array |
-
+See the ADK IPC message documentation for the set of LED messages.
 
 Testing
 -------
 
-
-To test the LED Manager, use the adkipc-send.py utility, for example:<br>
-`adkipc-send.py led start_pattern "{'pattern': String(0, variant_level=1)}"`<br>
-`adkipc-send.py led indicate_direction_pattern "{'pattern': String(0, variant_level=1), <br>
-                                                 'direction': String(90, variant_level=1)}"`<br>
-`adkipc-send.py led stop_pattern "{'pattern': String(0, variant_level=1)}"`<br>
-`adkipc-send.py led indicate_percent_pattern "{'pattern': String(11, variant_level=1), 'percent': String(100, variant_level=1)}"` <br>
+To test the LED Manager, use the adk-message-send utility, for example, with the default LED database configuration:<br>
+`adk-message-send ' led_start_pattern {pattern : 0 }'`<br>
+`adk-message-send ' led_indicate_direction_pattern {pattern: 1 direction : 90}'`<br>
+`adk-message-send ' led_stop_pattern {pattern : 0 }'`<br>
+`adk-message-send ' led_indicate_percent_pattern {pattern: 11 percent: 80)}` <br>
 

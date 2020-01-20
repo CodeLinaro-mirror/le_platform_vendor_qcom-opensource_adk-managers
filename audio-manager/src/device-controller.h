@@ -92,6 +92,7 @@ class DeviceController : public adk::audiomanager::IController {
     std::string GetSelectedSource();
     std::list<std::string> &GetSelectedSinks();
     std::string GetBluetoothSourceDevice();
+    void SetPropertiesFromDB();
     void UpdateSource(std::string src_name);
     void UpdateSinks(std::list<std::string> &snk_names);
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);

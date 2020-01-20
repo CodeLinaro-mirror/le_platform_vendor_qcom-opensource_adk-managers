@@ -408,8 +408,8 @@ void CoexControl::Private::UpdateMapWithSetAfhMap(Afh_Map &map) {
 
   ADK_LOG_DEBUG("CoexControl::UpdateMapWithSetAfhMap");
   for (int i = 0; i < AFH_MAP_SIZE; i++) {
-    ADK_LOG_DEBUG("wifi_afhMap   value: %d -> %d", i+1, map.wifi_afhMap[i]);
-    ADK_LOG_DEBUG("zigbee_afhMap value: %d -> %d", i+1, map.zigbee_afhMap[i]);
+    // ADK_LOG_DEBUG("wifi_afhMap   value: %d -> %d", i+1, map.wifi_afhMap[i]);
+    // ADK_LOG_DEBUG("zigbee_afhMap value: %d -> %d", i+1, map.zigbee_afhMap[i]);
     // zero out already bad freq
     map.afhMap[i] = map.wifi_afhMap[i] & map.zigbee_afhMap[i];
   }

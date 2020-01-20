@@ -109,7 +109,46 @@ DeviceController::DeviceController(
 }
 
 void DeviceController::Init() {
+    ADK_LOG_INFO(LOGTAG "DeviceController::Init");
+
+    SetPropertiesFromDB();
     io_event_handler_.Init();
+
+    isAllplay_ = true;
+
+    auto player_changed_event_handler = std::bind(
+        std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt),
+        this, std::placeholders::_1);
+    player_changed_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
+
+    auto bt_source_unmute_event_handler = std::bind(
+        std::mem_fn(&DeviceController::HandleBtSourcePlayResumedEvent), this,
+        std::placeholders::_1);
+    bt_src_unmuted_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::BtSourcePlayResumed,
+        bt_source_unmute_event_handler);
+
+    auto split_mode_event_handler = std::bind(
+        std::mem_fn(&DeviceController::HandleSplitModeStatusEvent), this,
+        std::placeholders::_1);
+    split_mode_event_key = audio_manager_.RegisterEvent(
+        adk::audiomanager::IAudioManager::Event::SplitModeStatus,
+        split_mode_event_handler);
+
+    auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
+    update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
+
+    auto update_bt_sink_mute_status_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkMuteStatus), this, std::placeholders::_1);
+    update_bt_sink_mute_status_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, update_bt_sink_mute_status_event_handler);
+
+    if (!PAInit())
+        PAQuit();
+    PARun();
+}
+
+void DeviceController::SetPropertiesFromDB() {
+    ADK_LOG_INFO(LOGTAG "DeviceController::SetPropertiesFromDB");
 
     /// Get latency level from DB
     int level = 1;  //same as adk::audiomanager::LatencyLevel::LOW
@@ -198,37 +237,6 @@ void DeviceController::Init() {
         ADK_LOG_INFO("Unable to load dolby dts value from database\n");
         isDtsDolby_ = true;
     }
-    isAllplay_ = true;
-
-    auto player_changed_event_handler = std::bind(
-        std::mem_fn(&DeviceController::UpdateSourceOnPlayerChangedEvt),
-        this, std::placeholders::_1);
-    player_changed_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
-
-    auto bt_source_unmute_event_handler = std::bind(
-        std::mem_fn(&DeviceController::HandleBtSourcePlayResumedEvent), this,
-        std::placeholders::_1);
-    bt_src_unmuted_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::BtSourcePlayResumed,
-        bt_source_unmute_event_handler);
-
-    auto split_mode_event_handler = std::bind(
-        std::mem_fn(&DeviceController::HandleSplitModeStatusEvent), this,
-        std::placeholders::_1);
-    split_mode_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::SplitModeStatus,
-        split_mode_event_handler);
-
-    auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
-    update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
-
-    auto update_bt_sink_mute_status_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkMuteStatus), this, std::placeholders::_1);
-    update_bt_sink_mute_status_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, update_bt_sink_mute_status_event_handler);
-
-    if (!PAInit())
-        PAQuit();
-    PARun();
 }
 
 void DeviceController::Deinit() {

@@ -84,7 +84,7 @@ INSERT INTO config_table VALUES ("ui.button.combinations.9.logical_button",7,7,1
 
 
 -- IPC Mappings --
---   Map table of logical button IDs to their names used on the QSAP IPC bus.
+--   Map table of logical button IDs to their names used on the ADK IPC bus.
 --   Note that any missing .ipc_name entries will us the button_id converted to a string.
 
 INSERT INTO config_table VALUES ("ui.button.mappings.count",9,9,1,0,0);
