@@ -1492,7 +1492,7 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
             ADK_LOG_DEBUG("BTControl::Read device name");
             std::string name;
             if (device_params->device_interface->GetRemoteName(&name)) {
-              device_params->name;
+              device_params->name = name;
             }
           }
 
