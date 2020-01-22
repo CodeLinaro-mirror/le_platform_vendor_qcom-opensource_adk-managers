@@ -126,14 +126,19 @@ bool WifiBleOnboarding::BtGetState() {
 void WifiBleOnboarding::HandleBtState(const adk::msg::AdkMessage& adk_message) {
   ADK_LOG_INFO(LOGTAG " %s", __func__);
   if (adk_message.connectivity_bt_state().status() == "enabled" ) {
-    wboServerThread_ = std::move(std::thread{[this]() { wboServer_.Run(); }});
+    // Only start a new thread if the server is idle and not running or starting
+    if (wboServer_.ServerState() == WifiBleOnboardingServer::WBOState::kIdle) {
+      ADK_LOG_INFO(LOGTAG " %s -> Bluetooth enabled. Starting WBO server...", __func__);
+      wboServerThread_ = std::move(std::thread{[this]() { wboServer_.Run(); }});
+    }
   }
-  else if (wbo::WifiBleOnboardingServer::WBOState::kRunning == wboServer_.ServerState()) {
-    ADK_LOG_ERROR(LOGTAG " %s -> Bluetooth is not enabled", __func__);
+  // If the server is running or starting queue an event to stop the server
+  else if (wboServer_.ServerState() != WifiBleOnboardingServer::WBOState::kIdle) {
+    ADK_LOG_INFO(LOGTAG " %s -> Bluetooth is disabled. Stopping WBO server...", __func__);
     Stop();
   }
   else {
-    ADK_LOG_ERROR(LOGTAG " %s, FAILED TO START WIFI BLE ONBOARDING APPLICATION!", __func__);
+    ADK_LOG_INFO(LOGTAG " %s, Bluetooth is disabled and WBO server is idle. Enable Bluetooth to start WBO Server", __func__);
   }
 }
 
@@ -151,15 +156,18 @@ void WifiBleOnboarding::HandleStopAdvertising() {
 
 void WifiBleOnboarding::HandleBtEnabled() {
   ADK_LOG_INFO(LOGTAG " %s", __func__);
-  wboServerThread_ = std::move(std::thread{[this]() { wboServer_.Run(); }});
+  // Only start a new thread if the server is idle and not running or starting
+  ADK_LOG_DEBUG(LOGTAG " %s -> wboServer_.ServerState():%d", __func__, wboServer_.ServerState());
+  if (wboServer_.ServerState() == WifiBleOnboardingServer::WBOState::kIdle) {
+    wboServerThread_ = std::move(std::thread{[this]() { wboServer_.Run(); }});
+  }
 }
 
 void WifiBleOnboarding::HandleBtDisabled() {
   ADK_LOG_INFO(LOGTAG " %s", __func__);
-  wbo::OnBoardingEvent *event = new wbo::OnBoardingEvent(wbo::OnBoardingEvent::ADK_EXIT_EVENT);
-  wboServer_.QueueBleCb(event);
-  if (wboServerThread_.joinable()) {
-    wboServerThread_.join();
+  // If the server is running or starting queue an event to stop the server
+  if (wboServer_.ServerState() != WifiBleOnboardingServer::WBOState::kIdle) {
+    Stop();
   }
 }
 
