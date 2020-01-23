@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -99,6 +99,13 @@ struct DeviceInterfaces {
         static std::string name() { return "UUIDs"; }
         typedef Device1 Interface;
         typedef std::vector<std::string> ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
+      struct ConnectedA2DPUUID {
+        static std::string name() { return "ConnectedA2DPUUID"; }
+        typedef Device1 Interface;
+        typedef std::string ValueType;
         static const bool readable = true;
         static const bool writable = false;
       };
