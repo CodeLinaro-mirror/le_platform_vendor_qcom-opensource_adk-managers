@@ -1258,17 +1258,6 @@ void BTControl::Private::BTControlRXThread() {
               if (device_params->object_path == object_path) {
                 ADK_LOG_DEBUG("BTControl::removing device: %s at :%d ",
                               tor->first.c_str(), index);
-
-                //  Send unpaired notification if it was already paired
-                if (device_params->paired) {
-                  SendBTPairStatus(tor->first, device_params->name, false);
-                }
-
-                //  Send disconnected notification if it was already connected
-                if (device_params->connected) {
-                  SendBTDisconnectStatus(tor->first);
-                }
-
                 remove_device = true;
                 break;
               }
