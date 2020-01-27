@@ -115,6 +115,25 @@ static void simple_callback(pa_context *c, int success,
         ADK_LOG_INFO(LOGTAG "Success simple_callback");
 }
 
+void DeviceController::SetHDMISinkPort() {
+    auto it =
+        std::find(selected_sinks_.begin(), selected_sinks_.end(), "hdmi-out");
+    if (it != selected_sinks_.end() && !hdmi_out_pref_) {
+        hdmi_out_pref_ = true;
+        if (hdmi_snk_id_ != PA_INVALID_INDEX) {
+            std::thread hdmi_th(
+                &DeviceController::ReloadHDMIRemapModule, this, kOffloadHdmiSinkName);
+            hdmi_th.detach();
+        }
+    } else if(it == selected_sinks_.end() && hdmi_out_pref_) {
+        hdmi_out_pref_ = false;
+        std::thread hdmi_th(&DeviceController::ReloadHDMIRemapModule, this,
+            kHdmiTxProxySinkName);
+        hdmi_th.detach();
+    }
+    ADK_LOG_DEBUG(LOGTAG "%s hdmi_out_pref_ = %d", __func__, hdmi_out_pref_);
+}
+
 static std::vector<std::string> get_pa_device_encoding_formats(pa_format_info **formats) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     std::vector<std::string> encoding;
@@ -315,6 +334,9 @@ void DeviceController::SetPropertiesFromDB() {
         ADK_LOG_INFO("Unable to load dolby dts value from database\n");
         isDtsDolby_ = true;
     }
+
+    // to initialize hdmi_out_perf_ value from selected_sink_
+    SetHDMISinkPort();
 }
 
 void DeviceController::Deinit() {
@@ -491,6 +513,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
         } break;
     }
     active_mode_ = mode;
+    SetHDMISinkPort();
     io_event_handler_.SinksUpdated();
 }
 
@@ -732,6 +755,26 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     }
 }
 
+void DeviceController::HdmiSinkDeviceAdded(
+    std::string hdmi_snk_name, uint32_t index) {
+    ADK_LOG_INFO(
+        LOGTAG "%s : %s id:%" PRIu32, __func__, hdmi_snk_name.c_str(), index);
+    hdmi_snk_id_ = index;
+    std::thread hdmi_th(
+        &DeviceController::ReloadHDMIRemapModule, this, hdmi_snk_name);
+    hdmi_th.detach();
+}
+
+void DeviceController::HdmiSinkDeviceRemoved(uint32_t index) {
+    ADK_LOG_INFO(
+        LOGTAG "%s id:%" PRIu32, __func__, index);
+
+    hdmi_snk_id_ = PA_INVALID_INDEX;
+    std::thread hdmi_th(
+        &DeviceController::ReloadHDMIRemapModule, this, kHdmiTxProxySinkName);
+    hdmi_th.detach();
+}
+
 pa_context *DeviceController::GetPAContext() {
     if (bPAReady_) {
         return context_;
@@ -789,6 +832,16 @@ void DeviceController::get_sink_info_cb(pa_context *c, const pa_sink_info *i, in
         if (snk_name.compare("bt_proxy_remap") == 0) {
             ADK_LOG_INFO(LOGTAG "bt_remap_owner_id_ %d", i->owner_module);
             dc->bt_remap_owner_id_ = i->owner_module;
+        }
+
+        if (snk_name.compare(kHdmiRemapProxyName) == 0) {
+            ADK_LOG_INFO(LOGTAG "hdmi_remap_owner_id_ %d", i->owner_module);
+            dc->hdmi_remap_owner_id_ = i->owner_module;
+        }
+
+        else if (snk_name.compare(kOffloadHdmiSinkName) == 0) {
+            ADK_LOG_INFO(LOGTAG "%s id %d\n", snk_name, i->index);
+            dc->HdmiSinkDeviceAdded(snk_name, i->index);
         }
 
         else if (snk_name.compare("user_config_remap") == 0) {
@@ -866,6 +919,23 @@ void DeviceController::ReloadBTRemapModule(std::string sink_name) {
         WaitForPAOperationComplete(pa_context_unload_module(context_, bt_remap_owner_id_, unload_module_bt_proxy_remap_cb, this));
         std::string modarg = "sink_name=bt_proxy_remap remix=no master=" + sink_name + " channels=2 master_channel_map=front-left,front-right channel_map=front-left,front-right";
         WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_bt_proxy_remap_cb, this));
+    }
+}
+
+void DeviceController::ReloadHDMIRemapModule(std::string sink_name) {
+    ADK_LOG_INFO(LOGTAG "%s with new sink %s", __func__, sink_name);
+    if ((sink_name == kOffloadHdmiSinkName) && !hdmi_out_pref_) {
+        return;
+    }
+    if ((hdmi_remap_owner_id_ != PA_INVALID_INDEX) && !sink_name.empty()) {
+        WaitForPAOperationComplete(pa_context_unload_module(context_,
+            hdmi_remap_owner_id_, unload_module_hdmi_proxy_remap_cb, this));
+        std::string modarg = "sink_name=hdmi_proxy_remap remix=no master="
+         + sink_name + " channels=2 master_channel_map=front-left,front-right "
+         "channel_map=front-left,front-right";
+        WaitForPAOperationComplete(
+            pa_context_load_module(context_, "module-remap-sink",
+                modarg.c_str(), load_module_hdmi_proxy_remap_cb, this));
     }
 }
 
@@ -1040,6 +1110,10 @@ void DeviceController::pa_sink_new_cb(pa_context *c, const pa_sink_info *si,
         dc->bt_snk_state_ = si->state;
         dc->BluetoothSinkDeviceAdded(sink_name, si->index, si->card);
     }
+    // HDMI added
+    if (sink_name.find(kOffloadHdmiSinkName) != std::string::npos) {
+        dc->HdmiSinkDeviceAdded(sink_name, si->index);
+    }
 }
 
 void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
@@ -1051,12 +1125,9 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
     // If the method is reused for any other functionlity, please take care !
     if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
         return;
-
     ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
         si->name, si->index, si->owner_module, si->state);
-
     std::string snk_name = si->name;
-
     if (0 == snk_name.compare(dc->bt_snk_name_)) {
         // Check if previous state is idle and current state is suspended
         // if yes then no need to set active profile to  off
@@ -1072,8 +1143,6 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
         dc->bt_snk_state_ = si->state;
         dc->bt_snk_volume = (double)pa_cvolume_avg(&(si->volume)) / (double)PA_VOLUME_NORM;
         ADK_LOG_DEBUG("BtSinkVolumeSet: %lf\n", dc->bt_snk_volume);
-    } else {
-        //Sink not of interest
     }
 }
 
@@ -1310,6 +1379,10 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
                     if (dc->bt_snk_id_ == idx) {
                         ADK_LOG_INFO(LOGTAG "pa bt sink :%s removed, id:%" PRIu32, dc->bt_snk_name_.c_str(), idx);
                         dc->BluetoothSinkDeviceRemoved(dc->bt_snk_name_, idx);
+                    } else if (dc->hdmi_snk_id_ == idx) {
+                        ADK_LOG_INFO(LOGTAG "pa hdmi sink removed,"
+                            " id:%" PRIu32, idx);
+                        dc->HdmiSinkDeviceRemoved(idx);
                     }
                     dc->snk_graph_.RemoveSinkNode(idx);
                     break;
@@ -1541,6 +1614,7 @@ void DeviceController::pa_src_output_change_cb(pa_context *c, const pa_source_ou
     ADK_LOG_INFO(LOGTAG "%s: index:%" PRIu32 " name: %s, source: %" PRIu32 " mute: %d, corked: %d", __func__,
         si->index, si->name, si->source, si->mute, si->corked);
 }
+
 void DeviceController::load_module_bt_proxy_remap_cb(pa_context *c, uint32_t idx, void *userdata) {
     DeviceController *dc = static_cast<DeviceController *>(userdata);
     if (idx == PA_INVALID_INDEX) {
@@ -1561,6 +1635,32 @@ void DeviceController::unload_module_bt_proxy_remap_cb(pa_context *c, int succes
         ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
     }
     dc->bt_remap_owner_id_ = PA_INVALID_INDEX;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::load_module_hdmi_proxy_remap_cb(
+    pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "HDMI Proxy Remap Module load Failure %s\n",
+            pa_strerror(pa_context_errno(c)));
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
+        dc->hdmi_remap_owner_id_ = idx;
+        pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+    }
+    return;
+}
+
+void DeviceController::unload_module_hdmi_proxy_remap_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
+    }
+    dc->hdmi_remap_owner_id_ = PA_INVALID_INDEX;
     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
 }
 

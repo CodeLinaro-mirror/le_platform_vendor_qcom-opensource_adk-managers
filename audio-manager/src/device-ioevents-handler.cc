@@ -511,7 +511,7 @@ int IOEventsHandler::property_set_sinks(
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
     std::list<std::string> snk_names;
 
-    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+    int r = sd_bus_message_enter_container(reply, SD_BUS_TYPE_ARRAY, "s");
     if (r < 0)
         return r;
 
