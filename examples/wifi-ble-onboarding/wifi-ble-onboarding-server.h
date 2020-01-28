@@ -56,7 +56,7 @@ class WifiBleOnboarding;
 
 class WifiBleOnboardingServer final {
   public:
-    enum class WBOState { kIdle, kInitialised, kRunning };
+    enum class WBOState { kIdle, kStarting, kRunning };
 
     explicit WifiBleOnboardingServer(WifiBleOnboarding* parent);
     ~WifiBleOnboardingServer();
@@ -142,6 +142,8 @@ class WifiBleOnboardingServer final {
 
     string clientRemoteAdr_ = "";
     WBOState state_ = WBOState::kIdle;
+
+    bool initialised_ = false;
 
     MsgQueue<OnBoardingEvent*> eventQueue_;
 };
