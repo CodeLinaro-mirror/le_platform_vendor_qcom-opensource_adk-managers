@@ -548,6 +548,14 @@ void WiFiControl::Private::ControlRXThread() {
       // Ethernet Connected event from QCMAP
       case CONNECTIVITY_ETHERNET_CONNECTED: {
         ADK_LOG_DEBUG("Wi-Fi-Control::Ethernet connected event");
+        std::string fileName("/tmp/notify-wifi-connected");
+        int notifyFileFd = open(fileName.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_SYNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+        if (notifyFileFd > 0) {
+          close(notifyFileFd);
+          ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():CONNECTIVITY_ETHERNET_CONNECTED successfully created file: %s", fileName.c_str());
+        } else {
+          ADK_LOG_ERROR("Wi-Fi-Control::ControlRXThread():CONNECTIVITY_ETHERNET_CONNECTED could not create file: %s, error: %s",fileName.c_str(), strerror(errno));
+        }
         SendEthernetConnected();
 
         // Set the Ethernet connected state
