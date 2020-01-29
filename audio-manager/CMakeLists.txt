@@ -43,6 +43,8 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
   message("-- Building for BASEMACHINE = QCS40x(ViperTooth)")
   pkg_check_modules(SYSTEMD libsystemdq)
 
+  #add_definitions(-DTTP_DISABLED)
+
   set(COMMON_SOURCES
     src/main.cc
     src/audio-manager.cc
@@ -71,6 +73,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/prompt-controller.cc
       src/device-controller.cc
       src/device-ioevents-handler.cc
+      src/pa-sink-graph.cc
       src/device-arm-loopback.cc
       src/device-dsp-loopback.cc
       src/a2dp-nonsplit.cc

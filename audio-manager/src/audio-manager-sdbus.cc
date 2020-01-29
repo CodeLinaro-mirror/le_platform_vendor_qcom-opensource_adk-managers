@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -45,33 +45,75 @@
 namespace adk {
 namespace audiomanager {
 
+typedef struct SystemdBus_ {
+    std::thread thread_;
+    sd_bus *connection_;
+    int thread_stop_fd_;
+    std::mutex bus_mtx_;
+} SystemdBus;
+
 struct Private {
     explicit Private(adk::audiomanager::AudioManager *am) {
         audio_manager_ = am;
     }
 
-    std::thread dbus_thread_;
-    sd_bus *sdbus_connection_;
-    int stop_fd_;
+    SystemdBus bus_[DBusConnectionType::TYPE_COUNT];
     adk::audiomanager::AudioManager *audio_manager_;
 };
 
-static void ProcessRequest(AudioManagerDBus *am_dbus) {
+static void InitBus(AudioManagerDBus *am_dbus, DBusConnectionType type) {
+    if (DBusConnectionType::SESSION_BUS == type) {
+        if (sd_bus_open_user(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
+            ADK_LOG_ERROR("Session Bus is not Initialised\n");
+            return;
+        }
+    } else {
+        if (sd_bus_open_system(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
+            ADK_LOG_ERROR("System Bus is not Initialised\n");
+            return;
+        }
+    }
+
+    if (sd_bus_request_name(am_dbus->priv_->bus_[type].connection_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
+        ADK_LOG_ERROR("Failed to acquire name on bus\n");
+    }
+
+    int r = sd_bus_add_object_manager(am_dbus->priv_->bus_[type].connection_, NULL, "/");
+    if (r < 0) {
+        ADK_LOG_ERROR("Failed to add object manager on root object path: %d - %s\n", -r, strerror(-r));
+    }
+
+    ADK_LOG_INFO("%s type:%d bus: %p mutex:%p", __func__, type, am_dbus->priv_->bus_[type].connection_, &(am_dbus->priv_->bus_[type].bus_mtx_));
+}
+
+static void DeinitBus(AudioManagerDBus *am_dbus, DBusConnectionType type) {
+    eventfd_write(am_dbus->priv_->bus_[type].thread_stop_fd_, 1ULL);
+    am_dbus->priv_->bus_[type].thread_stop_fd_ = -1;
+    if (am_dbus->priv_->bus_[type].thread_.joinable())
+        am_dbus->priv_->bus_[type].thread_.join();
+    sd_bus_flush_close_unref(am_dbus->priv_->bus_[type].connection_);
+}
+
+static void ProcessRequest(AudioManagerDBus *am_dbus, DBusConnectionType type) {
     struct pollfd fds_[2];
+    int r;
 
-    am_dbus->priv_->stop_fd_ = eventfd(0, 0);
+    am_dbus->priv_->bus_[type].thread_stop_fd_ = eventfd(0, 0);
 
-    fds_[0].fd = am_dbus->priv_->stop_fd_;
+    fds_[0].fd = am_dbus->priv_->bus_[type].thread_stop_fd_;
     fds_[0].events = POLLIN;
 
-    fds_[1].fd = sd_bus_get_fd(am_dbus->priv_->sdbus_connection_);
+    fds_[1].fd = sd_bus_get_fd(am_dbus->priv_->bus_[type].connection_);
     fds_[1].events = POLLIN;
 
     for (;;) {
         /* Process requests */
-        int r = sd_bus_process(am_dbus->priv_->sdbus_connection_, NULL);
-        if (r < 0) {
-            ADK_LOG_ERROR("Failed to process bus: %s\n", strerror(-r));
+        {
+            std::lock_guard<std::mutex> bus_lock(am_dbus->priv_->bus_[type].bus_mtx_);
+            r = sd_bus_process(am_dbus->priv_->bus_[type].connection_, NULL);
+            if (r < 0) {
+                ADK_LOG_ERROR("Failed to process bus request: %s\n", strerror(-r));
+            }
         }
 
         /* we processed a request, try to process another one, right-away */
@@ -91,38 +133,31 @@ AudioManagerDBus::AudioManagerDBus(adk::audiomanager::AudioManager *am) {
     priv_ = std::make_shared<Private>(am);
 }
 
-void *AudioManagerDBus::GetDBusConnection() {
-    return priv_->sdbus_connection_;
+void *AudioManagerDBus::GetDBusConnection(DBusConnectionType type) {
+    return priv_->bus_[type].connection_;
 }
 
 void *AudioManagerDBus::GetDBusThreadContext() {
     return nullptr;
 }
 
+void *AudioManagerDBus::GetDBusProcessThreadMutex(DBusConnectionType type) {
+    return &(priv_->bus_[type].bus_mtx_);
+}
+
 void AudioManagerDBus::ProcessDBusRequest() {
-    priv_->dbus_thread_ = std::move(std::thread(ProcessRequest, this));
+    priv_->bus_[DBusConnectionType::SESSION_BUS].thread_ = std::move(std::thread(ProcessRequest, this, DBusConnectionType::SESSION_BUS));
+    priv_->bus_[DBusConnectionType::SYSTEM_BUS].thread_ = std::move(std::thread(ProcessRequest, this, DBusConnectionType::SYSTEM_BUS));
 }
 
 void AudioManagerDBus::AudioManagerDBusInit() {
-    if (sd_bus_open_user(&priv_->sdbus_connection_) < 0) {
-        ADK_LOG_ERROR("D-Bus is not Initialised\n");
-    }
-
-    if (sd_bus_request_name(priv_->sdbus_connection_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        ADK_LOG_ERROR("Failed to acquire name on user bus\n");
-    }
-
-    int r = sd_bus_add_object_manager(priv_->sdbus_connection_, NULL, "/");
-    if (r < 0) {
-        ADK_LOG_ERROR( "Failed to add object manager on root object path: %d - %s\n", -r, strerror(-r));
-    }
+    InitBus(this, DBusConnectionType::SESSION_BUS);
+    InitBus(this, DBusConnectionType::SYSTEM_BUS);
 }
 
 void AudioManagerDBus::AudioManagerDBusDeInit() {
-    eventfd_write(priv_->stop_fd_, 1ULL);
-    priv_->stop_fd_ = -1;
-    priv_->dbus_thread_.join();
-    sd_bus_flush_close_unref(priv_->sdbus_connection_);
+    DeinitBus(this, DBusConnectionType::SESSION_BUS);
+    DeinitBus(this, DBusConnectionType::SYSTEM_BUS);
 }
 
 }  // namespace audiomanager

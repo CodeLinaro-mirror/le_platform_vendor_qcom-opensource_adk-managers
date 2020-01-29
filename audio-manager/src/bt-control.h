@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -146,6 +146,7 @@ class BtControl {
 
     void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
     void UpdateBtSinkMuteStatus(bool status);
+    void PropagateRemoteBtSinkDelay(uint16_t delay);
     void GetSelectedSinks();
 
     //AVRCP TG
@@ -266,7 +267,7 @@ class BtControl {
     std::unique_ptr<adk::MediaPlayer> player_;
     adk::audiomanager::IAudioManager &audio_manager_;
     sd_bus *sdbus_ = NULL, *sys_bus_ = NULL;
-    std::mutex *sys_bus_mtx_ = NULL;
+    std::mutex *session_bus_mtx_ = NULL, *sys_bus_mtx_ = NULL;
     bool sd_async_;
 
     sd_bus_slot *mpris_slot_ = NULL, *mpris_player_slot_ = NULL;

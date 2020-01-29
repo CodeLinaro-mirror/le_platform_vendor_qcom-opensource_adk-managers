@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -55,6 +55,8 @@ using namespace std::placeholders;
 #define DBUS_SIG_PA_SOURCE_DEVICE_REMOVED "PASourceDeviceRemoved"
 #define DBUS_METHOD_PA_SOURCES_LIST "GetPASourcesList"
 #define DBUS_METHOD_PA_SOURCE_DEVICE_INFO "GetPASourceDeviceInfo"
+#define DBUS_METHOD_SET_SINK_DELAY "SetSinkDelay"
+#define DBUS_PROP_PA_DELAY "PADelay"
 
 static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -407,6 +409,20 @@ IOEventsHandler::IOEventsHandler(
     , device_controller_(device_controller) {
 }
 
+int IOEventsHandler::method_set_sink_delay(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    int r;
+    const char *snk_name = NULL;
+    uint32_t id;
+    uint64_t delay;
+    r = sd_bus_message_read(m, "sut", &snk_name, &id, &delay);
+    if (r < 0)
+        return r;
+    ADK_LOG_INFO(LOGTAG "%s %s id:%" PRIu32 " delay:%" PRIu64, __func__, snk_name, id, delay);
+    io_evt->device_controller_.UpdateSinkDelay(snk_name, delay);
+    return sd_bus_reply_method_return(m, NULL);
+}
+
 int IOEventsHandler::property_get_available_sources(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
@@ -472,7 +488,6 @@ int IOEventsHandler::property_get_selected_source(
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
     return sd_bus_message_append(reply, "s", io_evt->device_controller_.GetSelectedSource().c_str());
-    ;
 }
 
 int IOEventsHandler::property_set_source(
@@ -538,7 +553,7 @@ int IOEventsHandler::property_set_latency_level(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
-
+#ifdef TTP_DISABLED
     int level;
     int r = sd_bus_message_read(reply, "q", &level);
     if (r < 0) {
@@ -548,6 +563,16 @@ int IOEventsHandler::property_set_latency_level(
     io_evt->device_controller_.SetLatencyLevel(static_cast<adk::audiomanager::LatencyLevel>(level));
 
     return 1;
+#else
+    return -1;
+#endif
+}
+
+int IOEventsHandler::property_get_pa_delay(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    return sd_bus_message_append(reply, "t", io_evt->device_controller_.GetSinkGraphDelay());
 }
 
 int IOEventsHandler::method_pa_src_list(sd_bus_message *m, void *userdata,
@@ -563,23 +588,14 @@ int IOEventsHandler::method_pa_src_list(sd_bus_message *m, void *userdata,
         return r;
     }
 
-    std::shared_ptr<PASourceDeviceInfo> pa_si(new PASourceDeviceInfo());
-    pa_si->mainloop_ = io_evt->device_controller_.GetPAMainloop();
-
-    if (!pa_si->mainloop_) {
-        ADK_LOG_ERROR(LOGTAG "%s PA Mainloop is NULL", __func__);
-        r = -1;
-        goto error_label;
-    }
-
-    io_evt->device_controller_.GetPASourcesList(pa_si);
+    std::map<std::string, uint32_t> slist = io_evt->device_controller_.GetPASourcesList();
 
     r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{su}");
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
         goto error_label;
     }
-    for (auto it = pa_si->src_list_.begin(); it != pa_si->src_list_.end(); it++) {
+    for (auto it = slist.begin(); it != slist.end(); it++) {
         r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "su");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
@@ -789,18 +805,25 @@ void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
 
 void IOEventsHandler::Init() {
     device_controller_.GetSupportedSources();
-    dbus_conn_ = (sd_bus *)audio_manager_.GetDBusConnection();
+
+    dbus_conn_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+    session_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+
+    sys_bus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
+    sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
 
     // The vtable implements the com.qualcomm.qti.adk.audiomanager.loopback-controller interface
     static const sd_bus_vtable dbus_vtable[] = {
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD(DBUS_METHOD_PA_SOURCES_LIST, NULL, "a{su}", IOEventsHandler::method_pa_src_list, 0),
         SD_BUS_METHOD(DBUS_METHOD_PA_SOURCE_DEVICE_INFO, "s", "sa{sv}", IOEventsHandler::method_pa_src_device_info, 0),
+        SD_BUS_METHOD(DBUS_METHOD_SET_SINK_DELAY, "sut", NULL, IOEventsHandler::method_set_sink_delay, 0),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SINK, "as", IOEventsHandler::property_get_selected_sinks, IOEventsHandler::property_set_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SINK, "as", IOEventsHandler::property_get_available_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_PROPERTY(DBUS_PROP_PA_DELAY, "t", IOEventsHandler::property_get_pa_delay, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_ADDED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_UPDATED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_REMOVED, "u", 0),
@@ -814,12 +837,31 @@ void IOEventsHandler::Init() {
             dbus_vtable,
             this);
         if (r < 0) {
-            ADK_LOG_ERROR("VTable creation failed and %d and %s\n", r, strerror(-r));
+            ADK_LOG_ERROR("VTable creation failed on session bus and %d and %s\n", r, strerror(-r));
         } else {
             ADK_LOG_DEBUG("IOEventsHandler::%sVTable creation success \n", __func__);
             r = sd_bus_emit_object_added(dbus_conn_, DBUS_OBJ_PATH);
             if (r < 0) {
-                ADK_LOG_ERROR( "object manager failed to signal new path %s: %d - %s\n",
+                ADK_LOG_ERROR("object manager failed to signal new path %s: %d - %s\n",
+                    DBUS_OBJ_PATH, -r, strerror(-r));
+            }
+        }
+    }
+
+    if (sys_bus_) {
+        int r = sd_bus_add_object_vtable(sys_bus_,
+            NULL,
+            DBUS_OBJ_PATH,  // object path
+            DBUS_IF_NAME,   // interface name
+            dbus_vtable,
+            this);
+        if (r < 0) {
+            ADK_LOG_ERROR("VTable creation failed on system bus and %d and %s\n", r, strerror(-r));
+        } else {
+            ADK_LOG_DEBUG("IOEventsHandler::%sVTable creation success \n", __func__);
+            r = sd_bus_emit_object_added(sys_bus_, DBUS_OBJ_PATH);
+            if (r < 0) {
+                ADK_LOG_ERROR("object manager failed to signal new path %s: %d - %s\n",
                     DBUS_OBJ_PATH, -r, strerror(-r));
             }
         }
@@ -840,6 +882,12 @@ void IOEventsHandler::Deinit() {
         delete zone_controller;
         zone_controller = nullptr;
     }
+
+    if (session_bus_mtx_)
+        session_bus_mtx_ = NULL;
+
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
 }
 
 void IOEventsHandler::AddIPCListeners() {
@@ -1226,6 +1274,24 @@ void IOEventsHandler::PASourceDeviceRemoved(uint32_t id) {
             ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal: %s", __func__, strerror(-r));
         }
     }
+}
+
+void IOEventsHandler::PADelayUpdated() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    int r;
+    if (dbus_conn_) {
+        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on session bus: %s", strerror(-r));
+    }
+
+    if (sys_bus_) {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
+        r = sd_bus_emit_properties_changed(sys_bus_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on system bus: %s", strerror(-r));
+    }
+    ADK_LOG_INFO(LOGTAG "%s EXIT", __func__);
 }
 
 IOEventsHandler::~IOEventsHandler() = default;

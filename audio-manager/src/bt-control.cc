@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -356,10 +356,13 @@ BtControl::BtControl(adk::audiomanager::IAudioManager &audio_manager)
 
 void BtControl::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+    sdbus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+    session_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SESSION_BUS));
+
     sys_bus_ = sys_bus.first;
     sys_bus_mtx_ = sys_bus.second;
 
-    sdbus_ = (sd_bus *)audio_manager_.GetDBusConnection();
     if (sdbus_ == NULL) {
         ADK_LOG_ERROR(LOGTAG "Failed to get user bus");
     } else {
@@ -408,7 +411,7 @@ void BtControl::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
         std::mem_fn(&BtControl::OnDelayUpdate), this,
         std::placeholders::_1);
     delay_update_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::DelayUpdate,
+        adk::audiomanager::IAudioManager::Event::UpdateDelayToRemoteSource,
         delay_update_event_handler);
 
     // create mediaplayer wrapper instance for AVRCP CT
@@ -453,6 +456,9 @@ void BtControl::Deinit() {
     if (adapter1_state_) {
         UnregisterMPRISObject();
     }
+
+    if (session_bus_mtx_)
+        session_bus_mtx_ = NULL;
 
     if (sys_bus_mtx_)
         sys_bus_mtx_ = NULL;
@@ -697,7 +703,6 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                             absSupport);
                         const char *path = sd_bus_message_get_path(m);
                         (btctrl->transports[path]).abs_volume_support = (absSupport) ? true : false;
-                        //                        btctrl->PrintTransportDetails();
 
                     } else if (name.compare("Muted") == 0) {
                         int isMuted = 0;
@@ -721,7 +726,7 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         if (r < 0) {
                             ADK_LOG_ERROR(LOGTAG
                                 "error parsing MediaTransport1 property "
-                                "UUID err: %s",
+                                "Volume err: %s",
                                 strerror(-r));
                             break;
                         }
@@ -744,11 +749,38 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 State: %s",
                             state);
+
                         const char *path = sd_bus_message_get_path(m);
-                        (btctrl->transports[path]).state = get_transport_state_from_string(state);
-                        if (((btctrl->transports[path]).profile == A2dpTypes::SINK) && ((btctrl->transports[path]).state == TransportState::ACTIVE)
-                            && ((btctrl->transports[path]).delay)) {
-                            btctrl->UpdateBtTransport<uint16_t>(path, "Delay", "q", ((btctrl->transports[path]).delay) * 10);
+                        auto it = btctrl->transports.find(path);
+                        if (it != btctrl->transports.end()) {
+                            it->second.state = get_transport_state_from_string(state);
+                            if ((A2dpTypes::SINK == it->second.profile) && (TransportState::ACTIVE == it->second.state) && (it->second.delay)) {
+                                btctrl->UpdateBtTransport<uint16_t>(path, "Delay", "q", it->second.delay);
+                            }
+                        }
+                    } else if (name.compare("Delay") == 0) {
+                        uint16_t delay = 0;
+                        r = parse_property_internal<uint16_t>(m, "q", &delay);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "Delay err: %s",
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 delay: %" PRIu16,
+                            delay);
+
+                        // Read delay over the transport for A2dp source and sink connection.
+                        // Update the remote bt sink delay to device-controller to compute sink-graph latency
+                        const char *path = sd_bus_message_get_path(m);
+                        auto it = btctrl->transports.find(path);
+                        if (it != btctrl->transports.end()) {
+                            it->second.delay = delay;
+                            if (A2dpTypes::SOURCE == it->second.profile) {
+                                btctrl->PropagateRemoteBtSinkDelay(it->second.delay);
+                            }
                         }
                     }
                 }
@@ -1667,6 +1699,19 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
 
                     ADK_LOG_INFO(LOGTAG "Initial transport state: %s", state);
                     transport.state = get_transport_state_from_string(state);
+
+                } else if (strcmp(prop, "Delay") == 0) {
+                    uint16_t delay = 0;
+                    r = sd_bus_message_read(m, "v", "q", &delay);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                            "error parsing MediaTransport1 property "
+                            "Delay err: %s",
+                            strerror(-r));
+                    }
+
+                    ADK_LOG_INFO(LOGTAG "Initial Delay: %" PRIu16, delay);
+                    transport.delay = delay;
                 }
 
                 else {
@@ -2831,13 +2876,13 @@ void BtControl::OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> ms
 
 void BtControl::OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    uint16_t delay = msg->data.delay_update.delay;
-    // Get the Transports info from Transport list and update the delay for the transport associated to A2DpSink
+    uint16_t delay = msg->data.bt_delay_update.delay;
+    // Get the Transports info from Transport list and update the delay for the transport associated to A2dpSink
     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
         if (itr->second.profile == A2dpTypes::SINK) {
-            itr->second.delay = delay;
+            itr->second.delay = delay * 10;
             if (itr->second.state == TransportState::ACTIVE) {
-                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", (itr->second.delay) * 10);
+                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", itr->second.delay);
             }
         }
     }
@@ -3039,6 +3084,13 @@ void BtControl::UpdateBtSinkMuteStatus(bool status) {
     std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
     msg->data.update_bt_sink_mute_status.mute = status;
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, msg);
+}
+
+void BtControl::PropagateRemoteBtSinkDelay(uint16_t delay) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    msg->data.bt_delay_update.delay = delay / 10;  // To convert delay from 1/10 millisecond to millisecond scale.
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayFromRemoteSink, msg);
 }
 
 int BtControl::active_player_get_all_cb(sd_bus_message *m, void *userdata,

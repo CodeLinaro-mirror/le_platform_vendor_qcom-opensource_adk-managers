@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -47,6 +47,8 @@
 #include "bt-audio.h"
 #include "bt-control.h"
 
+using adk::msg::AdkMessage;
+
 const char *const BLUEZ_SERVICE = "org.bluez";
 const char *const BLUEZ_SERVICE_HCI_PATH = "/org/bluez/hci0";
 const char *const BLUEZ_MEDIA1_INTF = "org.bluez.Media1";
@@ -74,19 +76,19 @@ class BluetoothHandler : public adk::audiomanager::IController {
     sd_bus *sys_bus_ = NULL;
     std::thread sys_dbus_thread_;
     int thread_stop_fd_;
+    std::mutex sys_bus_mtx_;
     adk::audiomanager::IAudioManager &audio_manager_;
 
     BtControl bt_control_;
     BtAudio bt_audio_;
     int adapter_pwr_status_ = 0;
-    std::mutex sys_bus_mtx_;
 
-    void ProcessSysBusRequests();
+    void HandleAudioBtControl(const AdkMessage &command);
+
+    void ProcessBtSystemBusRequest();
     void SetupMatchHandlers();
-
     void AdapterPowerStateChanged(int newState);
     void InitAdapterState();
-
     void BtDaemonAppeared();
 
     // DBus Async callback handlers

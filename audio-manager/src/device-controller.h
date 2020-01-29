@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,7 +38,9 @@
 #define AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
 
 #include <pulse/pulseaudio.h>
+#include <algorithm>
 #include <list>
+#include <mutex>
 #include <tuple>
 
 #include "adk/mediaplayer.h"
@@ -46,6 +48,10 @@
 #include "device-arm-loopback.h"
 #include "device-dsp-loopback.h"
 #include "device-ioevents-handler.h"
+#include "pa-sink-graph.h"
+
+#define DEFAULT_PIPELINE_DELAY_IN_MS 80
+#define DEFAULT_SINK_GRAPH_DELAY_IN_MS 100
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
 static constexpr const char kSourceList[] = "audio.manager.sources_list";
@@ -74,6 +80,12 @@ enum class LoopbackMode {
     DSP,
 };
 
+typedef struct LiveSrcInfo_ {
+    uint32_t index_;
+    pa_source_state_t state_;
+    uint64_t gst_pipeline_delay_ = DEFAULT_PIPELINE_DELAY_IN_MS;
+} LiveSrcInfo;
+
 class DeviceController : public adk::audiomanager::IController {
  public:
     DeviceController(adk::audiomanager::IAudioManager &audio_manager);
@@ -98,6 +110,7 @@ class DeviceController : public adk::audiomanager::IController {
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void UpdateQahwConfiguration();
@@ -108,11 +121,20 @@ class DeviceController : public adk::audiomanager::IController {
     void SetLatencyLevel(adk::audiomanager::LatencyLevel level);
     adk::audiomanager::LatencyLevel GetLatencyLevel();
     std::string GetQahwSinkName(adk::audiomanager::LatencyLevel level);
-    void GetPASourcesList(std::shared_ptr<PASourceDeviceInfo> pa_si);
+    std::map<std::string, uint32_t> GetPASourcesList();
     void GetPASourceDeviceInfo(std::string name, std::shared_ptr<PASourceDeviceInfo> pa_si);
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
     void OnPAConnection();
+    void OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void SinkGraphDelayUpdate(uint64_t delay);
+    void UpdateSinkDelay(std::string snk_name, uint64_t delay);
+    void UpdateTTPOffsetToLiveSources();
+    void UpdateTTPOffset(std::string pa_src_name);
+    uint64_t GetSinkGraphDelay();
+    std::string GetQahwSourceName(std::string src_name);
+    bool IsLiveTTPSource(std::string src_name);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -146,7 +168,11 @@ class DeviceController : public adk::audiomanager::IController {
     int split_mode_event_key;
     int update_bt_sink_volume_event_key;
     int update_bt_sink_mute_status_event_key;
+    int bt_sink_delay_update_event_key;
+    int gst_delay_update_event_key;
+    int bt_output_control_event_key;
     double bt_snk_volume;
+    bool bt_snk_audio_disabled = false;
 
     //Static Configurations
     BtMode bt_mode_;
@@ -165,21 +191,27 @@ class DeviceController : public adk::audiomanager::IController {
     bool bPAReady_ = false;
     int default_sink_id = 0;
 
-    std::map<uint32_t, std::string> cards_;  //id, activeprofile
+    std::map<uint32_t, std::string> cards_;     //id, activeprofile
+    std::map<std::string, uint32_t> src_list_;  //name, id
 
     LoopbackMode active_mode_;
     DSPLoopback dsp_loopback_;
     ARMLoopback arm_loopback_;
 
-    int bt_proxy_sink_id_ = PA_INVALID_INDEX;
-    int bt_proxy_sink_input_id_ = PA_INVALID_INDEX;
-    int bt_remap_owner_id_ = PA_INVALID_INDEX;
-
     //latency configuration
     adk::audiomanager::LatencyLevel latency_level_ = adk::audiomanager::LatencyLevel::LOW;
 
+    uint32_t bt_remap_owner_id_ = PA_INVALID_INDEX;
     uint32_t user_config_remap_module_id = PA_INVALID_INDEX;
     uint32_t downmix_remap_module_id = PA_INVALID_INDEX;
+
+    //SinkGraph handler object
+    SinkGraph snk_graph_;
+
+    //Latency variables
+    uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS;
+    std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
+    std::mutex latency_mtx_;
 
     bool PAInit();
     void PAQuit(int ret = 0);
@@ -188,7 +220,7 @@ class DeviceController : public adk::audiomanager::IController {
     void SetUpPADefaults();
     void LoadSinkGraph();
     void WaitForPAOperationComplete(pa_operation *o);
-    void MoveSinkInput(std::string sink_name);
+    void ReloadBTRemapModule(std::string sink_name);
 
     LoopbackMode PredictForSource(std::string src_name);
     LoopbackMode PredictForSinks(std::list<std::string> &snk_names);
@@ -217,7 +249,8 @@ class DeviceController : public adk::audiomanager::IController {
     static void pa_src_output_new_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void pa_src_output_change_cb(pa_context *c, const pa_source_output_info *si, int eol, void *userdata);
     static void load_module_cb(pa_context *c, uint32_t idx, void *userdata);
-    static void load_module_cb1(pa_context *c, uint32_t idx, void *userdata);
+    static void load_module_bt_proxy_remap_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void unload_module_bt_proxy_remap_cb(pa_context *c, int success, void *userdata);
     static void load_module_cb2(pa_context *c, uint32_t idx, void *userdata);
     static void load_module_user_config_remap(pa_context *c, uint32_t idx, void *userdata);
     static void load_module_downmix_remap(pa_context *c, uint32_t idx, void *userdata);
@@ -228,6 +261,7 @@ class DeviceController : public adk::audiomanager::IController {
     static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
     static void get_src_info_list_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
     static void get_src_info_by_name_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
+    static void get_server_info_cb(pa_context *c, const pa_server_info *i, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

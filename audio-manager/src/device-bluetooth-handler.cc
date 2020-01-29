@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -41,6 +41,8 @@
 #include "device-bluetooth-handler.h"
 #include "device-controller.h"
 
+using namespace std::placeholders;
+
 #define LOGTAG "DEVICE_BLUETOOTHHANDLER "
 
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
@@ -67,6 +69,8 @@ BluetoothHandler::~BluetoothHandler() {
 }
 
 void BluetoothHandler::AddListeners() {
+  audio_manager_.AddMessageListener(AdkMessage::kAudioBtControl,
+      std::bind(&BluetoothHandler::HandleAudioBtControl, this, _1));
 }
 
 void BluetoothHandler::AddSender() {
@@ -79,9 +83,7 @@ void BluetoothHandler::Init() {
         ADK_LOG_ERROR(LOGTAG "System Bus is not Initialised: %s",
             strerror(errno));
     } else {
-        if (sd_bus_request_name(sys_bus_,
-                "org.mpris.MediaPlayer2.btplayerproxy", 0)
-            < 0) {
+        if (sd_bus_request_name(sys_bus_, "org.mpris.MediaPlayer2.btplayerproxy", 0) < 0) {
             ADK_LOG_ERROR(LOGTAG
                 "Failed to acquire "
                 "org.mpris.MediaPlayer2.btplayerproxy name on system bus");
@@ -99,7 +101,7 @@ void BluetoothHandler::Init() {
     bt_control_.SetAsyncSystemd(true);
 
     sys_dbus_thread_ = std::move(
-        std::thread(&BluetoothHandler::ProcessSysBusRequests, this));
+        std::thread(&BluetoothHandler::ProcessBtSystemBusRequest, this));
 }
 
 void BluetoothHandler::Deinit() {
@@ -107,6 +109,7 @@ void BluetoothHandler::Deinit() {
 
     bt_control_.Deinit();
     bt_audio_.Deinit();
+
     eventfd_write(thread_stop_fd_, 1ULL);
     thread_stop_fd_ = -1;
 
@@ -114,6 +117,17 @@ void BluetoothHandler::Deinit() {
         sys_dbus_thread_.join();
 
     sd_bus_flush_close_unref(sys_bus_);
+}
+
+void BluetoothHandler::HandleAudioBtControl(const AdkMessage &command) {
+    if (command.audio_bt_control().has_disable_output()) {
+        bool disable = command.audio_bt_control().disable_output();
+        ADK_LOG_DEBUG("Received BT audio control, disable_output: %d\n", disable);
+
+        std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+        msg->data.bt_output_control.disable_audio = disable;
+        audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::BtOutputControl, msg);
+    }
 }
 
 void BluetoothHandler::SetupMatchHandlers() {
@@ -134,7 +148,7 @@ void BluetoothHandler::SetupMatchHandlers() {
     }
 }
 
-void BluetoothHandler::ProcessSysBusRequests() {
+void BluetoothHandler::ProcessBtSystemBusRequest() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     int r;

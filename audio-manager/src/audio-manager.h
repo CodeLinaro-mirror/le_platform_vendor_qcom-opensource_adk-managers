@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -44,7 +44,9 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include "adk/messages/messages.h"
 
 #include "icontroller.h"
@@ -60,6 +62,12 @@ namespace audiomanager {
 #define AUDIOMANAGER_DBUS_IF_NAME "com.qualcomm.qti.adk.audiomanager"
 #define AUDIOMANAGER_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/audiomanager"
 
+enum DBusConnectionType {
+    SESSION_BUS,
+    SYSTEM_BUS,
+    TYPE_COUNT
+};
+
 typedef struct Private Private;
 class AudioManager;
 
@@ -71,7 +79,8 @@ class AudioManagerDBus {
     // Methods to access parent objects members of methods
     void AudioManagerDBusInit();
     void AudioManagerDBusDeInit();
-    void* GetDBusConnection();
+    void* GetDBusConnection(DBusConnectionType type);
+    void* GetDBusProcessThreadMutex(DBusConnectionType type);
     void* GetDBusThreadContext();
     void ProcessDBusRequest();
 
@@ -95,8 +104,13 @@ struct SinkListUpdated {
     char sinks_list[256];
 };
 
-struct DelayUpdateInfo {
-    uint16_t delay;  // delay value in millisecs
+struct BtDelayInfo {
+    uint16_t delay;  // delay value in millisecs for bluetooth
+};
+
+struct SourceGstPipelineDelayInfo {
+    char src_name[256];
+    uint64_t src_delay;  // delay value in millisecs
 };
 
 enum class LatencyLevel {
@@ -104,13 +118,20 @@ enum class LatencyLevel {
     LOW,
 };
 
-const std::map<LatencyLevel, std::string> LatencySinkNames {
-    { LatencyLevel::NORMAL, std::string{ "offload0"}             },
-    { LatencyLevel::LOW,    std::string{ "offload-low-latency"} }
-};
+const std::map<LatencyLevel, std::string> LatencySinkNames{
+    {LatencyLevel::NORMAL, std::string{"offload0"}},
+#ifdef TTP_DISABLED
+    {LatencyLevel::LOW, std::string{"offload-low-latency"}}};
+#else
+    {LatencyLevel::LOW, std::string{"offload-low-latency-ttp"}}};
+#endif
 
 struct LatencyLevelInfo {
     LatencyLevel level;
+};
+
+struct BtOutputControl {
+    bool disable_audio;
 };
 
 class EventMsg {
@@ -120,8 +141,10 @@ class EventMsg {
         struct UpdateBtSinkVolume update_bt_sink_volume;
         struct UpdateBtSinkMuteStatus update_bt_sink_mute_status;
         struct SinkListUpdated sink_list_updated;
-        struct DelayUpdateInfo delay_update;
+        struct BtDelayInfo bt_delay_update;
         struct LatencyLevelInfo latency_level;
+        struct SourceGstPipelineDelayInfo src_pipeline_delay_update;
+        struct BtOutputControl bt_output_control;
         bool split_mode;
 
         EventMsgData() {}
@@ -147,8 +170,11 @@ class IAudioManager {
         UpdateBtSinkVolume,
         SinkListUpdated,
         UpdateBtSinkMuteStatus,
-        DelayUpdate,
-        LatencyLevelChanged
+        UpdateDelayToRemoteSource,  // Communicate sink delay to source for A2dp sink case
+        LatencyLevelChanged,
+        UpdateDelayFromRemoteSink,  // Communicate sink delay to source for A2dp source case
+        GSTPipelineDelayUpdate,
+        BtOutputControl
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
@@ -158,7 +184,8 @@ class IAudioManager {
         const AdkMessage& payload) = 0;
 
     /// Any operation performed after Controller's Init() should always be async.
-    virtual void* GetDBusConnection() = 0;
+    virtual void* GetDBusConnection(DBusConnectionType type) = 0;
+    virtual void* GetDBusProcessThreadMutex(DBusConnectionType type) = 0;
 
     virtual void* GetDBusThreadContext() = 0;
 
@@ -201,7 +228,8 @@ class AudioManager : public IAudioManager {
     void Stop();
     void Start();
 
-    void* GetDBusConnection() override;
+    void* GetDBusConnection(DBusConnectionType type) override;
+    void* GetDBusProcessThreadMutex(DBusConnectionType type) override;
     void* GetDBusThreadContext() override;
 
     ///Writes value to a key in table.
