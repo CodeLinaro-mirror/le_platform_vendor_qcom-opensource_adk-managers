@@ -77,41 +77,45 @@ bool WifiBleOnboardingServer::InitialiseService() {
   ADK_LOG_DEBUG(LOGTAG"%s", __FUNCTION__);
   gattServer_.registerCallback(gattServerCb_);
 
-  scan_request_characteristic_ = new GattCharacteristic(SCAN_REQUEST_CHAR1_UUID,
-                                       kGattPropWrite | kGattPropRead | kGattPropNotify, kGattPermWrite | kGattPermRead);
-  scan_request_ccd_descriptor_ = new GattDescriptor(CCCD_UUID,
-                                       kGattPropWrite | kGattPropRead , kGattPermWrite | kGattPermRead);
-  scan_request_characteristic_->setValue("Ready to Scan");
-  // create the cccd descriptor and add to characteristic;
-  scan_request_characteristic_->addDescriptor(scan_request_ccd_descriptor_);
-  gattService_.addCharacteristic(scan_request_characteristic_);
+  if (!initialised_) {
+    scan_request_characteristic_ = new GattCharacteristic(SCAN_REQUEST_CHAR1_UUID,
+                                         kGattPropWrite | kGattPropRead | kGattPropNotify, kGattPermWrite | kGattPermRead);
+    scan_request_ccd_descriptor_ = new GattDescriptor(CCCD_UUID,
+                                         kGattPropWrite | kGattPropRead , kGattPermWrite | kGattPermRead);
+    scan_request_characteristic_->setValue("Ready to Scan");
+    // create the cccd descriptor and add to characteristic;
+    scan_request_characteristic_->addDescriptor(scan_request_ccd_descriptor_);
+    gattService_.addCharacteristic(scan_request_characteristic_);
 
-  scan_record_characteristic_ = new GattCharacteristic(SCAN_RECORD_CHAR2_UUID, kGattPropRead, kGattPermRead);
-  gattService_.addCharacteristic(scan_record_characteristic_);
+    scan_record_characteristic_ = new GattCharacteristic(SCAN_RECORD_CHAR2_UUID, kGattPropRead, kGattPermRead);
+    gattService_.addCharacteristic(scan_record_characteristic_);
 
-  connect_request_characteristic_ = new GattCharacteristic(CONNECT_REQUEST_CHAR3_UUID, kGattPropWrite , kGattPermWrite);
-  connect_request_characteristic_->setValue("<ssid>,<pwd>");
-  gattService_.addCharacteristic(connect_request_characteristic_);
+    connect_request_characteristic_ = new GattCharacteristic(CONNECT_REQUEST_CHAR3_UUID, kGattPropWrite , kGattPermWrite);
+    connect_request_characteristic_->setValue("<ssid>,<pwd>");
+    gattService_.addCharacteristic(connect_request_characteristic_);
 
-  connected_characteristic_ = new GattCharacteristic(CONNECTED_CHAR4_UUID, kGattPropRead | kGattPropNotify, kGattPermRead);
-  // create the cccd descriptor and add to characteristic;
-  connected_cccd_descriptor_ = new GattDescriptor(CCCD_UUID, kGattPropWrite | kGattPropRead, kGattPermWrite | kGattPermRead);
-  connected_characteristic_->addDescriptor(connected_cccd_descriptor_);
-  gattService_.addCharacteristic(connected_characteristic_);
+    connected_characteristic_ = new GattCharacteristic(CONNECTED_CHAR4_UUID, kGattPropRead | kGattPropNotify, kGattPermRead);
+    // create the cccd descriptor and add to characteristic;
+    connected_cccd_descriptor_ = new GattDescriptor(CCCD_UUID, kGattPropWrite | kGattPropRead, kGattPermWrite | kGattPermRead);
+    connected_characteristic_->addDescriptor(connected_cccd_descriptor_);
+    gattService_.addCharacteristic(connected_characteristic_);
+
+    bleServerAdvCb_ = new AdvertisingSetCb();
+    gattAdvertiser_ = GattLeAdvertiser::getGattLeAdvertiser();
+    if (gattAdvertiser_ == nullptr) {
+        ADK_LOG_ERROR(" --> Failed to acquire Advertiser");
+      return false;
+    }
+    initialised_ = true;
+  }
 
   gattServer_.addService(gattService_);
-
-  bleServerAdvCb_ = new AdvertisingSetCb();
-  gattAdvertiser_ = GattLeAdvertiser::getGattLeAdvertiser();
-  if (gattAdvertiser_ == nullptr) {
-      ADK_LOG_ERROR(" --> Failed to acquire Advertiser");
-    return false;
-  }
   return true;
 }
 
 void WifiBleOnboardingServer::DisableBleServer() {
   ADK_LOG_DEBUG(LOGTAG"%s", __FUNCTION__);
+  gattServer_.clearServices();
   gattServer_.close();
 }
 
@@ -157,50 +161,60 @@ void WifiBleOnboardingServer::QueueBleCb(OnBoardingEvent* event) {
 
 void WifiBleOnboardingServer::ServiceReady(bool ready) {
   ADK_LOG_DEBUG(LOGTAG"%s ready %d", __FUNCTION__, ready?1:0);
-  state_ = ready ? WBOState::kInitialised : WBOState::kIdle;
+  if (ready) {
+    state_ = WBOState::kRunning;
+  }
 }
 
 void WifiBleOnboardingServer::Run() {
   ADK_LOG_DEBUG(LOGTAG"%s", __FUNCTION__);
-  InitialiseService();
-  state_ = WBOState::kRunning;
-  while (state_ == WBOState::kRunning) {
-    OnBoardingEvent* event = eventQueue_.remove();
-    if (event->eventId != OnBoardingEvent::ADK_EXIT_EVENT) {
-      switch(event->eventId) {
-        case OnBoardingEvent::ADK_STARTADV_EVENT:
-          ADK_LOG_DEBUG(LOGTAG  "ADK_STARTADV_EVENT");
-          StartAdvertisement();
-          break;
-        case OnBoardingEvent::ADK_STOPADV_EVENT:
-          ADK_LOG_DEBUG(LOGTAG  "ADK_STOPADV_EVENT");
-          StopAdvertisement();
-          break;
-        case OnBoardingEvent::ADK_WIFI_SCAN_COMPLETE_EVENT:
-          ADK_LOG_DEBUG(LOGTAG  "ADK_WIFI_SCAN_COMPLETE_EVENT");
-          scan_record_characteristic_->setValue((dynamic_cast<AdkWifiScanCompleteEvent*>(event))->ssidList);
-          scan_request_characteristic_->setValue("Scan Ready");
-          if (scan_request_notifications_enabled_) {
-            ADK_LOG_DEBUG(LOGTAG "%s -> notifications enabled sending", __FUNCTION__);
-            gattServer_.notifyCharacteristicChanged(clientRemoteAdr_, *scan_request_characteristic_, false);
+  if (state_ == WBOState::kIdle) {
+    state_ = WBOState::kStarting;
+    InitialiseService();
+    while (state_ != WBOState::kIdle) {
+      OnBoardingEvent* event = eventQueue_.remove();
+      if (event->eventId != OnBoardingEvent::ADK_EXIT_EVENT) {
+        // Discard events if the state is not running
+        if (state_ == WBOState::kRunning) {
+          switch(event->eventId) {
+            case OnBoardingEvent::ADK_STARTADV_EVENT:
+              ADK_LOG_DEBUG(LOGTAG  "ADK_STARTADV_EVENT");
+              StartAdvertisement();
+              break;
+            case OnBoardingEvent::ADK_STOPADV_EVENT:
+              ADK_LOG_DEBUG(LOGTAG  "ADK_STOPADV_EVENT");
+              StopAdvertisement();
+              break;
+            case OnBoardingEvent::ADK_WIFI_SCAN_COMPLETE_EVENT:
+              ADK_LOG_DEBUG(LOGTAG  "ADK_WIFI_SCAN_COMPLETE_EVENT");
+              scan_record_characteristic_->setValue((dynamic_cast<AdkWifiScanCompleteEvent*>(event))->ssidList);
+              scan_request_characteristic_->setValue("Scan Ready");
+              if (scan_request_notifications_enabled_) {
+                ADK_LOG_DEBUG(LOGTAG "%s -> notifications enabled sending", __FUNCTION__);
+                gattServer_.notifyCharacteristicChanged(clientRemoteAdr_, *scan_request_characteristic_, false);
+              }
+              break;
+            case OnBoardingEvent::ADK_WIFI_CONNECTED_EVENT:
+              ADK_LOG_DEBUG(LOGTAG  "ADK_WIFI_CONNECTED_EVENT");
+              connected_characteristic_->setValue((dynamic_cast<AdkWifiConnectedEvent*>(event))->status);
+              if (connected_notifications_enabled_) {
+                ADK_LOG_DEBUG(LOGTAG "%s -> notifications enabled sending", __FUNCTION__);
+                gattServer_.notifyCharacteristicChanged(clientRemoteAdr_, *connected_characteristic_, false);
+              }
+              break;
+            default:
+              ADK_LOG_DEBUG(LOGTAG "Unhandled Event(%d)", event->eventId);
           }
-          break;
-        case OnBoardingEvent::ADK_WIFI_CONNECTED_EVENT:
-          ADK_LOG_DEBUG(LOGTAG  "ADK_WIFI_CONNECTED_EVENT");
-          connected_characteristic_->setValue((dynamic_cast<AdkWifiConnectedEvent*>(event))->status);
-          if (connected_notifications_enabled_) {
-            ADK_LOG_DEBUG(LOGTAG "%s -> notifications enabled sending", __FUNCTION__);
-            gattServer_.notifyCharacteristicChanged(clientRemoteAdr_, *connected_characteristic_, false);
-          }
-          break;
-        default:
-          ADK_LOG_DEBUG(LOGTAG "Unhandled Event(%d)", event->eventId);
+        }
+        else {
+          ADK_LOG_WARNING(LOGTAG " Server is still starting. Message discarded");
+        }
+      }
+      else {
+        DisableBleServer();
+        state_ = WBOState::kIdle;
       }
       delete (event);
-    }
-    else {
-      DisableBleServer();
-      state_ = WBOState::kInitialised;
     }
   }
 }

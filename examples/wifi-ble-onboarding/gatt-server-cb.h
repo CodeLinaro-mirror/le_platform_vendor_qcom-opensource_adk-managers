@@ -89,6 +89,10 @@ class GattServerCb final : public GattServerCallback {
                              int status);
 
   private:
+    // GATT Status error code defines
+    static const int GATT_INVALID_ATTRIBUTE_LENGTH = 0xd;
+    static const int GATT_SUCCESS = 0x0;
+
     GattServerCb(const GattServerCb&) = delete;
     GattServerCb& operator=(const GattServerCb&) = delete;
 
@@ -96,6 +100,8 @@ class GattServerCb final : public GattServerCallback {
 
     WifiBleOnboardingServer *bleServer_;
     string receivedConnectionParams_;
+    GattCharacteristic *executeWriteCharacteristic_;
+
 };
 }  // namespace wbo
 
