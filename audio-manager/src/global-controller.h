@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -105,7 +105,6 @@ class GlobalControllerDBus {
 
 class SinkInfo {
  public:
-    bool auto_select_;
     std::string sink_name_;
     int sink_id_;
     double volume_;
@@ -136,10 +135,10 @@ class GlobalController : public adk::audiomanager::IController {
     friend class GlobalControllerDBus;
 
  private:
-    std::list<SinkInfo> sink_list_;
     SinkInfo volume_sink_;
     std::string default_source_;
     std::string default_sink_;
+    std::list<std::string> sink_list_;
 
     GlobalControllerDBus gc_dbus_ctx_;
 
@@ -177,7 +176,7 @@ class GlobalController : public adk::audiomanager::IController {
     void UpdateVolumeChange(double volume);
     void UpdateMuteChange(bool mute);
     void UpdateMicMuteChange(bool mute);
-    void UpdateDefaultSinkInfo(std::string sink_name);
+    void UpdateVolumeMuteToRootSinks();
 
     //latency level changed event handler
     int latency_level_changed_event_key;
@@ -201,21 +200,12 @@ class GlobalController : public adk::audiomanager::IController {
     void WaitForPAOperationComplete(pa_operation *o);
 
     // These are members so they have access to private members
-    static void sink_info_callback(pa_context *c, const pa_sink_info *i, int eol,
-        void *userdata);
-    static void subscribe_callback(pa_context *c,
-        pa_subscription_event_type_t type,
-        uint32_t idx, void *userdata);
-    static void server_info_callback(pa_context *c, const pa_server_info *i,
-        void *userdata);
+    static void sink_info_callback(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
+    static void subscribe_callback(pa_context *c, pa_subscription_event_type_t type, uint32_t idx, void *userdata);
+    static void server_info_callback(pa_context *c, const pa_server_info *i, void *userdata);
     static void context_state_callback(pa_context *c, void *userdata);
-    static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i,
-        int is_last, void *userdata);
-    static void get_sink_info_callback(pa_context *c, const pa_sink_info *i,
-        int eol, void *userdata);
+    static void get_sink_volume_callback(pa_context *c, const pa_sink_info *i, int is_last, void *userdata);
     static void simple_callback(pa_context *c, int success, void *userdata);
-    static void set_def_sink_info_callback(pa_context *c, const pa_sink_info *i,
-        int eol, void *userdata);
     static void GPIOInit(int gpio_num, std::string dir, std::string edge, std::string value);
     static int FileWrite(std::string filename, std::string data);
     static std::string FileRead(std::string filename);
@@ -224,6 +214,7 @@ class GlobalController : public adk::audiomanager::IController {
     static void success_cb(pa_context *c, int success, void *userdata);
     static void pa_module_info_cb(pa_context *c, const pa_module_info *i, int eol, void *userdata);
     static void load_module_loopback_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void get_sink_info_list_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_

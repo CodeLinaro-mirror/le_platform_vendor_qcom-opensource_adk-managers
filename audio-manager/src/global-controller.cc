@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -30,6 +30,7 @@
 #include "global-controller.h"
 #include "adk/log.h"
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstdlib>
 #include <fstream>
@@ -44,15 +45,13 @@ using namespace std::placeholders;
 #define ACTIVE_ROLE_NAME_START_POS 26
 #define TRIGGER_ROLE_NAME_START_POS 13
 
+// Considered as a reference sink for broadcasting volume and mute updates.
+static constexpr const char kVolumeMuteSink[] = "offload-low-latency-ttp";
+
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager), gc_dbus_ctx_(this) {
-#if defined(CONFIG_AUDIO_VOLUME_SINK)
-    volume_sink_.auto_select_ = false;
-    volume_sink_.sink_name_ = CONFIG_AUDIO_VOLUME_SINK;
-#else
-    volume_sink_.auto_select_ = true;
-#endif
+
 }
 
 int GlobalController::FileWrite(std::string filename, std::string data) {
@@ -316,7 +315,7 @@ void GlobalController::success_cb(pa_context *c, int success, void *userdata) {
 }
 
 void GlobalController::Init() {
-    /// Load database vlaues.
+    // Load database values.
     if (audio_manager_.Load(kVolume, &db_volume_)) {
         db_volume_ = (db_volume_ < 0.0) ? 0.0 : (db_volume_ > 1.0) ? 1.0 : db_volume_;
         ADK_LOG_INFO("Initial Volume: %lf\n", db_volume_);
@@ -355,6 +354,7 @@ void GlobalController::Init() {
         latency_level_changed_handler);
 
     GPIOInit(db_mic_mute_gpio_, "out", "none", (db_mic_mute_ == true) ? "0" : "1");
+    volume_sink_.sink_name_ = kVolumeMuteSink;
 
     PolicyConfigInit();
 
@@ -365,7 +365,7 @@ void GlobalController::Init() {
 }
 
 void GlobalController::Deinit() {
-    //unregisrer listening to latency level changes
+    //Unregister listening to latency level changes
     audio_manager_.UnRegisterEvent(latency_level_changed_event_key);
 
     // Unload PA modules.
@@ -470,133 +470,115 @@ void GlobalController::HandleLatencyLevelChangedEvent(
     adk::audiomanager::LatencyLevel level = msg->data.latency_level.level;
 
     //Validate latency level value
-    if ((level < adk::audiomanager::LatencyLevel::NORMAL) ||
-        (level > adk::audiomanager::LatencyLevel::LOW)) {
+    if ((level < adk::audiomanager::LatencyLevel::NORMAL) || (level > adk::audiomanager::LatencyLevel::LOW)) {
         ADK_LOG_ERROR("%s Received invalid latency level %d\n", __func__, level);
         return;
     }
 
-    //Update volume sink name
+    //Depending on the latency level, the reference sink changes.
     volume_sink_.sink_name_ = adk::audiomanager::LatencySinkNames.at(level);
-
-    if (!bPAReady_) {
-        ADK_LOG_ERROR("%s PA not ready for latency level %d sink_name %s\n",
-            __func__, level, volume_sink_.sink_name_.c_str());
-    } else {
-        ADK_LOG_INFO("%s for latency level %d, set sink info for %s\n",
-             __func__, level, volume_sink_.sink_name_.c_str());
-        pa_operation_unref(pa_context_get_sink_info_by_name(context_,
-            volume_sink_.sink_name_.c_str(),
-            GlobalController::set_def_sink_info_callback, this));
-    }
+    ADK_LOG_INFO("%s Reference sink:%s", __func__, volume_sink_.sink_name_.c_str());
 }
 
 void GlobalController::AudioMuteSet(bool mute) {
     ADK_LOG_DEBUG("AudioMuteSet: %d\n", mute);
-    pa_operation *o = NULL;
 
     pa_threaded_mainloop_lock(mainloop_);
-    o = pa_context_set_sink_mute_by_name(context_,
-        volume_sink_.sink_name_.c_str(), mute, simple_callback, this);
-    if (o)
-        pa_operation_unref(o);
+
+    // Apply mute to all root sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        pa_operation_unref(pa_context_set_sink_mute_by_name(context_, it->c_str(), mute, NULL, NULL));
+    }
+
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void GlobalController::AudioMuteToggle() {
     ADK_LOG_DEBUG("AudioMuteToggle\n");
-    pa_operation *o = NULL;
-    SinkVolumeInfo sink_info;
 
+    SinkVolumeInfo sink_info;
     sink_info.mainloop_ = mainloop_;
 
     pa_threaded_mainloop_lock(mainloop_);
-    o = pa_context_get_sink_info_by_name(context_,
-        volume_sink_.sink_name_.c_str(),
-        get_sink_volume_callback, &sink_info);
-    while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
-        pa_threaded_mainloop_wait(mainloop_);
-    pa_operation_unref(o);
 
-    pa_operation_unref(pa_context_set_sink_mute_by_name(
-        context_, volume_sink_.sink_name_.c_str(), !sink_info.mute_,
-        simple_callback, NULL));
+    // Apply mute toggle to all root sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
+        pa_operation_unref(pa_context_set_sink_mute_by_name(context_, it->c_str(), !sink_info.mute_, NULL, NULL));
+    }
+
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void GlobalController::AudioVolumeSet(double volume) {
     ADK_LOG_DEBUG("AudioVolumeSet: %lf\n", volume);
 
-    pa_operation *o = NULL;
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
-
     sink_info.mainloop_ = mainloop_;
     volume = (volume < 0.0) ? 0.0 : (volume > 1.0) ? 1.0 : volume;
 
     pa_threaded_mainloop_lock(mainloop_);
-    o = pa_context_get_sink_info_by_name(context_,
-        volume_sink_.sink_name_.c_str(),
-        get_sink_volume_callback, &sink_info);
-    while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
-        pa_threaded_mainloop_wait(mainloop_);
-    pa_operation_unref(o);
 
-    pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
-    pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+    // Apply volume to all root sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
+        pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
+        pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
+    }
+
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void GlobalController::AudioVolumeUp(double step) {
     ADK_LOG_DEBUG("AudioVolumeUp: %lf\n", step);
-    pa_operation *o = NULL;
+
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
+    double volume;
 
     sink_info.mainloop_ = mainloop_;
+    step = step * (double)PA_VOLUME_NORM;
 
     pa_threaded_mainloop_lock(mainloop_);
-    o = pa_context_get_sink_info_by_name(context_,
-        volume_sink_.sink_name_.c_str(),
-        get_sink_volume_callback, &sink_info);
-    while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
-        pa_threaded_mainloop_wait(mainloop_);
-    pa_operation_unref(o);
 
-    step = step * (double)PA_VOLUME_NORM;
-    double volume = sink_info.volume_ * PA_VOLUME_NORM;
-    volume = (volume + step > PA_VOLUME_NORM) ? PA_VOLUME_NORM : (volume + step);
+    // Apply volume to all root sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
 
-    pa_cvolume_set(&cv, sink_info.channels_, volume);
-    pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        volume = sink_info.volume_ * PA_VOLUME_NORM;
+        volume = std::min(volume + step, (double)PA_VOLUME_NORM);
+
+        pa_cvolume_set(&cv, sink_info.channels_, volume);
+        pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
+    }
+
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void GlobalController::AudioVolumeDown(double step) {
     ADK_LOG_DEBUG("AudioVolumeDown: %lf\n", step);
-    pa_operation *o = NULL;
+
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
+    double volume;
 
     sink_info.mainloop_ = mainloop_;
+    step = step * (double)PA_VOLUME_NORM;
 
     pa_threaded_mainloop_lock(mainloop_);
-    o = pa_context_get_sink_info_by_name(context_,
-        volume_sink_.sink_name_.c_str(),
-        get_sink_volume_callback, &sink_info);
-    while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
-        pa_threaded_mainloop_wait(mainloop_);
-    pa_operation_unref(o);
 
-    step = step * (double)PA_VOLUME_NORM;
-    double volume = sink_info.volume_ * PA_VOLUME_NORM;
-    volume = (volume - step < 0) ? 0 : volume - step;
+    // Apply volume to all root sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
 
-    pa_cvolume_set(&cv, sink_info.channels_, volume);
-    pa_operation_unref(pa_context_set_sink_volume_by_name(context_,
-        volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
+        volume = sink_info.volume_ * PA_VOLUME_NORM;
+        volume = std::max(volume - step, (double)0);
+
+        pa_cvolume_set(&cv, sink_info.channels_, volume);
+        pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
+    }
+
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
@@ -649,7 +631,7 @@ void GlobalController::VoiceuiIdle() {
 }
 
 void GlobalController::UpdateVolumeChange(double volume) {
-    ADK_LOG_DEBUG("UpdateVolumeChange: %lf\n", volume);
+    ADK_LOG_DEBUG("%s OldVolume:%lf NewVolume:%lf", __func__, volume_sink_.volume_, volume);
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_volume_updated();
     volume_change_message->set_volume(volume);
@@ -667,6 +649,7 @@ void GlobalController::UpdateVolumeChange(double volume) {
 }
 
 void GlobalController::UpdateMuteChange(bool mute) {
+    ADK_LOG_DEBUG("%s OldMute:%d NewMute:%d", __func__, volume_sink_.mute_, mute);
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_mute_updated();
     volume_change_message->set_mute(mute);
@@ -700,6 +683,30 @@ void GlobalController::UpdateMicMuteChange(bool mic_mute) {
     }
 }
 
+void GlobalController::UpdateVolumeMuteToRootSinks() {
+#ifdef BASEMACHINE_IPQx
+    volume_sink_.sink_name_ = gc->default_sink_;  // Assuming default sink to be a root sink for Cypress.
+#endif
+    ADK_LOG_INFO("%s Reference sink:%s dbVolume:%lf dbMute:%d", __func__, volume_sink_.sink_name_.c_str(), db_volume_, db_mute_);
+    SinkVolumeInfo sink_info;
+    pa_cvolume cv;
+    sink_info.mainloop_ = mainloop_;
+    volume_sink_.volume_ = db_volume_;
+    volume_sink_.mute_ = db_mute_;
+
+    pa_threaded_mainloop_lock(mainloop_);
+
+    // Apply the volume and mute from db to all the addl sinks
+    for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
+        pa_cvolume_set(&cv, sink_info.channels_, volume_sink_.volume_ * (double)PA_VOLUME_NORM);
+        pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
+        pa_operation_unref(pa_context_set_sink_mute_by_name(context_, it->c_str(), volume_sink_.mute_, NULL, NULL));
+    }
+
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
 void GlobalController::simple_callback(pa_context *c, int success,
     void *userdata) {
     if (!success)
@@ -710,32 +717,30 @@ void GlobalController::get_sink_volume_callback(pa_context *c,
     const pa_sink_info *i, int eol, void *userdata) {
     SinkVolumeInfo *sink_info = (SinkVolumeInfo *)userdata;
 
-    if (eol)
-        return;
-
-    sink_info->name_ = i->name;
-    sink_info->id_ = i->index;
-    sink_info->volume_ = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
-    sink_info->channels_ = i->channel_map.channels;
-    sink_info->mute_ = (i->mute) ? true : false;
-
-    pa_threaded_mainloop_signal(sink_info->mainloop_, 0);
+    if (!eol) {
+        sink_info->name_ = i->name;
+        sink_info->id_ = i->index;
+        sink_info->volume_ = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
+        sink_info->channels_ = i->channel_map.channels;
+        sink_info->mute_ = (i->mute) ? true : false;
+    }
+    pa_threaded_mainloop_signal(sink_info->mainloop_, false);
 }
 
-void GlobalController::get_sink_info_callback(pa_context *c,
-    const pa_sink_info *i, int eol, void *userdata) {
-    if (eol)
+void GlobalController::get_sink_info_list_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata) {
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+    if (eol) {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
         return;
+    }
 
-    double volume = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
-    SinkInfo sink;
-
-    sink.sink_name_ = i->name;
-    sink.sink_id_ = i->index;
-    sink.volume_ = volume;
-    sink.mute_ = (i->mute) ? true : false;
-
-    //  sink_list_.push_back(sink);
+    if (i) {
+        std::string snk_name = i->name;
+        // Qahw to provide flag in differentiating root sinks.
+        if ((snk_name.find("offload") != std::string::npos) || (snk_name.find("low-latency") != std::string::npos)) {
+            gc->sink_list_.emplace_back(snk_name);
+        }
+    }
 }
 
 void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
@@ -747,12 +752,10 @@ void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
 
     double volume = (double)pa_cvolume_avg(&(i->volume)) / (double)PA_VOLUME_NORM;
 
-    if (gc->volume_sink_.sink_name_ == i->name) {
-        ADK_LOG_INFO("percent volume: %lf\n", volume);
+    if (gc->volume_sink_.sink_name_.compare(i->name) == 0) {
         gc->volume_sink_.sink_id_ = i->index;
 
         if (volume != gc->volume_sink_.volume_) {
-            // Update the volume change
             gc->UpdateVolumeChange(volume);
         }
 
@@ -769,7 +772,6 @@ void GlobalController::subscribe_callback(pa_context *c,
     unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
     pa_operation *o = NULL;
 
-    // type &= PA_SUBSCRIPTION_EVENT_TYPE_MASK;
     switch (facility) {
         case PA_SUBSCRIPTION_EVENT_SINK:
             pa_operation_unref(pa_context_get_sink_info_by_index(
@@ -786,26 +788,6 @@ void GlobalController::subscribe_callback(pa_context *c,
         pa_operation_unref(o);
 }
 
-void GlobalController::set_def_sink_info_callback(pa_context *c, const pa_sink_info *i,
-    int eol, void *userdata) {
-    GlobalController *gc = (GlobalController *)userdata;
-
-    if (!i || eol)
-        return;
-
-    ADK_LOG_INFO("%s set volume & mute [%d] for sink %s\n", __func__,
-        gc->volume_sink_.mute_, gc->volume_sink_.sink_name_.c_str());
-
-    pa_cvolume cv;
-
-    pa_cvolume_set(&cv, i->channel_map.channels, gc->volume_sink_.volume_ * (double)PA_VOLUME_NORM);
-    pa_operation_unref(pa_context_set_sink_volume_by_name(c,
-        gc->volume_sink_.sink_name_.c_str(), &cv, NULL, NULL));
-
-    pa_operation_unref(pa_context_set_sink_mute_by_name(c,
-        gc->volume_sink_.sink_name_.c_str(), gc->volume_sink_.mute_, NULL, NULL));
-}
-
 void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
@@ -813,27 +795,9 @@ void GlobalController::server_info_callback(pa_context *c,
     ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
     ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
 
-    // Use default sink for volume if we are auto selecting
-    if (gc->volume_sink_.auto_select_) {
-        gc->volume_sink_.sink_name_ = i->default_sink_name;
-    }
     gc->default_sink_ = i->default_sink_name;
     gc->default_source_ = i->default_source_name;
-    // Load values of volume and mute from database for selected sink.
-    gc->volume_sink_.volume_ = gc->db_volume_;
-    gc->volume_sink_.mute_ = gc->db_mute_;
     pa_threaded_mainloop_signal(gc->mainloop_, false);
-
-    pa_operation_unref(pa_context_get_sink_info_by_name(
-        c, i->default_sink_name, set_def_sink_info_callback, userdata));
-
-    //  gc->sink_name_ = default_sink
-
-    // Subscribe to sink events from the server to get volume change notifications
-    // from the server.
-    pa_context_set_subscribe_callback(c, subscribe_callback, userdata);
-    pa_operation_unref(
-        pa_context_subscribe(c, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
 }
 
 /** This callback should not be reused for any other functionality over the
@@ -862,6 +826,13 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
 void GlobalController::SetUpPADefaults() {
     // Wait till server info gets updated.
     WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+
+    // Get list of all root sinks
+    WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, GlobalController::get_sink_info_list_cb, this));
+    UpdateVolumeMuteToRootSinks();
+
+    pa_context_set_subscribe_callback(context_, subscribe_callback, this);
+    pa_operation_unref(pa_context_subscribe(context_, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
 
     // Get list of Modules which were previously loaded.
     WaitForPAOperationComplete(pa_context_get_module_info_list(context_, GlobalController::pa_module_info_cb, this));
@@ -908,9 +879,7 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
             pa->bPAReady_ = true;
             std::thread th(&GlobalController::SetUpPADefaults, pa);
             th.detach();
-        }
-        // pa_context_get_sink_info_list(c, get_sink_info_callback, userdata);
-        break;
+        } break;
 
         case PA_CONTEXT_TERMINATED:
             pa->PAQuit(0);
