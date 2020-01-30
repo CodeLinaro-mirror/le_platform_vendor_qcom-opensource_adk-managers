@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -490,6 +490,9 @@ void BTControl::Private::BTControlRXThread() {
 
         //  TBD: get the current list of GetManagedObjects from BT-daemon once BT is enabled
 
+        //  Update the BT enable flag in the config file
+        ConfigUpdateBTEnableState(true);
+
         bool powered;
         if (!adapter_interface->GetPowered(&powered)) {
           ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
@@ -508,10 +511,6 @@ void BTControl::Private::BTControlRXThread() {
         }
 
         ADK_LOG_DEBUG("BTControl::enable BT");
-
-        //  First update th BT state as disabled to avoid processing
-        //  of any further commands whilst the BT-daemon is getting powered ON
-        ConfigUpdateBTEnableState(false);
 
         // Set A2DP split-mode before enabling BT
         bool split_mode = false;
@@ -541,6 +540,9 @@ void BTControl::Private::BTControlRXThread() {
       case CONNECTIVITY_BT_DISABLE_CMD: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disable command");
 
+        //  Update the BT enable flag in the config file
+        ConfigUpdateBTEnableState(false);
+
         bool powered;
         if (!adapter_interface->GetPowered(&powered)) {
           ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
@@ -551,18 +553,11 @@ void BTControl::Private::BTControlRXThread() {
         if (!powered) {
           ADK_LOG_DEBUG("BTControl::BT already disabled in BT-daemon");
 
-          //  Set BT as disabled
-          ConfigUpdateBTEnableState(false);
-
           SendBTDisableStatus(true);
           break;
         }
 
         ADK_LOG_DEBUG("BTControl::disable BT");
-
-        //  First update th BT state as disabled to avoid processing
-        //  of any further commands whilst the BT-daemon is getting powered OFF
-        ConfigUpdateBTEnableState(false);
 
         //  Power-OFF BT
         if (!adapter_interface->SetPowered(false)) {
@@ -1004,7 +999,6 @@ void BTControl::Private::BTControlRXThread() {
 
         } else {
           ADK_LOG_DEBUG("BTControl::BTControlRXThread():Powered = false");
-          ConfigUpdateBTEnableState(false);
           SendBTDisableStatus(true);
         }
         break;
@@ -2273,12 +2267,6 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
       SendBTErrorResponse("btdaemon_SetAlias_call_failed", "");
       return false;
     }
-  }
-
-  //  Update the BT enable flag in config file
-  if (!ConfigUpdateBTEnableState(true)) {
-    ADK_LOG_ERROR("BTControl::BT enable config update failed");
-    return false;
   }
 
   //  Set BT as discoverable (and pairable)
