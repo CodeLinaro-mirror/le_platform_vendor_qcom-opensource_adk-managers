@@ -4260,7 +4260,12 @@ bool WiFiControl::Private::GenerateAndUpdateMLANPassword() {
 
   mlan_ap_password.reserve(kPasswordSize);
   std::mt19937 generator(std::random_device{}());
-  std::uniform_int_distribution<> dist(0, sizeof(kPasswordCharset)-1);
+
+  // Unlike most C/C++ functions, uniform distribution is
+  // inclusive of the right range boundary, so we set the range from 0 to strlen()-1 to
+  // get values from the 0th to the last entry of kPasswordCharset
+  std::uniform_int_distribution<> dist(0, strlen(kPasswordCharset)-1);
+
   for (int count = 0; count < kPasswordSize; ++count) {
     mlan_ap_password += kPasswordCharset[dist(generator)];
   }
