@@ -40,6 +40,7 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include "livesource-service.h"
+#include <algorithm>
 
 static constexpr const char kAMServiceName[] = "com.qualcomm.qti.adk.audiomanager";
 static constexpr const char kDeviceControllerObjectPath[] =
@@ -723,6 +724,727 @@ bool LiveSourceServiceDBus::IsAudioManagerAvailable() {
     return ret;
 }
 
+void LiveSourceServiceDBus::InitDecPropMatchTables() {
+    DTable ddp_prop_match = {
+        {"DualMono", "dual-mono"},
+        {"Karaoke", "karaoke"},
+        {"CenterDownmixLevel", "center-downmix-level"},
+        {"SurroundDownmixLevel", "surround-downmix-level"},
+        {"DialogueNormalization", "dialogue-normalization"},
+        {"AudioCodingMode", "audio-coding-mode"},
+        {"LfeOn", "lfe"},
+        {"CustomChMap", "custom-channel-map"},
+        {"BitRate", "bit-rate"},
+        {"DecSamplFreq", "sample-rate"},
+        {"DecChConfig", "channel-config"},
+        {"SurroundEx", "surround-ex"}
+    };
+
+    DTable mat_prop_match = {
+        {"StreamType", "stream-type"},
+        {"DecSamplFreq", "sample-rate"},
+        {"DecChConfig", "channel-config"}
+    };
+
+    DTable thd_prop_match = {
+        {"GainRequired", "gain"},
+        {"RemappingScaleFactor", "remapping-scale-factor"},
+        {"FbbCh", "fbb-ch-summary"},
+        {"FbaCh", "fba-ch"},
+        {"FbaSurroundCh", "fba-surround-ex"},
+        {"FbaDialogueNormalization", "fba-dialogue-normalization"},
+        {"TrueHdSync", "sync-word"},
+        {"DecSamplFreq", "sample-rate"},
+        {"DecChConfig", "channel-config"}
+    };
+
+    DTable dtsx_prop_match = {
+        {"ExtensionMask", "stream-type"},
+        {"ProgChMask", "prog-ch-mask"},
+        {"SampleRate", "sampling-rate"},
+        {"StreamType", "stream-type"},
+        {"DialogueControlAvailability", "dialogue-control-availability"},
+        {"BitRate", "core-bit-rate"},
+        {"EsMatrixFlag", "es-matrix-flag"},
+        {"XchFlag", "xch-flag"},
+        {"X96Flag", "x96-flag"},
+        {"DialogueNormalization", "dialogue-normalization"},
+        {"XllSampleRate", "xll-sample-rate"},
+        {"RemappingScale", "remapping-scale"},
+        {"SoftLimiterScaleFactor", "softlimiter-scale-factor"},
+        {"EmbeddedDownMixSelect", "embedded-downmix-select"},
+        {"DecodeInfo", "decode-info"},
+        {"CoreBitRate", "core-bit-rate"},
+        {"BedChannelNum", "bed-channel-num"},
+        {"ObjectNum", "object-num"},
+        {"AnalogCompensationGain", "getanalogcompgain"},
+        {"DrcPercent", "drcpercent"},
+        {"DecSamplFreq", "sampling-rate"},
+        {"DecChConfig", "spkrout"},
+        {"GetT1CCMode", "gett1ccmode"},
+        {"GetInputLayout", "getinputlayout"},
+        {"GetT1CCState", "gett1ccstate"},
+        {"SetT1CCMode", "sett1ccmode"},
+        {"extpp_channel_enable", "extpp-channel-enable"},
+        {"extpp_basslevel", "extpp-basslevel"},
+        {"extpp_dynamics", "extpp-dynamics"},
+        {"extpp_speakersize", "extpp-speakersize"},
+        {"small_speaker_mask", "small-speaker-mask"},
+        {"extpp_basslevel", "extpp-basslevel"}
+    };
+
+    DTable dsd_prop_match = {
+    };
+
+    DTable idec_prop_match = {
+        {"DecSamplFreq", "DecSamplFreq"},
+        {"OutputSamplingFrequency", "OutputSamplingFrequency"},
+        {"DecChConfig", "DecChConfig"},
+        {"SamplingRate", "SamplingRate"},
+        {"ChConfig", "ChConfig"},
+        {"DsdType", "DsdType"}
+    };
+
+    dec_prop_match[decoder_t::DDP] = ddp_prop_match;
+    dec_prop_match[decoder_t::MAT] = mat_prop_match;
+    dec_prop_match[decoder_t::THD] = thd_prop_match;
+    dec_prop_match[decoder_t::DTSX] = dtsx_prop_match;
+    dec_prop_match[decoder_t::DSD] = dsd_prop_match;
+    dec_prop_match[decoder_t::IDEC] = idec_prop_match;
+}
+
+LiveSourceServiceDBus::DTable LiveSourceServiceDBus::GetDecPropMatchTable(decoder_t decoder) {
+    ADK_LOG_INFO("LiveSourceServiceDBus::GetDecPropMatchTable");
+    if (dec_prop_match.find(decoder) != dec_prop_match.end()) {
+        return dec_prop_match[decoder];
+    }
+    ADK_LOG_ERROR("LiveSourceServiceDBus::GetDecPropMatchTable, could not find"
+        "the Table for the decoder : %d\n", decoder);
+    return {};
+}
+
+template <typename T>
+bool LiveSourceServiceDBus::ReadMsg(sd_bus_message *m, const char *sig, T &value, int &r) {
+    r = sd_bus_message_read(m, sig, &value);
+    if (r < 0) {
+        ADK_LOG_ERROR(
+            "LiveSourceServiceDBus :: %s sd_bus_message_read failed error %d - %s\n",
+            __func__, r, strerror(-r));
+        return false;
+    }
+    return true;
+}
+
+int LiveSourceServiceDBus::decoder_get_property(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_get_property \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+    const char *type;
+    type = sd_bus_message_get_signature(reply, 0);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    std::string mpl_property;
+    DTable d_table = lssd->GetDecPropMatchTable(decoder);
+    if (d_table.find(std::string(property)) != d_table.end()) {
+        mpl_property = d_table[std::string(property)];
+        ADK_LOG_DEBUG("The corresponding property name exposed by mediaplayer lib is : %s",
+            mpl_property.c_str());
+    }
+
+    int r = -1;
+
+    switch(*type) {
+        case SD_BUS_TYPE_INT32: {
+            int32_t value_int32;
+            r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+                mpl_property, &value_int32, Types::kInt32);
+            if (!(r<0))
+                r = sd_bus_message_append(reply, type, value_int32);
+        } break;
+        case SD_BUS_TYPE_UINT32: {
+            uint32_t value_uint32;
+            r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+                mpl_property, &value_uint32, Types::kUint32);
+            if (!(r<0))
+                r = sd_bus_message_append(reply, type, value_uint32);
+        } break;
+        case SD_BUS_TYPE_DOUBLE: {
+            double value_double;
+            r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+                mpl_property, &value_double, Types::kDouble);
+            if (!(r<0))
+                r = sd_bus_message_append(reply, type, value_double);
+        } break;
+        case SD_BUS_TYPE_STRING: {
+            std::string value_string;
+            r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+                mpl_property, &value_string, Types::kStr);
+            if (!(r<0))
+                r = sd_bus_message_append(reply, type, value_string.c_str());
+        } break;
+        default:
+            ADK_LOG_ERROR("signature of type : %s is not yet handled\n", type);
+            break;
+    }
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::decoder_get_property - failed\n");
+    else
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_get_property - success\n");
+    return r;
+}
+
+int LiveSourceServiceDBus::decoder_set_property(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+    const char *type;
+    type = sd_bus_message_get_signature(reply, 0);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                            std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    std::string mpl_property;
+    DTable d_table = lssd->GetDecPropMatchTable(decoder);
+    if (d_table.find(std::string(property)) != d_table.end()) {
+        mpl_property = d_table[std::string(property)];
+        ADK_LOG_DEBUG("The corresponding property name exposed by mediaplayer lib is : %s",
+            mpl_property.c_str());
+    }
+
+    int r = -1;
+
+    switch(*type) {
+        case SD_BUS_TYPE_INT32: {
+            int32_t value_int32;
+            if (lssd->ReadMsg(reply, type, value_int32, r)) {
+                ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property, value is : %d",
+                    value_int32);
+                r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+                    mpl_property, &value_int32, Types::kInt32);
+            }
+        } break;
+        case SD_BUS_TYPE_UINT32: {
+            uint32_t value_uint32;
+            if (lssd->ReadMsg(reply, type, value_uint32, r)) {
+                ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property, value is : %d",
+                    value_uint32);
+                r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+                    mpl_property, &value_uint32, Types::kUint32);
+            }
+        } break;
+        case SD_BUS_TYPE_DOUBLE: {
+            double value_double;
+            if (lssd->ReadMsg(reply, type, value_double, r)) {
+                ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property, value is : %f",
+                    value_double);
+                r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+                    mpl_property, &value_double, Types::kDouble);
+            }
+        } break;
+        case SD_BUS_TYPE_STRING: {
+            const char *st;
+            if (lssd->ReadMsg(reply, type, st, r)) {
+                ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property, value is: %s", st);
+                r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+                    mpl_property, &st, Types::kStr);
+            }
+        } break;
+        default:
+            ADK_LOG_ERROR("signature of type : %s is not yet handled\n", type);
+            break;
+    }
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::decoder_set_property - failed\n");
+    else {
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::decoder_set_property - success\n");
+        //emit property changed signal
+        int r0 = -1;
+        r0 = sd_bus_emit_properties_changed(bus, path, interface, property, NULL);
+        if (r0 < 0)
+            ADK_LOG_ERROR("Emit Change failed for the property - %s", property);
+    }
+
+    return r;
+}
+
+int LiveSourceServiceDBus::ddp_get_streamtype(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_get_streamtype \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    std::string value_string;
+    int32_t val1, val2;
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+        "object-audio", &val1, Types::kInt32);
+    if (!(r < 0)) {
+        r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+            "media-type", &val2, Types::kInt32);
+        if (!(r < 0)) {
+            if (val2 == 3) {
+                if (val1 == 1) value_string = "DD ATMOS";
+                else if (val1 == 0) value_string = "DD CH";
+            } else if (val2 == 4) {
+                if (val1 == 1) value_string = "DDP ATMOS";
+                else if (val1 ==0) value_string = "DDP CH";
+           }
+        }
+    }
+
+    if (!(r < 0))
+        r = sd_bus_message_append(reply, "s", value_string.c_str());
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_get_streamtype - failed\n");
+    else
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_get_streamtype - success\n");
+    return r;
+}
+
+int LiveSourceServiceDBus::mat_get_decodeformat(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::mat_get_decodeformat \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    std::string value_string;
+    int32_t val1 = 0, val2 = 0;
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder_t::THD,
+        "stream-type", &val1, Types::kInt32);
+    if (!(r < 0)) {
+        r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder_t::MAT,
+            "stream-type", &val2, Types::kInt32);
+        if (!(r < 0)) {
+            if (val2 == 2) {
+                value_string = "MAT ATMOS";
+            } else if (val2 == 3) {
+                value_string = "MAT CH";
+            } else if ((val2 == 1) && (val1 == 0)) {
+                value_string = "THD CH";
+            } else if ((val2 == 1) && (val1 == 1)) {
+                value_string = "THD ATMOS";
+            }
+        }
+    }
+
+    if (!(r < 0))
+        r = sd_bus_message_append(reply, "s", value_string.c_str());
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::mat_get_decodeformat - failed\n");
+    else
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::mat_get_decodeformat - success\n");
+    return r;
+}
+
+int LiveSourceServiceDBus::ddp_get_drcmode(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_get_drcmode \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    int32_t drc_mode[3];
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+            "drc-mode", &drc_mode[0], Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_get_drcmode : Failed to get 'drc-mode'");
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+            "drc-scale-cut", &drc_mode[1], Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_get_drcmode : Failed to get 'drc-scale-cut'");
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder,
+            "drc-scale-boost", &drc_mode[2], Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_get_drcmode : Failed to get 'drc-scale-boost'");
+
+    r = sd_bus_message_append_array(reply, SD_BUS_TYPE_INT32, &drc_mode, sizeof(int32_t)*3);
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_get_drcmode - failed\n");
+    else
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_get_drcmode - success\n");
+    return r;
+}
+
+int LiveSourceServiceDBus::ddp_set_drcmode(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_set_drcmode \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    int32_t *p_int32 = nullptr;
+    size_t n;
+    r = sd_bus_message_read_array(reply, SD_BUS_TYPE_INT32, (const void**) &p_int32, &n);
+    if (r < 0) {
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_drcmode - failed"
+            " to read array of type int32");
+        return r;
+    }
+    if (n/sizeof(int32_t) > 3) {
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_drcmode : number of values provided are"
+            " - %zu(more than 3), considering only the first three values", n/sizeof(int32_t));
+    }
+
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+            "drc-mode", p_int32, Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_drcmode : Failed to set 'drc-mode'");
+
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+            "drc-scale-cut", p_int32+1, Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_drcmode : Failed to set 'drc-scale-cut'");
+
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+            "drc-scale-boost", p_int32+2, Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_drcmode : Failed to set 'drc-scale-boost'");
+
+    //emit property changed signal
+    int r0 = -1;
+    r0 = sd_bus_emit_properties_changed(bus, path, interface, property, NULL);
+    if (r0 < 0)
+        ADK_LOG_ERROR("Emit Change failed for the property - %s", property);
+
+    return r;
+}
+
+int LiveSourceServiceDBus::ddp_set_decchconfig(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_set_decchconfig \nobject path is : %s, interface "
+        "is : %s, property is : %s", path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    int32_t value_int32;
+    bool value_bool = true;
+    uint32_t value_uint32 = 1;
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+        "direct-decode-enable", &value_bool, Types::kBool);
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+        "usecase", &value_uint32, Types::kUint32);
+    value_bool=false;
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+        "joc-enable", &value_bool, Types::kBool);
+    value_uint32=0;
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+        "running-mode", &value_uint32, Types::kUint32);
+    value_int32=8;
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+        "out-chans", &value_int32, Types::kInt32);
+
+    if (lssd->ReadMsg(reply, "i", value_int32, r)) {
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_set_decchconfig, value is : %d",
+            value_int32);
+        r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder,
+            "channel-config", &value_int32, Types::kInt32);
+    }
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceServiceDBus::ddp_set_decchconfig - failed\n");
+    else {
+        ADK_LOG_DEBUG("LiveSourceServiceDBus::ddp_set_decchconfig - success\n");
+        //emit property changed signal
+        int r0 = -1;
+        r0 = sd_bus_emit_properties_changed(bus, path, interface, property, NULL);
+        if (r0 < 0)
+            ADK_LOG_ERROR("Emit Change failed for the property - %s", property);
+    }
+    return r;
+}
+
+const sd_bus_vtable LiveSourceServiceDBus::ddp_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_WRITABLE_PROPERTY("DualMono", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("StreamType", "s",
+        LiveSourceServiceDBus::ddp_get_streamtype, 0, 0),
+    SD_BUS_PROPERTY("SurroundEx", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("Karaoke", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("CenterDownmixLevel", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("SurroundDownmixLevel", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DialogueNormalization", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("AudioCodingMode", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("LfeOn", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("CustomChMap", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("BitRate", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("DrcMode", "ai",
+        LiveSourceServiceDBus::ddp_get_drcmode,
+        LiveSourceServiceDBus::ddp_set_drcmode, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("DecSamplFreq", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::ddp_set_decchconfig, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("DecodeFormat", "s",
+        LiveSourceServiceDBus::ddp_get_streamtype, 0, 0),
+    SD_BUS_VTABLE_END};
+
+const sd_bus_vtable LiveSourceServiceDBus::mat_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_PROPERTY("StreamType", "s",
+        LiveSourceServiceDBus::mat_get_decodeformat, 0, 0),
+    SD_BUS_PROPERTY("GainRequired", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("RemappingScaleFactor", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("FbbCh", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("FbaCh", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("FbaSurroundCh", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("FbaDialogueNormalization", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("TrueHdSync", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DecSamplFreq", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("DecodeFormat", "s",
+        LiveSourceServiceDBus::mat_get_decodeformat, 0, 0),
+    SD_BUS_VTABLE_END};
+
+const sd_bus_vtable LiveSourceServiceDBus::dtsx_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_PROPERTY("ExtensionMask", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("ProgChMask", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("SampleRate", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("StreamType", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DialogueControlAvailability", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("BitRate", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("EsMatrixFlag", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("XchFlag", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("X96Flag", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DialogueNormalization", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("XllSampleRate", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("RemappingScale", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("SoftLimiterScaleFactor", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("EmbeddedDownMixSelect", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DecodeInfo", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("CoreBitRate", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("BedChannelNum", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("ObjectNum", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("AnalogCompensationGain", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DecSamplFreq", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("DrcPercent", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("GetT1CCMode", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("GetInputLayout", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("GetT1CCState", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("SetT1CCMode", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("extpp_channel_enable", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("extpp_basslevel", "d",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("extpp_dynamics", "d",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("extpp_speakersize", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("small_speaker_mask", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_VTABLE_END};
+
+const sd_bus_vtable LiveSourceServiceDBus::dsd_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_VTABLE_END};
+
+const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_PROPERTY("DecSamplFreq", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("OutputSamplingFrequency", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("SamplingRate", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("DsdType", "u",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("ChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_VTABLE_END};
+
+void LiveSourceServiceDBus::InitAvailableLivesourcesOnDbus() {
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::UpdateAvailableLivesourcesForDbus");
+    std::vector<TrackedSourceType> availableSourceTypes =
+        priv_->livesource_service->GetAvailableSourceTypes();
+    std::string common_object_path = std::string(kLivesourceServiceDBusObjPath);
+    std::string common_interface_name = std::string(kLivesourceServiceDBusIfName);
+
+    bool is_global_player_enabled = priv_->livesource_service->IsGlobalPlayerEnabled();
+
+    if (is_global_player_enabled) {
+        for (auto itr2=decoders_info_for_dbus.begin();
+            itr2 != decoders_info_for_dbus.end(); itr2++) {
+            if(sd_bus_add_object_vtable(priv_->sdbus_connection, NULL,
+                (common_object_path + "/" + lssGlobalPlayerName).c_str(),  // object path
+                //(common_object_path).c_str(),  // object path
+                (common_interface_name + "." + itr2->first).c_str(),   // interface name
+                std::get<0>(itr2->second), this) < 0) {
+                ADK_LOG_ERROR("vtable creation failed for %s on %s\n",
+                    itr2->first.c_str(), lssGlobalPlayerName.c_str());
+                return;
+            }
+        }
+        return;
+    } else {
+        for (auto itr1=sources_info_for_dbus.begin(); itr1!=sources_info_for_dbus.end(); itr1++) {
+            if (std::find(availableSourceTypes.begin(), availableSourceTypes.end(), itr1->second)
+                != availableSourceTypes.end()) {
+                for (auto itr2=decoders_info_for_dbus.begin();
+                    itr2 != decoders_info_for_dbus.end(); itr2++) {
+                    if(sd_bus_add_object_vtable(priv_->sdbus_connection, NULL,
+                        (common_object_path + "/" + itr1->first).c_str(),  // object path
+                        (common_interface_name + "." + itr2->first).c_str(),   // interface name
+                        std::get<0>(itr2->second), this) < 0) {
+                        ADK_LOG_ERROR("vtable creation failed for %s on %s\n",
+                            itr2->first.c_str(), itr1->first.c_str());
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
 void LiveSourceServiceDBus::DBusInit() {
     ADK_LOG_DEBUG("Enter %s", __func__);
     if (sd_bus_open_user(&priv_->sdbus_connection) < 0) {
@@ -750,6 +1472,9 @@ void LiveSourceServiceDBus::DBusInit() {
             strerror(errno));
         return;
     }
+
+    InitDecPropMatchTables();
+    InitAvailableLivesourcesOnDbus();
 
     ADK_LOG_DEBUG("Exit %s", __func__);
 }
