@@ -38,6 +38,7 @@
 
 #define LOGTAG "DEVICE_CONTROLLER "
 #define PA_RENDER_QUEUE_DELAY 40
+#define RECOVERY_ITERATION 5
 
 typedef struct sink_volume_info {
     pa_threaded_mainloop *mainloop_;
@@ -259,7 +260,7 @@ void DeviceController::SetPropertiesFromDB() {
     // Update the low-latency level sink if time-stamping is enabled.
     if (audio_manager_.IsTimestampModeEnabled()) {
         adk::audiomanager::LatencySinkNames[adk::audiomanager::LatencyLevel::LOW] =
-                "offload-low-latency-ttp";
+            "offload-low-latency-ttp";
     }
 
     std::string source_name, sink_name, selected_sink_name;
@@ -800,6 +801,7 @@ void DeviceController::get_server_info_cb(pa_context *c, const pa_server_info *i
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
     if (i) {
+        dc->is_server_info_available_ = true;
         dc->snk_graph_.SetDefaultSink(i->default_sink_name);
     }
     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
@@ -1000,7 +1002,12 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
 void DeviceController::OnPAConnection() {
     /*LoadSinkGraph();*/
     ADK_LOG_INFO(LOGTAG "%s", __func__);
-    WaitForPAOperationComplete(pa_context_get_server_info(context_, get_server_info_cb, this));
+    for (auto i = 0; i < RECOVERY_ITERATION; i++) {
+        ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
+        WaitForPAOperationComplete(pa_context_get_server_info(context_, get_server_info_cb, this));
+        if (is_server_info_available_)
+            break;
+    }
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
     snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));

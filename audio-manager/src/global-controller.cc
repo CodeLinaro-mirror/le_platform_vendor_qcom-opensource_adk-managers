@@ -44,6 +44,8 @@ using namespace std::placeholders;
 
 #define ACTIVE_ROLE_NAME_START_POS 26
 #define TRIGGER_ROLE_NAME_START_POS 13
+#define RECOVERY_ITERATION 5
+
 static constexpr const char kOffloadHdmiSinkName[] = "offload-hdmi-out";
 std::mutex sink_list_lock;
 
@@ -744,7 +746,7 @@ void GlobalController::get_sink_info_list_cb(pa_context *c, const pa_sink_info *
             sink_list_lock.lock();
             gc->sink_list_.emplace_back(snk_name);
             sink_list_lock.unlock();
-            if(snk_name.compare(kOffloadHdmiSinkName) == 0)
+            if (snk_name.compare(kOffloadHdmiSinkName) == 0)
                 gc->hdmi_snk_id_ = i->index;
         }
     }
@@ -796,7 +798,7 @@ void GlobalController::subscribe_callback(pa_context *c,
                     if (idx == gc->hdmi_snk_id_) {
                         auto it = std::find(gc->sink_list_.begin(),
                             gc->sink_list_.end(), kOffloadHdmiSinkName);
-                        if (it != gc->sink_list_.end()){
+                        if (it != gc->sink_list_.end()) {
                             sink_list_lock.lock();
                             gc->sink_list_.erase(it);
                             sink_list_lock.unlock();
@@ -821,11 +823,14 @@ void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
 
-    ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
-    ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
+    if (i) {
+        ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
+        ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
 
-    gc->default_sink_ = i->default_sink_name;
-    gc->default_source_ = i->default_source_name;
+        gc->is_server_info_available_ = true;
+        gc->default_sink_ = i->default_sink_name;
+        gc->default_source_ = i->default_source_name;
+    }
     pa_threaded_mainloop_signal(gc->mainloop_, false);
 }
 
@@ -854,7 +859,12 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
 
 void GlobalController::SetUpPADefaults() {
     // Wait till server info gets updated.
-    WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+    for (auto i = 0; i < RECOVERY_ITERATION; i++) {
+        ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
+        WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+        if (is_server_info_available_)
+            break;
+    }
 
     // Get list of all root sinks
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, GlobalController::get_sink_info_list_cb, this));

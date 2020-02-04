@@ -163,6 +163,8 @@ class GlobalController : public adk::audiomanager::IController {
 
     std::list<std::string> global_cmd_list_;
 
+    bool is_server_info_available_ = false;
+
     void AudioMuteSet(bool mute);
     void AudioMuteToggle();
     void AudioVolumeSet(double volume);

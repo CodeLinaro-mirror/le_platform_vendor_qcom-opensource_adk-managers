@@ -758,22 +758,20 @@ void A2dpSplit::AcquireTransport(a2dp_transport_t *transport) {
     ADK_LOG_DEBUG(LOGTAG " %s rate: %" PRIu32 " path:%s", __func__, transport->sampling_rate, transport->path.c_str());
     int r = 0;
     // Create the qahw device according to the profile
-    if (transport->profile == A2dpType::SOURCE) {
-        // Create a PA Sink Device for Split Mode BT Source connection
-        r = CreatePABtSplitDevice(false, "pcm", transport->sampling_rate, "s16le", "front-left,front-right");
-    } else {
-        // Create a PA Source Device for Split mode BT Sink Connection
+    if (transport->profile == A2dpType::SINK) {
+        // Create a PA Source Device for Split Mode A2dp Sink connection
         r = CreatePABtSplitDevice(true, "pcm", transport->sampling_rate, "s16le", "front-left,front-right");
-    }
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to create PA bt device, message:%s\n", strerror(-r));
-    } else {
-        r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, transport->path.c_str(),
-            BLUEZ_MEDIATRANSPORT1_INTF, "Acquire", transport_acquire_cb,
-            this, NULL);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG " Failed to post Acquire call on MediaTransport1 interface");
+            ADK_LOG_ERROR(LOGTAG "Failed to create PA bt source device, message:%s\n", strerror(-r));
+            return;
         }
+    }
+
+    r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE, transport->path.c_str(),
+        BLUEZ_MEDIATRANSPORT1_INTF, "Acquire", transport_acquire_cb,
+        this, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG " Failed to post Acquire call on MediaTransport1 interface");
     }
 }
 
@@ -786,16 +784,13 @@ void A2dpSplit::ReleaseTransport(a2dp_transport_t *transport) {
         ADK_LOG_ERROR(LOGTAG
             "Failed to post Release call on MediaTransport1 interface");
     } else {
-        if (transport->profile == A2dpType::SOURCE) {
-            // Remove the PA Sink Device of Split Mode BT Source connection
-            r = RemovePABtSplitDevice(false);
-        } else {
-            // Create a PA Source Device for Split mode BT Sink Connection
+        if (transport->profile == A2dpType::SINK) {
+            // Remove the PA Source Device of Split Mode A2dp Sink connection
             r = RemovePABtSplitDevice(true);
-        }
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to remove PA bt device, message:%s\n",
-                strerror(-r));
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to remove PA bt source device, message:%s\n",
+                    strerror(-r));
+            }
         }
     }
 }
@@ -959,8 +954,12 @@ int A2dpSplit::OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_erro
                 for (; iter != transports_.end(); iter++) {
                     if (transport_path.compare(iter->second.path) == 0) {
                         // Clear the Device created for the transport and remove the transport
-                        if (is_transport_acquired(iter->second.state)) {
-                            RemovePABtSplitDevice((iter->second.profile == A2dpType::SOURCE) ? false : true);
+                        if (iter->second.profile == A2dpType::SINK) {
+                            if (is_transport_acquired(iter->second.state)) {
+                                RemovePABtSplitDevice(true);
+                            }
+                        } else {
+                            RemovePABtSplitDevice(false);
                         }
                         transports_.erase(iter);
                         break;
@@ -1301,11 +1300,29 @@ int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error
         a2dp_split->transports_.erase(iter);
     }
 
-    ADK_LOG_DEBUG(LOGTAG " Adding Transport %s", transport.path.c_str());
+    ADK_LOG_DEBUG(LOGTAG "Adding Transport %s", transport.path.c_str());
+    ADK_LOG_DEBUG(LOGTAG "Profile:%d state:%d", transport.profile, transport.state);
     a2dp_split->transports_[transport.device] = transport;
 
-    if (transport.state == TRANSPORT_STATE_PENDING) {
+    /* For A2dp sink connection, Qahw source device would be created based on transport state.
+     For A2dp source connection, Qahw sink device would be created on connection and would be available till the timeline of the connection.
+     Qahw/HAL would handle the link resumption and notify Bt SoC/Fluoride */
+
+    if ((transport.profile == A2dpType::SINK) && (transport.state == TRANSPORT_STATE_PENDING)) {
         a2dp_split->AcquireTransport(&transport);
+    } else if ((transport.profile == A2dpType::SOURCE) && (transport.state == TRANSPORT_STATE_PENDING)) {
+        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, "s16le", "front-left,front-right");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to create PA bt sink device, message:%s\n", strerror(-r));
+            return sd_bus_reply_method_return(m, NULL);
+        }
+        a2dp_split->AcquireTransport(&transport);
+    } else if (transport.profile == A2dpType::SOURCE) {
+        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, "s16le", "front-left,front-right");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to create PA bt sink device, message:%s\n", strerror(-r));
+            return sd_bus_reply_method_return(m, NULL);
+        }
     }
 
     return sd_bus_reply_method_return(m, NULL);
@@ -1329,9 +1346,12 @@ int A2dpSplit::clear_configuration(sd_bus_message *m, void *userdata, sd_bus_err
     for (auto &transport : a2dp_split->transports_) {
         if (transport.second.path.compare(objpath) == 0) {
             ADK_LOG_DEBUG(LOGTAG "Transport exists on our list, state:%d", transport.second.state);
-            if (is_transport_acquired(transport.second.state)) {
-                a2dp_split->RemovePABtSplitDevice(
-                    (transport.second.profile == A2dpType::SOURCE) ? false : true);
+            if (transport.second.profile == A2dpType::SINK) {
+                if (is_transport_acquired(transport.second.state)) {
+                    a2dp_split->RemovePABtSplitDevice(true);
+                }
+            } else {
+                a2dp_split->RemovePABtSplitDevice(false);
             }
             a2dp_split->transports_.erase(transport.first);
             break;

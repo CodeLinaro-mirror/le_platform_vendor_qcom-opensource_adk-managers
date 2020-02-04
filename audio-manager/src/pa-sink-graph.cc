@@ -91,6 +91,9 @@ static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) 
             return pa_sink_module_delay[PASinkModule::LOW_LATENCY0];
         else if (snk_name.compare("ultra-low-latency0") == 0)
             return pa_sink_module_delay[PASinkModule::ULTRA_LOW_LATENCY0];
+        else if (snk_name.compare("offload-bta2dp") == 0)
+            return pa_sink_module_delay[PASinkModule::BT_SINK];
+
         else
             return 20;  // Sink exists but doesn't match any of above type than default offload sink delay is 20ms
     } else if (m_name.compare("module-remap-sink") == 0)
@@ -99,7 +102,7 @@ static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) 
         return pa_sink_module_delay[PASinkModule::COMBINE_SINK];
     else if (m_name.compare("module-null-sink") == 0)
         return pa_sink_module_delay[PASinkModule::NULL_SINK];
-    else if ((snk_name.find("bluez_sink") != std::string::npos) || (snk_name.find("offload-bta2dp") != std::string::npos))
+    else if (snk_name.find("bluez_sink") != std::string::npos)
         return pa_sink_module_delay[PASinkModule::BT_SINK];
     else if (snk_name.compare("group_manager") == 0)
         return pa_sink_module_delay[PASinkModule::ALLPLAY_GROUP_MANAGER];

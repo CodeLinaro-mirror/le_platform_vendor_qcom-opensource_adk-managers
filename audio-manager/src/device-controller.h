@@ -202,7 +202,7 @@ class DeviceController : public adk::audiomanager::IController {
     DSPLoopback dsp_loopback_;
     ARMLoopback arm_loopback_;
 
-    uint32_t hdmi_snk_id_ = PA_INVALID_INDEX; // actual hdmi sink index
+    uint32_t hdmi_snk_id_ = PA_INVALID_INDEX;  // actual hdmi sink index
 
     bool hdmi_out_pref_ = false;
     uint32_t hdmi_remap_owner_id_ = PA_INVALID_INDEX;
@@ -221,6 +221,8 @@ class DeviceController : public adk::audiomanager::IController {
     uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS;
     std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
     std::mutex latency_mtx_;
+
+    bool is_server_info_available_ = false;
 
     bool PAInit();
     void PAQuit(int ret = 0);
