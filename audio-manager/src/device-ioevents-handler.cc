@@ -553,7 +553,13 @@ int IOEventsHandler::property_set_latency_level(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
-#ifdef TTP_DISABLED
+
+    // Prevent setting of latency level when time-stamping is enabled to prevent change in PA sink topology.
+    if (io_evt->audio_manager_.IsTimestampModeEnabled()) {
+        ADK_LOG_ERROR("%s Timestamp mode enabled", __func__);
+        return -1;
+    }
+
     int level;
     int r = sd_bus_message_read(reply, "q", &level);
     if (r < 0) {
@@ -563,9 +569,6 @@ int IOEventsHandler::property_set_latency_level(
     io_evt->device_controller_.SetLatencyLevel(static_cast<adk::audiomanager::LatencyLevel>(level));
 
     return 1;
-#else
-    return -1;
-#endif
 }
 
 int IOEventsHandler::property_get_pa_delay(

@@ -225,13 +225,16 @@ void DeviceController::SetPropertiesFromDB() {
 
     /// Get latency level from DB
     int level = 1;  //same as adk::audiomanager::LatencyLevel::LOW
-#ifdef TTP_DISABLED
-    if (!audio_manager_.Load(kLatencyLevel, &level)) {
-        ADK_LOG_ERROR(LOGTAG "Unable to load latency level from DB - %d\n", level);
-    } else {
-        ADK_LOG_INFO(LOGTAG "Loaded latency level from DB as %d\n", level);
+
+    // Load latency level from the database only if time-stamping is disabled.
+    if (!audio_manager_.IsTimestampModeEnabled()) {
+        if (!audio_manager_.Load(kLatencyLevel, &level)) {
+            ADK_LOG_ERROR(LOGTAG "Unable to load latency level from DB - %d\n", level);
+        } else {
+            ADK_LOG_INFO(LOGTAG "Loaded latency level from DB as %d\n", level);
+        }
     }
-#endif
+
     latency_level_ = static_cast<adk::audiomanager::LatencyLevel>(level);
 
     std::string source_name, sink_name, selected_sink_name;
@@ -551,7 +554,10 @@ void DeviceController::HandleSplitModeStatusEvent(
     bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
     if (context_) {
         if ((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
-            pa_context_load_module(context_, "module-bluetooth-discover", "timestamp_mode=true", load_module_cb, this);
+            std::string modarg;
+            modarg += "timestamp_mode=";
+            modarg += (audio_manager_.IsTimestampModeEnabled() ? "true" : "false");
+            pa_context_load_module(context_, "module-bluetooth-discover", modarg.c_str(), load_module_cb, this);
         }
         if ((bt_discover_id_ != PA_INVALID_INDEX) && (bt_mode_ == BtMode::SPLIT)) {
             pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
@@ -892,7 +898,10 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
                 userdata);
 
             if (dc->bt_mode_ == BtMode::NON_SPLIT) {
-                pa_context_load_module(c, "module-bluetooth-discover", "timestamp_mode=true", load_module_cb, dc);
+                std::string modarg;
+                modarg += "timestamp_mode=";
+                modarg += (dc->audio_manager_.IsTimestampModeEnabled() ? "true" : "false");
+                pa_context_load_module(c, "module-bluetooth-discover", modarg.c_str(), load_module_cb, dc);
             }
 
             std::thread th(&DeviceController::OnPAConnection, dc);
@@ -1884,11 +1893,7 @@ void DeviceController::UpdateIntraI2SChannelConfig(uint16_t zone_id) {
     if ((i2s_channel_count) && (downmix_remap_module_id != PA_INVALID_INDEX)) {
         WaitForPAOperationComplete(pa_context_unload_module(context_, downmix_remap_module_id, unload_module_downmix_remap, this));
 
-#ifdef TTP_DISABLED
-        std::string snk_name = (io_event_handler_.IsIntraI2SEnabled(zone_id)) ? "offload0-downmix" : "downmix_proxy";
-#else
-        std::string snk_name = (io_event_handler_.IsIntraI2SEnabled(zone_id)) ? "offload0-downmix-ttp" : "downmix_proxy";
-#endif
+        std::string snk_name = (io_event_handler_.IsIntraI2SEnabled(zone_id)) ? ((audio_manager_.IsTimestampModeEnabled()) ? "offload0-downmix-ttp" : "offload0-downmix") : "downmix_proxy";
         std::string modarg = "sink_name=downmix_remap remix=no master=" + snk_name + " channels=2 channel_map=front-left,front-right ";
         std::string master_channel_map = "master_channel_map=";
         std::vector<std::string> list = io_event_handler_.GetIntraI2SChannelList(zone_id);
@@ -1971,13 +1976,18 @@ void DeviceController::UpdateTTPOffsetToLiveSources() {
 
 void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
     ADK_LOG_DEBUG(LOGTAG "%s %s", __func__, pa_src_name.c_str());
-    int r;
 
+    if (!audio_manager_.IsTimestampModeEnabled())
+        return;
+
+    int r;
     auto it = live_src_.find(pa_src_name);
 
     if (it != live_src_.end()) {
-        if (PA_SOURCE_RUNNING != it->second.state_)
+        if (PA_SOURCE_RUNNING != it->second.state_) {
+            ADK_LOG_DEBUG(LOGTAG "%s %s not in running state", __func__, pa_src_name.c_str());
             return;
+        }
 
         uint64_t TTPOffset = it->second.gst_pipeline_delay_ + snk_graph_delay_;
         ADK_LOG_INFO(LOGTAG "%s TTP(%" PRIu64 ") = GST(%" PRIu64 ") +  PA(%" PRIu64 ")", __func__, TTPOffset, it->second.gst_pipeline_delay_, snk_graph_delay_);

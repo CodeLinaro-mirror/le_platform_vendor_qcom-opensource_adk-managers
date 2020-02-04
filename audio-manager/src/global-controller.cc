@@ -45,13 +45,9 @@ using namespace std::placeholders;
 #define ACTIVE_ROLE_NAME_START_POS 26
 #define TRIGGER_ROLE_NAME_START_POS 13
 
-// Considered as a reference sink for broadcasting volume and mute updates.
-static constexpr const char kVolumeMuteSink[] = "offload-low-latency-ttp";
-
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager), gc_dbus_ctx_(this) {
-
 }
 
 int GlobalController::FileWrite(std::string filename, std::string data) {
@@ -354,7 +350,12 @@ void GlobalController::Init() {
         latency_level_changed_handler);
 
     GPIOInit(db_mic_mute_gpio_, "out", "none", (db_mic_mute_ == true) ? "0" : "1");
-    volume_sink_.sink_name_ = kVolumeMuteSink;
+
+    // Update the low-latency level sink if time-stamping is enabled.
+    if (audio_manager_.IsTimestampModeEnabled()) {
+        adk::audiomanager::LatencySinkNames[adk::audiomanager::LatencyLevel::LOW] = "offload-low-latency-ttp";
+    }
+    volume_sink_.sink_name_ = adk::audiomanager::LatencySinkNames[adk::audiomanager::LatencyLevel::LOW];
 
     PolicyConfigInit();
 
