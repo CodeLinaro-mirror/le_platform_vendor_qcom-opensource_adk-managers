@@ -114,6 +114,20 @@ class QCMAPControl final {
     bool enableWlanBoot(bool enable);
 
     /**
+     * @brief activate Hostapd configuration
+     * @returns true if success, else returns false.
+     * @param enable Enable/disable flag
+     */
+    bool activateHostapdConfig(bool enable);
+
+    /**
+     * @brief set supplicant configuration
+     * @param enable Enable/disable flag
+     * @returns true if success, else returns false.
+     */
+    bool setSupplicantConfig(bool enable);
+
+    /**
      * @brief Reload AP config.
      * @returns true if success, else returns false.
      */

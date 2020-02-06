@@ -1415,12 +1415,6 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
   //  Reset NSM timers
   ResetControlTimer();
 
-  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
-  ChangeLowLatencyMode(false);
-
-  // Restore the default bridge interface LAN configuration
-  RestoreDefaultLANConfiguration();
-
   if (wlan_radio > kWlanRadio2) {
     ADK_LOG_ERROR("Wi-Fi-Control::PerformDisable() unexpected wlan_radio: %d ", wlan_radio);
     return false;
@@ -1431,6 +1425,12 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during onboarding", wlan_radio);
     return false;
   }
+
+  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
+  ChangeLowLatencyMode(false);
+
+  // Restore the default bridge interface LAN configuration
+  RestoreDefaultLANConfiguration();
 
   //  Set Onboard AP + STA configuration
   if (UpdateOnboardAPConfig(true)) {
@@ -1472,9 +1472,11 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
     cmd = "wpa_cli";
     cmd += " DRIVER COUNTRY";
     cmd += " " + key_value;
-    if (!ExecuteSystem(cmd.c_str())) {
+
+    if (!ExecuteWiFiDriverCmd(cmd)) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
     }
+
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::Failed to read Onboard AP country code");
   }
@@ -1608,13 +1610,12 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode(const WlanRadio wlan_radi
     std::string cmd = "wpa_cli";
     cmd += " DRIVER COUNTRY";
     cmd += " " + key_value;
-    std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
 
-    if (cmd_return.compare("FAIL") == 0) {
+    if (!ExecuteWiFiDriverCmd(cmd)) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
     }
   } else {
-    ADK_LOG_ERROR("Wi-Fi-Control::Failed to read MLAN AP country code");
+      ADK_LOG_ERROR("Wi-Fi-Control::Failed to read MLAN AP country code");
   }
 
   // Enable low latency mode if the low latency mode source vector is not empty
@@ -1715,9 +1716,7 @@ bool WiFiControl::Private::PerformSetMlanApMode(const WlanRadio wlan_radio) {
     }
     cmd += " " + key_value;
 
-    std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-
-    if (cmd_return.compare("FAIL") == 0) {
+    if (!ExecuteWiFiDriverCmd(cmd)) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     }
   } else {
@@ -3507,9 +3506,7 @@ bool WiFiControl::Private::StaConnect(const std::string &ssid,
     cmd.append("wpa_cli");
     cmd.append(" ").append("wps_pbc");
 
-    std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-
-    if (cmd_return.compare("FAIL") == 0) {
+    if (!ExecuteWiFiDriverCmd(cmd)) {
       ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
       all_fine = false;
     }
@@ -3682,11 +3679,20 @@ bool WiFiControl::Private::GetStaConnectionSSID(std::string *ssid_ptr) {
 
 //  Activate Wi-Fi after changing modes
 bool WiFiControl::Private::Activate() {
-  ADK_LOG_DEBUG("Wi-Fi-Control::Activate() - disable/enable Wi-Fi()");
+  ADK_LOG_DEBUG("Wi-Fi-Control::Activate() - disable/enable Wi-Fi");
 
-  //  TO-DO: qcmap_control_->activateWlan() is not taking the
-  //  mode changes (AP ---> AP+STA ---> STA, etc.),
-  //  so disable and enable WLAN for now!
+  // TO-DO: QCMAP->activateWlan() is not always working when
+  // the modes are changed (AP ---> AP+STA ---> STA, etc.),
+  // also it re-enables the Wi-Fi driver each time when a mode is added/removed,
+  // affecting the other active mode.
+  // So do the re-enabling of the Wi-Fi driver in CM itself for the time being.
+
+  // We should get the QCMAP not to re-enable Wi-Fi each time when the
+  // mode is changed, i.e. it should only start/stop only the mode that's
+  // getting changed in QCMAP->SetWLANConfig().
+
+  // The alternate solution is to use QCMAP->ActivateHostapdConfig() and
+  // QCMAP->SetSupplicantConfig(), but they also don't work all the time!
 
   // First disable Wi-Fi
   if (!qcmap_control_->enableWlan(false)) {
@@ -4146,32 +4152,40 @@ std::string WiFiControl::Private::GetMacAddress(const std::string &conn_interfac
 std::string WiFiControl::Private::GetStaConnectedSSID() {
   // We're currently using "wpa_cli" for getting the connected SSID
   std::string cmd = "wpa_cli status | sed -n 's/^ssid=:*//p'";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
-  return cmd_return;
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+    return cmd_return;
+  } else {
+    return "";
+  }
 }
 
 //  Get connected BSSID for the STA mode
 std::string WiFiControl::Private::GetStaConnectedBSSID() {
   // We're currently using "wpa_cli" for getting the connected BSSID
   std::string cmd = "wpa_cli status | sed -n 's/^bssid=:*//p'";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
-  return (boost::to_upper_copy<std::string>(cmd_return));
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+    return (boost::to_upper_copy<std::string>(cmd_return));
+  } else {
+    return "";
+  }
 }
 
 //  Get STA connected frequency for STA mode
 int WiFiControl::Private::GetStaConnectedFrequency() {
   // We're currently using "wpa_cli" for getting the connected frequency
   std::string cmd = "wpa_cli status | sed -n 's/^freq=:*//p'";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
 
-  if (cmd_return.compare("FAIL") == 0) {
-    return 0;
-  } else {
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
     return std::stoi(cmd_return,nullptr,0);
+  } else {
+    return 0;
   }
 }
 
@@ -4181,13 +4195,13 @@ int WiFiControl::Private::GetStaConnectedRSSI(const std::string &conn_interface)
   std::string cmd = "iw";
   cmd += " " + conn_interface;
   cmd += " link | sed -n 's/^.*signal:*//p' | cut -d ' ' -f 2";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
-  if (cmd_return.compare("FAIL") == 0) {
-    return 0;
-  } else {
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
     return std::stoi(cmd_return,nullptr,0);
+  } else {
+    return 0;
   }
 }
 
@@ -4195,13 +4209,23 @@ int WiFiControl::Private::GetStaConnectedRSSI(const std::string &conn_interface)
 std::string WiFiControl::Private::GetStaConnectedEncryption() {
   // We're currently using "wpa_cli" for getting the Key mgmt
   std::string cmd = "wpa_cli status | sed -n 's/^key_mgmt=:*//p'";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+  } else {
+    return "";
+  }
 
   // We're currently using "wpa_cli" for getting the group cipher
   cmd = "wpa_cli status | sed -n 's/^group_cipher=:*//p'";
-  std::string cmd_return_1 = ExecuteSystemReturn(cmd.c_str());
-  cmd_return_1.erase(std::remove(cmd_return_1.begin(),cmd_return_1.end(),'\n'), cmd_return_1.end());
+
+  std::string cmd_return_1;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return_1)) {
+    cmd_return_1.erase(std::remove(cmd_return_1.begin(),cmd_return_1.end(),'\n'), cmd_return_1.end());
+  } else {
+    return "";
+  }
 
   // Return encryption as "key_mgmt(group cipher)"
   cmd_return += "(" + cmd_return_1 + ")" ;
@@ -4214,12 +4238,12 @@ int WiFiControl::Private::GetAPModeFrequency(const std::string &conn_interface) 
   // We're currently using "hostapd_cli" for getting the AP mode frequency
   std::string cmd = "hostapd_cli -i";
   cmd += " " + conn_interface + " status | sed -n 's/^freq=*//p'";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
 
-  if (cmd_return.compare("FAIL") == 0) {
-    return 0;
-  } else {
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
     return std::stoi(cmd_return,nullptr,0);
+  } else {
+    return 0;
   }
 }
 
@@ -4228,10 +4252,14 @@ std::string WiFiControl::Private::GetAPModeSSID(const std::string &conn_interfac
   // We're currently using "hostapd_cli" for getting the AP mode SSID
   std::string cmd = "hostapd_cli -i";
   cmd += " " + conn_interface + " status | sed -n 's/^ssid=*//p' | cut -d \"=\" -f 2";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
-  return cmd_return;
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+    return cmd_return;
+  } else {
+    return "";
+  }
 }
 
 //  Get AP mode BSSID
@@ -4239,10 +4267,14 @@ std::string WiFiControl::Private::GetAPModeBSSID(const std::string &conn_interfa
   // We're currently using "hostapd_cli" for getting the AP mode BSSID
   std::string cmd = "hostapd_cli -i";
   cmd += " " + conn_interface + " status | sed -n 's/^bssid=*//p' | cut -d \"=\" -f 2";
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-  cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
 
-  return (boost::to_upper_copy<std::string>(cmd_return));
+  std::string cmd_return;
+  if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
+    return (boost::to_upper_copy<std::string>(cmd_return));
+  } else {
+    return "";
+  }
 }
 
 //  Generate and update new MLAN AP Password
@@ -4334,9 +4366,7 @@ void WiFiControl::Private::StaChangeLowLatencyMode(bool enable, const std::strin
     }
   }
 
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-
-  if (cmd_return.compare("FAIL") == 0) {
+  if (!ExecuteWiFiDriverCmd(cmd)) {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     driver_success = false;
   }
@@ -4367,9 +4397,7 @@ void WiFiControl::Private::ApChangeLowLatencyMode(bool enable, const std::string
     cmd += " vendor 1374 74 0800370001000000";
   }
 
-  std::string cmd_return = ExecuteSystemReturn(cmd.c_str());
-
-  if (cmd_return.compare("FAIL") == 0) {
+  if (!ExecuteWiFiDriverCmd(cmd)) {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
     driver_success = false;
   }
