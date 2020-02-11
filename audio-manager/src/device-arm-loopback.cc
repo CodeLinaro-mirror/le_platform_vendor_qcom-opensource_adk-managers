@@ -61,13 +61,20 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         // Set the qahw source device active port to the selected port
         // TODO: need to wait for set port cb
         // Create a Loopback module from Selected Source to the default sink
-        pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", "source=regular-linein sink_input_properties=media.role=music", load_module_cb, this));
+        std::string modarg = "source=regular-linein sink_input_properties=media.role=music";
+        if (audio_manager_.IsTimestampModeEnabled()) {
+            modarg += " adjust_time=0";
+        }
+        pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
     } else if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
-        if (!(pa_bt_dev_name == "")) {
-            std::string arg_src = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music latency_msec=375";
-            pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", arg_src.c_str(), load_module_cb, this));
+        if (!pa_bt_dev_name.empty()) {
+            std::string modarg = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music latency_msec=375";
+            if (audio_manager_.IsTimestampModeEnabled()) {
+                modarg += " adjust_time=0";
+            }
+            pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
             //Post the delay update event
             std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
             msg->data.bt_delay_update.delay = 200;

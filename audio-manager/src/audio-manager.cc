@@ -131,6 +131,13 @@ void AudioManager::Start() {
         ADK_LOG_ERROR("Unable to load database\n");
     }
 
+    if (!Load(kTimestampMode, &timestamp_mode_)) {
+        ADK_LOG_ERROR("Unable to load time-stamp mode from database");
+        timestamp_mode_ = false;
+    } else {
+        ADK_LOG_INFO("Loaded time-stamp mode from database as %d\n", timestamp_mode_);
+    }
+
     priv_->message_service_.Initialise();
     priv_->global_controller_.Init();
     priv_->player_controller_.Init();
@@ -271,6 +278,10 @@ void AudioManager::PostEvent(IAudioManager::Event event, std::shared_ptr<adk::au
             std::async(std::launch::async, (it->second).second, event_msg);
         }
     }
+}
+
+bool AudioManager::IsTimestampModeEnabled() {
+    return timestamp_mode_;
 }
 
 bool AudioManager::RunReceiver() {

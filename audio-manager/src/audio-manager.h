@@ -52,6 +52,7 @@
 #include "icontroller.h"
 
 static constexpr const char kLatencyLevel[] = "audio.manager.latency_level";
+static constexpr const char kTimestampMode[] = "audio.manager.timestamp_mode";
 
 using adk::msg::AdkMessage;
 
@@ -118,13 +119,9 @@ enum class LatencyLevel {
     LOW,
 };
 
-const std::map<LatencyLevel, std::string> LatencySinkNames{
+static std::map<LatencyLevel, std::string> LatencySinkNames{
     {LatencyLevel::NORMAL, std::string{"offload0"}},
-#ifdef TTP_DISABLED
     {LatencyLevel::LOW, std::string{"offload-low-latency"}}};
-#else
-    {LatencyLevel::LOW, std::string{"offload-low-latency-ttp"}}};
-#endif
 
 struct LatencyLevelInfo {
     LatencyLevel level;
@@ -210,6 +207,9 @@ class IAudioManager {
     virtual int RegisterEvent(IAudioManager::Event event, std::function<void(std::shared_ptr<adk::audiomanager::EventMsg>)> EventHanlder) = 0;
     virtual void UnRegisterEvent(int key) = 0;
     virtual void PostEvent(IAudioManager::Event, std::shared_ptr<adk::audiomanager::EventMsg> event_msg) = 0;
+
+    // Check whether time-stamp mode is enabled/disabled
+    virtual bool IsTimestampModeEnabled() = 0;
 };
 
 class AudioManager : public IAudioManager {
@@ -254,6 +254,9 @@ class AudioManager : public IAudioManager {
     virtual void UnRegisterEvent(int key) override;
     virtual void PostEvent(IAudioManager::Event, std::shared_ptr<adk::audiomanager::EventMsg> event_msg) override;
 
+    // Check whether time-stamp mode is enabled/disabled
+    virtual bool IsTimestampModeEnabled() override;
+
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
     void* GetPlayerControllerObject();
@@ -265,6 +268,7 @@ class AudioManager : public IAudioManager {
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
+    bool timestamp_mode_;
 };
 
 }  // namespace audiomanager
