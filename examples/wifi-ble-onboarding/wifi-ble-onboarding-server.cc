@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -115,6 +115,7 @@ bool WifiBleOnboardingServer::InitialiseService() {
 
 void WifiBleOnboardingServer::DisableBleServer() {
   ADK_LOG_DEBUG(LOGTAG"%s", __FUNCTION__);
+  StopAdvertisement();
   gattServer_.clearServices();
   gattServer_.close();
 }
@@ -136,7 +137,7 @@ bool WifiBleOnboardingServer::StartAdvertisement() {
 
   std::vector<uint8_t> vec(adv_data().begin(), adv_data().end());
   builder.addServiceUuid(SERVICE_UUID);
-  // builder.addServiceData(SERVICE_UUID, vec); // Outside length limits in legacy mode
+
   advData_ = builder.build();
   try {
     gattAdvertiser_->startAdvertisingSet(advParameters_,
@@ -152,7 +153,9 @@ bool WifiBleOnboardingServer::StartAdvertisement() {
 
 void WifiBleOnboardingServer::StopAdvertisement() {
   ADK_LOG_DEBUG(LOGTAG"%s", __FUNCTION__);
-  gattAdvertiser_->stopAdvertising(bleServerAdvCb_);
+  if (gattAdvertiser_ != nullptr) {
+    gattAdvertiser_->stopAdvertising(bleServerAdvCb_);
+  }
 }
 
 void WifiBleOnboardingServer::QueueBleCb(OnBoardingEvent* event) {
