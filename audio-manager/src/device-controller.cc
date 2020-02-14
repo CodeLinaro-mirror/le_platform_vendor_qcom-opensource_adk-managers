@@ -198,6 +198,7 @@ void DeviceController::Init() {
 
     SetPropertiesFromDB();
     io_event_handler_.Init();
+    arm_loopback_.Init();
     snk_graph_.Init(&latency_mtx_);
 
     isAllplay_ = true;
@@ -288,26 +289,41 @@ void DeviceController::SetPropertiesFromDB() {
             "offload-low-latency-ttp";
     }
 
+    // If enabled, use livesource service or else use legacy loopback app
+    if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_))
+        ADK_LOG_INFO("LiveSourceService is %s\n", (isLiveSourceService_ ? "enabled" : "disabled"));
+    else {
+        ADK_LOG_INFO("Unable to load LiveSourceService value from database, default disabled\n");
+        isLiveSourceService_ = false;
+    }
+
     std::string source_name, sink_name, selected_sink_name;
 
     /// Get the Supported Sources from the DB as per OEM configuration
-    int tmp;
-    if (audio_manager_.Load(kSourceListCount, &tmp)) {
-        sources_cnt_ = tmp;
-        ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
 
-        for (int i = 0; i < sources_cnt_; i++) {
-            audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
-            sources_.push_back(source_name);
-        }
+    if (isLiveSourceService_) {
+        ADK_LOG_INFO("initialize sources list as empty\n");
+        sources_cnt_ = 0;
+        sources_.clear();
     } else {
-        ADK_LOG_INFO(LOGTAG "Unable to load Number of sources in list from database\n");
-        sources_cnt_ = 5;
-        sources_.push_back("none");
-        sources_.push_back("hdmi-in");
-        sources_.push_back("spdif-in");
-        sources_.push_back("linein");
-        sources_.push_back("bluetooth");
+        int tmp;
+        if (audio_manager_.Load(kSourceListCount, &tmp)) {
+            sources_cnt_ = tmp;
+            ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
+
+            for (int i = 0; i < sources_cnt_; i++) {
+                audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
+                sources_.push_back(source_name);
+            }
+        } else {
+            ADK_LOG_INFO(LOGTAG "Unable to load Number of sources in list from database\n");
+            sources_cnt_ = 5;
+            sources_.push_back("none");
+            sources_.push_back("hdmi-in");
+            sources_.push_back("spdif-in");
+            sources_.push_back("linein");
+            sources_.push_back("bluetooth");
+        }
     }
 
     // Check whether source csi update is required or not
@@ -555,7 +571,21 @@ void DeviceController::SetLatencyLevel(adk::audiomanager::LatencyLevel level) {
     io_event_handler_.LatencyLevelUpdated(level);
 }
 
+bool DeviceController::IsLiveSourceServiceConfigured() {
+    return isLiveSourceService_;
+}
+
+void DeviceController::SetSupportedSources(std::vector<std::string> sources) {
+    const std::lock_guard<std::mutex> lock(m_mutex_sources_info_);
+    sources_.clear();
+    for (const auto& iter : sources) {
+        sources_.push_back(iter);
+    }
+    sources_cnt_ = sources_.size();
+}
+
 std::list<std::string> &DeviceController::GetSupportedSources() {
+    const std::lock_guard<std::mutex> lock(m_mutex_sources_info_);
     return sources_;
 }
 
