@@ -1,17 +1,30 @@
 /*
-Copyright (c) 2013 Vic Hargrave
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
 
-   http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #ifndef CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_
@@ -24,121 +37,191 @@ limitations under the License.
 #include <vector>
 
 #include <core/dbus/types/struct.h>
+#include <core/dbus/object.h>
 #include "adk/message-service/adk-message-service.h"
+#include "utils/message-queue.h"
 
 using adk::msg::AdkMessage;
 
-// Message queue to send connectivity commands received over ADK IPC
-// to control entities of Wi-Fi, Etherent, BT, BLE, etc.
-typedef enum CONNECTIVITY_COMMAND {
-  CONNECTIVITY_INIT_MESSAGE_QUEUE_CMD = 0,
 
-  // Wi-Fi commands from ADK applications
-  CONNECTIVITY_WIFI_ONBOARD_CMD = 1,
-  CONNECTIVITY_WIFI_ENABLE_CMD = 2,
-  CONNECTIVITY_WIFI_DISABLE_CMD = 3,
-  CONNECTIVITY_WIFI_SCAN_CMD = 4,
-  CONNECTIVITY_WIFI_CONNECT_CMD = 5,
-  CONNECTIVITY_WIFI_COMPLETE_ONBOARDING = 6,
-  CONNECTIVITY_WIFI_MLAN_ONBOARDING_START = 7,
-  CONNECTIVITY_WIFI_MLAN_START_LEAD = 8,
-  CONNECTIVITY_WIFI_MLAN_ONBOARDING_STOP = 9,
-  CONNECTIVITY_WIFI_MLAN_GET_CREDENTIALS = 10,
-  CONNECTIVITY_WIFI_MLAN_START_SLAVE = 11,
-  CONNECTIVITY_WIFI_MLAN_STOP = 12,
-  CONNECTIVITY_WIFI_EVENT_STA_CONNECTED = 13,
-  CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED = 14,
-  CONNECTIVITY_WIFI_DISABLED = 15,
-  CONNECTIVITY_GET_NETWORK_INFO_CMD = 16,
-  CONNECTIVITY_WIFI_LOW_LATENCY_ENABLE_CMD  = 17,
-  CONNECTIVITY_WIFI_LOW_LATENCY_DISABLE_CMD = 18,
+/**
+ * Messages processed by connectivity-manager
+ */
+struct ConnectivityMessage {
+  // The below contains the list of messages handled by connectivity-manager
+  // from other applications (e.g over ADK-IPC bus, btdaemon, qcmap, etc.)
+  enum ConnectivityMessageID {
+    ADK_IPC_MESSAGE,
 
-  // Ethernet commands from ADK applications
-  CONNECTIVITY_ETHERNET_CONNECTED = 80,
-  CONNECTIVITY_ETHERNET_DISCONNECTED = 81,
+    // BlueZ Adapter notifications
+    BLUEZ_ADAPTER_POWER_CHANGE_IND,
+    BLUEZ_ADAPTER_DISCOVERABLE_CHANGE_IND,
+    BLUEZ_ADAPTER_DISCOVERING_CHANGE_IND,
+    BLUEZ_ADAPTER_REGISTERED_ENDPOINTS_CHANGE_IND,
 
-  // BT commands from ADK applications
-  CONNECTIVITY_BT_ENABLE_CMD = 100,
-  CONNECTIVITY_BT_DISABLE_CMD = 101,
-  CONNECTIVITY_BT_START_SCAN_CMD = 102,
-  CONNECTIVITY_BT_STOP_SCAN_CMD = 103,
-  CONNECTIVITY_BT_PAIR_CMD = 104,
-  CONNECTIVITY_BT_CONNECT_CMD = 105,
-  CONNECTIVITY_BT_DISCONNECT_CMD = 106,
-  CONNECTIVITY_BT_CLEAR_PAIRED_LIST_CMD = 107,
-  CONNECTIVITY_BT_UNPAIR_CMD = 108,
-  CONNECTIVITY_BT_SET_DISCOVERABLE_CMD = 109,
-  CONNECTIVITY_BT_GET_PAIRED_LIST_CMD = 110,
-  CONNECTIVITY_BT_GET_STATE_CMD = 111,
-  CONNECTIVITY_BT_EXIT_DISCOVERABLE_CMD = 112,
-  CONNECTIVITY_BT_ENABLED_CMD = 113,
-  CONNECTIVITY_BT_GET_NAME_CMD = 114,
-  CONNECTIVITY_BT_SET_NAME_CMD = 115,
+    // BlueZ Interface notifications
+    BLUEZ_INTERFACE_ADDED_IND,
+    BLUEZ_INTERFACE_REMOVED_IND,
 
-  // BT property notifications/signals from BT-daemon
+    // Bluez Device notifications
+    BLUEZ_DEVICE_PAIRED_IND,
+    BLUEZ_DEVICE_CONNECTED_IND,
+    BLUEZ_DEVICE_UUIDS_CHANGED_IND,
+    BLUEZ_DEVICE_A2DP_CONNECTED_UUID_CHANGED_IND,
 
-  // BT daemon - Adapter interface
-  CONNECTIVITY_BT_ADAPTER_POWER_CHANGE_IND = 200,
-  CONNECTIVITY_BT_ADAPTER_DISCOVERABLE_CHANGE_IND = 201,
-  CONNECTIVITY_BT_ADAPTER_DISCOVERING_CHANGE_IND = 202,
-  CONNECTIVITY_BT_ADAPTER_REGISTERED_ENDPOINTS_CHANGE_IND = 203,
-
-  // BT daemon - Object manager interface
-  CONNECTIVITY_BT_INTERFACE_ADDED_IND = 230,
-  CONNECTIVITY_BT_INTERFACE_REMOVED_IND = 231,
-
-  // BT daemon - device interface
-  CONNECTIVITY_BT_DEVICE_PAIRED_IND = 260,
-  CONNECTIVITY_BT_DEVICE_CONNECTED_IND = 261,
-  CONNECTIVITY_BT_DEVICE_UUIDS_CHANGED_IND = 262,
-  CONNECTIVITY_BT_DEVICE_CONNECTED_A2DP_UUID_CHANGED_IND = 263,
-
-  // ZigBee commands from ADK applications
-  CONNECTIVITY_ZIGBEE_NETWORK_FORMED_IND = 280,
-  CONNECTIVITY_ZIGBEE_DISABLED_IND = 281,
+    // QCMAP notifications
+    QCMAP_WIFI_STA_CONNECTED,
+    QCMAP_WIFI_STA_DISCONNECTED,
+    QCMAP_ETHERNET_CONNECTED,
+    QCMAP_ETHERNET_DISCONNECTED,
 
 
-  // Control commands internal to Connectivity-manager
-  CONNECTIVITY_MANAGER_EXIT_CMD = 300,
+    // Stop Connectivity manager services
+    WIFI_EXIT,
+    BT_EXIT,
+    COEX_EXIT,
+  };
 
-} CONNECTIVITY_COMMAND;
+  ConnectivityMessage() = default;
+  ConnectivityMessage(ConnectivityMessageID id) : message_id(id) {}
 
-// Message structure of connectivity-manager commands
-typedef struct ConnectivityCommand {
-  CONNECTIVITY_COMMAND command;
+  virtual ~ConnectivityMessage() = default;
 
-  // TO-DO: use a union and/or message structure (for BT-daemon payload) here
-  adk::msg::AdkMessage payload_adk_ipc;
-  std::map<std::string, std::string> payload_btdaemon;
-  std::vector<std::string> btdaemon_uuids;
-} ConnectivityCommand;
-
-template <typename T>
-class ConnectivityQueue {
-  std::queue<T> m_queue;
-  std::mutex m_mutex;
-  std::condition_variable m_condv;
-
- public:
-  void add(T item) {
-    std::unique_lock<std::mutex> lock(m_mutex);
-    m_queue.push(item);
-    m_condv.notify_one();
-  }
-  T remove() {
-    std::unique_lock<std::mutex> lock(m_mutex);
-    while (m_queue.empty()) {
-      m_condv.wait(lock);
-    }
-    T item = m_queue.front();
-    m_queue.pop();
-    return item;
-  }
-  int size() {
-    std::unique_lock<std::mutex> lock(m_mutex);
-    int size = m_queue.size();
-    return size;
-  }
+  // message ID
+  ConnectivityMessageID message_id;
 };
+
+/**
+ * ADK Messages processed by connectivity-manager
+ */
+struct ConnectivityAdkMessage : public ConnectivityMessage {
+
+  ConnectivityAdkMessage(adk::msg::AdkMessage message_in) :
+                                    ConnectivityMessage(ADK_IPC_MESSAGE),
+                                    adk_message(message_in) {}
+
+  virtual ~ConnectivityAdkMessage() override = default;
+
+  // ADK IPC message payload
+  adk::msg::AdkMessage adk_message;
+};
+
+
+// BlueZ adapter power change indication
+struct BlueZAdapterPowerChangeInd : public ConnectivityMessage {
+  BlueZAdapterPowerChangeInd(bool power_in) :
+                           ConnectivityMessage(BLUEZ_ADAPTER_POWER_CHANGE_IND),
+                           powered(power_in) {}
+  ~BlueZAdapterPowerChangeInd() override = default;
+  bool powered;
+};
+
+// BlueZ adapter discoverable change indication
+struct BlueZAdapterDiscoverableChangeInd : public ConnectivityMessage {
+  BlueZAdapterDiscoverableChangeInd(bool discover_in) :
+                    ConnectivityMessage(BLUEZ_ADAPTER_DISCOVERABLE_CHANGE_IND),
+                    discoverable(discover_in) {}
+  ~BlueZAdapterDiscoverableChangeInd() override = default;
+  bool discoverable;
+};
+
+// BlueZ adapter discovering change indication
+struct BlueZAdapterDiscoveringChangeInd : public ConnectivityMessage {
+  BlueZAdapterDiscoveringChangeInd(bool discover_in) :
+                     ConnectivityMessage(BLUEZ_ADAPTER_DISCOVERING_CHANGE_IND),
+                     discovering(discover_in) {}
+  ~BlueZAdapterDiscoveringChangeInd() override = default;
+  bool discovering;
+};
+
+// BlueZ adapter end points registered change indication
+struct BlueZAdapterEndpointsRegisteredChangeInd : public ConnectivityMessage {
+  BlueZAdapterEndpointsRegisteredChangeInd(std::vector<std::string> end_points_in) :
+             ConnectivityMessage(BLUEZ_ADAPTER_REGISTERED_ENDPOINTS_CHANGE_IND),
+             end_points(end_points_in) {}
+  ~BlueZAdapterEndpointsRegisteredChangeInd() override = default;
+  std::vector<std::string> end_points;
+};
+
+// BlueZ interface added change indication
+struct BlueZInterfaceAddedInd : public ConnectivityMessage {
+  BlueZInterfaceAddedInd(std::string address_in,
+                         std::string name_in,
+                         bool connected_in,
+                         bool paired_in,
+                         core::dbus::types::ObjectPath object_path_in,
+                         std::vector<std::string> uuids_in,
+                         std::string a2dp_uuid_in
+                         )
+                         : ConnectivityMessage(BLUEZ_INTERFACE_ADDED_IND),
+                           address(address_in),
+                           name(name_in),
+                           connected(connected_in),
+                           paired(paired_in),
+                           object_path(object_path_in),
+                           uuids(uuids_in),
+                           connected_a2dp_uuid(a2dp_uuid_in){}
+  ~BlueZInterfaceAddedInd() override = default;
+   std::string address;
+   std::string name;
+   bool connected;
+   bool paired;
+   core::dbus::types::ObjectPath object_path;
+   std::vector<std::string> uuids;
+   std::string connected_a2dp_uuid;
+};
+
+
+// BlueZ interface removed change indication
+struct BlueZInterfaceRemovedInd : public ConnectivityMessage {
+  BlueZInterfaceRemovedInd(core::dbus::types::ObjectPath object_path_in)
+                         : ConnectivityMessage(BLUEZ_INTERFACE_REMOVED_IND),
+                           object_path(object_path_in) {}
+   ~BlueZInterfaceRemovedInd() override = default;
+   core::dbus::types::ObjectPath object_path;
+};
+
+// BlueZ device paired indication
+struct BlueZDevicePairedInd : public ConnectivityMessage {
+  BlueZDevicePairedInd(bool paired_in, std::string address_in) :
+                                 ConnectivityMessage(BLUEZ_DEVICE_PAIRED_IND),
+                                 paired(paired_in),
+                                 address(address_in) {}
+  ~BlueZDevicePairedInd() override = default;
+  bool paired;
+  std::string address;
+};
+
+// BlueZ device connected indication
+struct BlueZDeviceConnectedInd : public ConnectivityMessage {
+  BlueZDeviceConnectedInd(bool connected_in, std::string address_in) :
+                               ConnectivityMessage(BLUEZ_DEVICE_CONNECTED_IND),
+                               connected(connected_in),
+                               address(address_in) {}
+  ~BlueZDeviceConnectedInd() override = default;
+  bool connected;
+  std::string address;
+};
+
+// BlueZ device UUID change indication
+struct BlueZDeviceUUIDChangedInd : public ConnectivityMessage {
+  BlueZDeviceUUIDChangedInd(std::vector<std::string> uuids_in, std::string address_in) :
+                          ConnectivityMessage(BLUEZ_DEVICE_UUIDS_CHANGED_IND),
+                          uuids(uuids_in), address(address_in) {}
+  ~BlueZDeviceUUIDChangedInd() override = default;
+  std::vector<std::string> uuids;
+  std::string address;
+};
+
+// BlueZ device connected A2DP UUID change indication
+struct BlueZDeviceConnectedA2dpUUIDChangedInd : public ConnectivityMessage {
+  BlueZDeviceConnectedA2dpUUIDChangedInd(std::string uuid_in, std::string address_in) :
+                          ConnectivityMessage(BLUEZ_DEVICE_A2DP_CONNECTED_UUID_CHANGED_IND),
+                          connected_a2dp_uuid(uuid_in), address(address_in) {}
+  ~BlueZDeviceConnectedA2dpUUIDChangedInd() override = default;
+  std::string connected_a2dp_uuid;
+  std::string address;
+};
+
 
 #endif  // CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -43,10 +43,10 @@ std::function<R(P...)> CStyleCallback<R(P...)>::member_func;
 struct adk::QCMAPControl::Private {
   // QCMAP Client object
   QCMAP_Client *qcmap_client;
-  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> wifi_control_queue;
+  adk::connectivity::wifi::WiFiControl *wifi_control_;
 };
 
-adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+adk::QCMAPControl::QCMAPControl(adk::connectivity::wifi::WiFiControl *wifi_control)
     : data_(new Private()) {
   ADK_LOG_DEBUG("QCMAPControl::QCMAPControl created()");
 
@@ -61,7 +61,7 @@ adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCo
                       unsigned int, void *, unsigned int, void *)>::cb);
 
   data_->qcmap_client = new QCMAP_Client(call_back);
-  data_->wifi_control_queue = queue;
+  data_->wifi_control_ = wifi_control;
   registerWlanInd(true);
 }
 
@@ -144,17 +144,14 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         ADK_LOG_DEBUG("QCMAPControl::Station mode Connected");
 
         //  Forward the connected indication to Wi-Fi control
-        ConnectivityCommand connectivity_command;
-        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_CONNECTED;
-        data_->wifi_control_queue->add(connectivity_command);
-
+        ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_WIFI_STA_CONNECTED);
+        data_->wifi_control_->InsertMessage(event);
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DISCONNECTED_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Disconnected");
 
         //  Forward the disconnected indication to Wi-Fi control
-        ConnectivityCommand connectivity_command;
-        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED;
-        data_->wifi_control_queue->add(connectivity_command);
+        ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_WIFI_STA_DISCONNECTED);
+        data_->wifi_control_->InsertMessage(event);
 
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_ASSOCIATION_FAIL_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Association Failed");
@@ -222,15 +219,15 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         if (ind_data.backhaul_v6_status_valid && ind_data.backhaul_v6_status) {
           ethernet_connected = true;
         }
-        ConnectivityCommand connectivity_command;
         if (ethernet_connected) {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Connected");
-          connectivity_command.command = CONNECTIVITY_ETHERNET_CONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
+          ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_ETHERNET_CONNECTED);
+          data_->wifi_control_->InsertMessage(event);
+
         } else {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Disconnected");
-          connectivity_command.command = CONNECTIVITY_ETHERNET_DISCONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
+          ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_ETHERNET_DISCONNECTED);
+          data_->wifi_control_->InsertMessage(event);
         }
       }
       break;

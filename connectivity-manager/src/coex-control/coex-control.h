@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the
@@ -38,7 +38,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "adk/message-service/adk-message-service.h"
 #include "bt-control/bt-control.h"
 #include "connectivity-manager.h"
-#include "connectivity-queue.h"
 
 using adk::msg::AdkMessage;
 using adk::msg::AdkMessageService;
@@ -59,9 +58,8 @@ namespace connectivity {
 namespace coex {
 class CoexControl {
  public:
-  CoexControl(AdkMessageService* connectivity,
-              std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue,
-              std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt);
+  CoexControl(AdkMessageService* message_service,
+              std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control);
 
   ~CoexControl();
 
