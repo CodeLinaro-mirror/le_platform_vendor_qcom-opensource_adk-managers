@@ -78,6 +78,7 @@ typedef struct DeviceParameters {
   bool connecting;
   bool connected;
   bool paired;
+  bool pair_requested;
   std::string connected_uuid;   // UUID of last successfully connected profile
   std::string connecting_uuid;  // Profile we are trying to connect to
   std::string name;
@@ -764,7 +765,9 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-        //  Pair the BT device
+        //  Record the fact that we requested pairing - this is used later
+        //  to decide if we should connect a profile when pairing is complete.
+        device_params->pair_requested = true;
         device_params->device_interface->Pair();
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
@@ -1183,6 +1186,7 @@ void BTControl::Private::BTControlRXThread() {
 
         device_params->connected = (connected == "true") ? true : false;
         device_params->connecting = false;
+        device_params->pair_requested = false;
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
         device_params->name = name;
@@ -1248,13 +1252,27 @@ void BTControl::Private::BTControlRXThread() {
         // currently connected, and none pending connection, then initiate
         // connection of preferred profiles as there may now be some of interest
         // (and otherwise the ACL will timeout and the link will be dropped).
-        if (device_params->paired && device_params->connected &&
+
+        // If we initiated the pair request to this device then connect an A2DP profile now.
+        // If this pairing is as a result of an incoming pair request/indication then
+        // we do not want to initiate an A2DP connection.
+        if (device_params->pair_requested &&
+            device_params->paired && device_params->connected &&
             device_params->connected_uuid.empty() &&
             device_params->connecting_uuid.empty()) {
           ADK_LOG_DEBUG(
               "BTControl::No currently connected or connecting UUIDs, "
               "initiate connection of preferred profiles with new UUIDs");
           ConnectPreferredA2dp(address);
+        } else {
+          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%d "\
+                        "Paired? %d "\
+                        "Connected? %d "\
+                        "connected_UUIDs empty? %d "\
+                        "connecting_UUIDs empty? %d",
+                        device_params->pair_requested, device_params->paired,
+                        device_params->connected, device_params->connected_uuid.empty(),
+                        device_params->connecting_uuid.empty());
         }
         SendBTRemoteProp(address); // additional
         break;
