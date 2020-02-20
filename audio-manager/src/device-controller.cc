@@ -256,6 +256,12 @@ void DeviceController::SetPropertiesFromDB() {
 
     latency_level_ = static_cast<adk::audiomanager::LatencyLevel>(level);
 
+    // Update the low-latency level sink if time-stamping is enabled.
+    if (audio_manager_.IsTimestampModeEnabled()) {
+        adk::audiomanager::LatencySinkNames[adk::audiomanager::LatencyLevel::LOW] =
+                "offload-low-latency-ttp";
+    }
+
     std::string source_name, sink_name, selected_sink_name;
 
     /// Get the Supported Sources from the DB as per OEM configuration
