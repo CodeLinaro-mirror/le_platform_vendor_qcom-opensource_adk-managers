@@ -66,6 +66,7 @@ namespace audiomanager {
 enum DBusConnectionType {
     SESSION_BUS,
     SYSTEM_BUS,
+    PA_ADDRESS_BUS,
     TYPE_COUNT
 };
 

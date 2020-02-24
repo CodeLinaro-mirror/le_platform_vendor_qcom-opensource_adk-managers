@@ -989,6 +989,7 @@ void DeviceController::OnPAConnection() {
         if (is_server_info_available_)
             break;
     }
+
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
     snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));
@@ -1846,31 +1847,15 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     if (channel_count == 0)
         return;
 
-    // Create an Address bus to communicate with PA dbus interface directly
-    do {
-        r = sd_bus_new(&pa_add_bus);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        r = sd_bus_set_address(pa_add_bus,
-            "unix:path=/var/run/pulse/dbus-socket");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
-            break;
-        }
-        r = sd_bus_set_anonymous(pa_add_bus, 1);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        if (sd_bus_start(pa_add_bus) < 0) {
-            ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-            break;
-        }
+    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+         ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+         return;
+    }
 
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+
+    do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
             obj_path.c_str(),
@@ -1920,7 +1905,7 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
         r = sd_bus_message_close_container(m);
         if (r < 0)
             break;
-
+        std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);
 
         if (r < 0) {
@@ -1936,7 +1921,6 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     if (NULL != m)
         sd_bus_message_unref(m);
     sd_bus_error_free(&error);
-    sd_bus_flush_close_unref(pa_add_bus);
 }
 
 void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
@@ -2088,31 +2072,15 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
         sd_bus *pa_add_bus;
         std::string obj_path("/org/pulseaudio/ext/qahw/source");
 
+        pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+        if (!pa_add_bus) {
+            ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+            return;
+        }
+
+        std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
         do {
             ADK_LOG_DEBUG(LOGTAG "%s PA source index: %" PRIu32, __func__, pa_src_index);
-            r = sd_bus_new(&pa_add_bus);
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                    strerror(-r));
-                break;
-            }
-            r = sd_bus_set_address(pa_add_bus,
-                "unix:path=/var/run/pulse/dbus-socket");
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
-                break;
-            }
-            r = sd_bus_set_anonymous(pa_add_bus, 1);
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                    strerror(-r));
-                break;
-            }
-            if (sd_bus_start(pa_add_bus) < 0) {
-                ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-                break;
-            }
-
             obj_path = obj_path + std::to_string(pa_src_index);
 
             r = sd_bus_message_new_method_call(pa_add_bus, &m,
@@ -2133,7 +2101,7 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
                 break;
             }
-
+            std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
             r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);  // Cannot perform an async call as we send the message over pulse address bus.
 
             if (r < 0) {
@@ -2148,7 +2116,6 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
         if (NULL != m)
             sd_bus_message_unref(m);
         sd_bus_error_free(&error);
-        sd_bus_flush_close_unref(pa_add_bus);
     }
     ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
 }

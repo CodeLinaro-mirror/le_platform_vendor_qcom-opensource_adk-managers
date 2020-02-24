@@ -916,7 +916,6 @@ void IOEventsHandler::Init() {
             }
         }
     }
-
     LoadZoneConfig();
     if (RegisterZonesObject()) {
         for (int i = 1; i <= zone_controller->zoneCount; i++) {
