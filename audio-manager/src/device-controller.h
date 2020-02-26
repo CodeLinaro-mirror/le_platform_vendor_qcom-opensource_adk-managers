@@ -42,6 +42,7 @@
 #include <list>
 #include <mutex>
 #include <tuple>
+#include <set>
 
 #include "adk/mediaplayer.h"
 #include "audio-manager.h"
@@ -153,6 +154,7 @@ class DeviceController : public adk::audiomanager::IController {
     std::string selected_source_;
     std::list<std::string> selected_sinks_;
     std::map<std::string, std::list<std::string>> groups_;
+    std::set<std::string> sink_wake_locks_;
 
     std::unique_ptr<adk::MediaPlayer> player_;
 

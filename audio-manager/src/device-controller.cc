@@ -36,6 +36,8 @@
 #include <thread>
 #include <tuple>
 
+#include "adk/wakelock.h"
+
 #define LOGTAG "DEVICE_CONTROLLER "
 #define PA_RENDER_QUEUE_DELAY 40
 #define RECOVERY_ITERATION 5
@@ -1131,9 +1133,21 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
+    if (eol) {
+        return;
+    }
+
+    if (si->state == PA_SINK_RUNNING && dc->sink_wake_locks_.find(si->name) == dc->sink_wake_locks_.end()) {
+        dc->sink_wake_locks_.insert(si->name);
+        system_wake_lock_toggle(true, si->name, 0);
+    } else if (si->state == PA_SINK_SUSPENDED && dc->sink_wake_locks_.find(si->name) != dc->sink_wake_locks_.end()) {
+        dc->sink_wake_locks_.erase(si->name);
+        system_wake_lock_toggle(false, si->name, 0);
+    }
+
     // As of now the cb is used only for Non split bt policy handling
     // If the method is reused for any other functionlity, please take care !
-    if ((dc->bt_mode_ == BtMode::SPLIT) || eol)
+    if (dc->bt_mode_ == BtMode::SPLIT)
         return;
     ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
         si->name, si->index, si->owner_module, si->state);
