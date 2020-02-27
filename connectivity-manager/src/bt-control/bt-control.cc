@@ -80,6 +80,7 @@ typedef struct DeviceParameters {
   bool connected;
   bool paired;
   uint32_t reconnect_attempt_count;
+  bool pair_requested;
   std::string connected_uuid;   // UUID of last successfully connected profile
   std::string connecting_uuid;  // Profile we are trying to connect to
   std::string name;
@@ -796,7 +797,9 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-        //  Pair the BT device
+        //  Record the fact that we requested pairing - this is used later
+        //  to decide if we should connect a profile when pairing is complete.
+        device_params->pair_requested = true;
         device_params->device_interface->Pair();
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
@@ -1205,6 +1208,7 @@ void BTControl::Private::BTControlRXThread() {
 
         device_params->connected = (connected == "true") ? true : false;
         device_params->connecting = false;
+        device_params->pair_requested = false;
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
         device_params->name = name;
@@ -1258,11 +1262,39 @@ void BTControl::Private::BTControlRXThread() {
 
       case CONNECTIVITY_BT_DEVICE_UUIDS_CHANGED_IND:
       {
-        ADK_LOG_DEBUG("HANDLE UUID CHANGE");
         std::string address =
             received_command.payload_btdaemon.find("address")->second;
         DeviceParameters *device_params = GetDeviceData(address);
         device_params->uuids = received_command.btdaemon_uuids;
+        ADK_LOG_DEBUG(
+            "BTControl::UUIDs updated for %s (paired:%d, connected:%d)",
+            address.c_str(), device_params->paired, device_params->connected);
+        // If paired and connected (ACL up), but there are no profile UUIDs
+        // currently connected, and none pending connection, then initiate
+        // connection of preferred profiles as there may now be some of interest
+        // (and otherwise the ACL will timeout and the link will be dropped).
+
+        // If we initiated the pair request to this device then connect an A2DP profile now.
+        // If this pairing is as a result of an incoming pair request/indication then
+        // we do not want to initiate an A2DP connection.
+        if (device_params->pair_requested &&
+            device_params->paired && device_params->connected &&
+            device_params->connected_uuid.empty() &&
+            device_params->connecting_uuid.empty()) {
+          ADK_LOG_DEBUG(
+              "BTControl::No currently connected or connecting UUIDs, "
+              "initiate connection of preferred profiles with new UUIDs");
+          ConnectPreferredA2dp(address);
+        } else {
+          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%d "\
+                        "Paired? %d "\
+                        "Connected? %d "\
+                        "connected_UUIDs empty? %d "\
+                        "connecting_UUIDs empty? %d",
+                        device_params->pair_requested, device_params->paired,
+                        device_params->connected, device_params->connected_uuid.empty(),
+                        device_params->connecting_uuid.empty());
+        }
         break;
       }
 
@@ -1282,6 +1314,7 @@ void BTControl::Private::BTControlRXThread() {
       // reconnect to it later if need be.
       if ((connected_a2dp_uuid == kA2dpSrcUUID) || (connected_a2dp_uuid == kA2dpSinkUUID)) {
         device_params->connected_uuid = (connected_a2dp_uuid == kA2dpSrcUUID ? kA2dpSinkUUID : kA2dpSrcUUID);
+        device_params->connecting_uuid.clear();
         ADK_LOG_DEBUG("Handle Connected UUID: (peer A2DP %s)", connected_a2dp_uuid);
         BTUpdateLastConnectedPeerDeviceAndUUID(address, device_params->connected_uuid);
       }
