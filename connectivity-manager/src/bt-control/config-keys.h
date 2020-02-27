@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -58,6 +58,8 @@ const char* kBTDeviceName = "connectivity.bt.device_name";
 /** @brief The device is in discoverable mode for the time specified (in seconds)
  * after BT enable*/
 const char* kBTDiscoverableTimeOut = "connectivity.bt.discoverable_timeout";
+/** @brief Last connected profile UUID */
+const char* kBTLastConnectedProfileUUID= "connectivity.states.bt_last_connected_profile_uuid";
 /** @brief Last connected peer device BT address*/
 const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_peer_device";
 /** @brief A2DP split mode*/

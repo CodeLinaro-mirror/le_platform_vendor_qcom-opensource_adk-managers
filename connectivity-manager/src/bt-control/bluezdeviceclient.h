@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -84,6 +84,8 @@ class BluezDeviceClient {
         object_->get_property<DeviceInterfaces::Device1::Properties::UUIDs>();
     properties.disconnectreason =
         object_->get_property<DeviceInterfaces::Device1::Properties::DisconnectReason>();
+    properties.connectedA2DPUUID =
+        object_->get_property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>();
   }
 
   ~BluezDeviceClient() {
@@ -150,6 +152,15 @@ class BluezDeviceClient {
     return properties.UUIDs;
   }
 
+  /** @fn ConnectedA2DPUUID
+   *  @brief Get pointer for BT remote device ConnectedA2DPUUID property.
+   *  @returns BT device UUIDs pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>>
+  ConnectedA2DPUUID() {
+    return properties.connectedA2DPUUID;
+  }
 
   /** @fn Pair
    *  @brief Invoke BlueZ Pair method
@@ -286,6 +297,45 @@ class BluezDeviceClient {
     return false;
   }
  }
+  /** @fn GetClass
+   *  @brief Get Class of Device
+   *  @param connected Pointer to return the class
+   *  @returns true if Class property is retrieved successfully,
+   *           else returns false.
+   */
+  inline bool GetClass(std::uint32_t* cod) {
+      ADK_LOG_DEBUG("BluezDeviceClient::GetClass -->");
+
+      assert(cod != nullptr);
+
+      try {
+          *cod = properties.Class->get();
+          return true;
+      } catch (const std::runtime_error& e) {
+          ADK_LOG_ERROR("BluezDeviceClient::GetClass: %s", e.what());
+          return false;
+      }
+  }
+
+    /** @fn GetUUIDs
+     *  @brief Get remote device's UUID list
+     *  @param connected Pointer to return the UUIDs
+     *  @returns true if UUIDs property is retrieved successfully,
+     *           else returns false.
+     */
+    inline bool GetUUIDs(std::vector<std::string>* uuids) {
+        ADK_LOG_DEBUG("BluezDeviceClient::GetUUIDs -->");
+
+        assert(uuids != nullptr);
+
+        try {
+            *uuids = properties.UUIDs->get();
+            return true;
+        } catch (const std::runtime_error& e) {
+            ADK_LOG_ERROR("BluezDeviceClient::GetUUIDs: %s", e.what());
+            return false;
+        }
+    }
 
  private:
   struct {
@@ -310,6 +360,9 @@ class BluezDeviceClient {
     std::shared_ptr<
         core::dbus::Property<DeviceInterfaces::Device1::Properties::DisconnectReason>>
         disconnectreason;
+    std::shared_ptr<
+       core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>>
+       connectedA2DPUUID;
   } properties;
 
   core::dbus::Object::Ptr object_;
