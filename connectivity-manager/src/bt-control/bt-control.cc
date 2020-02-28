@@ -724,6 +724,16 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
+        // If already stopped, send the status but call StopDiscovery anyway
+        // because there might already be a StartDiscovery in flight which has
+        // not yet been actioned.
+        bool disc;
+        if (adapter_interface->GetDiscovering(&disc)) {
+          if (!disc) {
+            SendBTScanStoppedStatus();
+          }
+        }
+
         //  Stop scan (discovery)
         adapter_interface->StopDiscovery();
         break;
