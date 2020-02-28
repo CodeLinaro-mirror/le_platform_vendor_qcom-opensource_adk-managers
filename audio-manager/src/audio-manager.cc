@@ -133,7 +133,7 @@ void AudioManager::Start() {
 
     if (!Load(kTimestampMode, &timestamp_mode_)) {
         ADK_LOG_ERROR("Unable to load time-stamp mode from database");
-        timestamp_mode_ = false;
+        timestamp_mode_ = true;
     } else {
         ADK_LOG_INFO("Loaded time-stamp mode from database as %d\n", timestamp_mode_);
     }
