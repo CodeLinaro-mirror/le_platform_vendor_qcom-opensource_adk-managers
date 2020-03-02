@@ -779,17 +779,6 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
     std::string snk_name = si->name;
 
     if (0 == snk_name.compare(dc->bt_snk_name_)) {
-        // Check if previous state is idle and current state is suspended
-        // if yes then no need to set active profile to  off
-        if ((dc->bt_snk_state_ != PA_SINK_IDLE) && (PA_SINK_SUSPENDED == si->state)) {
-            dc->BluetoothSinkDeviceSuspended(snk_name, si->index);
-            //Check if the card profile is a2dp_sink then only update the card profile to off
-            ADK_LOG_INFO(LOGTAG "Bt Sink Suspended, set card profile to off");
-            if (std::get<1>(dc->bt_snk_card_info_).compare("a2dp_sink") == 0) {
-                pa_operation_unref(pa_context_set_card_profile_by_index(dc->context_,
-                    si->card, "off", simple_callback, NULL));
-            }
-        }
         dc->bt_snk_state_ = si->state;
         dc->bt_snk_volume = (double)pa_cvolume_avg(&(si->volume)) / (double)PA_VOLUME_NORM;
         ADK_LOG_DEBUG("BtSinkVolumeSet: %lf\n", dc->bt_snk_volume);
@@ -953,17 +942,6 @@ void DeviceController::pa_sink_input_change_cb(pa_context *c, const pa_sink_inpu
                 dc->audio_manager_.PostEvent(
                     adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
             }
-        }
-    }
-
-    //Card profile handling happens only in NonSplit mode
-    //If sink-input's sink-id is bt-sink-id, set its card profile to a2dp_sink if !a2dp_sink
-    if ((dc->bt_mode_ == BtMode::NON_SPLIT) && (si->sink == dc->bt_snk_id_)) {
-        if (std::get<1>(dc->bt_snk_card_info_).compare("a2dp_sink") != 0) {
-            ADK_LOG_INFO(LOGTAG "%s set card profile to a2dp_sink", __func__);
-            pa_operation_unref(
-                pa_context_set_card_profile_by_index(dc->context_,
-                    si->index, "a2dp_sink", simple_callback, NULL));
         }
     }
 }
