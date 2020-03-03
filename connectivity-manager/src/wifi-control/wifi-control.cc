@@ -1436,6 +1436,12 @@ bool WiFiControl::IsWiFiStaConnected() {
   return (data_->sta_connected_);
 }
 
+// Get Wi-Fi Onboard AP enabled status
+bool WiFiControl::IsWiFiOnboardAPEnabled() {
+  // Onboard-AP will be enabled as per the ADK database configuration
+  return data_->IsOnboardAPEnabled();
+}
+
 // Perform Wi-Fi disable
 bool WiFiControl::Private::PerformDisable(const WlanRadio wlan_radio) {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisable() radio: %d", wlan_radio);
@@ -1491,20 +1497,34 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
   // Restore the default bridge interface LAN configuration
   RestoreDefaultLANConfiguration();
 
-  //  Set Onboard AP + STA configuration
-  if (UpdateOnboardAPConfig(true)) {
-    ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard AP config successful");
-  } else {
-    ADK_LOG_ERROR("Wi-Fi-Control::Set Onboard AP config fail");
-    return false;
-  }
+  // Customers might configure not to enable Onboard Soft-AP during onboarding
+  // if they're planning use some other out of band (BT/BLE) link to send wifi scan/connect req
+  bool onboard_ap_enable = IsOnboardAPEnabled();
 
-  //  Set AP(Soft-AP)+STA mode
-  if (qcmap_control_->setWlanModeApSTA()) {
-    ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard-AP+STA mode successful");
+  if (onboard_ap_enable) {
+    //  Set Onboard AP + STA configuration
+    if (UpdateOnboardAPConfig(true)) {
+      ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard AP config successful");
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::Set Onboard AP config fail");
+      return false;
+    }
+
+    //  Set AP(Soft-AP)+STA mode
+    if (qcmap_control_->setWlanModeApSTA()) {
+      ADK_LOG_DEBUG("Wi-Fi-Control::Set Onboard-AP+STA mode successful");
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::Set Onboard-AP+STA mode failed");
+      return false;
+    }
   } else {
-    ADK_LOG_ERROR("Wi-Fi-Control::Set Onboard-AP+STA mode failed");
-    return false;
+    //  Set only STA mode
+    if (qcmap_control_->setWlanModeSta()) {
+      ADK_LOG_DEBUG("Wi-Fi-Control::Set STA mode successful");
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::Set STA mode failed");
+      return false;
+    }
   }
 
   //  Remove wpa_supplicant entries so that STA mode will not get
@@ -1522,21 +1542,23 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
     return false;
   }
 
-  // Update country code for the Onboarding SAP
-  std::string key_value;
-  if (wifi_config_->Read(&key_value, adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
-    std::string cmd;
-    // Use wpa_cli command as STA mode is also up
-    cmd = "wpa_cli";
-    cmd += " DRIVER COUNTRY";
-    cmd += " " + key_value;
+  // Update the country code for the Onboarding Soft-AP if it's enabled
+  if (onboard_ap_enable) {
+    std::string key_value;
+    if (wifi_config_->Read(&key_value, adk::Connectivity::keys::wifi::kWiFiOnboardAPCountryCode)) {
+      std::string cmd;
+      // Use wpa_cli command as STA mode is also up
+      cmd = "wpa_cli";
+      cmd += " DRIVER COUNTRY";
+      cmd += " " + key_value;
 
-    if (!ExecuteWiFiDriverCmd(cmd)) {
-      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+      if (!ExecuteWiFiDriverCmd(cmd)) {
+        ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
+      }
+
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::Failed to read Onboard AP country code");
     }
-
-  } else {
-    ADK_LOG_ERROR("Wi-Fi-Control::Failed to read Onboard AP country code");
   }
 
   return true;
@@ -2103,6 +2125,19 @@ bool WiFiControl::Private::GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time) {
     return false;
   }
   return true;
+}
+
+//  Get Wi-Fi Onboard AP enable key value
+bool WiFiControl::Private::IsOnboardAPEnabled() {
+  bool ap_enable;
+
+  if (!wifi_config_->Read(&ap_enable, adk::Connectivity::keys::wifi::kWiFiOnboardAPEnable)) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi get Onboard AP enable read failed");
+
+    // Return "true" if config key failed to read to match with the legacy functionality - Onboard AP always enabled
+    return true;
+  }
+  return ap_enable;
 }
 
 bool WiFiControl::Private::UpdateOnboardAPConfig(const bool sta_enabled) {
@@ -2937,6 +2972,7 @@ void WiFiControl::Private::SendOnboardingStatus(const bool status) {
   }
 }
 
+
 //  Send Wi-Fi onboard status
 void WiFiControl::Private::SendOnboardStatus(const bool status, const std::string &ssid) {
   AdkMessage send_message;
@@ -3342,30 +3378,37 @@ void WiFiControl::Private::SendNetworkInfo() {
 
     if(onboarding->IsInitialized()) {
       if (nsm_state == adk::connectivity::nsm::kNSMWiFiOnboarding) {
-        // Onboarding is only over Wi-Fi for now
-        onboarding->set_connectivity("wifi");
 
-        // The Onboarding AP is always over "wlan1" interface
-        conn_interface = kRadio1OnboardAPInterface;
-        onboarding->set_interface(conn_interface);
+        // Customers might configure Onboard Soft-AP to be disabled during Onboarding
+        // if Wi-Fi scan/connect requests are send over some other out of band (BT/BLE) link
+        if (IsOnboardAPEnabled()) {
+          // Onboarding is only over Wi-Fi for now
+          onboarding->set_connectivity("wifi");
 
-        // Set IP address
-        onboarding->set_ip_address(GetIPAddress(conn_interface));
+          // The Onboarding AP is always over "wlan1" interface
+          conn_interface = kRadio1OnboardAPInterface;
+          onboarding->set_interface(conn_interface);
 
-        // Set MAC address
-        onboarding->set_mac_address(GetMacAddress(conn_interface));
+          // Set IP address
+          onboarding->set_ip_address(GetIPAddress(conn_interface));
 
-        // Set AP mode SSID
-        onboarding->set_ssid(GetAPModeSSID(conn_interface));
+          // Set MAC address
+          onboarding->set_mac_address(GetMacAddress(conn_interface));
 
-        // Set AP mode BSSID
-        onboarding->set_bssid(GetAPModeBSSID(conn_interface));
+          // Set AP mode SSID
+          onboarding->set_ssid(GetAPModeSSID(conn_interface));
 
-        // There's no encryption for Onboard AP
-        onboarding->set_encryption("OPEN");
+          // Set AP mode BSSID
+          onboarding->set_bssid(GetAPModeBSSID(conn_interface));
 
-        // Set AP mode frequency
-        onboarding->set_frequency(GetAPModeFrequency(conn_interface));
+          // There's no encryption for Onboard AP
+          onboarding->set_encryption("OPEN");
+
+          // Set AP mode frequency
+          onboarding->set_frequency(GetAPModeFrequency(conn_interface));
+        } else {
+          onboarding->set_connectivity("wifi_with_onboard_AP_disabled");
+        }
       }else {
         onboarding->set_connectivity("disabled");
       }
@@ -4445,7 +4488,12 @@ bool WiFiControl::Private::GetCurrentApInterface(std::string &wlan_interface) {
 
   switch (nsm_state) {
     case adk::connectivity::nsm::kNSMWiFiOnboarding: {
-      wlan_interface = kRadio1OnboardAPInterface;
+      // There's only a valid AP interface if Onboard-AP is enabled!
+      if (IsOnboardAPEnabled()) {
+        wlan_interface = kRadio1OnboardAPInterface;
+      } else {
+        return false;
+      }
       break;
     }
 

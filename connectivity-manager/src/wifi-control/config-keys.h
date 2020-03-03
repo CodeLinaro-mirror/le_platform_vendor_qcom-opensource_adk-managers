@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -66,6 +66,8 @@ const char* kWiFiOnboardAPCountryCode = "connectivity.wifi.onboard_ap_country_co
 const char* kWiFiOnboardAPHTCapability = "connectivity.wifi.onboard_ap_ht_capab";
 /** @brief Onboard AP ignore broadcast SSID*/
 const char* kWiFiOnboardAPIgnoreBroadcastSSID = "connectivity.wifi.onboard_ap_ignore_broadcast_ssid";
+/** @brief Onboard AP enable*/
+const char* kWiFiOnboardAPEnable = "connectivity.wifi.onboard_ap_enable";
 
 /** @brief MLAN AP SSID Prefix*/
 const char* kWiFiMlanAPSSIDPrefix = "connectivity.wifi.mlan_ap_ssid_prefix";

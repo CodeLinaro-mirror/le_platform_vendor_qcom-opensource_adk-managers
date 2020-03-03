@@ -690,6 +690,13 @@ class WiFiControl::Private {
   bool GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time);
 
   /**
+   * @fn IsOnboardAPEnabled
+   * @brief Get Onboard AP enable configuration from ADK database file
+   * @returns value of the config key value read
+   */
+  bool IsOnboardAPEnabled();
+
+  /**
    * @fn UpdateWPASupplicantConfFile
    * @brief Update wpa_supplicant conf file with the input parameters
    * @ssid SSID (of remote-AP) value to be written into wpa_supplicant_conf file

@@ -348,6 +348,13 @@ class WiFiControl {
    */
   bool IsEthernetUp();
 
+  /**
+   * @fn IsWiFiOnboardAPEnabled
+   * @brief Get the Onboard Soft-AP enabled status
+   * @returns true if Onboard-AP is enabled, else returns false
+   */
+  bool IsWiFiOnboardAPEnabled();
+
  private:
   /** Private data */
   class Private;
