@@ -88,11 +88,8 @@ typedef struct DeviceParameters {
   adk::connectivity::bluetooth::BluezDeviceClient::Ptr device_interface;
 } DeviceParameters;
 
-// Device data map - address and parameters
-typedef std::map<std::string, DeviceParameters *> DeviceDataMap;
-
-// Device data
-typedef std::vector<DeviceDataMap *> DeviceData;
+// Device data map - key: address, value: parameters
+typedef std::map<std::string, DeviceParameters *> DeviceData;
 
 // Invalid device address used for comparing with config db entry
 const char* kBTInvalidDeviceAddr = "00:00:00:00:00:00";
@@ -217,9 +214,6 @@ class BTControl::Private {
   //  Register for Adapter callbacks
   void RegisterAdapterCallbacks();
 
-  //  Insert device data
-  void InsertDeviceData(DeviceDataMap *device_map);
-
   //  Create and register device interface callbacks
   void CreateDeviceInterfaceAndRegisterCb(const std::string &address, DeviceParameters *device_params);
 
@@ -276,23 +270,12 @@ BTControl::~BTControl() {
     Stop();
   }
 
-  //  Delete the device_data_ entries which were created dynamically
-  //  when device interfaces were added
-  DeviceData::iterator it = data_->device_data_.begin();
+  // Delete the device params entries in the device_data_
   DeviceParameters *device_params;
-  DeviceDataMap *map_it;
-
-  for (it = data_->device_data_.begin();
-       it != data_->device_data_.end();
-       ++it) {
-    DeviceDataMap *map_it = *it;
-
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
-         ++tor) {
-      device_params = tor->second;
-      if (device_params) {
-        delete device_params;
-      }
+  for (auto& device : data_->device_data_) {
+    device_params = device.second;
+    if (device_params != nullptr) {
+      delete device_params;
     }
   }
 
@@ -536,17 +519,14 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
  // Check if we already have an A2DP profile connected
 bool BTControl::Private::CheckForExistingA2dpConnection(std::string &uuid)
 {
-  DeviceData::iterator it = device_data_.begin();
-  DeviceParameters *dp;
+  DeviceParameters *device_params;
   ADK_LOG_DEBUG("Check for existing A2DP connection");
-  for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-    DeviceDataMap *map_it = *it;
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end(); ++tor) {
-      dp = tor->second;
-      if (dp->connected) {
-        ADK_LOG_DEBUG("Device connected to %s\n", dp->connected_uuid.c_str());
-        if ((dp->connected_uuid == kA2dpSrcUUID) || (dp->connected_uuid == kA2dpSinkUUID)) {
-          uuid = dp->connected_uuid;
+  for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
+    if ((device_params = it->second) != nullptr) {
+      if (device_params->connected) {
+        ADK_LOG_DEBUG("Device connected to %s\n", device_params->connected_uuid.c_str());
+        if ((device_params->connected_uuid == kA2dpSrcUUID) || (device_params->connected_uuid == kA2dpSinkUUID)) {
+          uuid = device_params->connected_uuid;
           return true;
         }
       }
@@ -987,18 +967,13 @@ void BTControl::Private::BTControlRXThread() {
             DeviceData::iterator it = device_data_.begin();
             DeviceParameters *device_params;
 
-            for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-              DeviceDataMap *map_it = *it;
-              for (DeviceDataMap::iterator tor = map_it->begin();
-                   tor != map_it->end(); ++tor) {
-                device_params = tor->second;
-                if (device_params) {
-                  if (device_params->paired) {
-                    ADK_LOG_DEBUG("BTControl::removing paired device: %s", tor->first.c_str());
+            for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
+              if ((device_params = it->second) != nullptr) {
+                if (device_params->paired) {
+                  ADK_LOG_DEBUG("BTControl::removing paired device: %s", it->first.c_str());
 
-                    adapter_interface_->RemoveDevice(device_params->object_path);
-                    device_params->paired = false;
-                  }
+                  adapter_interface_->RemoveDevice(device_params->object_path);
+                  device_params->paired = false;
                 }
               }
             }
@@ -1206,13 +1181,10 @@ void BTControl::Private::BTControlRXThread() {
         if (device_params == nullptr) {
           ADK_LOG_DEBUG("BTControl::BTControlRXThread():++ entry at the end");
 
-          DeviceDataMap *device_map = new DeviceDataMap;
           DeviceParameters *device_params_new = new DeviceParameters;
 
-          device_map->insert(std::pair<std::string, DeviceParameters *>(address, device_params_new));
-
           // Insert the new device data
-          InsertDeviceData(device_map);
+          device_data_.insert(std::pair<std::string, DeviceParameters *>(address, device_params_new));
 
           device_params = device_params_new;
         }
@@ -1340,37 +1312,25 @@ void BTControl::Private::BTControlRXThread() {
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():interface removed ind path: %s", object_path.as_string().c_str());
 
-        DeviceData::iterator it = device_data_.begin();
         DeviceParameters *device_params;
-        DeviceDataMap *map_it;
         bool remove_device = false;
-        int index = 0;
+        DeviceData::iterator it;
 
-        for (it = device_data_.begin(); it != device_data_.end(); ++it, ++index) {
-          DeviceDataMap *map_it = *it;
-
-          for (DeviceDataMap::iterator tor = map_it->begin();
-               tor != map_it->end(); ++tor) {
-            device_params = tor->second;
-            if (device_params) {
-              if (device_params->object_path == object_path) {
-                ADK_LOG_DEBUG("BTControl::removing device: %s at :%d ",
-                              tor->first.c_str(), index);
-                remove_device = true;
-                break;
-              }
+        for ( it = device_data_.begin(); it != device_data_.end(); ++it) {
+          if ((device_params = it->second) != nullptr) {
+            if (device_params->object_path == object_path) {
+              ADK_LOG_DEBUG("BTControl::removing device: %s",  it->first.c_str());
+              remove_device = true;
+              break;
             }
           }
-          //  Break from the DeviceData iterator for-loop
-          if (remove_device) {
-            break;
-          }
         }
+
         //  Remove the entry
         if (remove_device) {
-          //  Delete the device_params, including the device_interface created
+          //  Delete the device_params, including the entry in the device_data_
           delete device_params;
-          device_data_.erase(device_data_.begin() + index);
+          device_data_.erase(it);
         }
 
         break;
@@ -1425,7 +1385,7 @@ void BTControl::Private::BTControlRXThread() {
           SendBTDisconnectStatus(address);
           DeviceParameters *device_params = GetDeviceData(address);
           if (device_params) {
-          device_params->reconnect_attempt_count = 0;
+            device_params->reconnect_attempt_count = 0;
             if(auto_reconnect_ && !ValidDisconnect(device_params)) {
               Reconnect(device_params);
             }
@@ -1474,36 +1434,29 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
     return false;
   }
 
-  DeviceData::iterator it = device_data_.begin();
   DeviceParameters *device_params;
 
   ADK_LOG_DEBUG("BTControl::GetBTPariedList()");
   std::string address;
-  for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-    DeviceDataMap *map_it = *it;
-    for (DeviceDataMap::iterator tor = map_it->begin();
-                    tor != map_it->end(); ++tor) {
-      auto paired_list = connected_msg->add_bt_pair_list();
-      device_params = tor->second;
-      if (device_params) {
-        if (device_params->paired) {
-          ADK_LOG_DEBUG("BTControl::BT paired device: %s name: %s",
-                          tor->first.c_str(), device_params->name.c_str());
+  for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
+    if ((device_params = it->second) != nullptr) {
+      if (device_params->paired) {
+        auto paired_list = connected_msg->add_bt_pair_list();
+        ADK_LOG_DEBUG("BTControl::BT paired device: %s name: %s",it->first.c_str(), device_params->name.c_str());
 
-          //  Read the remote device name if it's empty
-          if (device_params->name.empty()) {
-            ADK_LOG_DEBUG("BTControl::Read device name");
-            std::string name;
-            if (device_params->device_interface->GetRemoteName(&name)) {
-              device_params->name = name;
-            }
+        //  Read the remote device name if it's empty
+        if (device_params->name.empty()) {
+          ADK_LOG_DEBUG("BTControl::Read device name");
+          std::string name;
+          if (device_params->device_interface->GetRemoteName(&name)) {
+            device_params->name = name;
           }
-
-          //  Add the address and name in the paired list
-          paired_list->set_address(tor->first);
-          paired_list->set_name(device_params->name);
-          paired_list->set_connected(device_params->connected);
         }
+
+        //  Add the address and name in the paired list
+        paired_list->set_address(it->first);
+        paired_list->set_name(device_params->name);
+        paired_list->set_connected(device_params->connected);
       }
     }
   }
@@ -1615,7 +1568,7 @@ bool BTControl::Private::UpdateBTName(const std::string &name,
     return false;
   }
 
-  if(current_name == name) {
+  if(current_name.compare(name) == 0) {
     return true;
   }
 
@@ -1657,17 +1610,14 @@ void BTControl::Private::SetBTDiscoverable() {
 }
 
 int BTControl::Private::GetConnectingDeviceCount() {
-  int count = 0;
-
   ADK_LOG_DEBUG("BTControl::GetConnectingDeviceCount");
 
-  DeviceData::iterator it = device_data_.begin();
-  for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-    DeviceDataMap *map_it = *it;
+  int count = 0;
+  DeviceParameters *device_params;
 
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
-         ++tor) {
-      if (tor->second->connecting) {
+  for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
+    if ((device_params = it->second) != nullptr) {
+      if (device_params->connecting) {
         ++count;
       }
     }
@@ -1677,21 +1627,19 @@ int BTControl::Private::GetConnectingDeviceCount() {
 }
 
 int BTControl::Private::GetConnectedDeviceCount() {
-  int count = 0;
-
   ADK_LOG_DEBUG("BTControl::GetConnectedDeviceCount");
 
-  DeviceData::iterator it = device_data_.begin();
-  for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-    DeviceDataMap *map_it = *it;
+  int count = 0;
+  DeviceParameters *device_params;
 
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
-         ++tor) {
-      if (tor->second->connected) {
+  for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
+    if ((device_params = it->second) != nullptr) {
+      if (device_params->connected) {
         ++count;
       }
     }
   }
+
   ADK_LOG_DEBUG("BTControl counted %d connected devices", count);
   return count;
 }
@@ -1702,34 +1650,17 @@ DeviceParameters *BTControl::Private::GetDeviceData(
   ADK_LOG_DEBUG("BTControl::GetDeviceData() for : %s", address.c_str());
 
   if (address.empty()) {
-    ADK_LOG_DEBUG(
-        "BTControl::Device not found in device_data_ - empty address string");
+    ADK_LOG_DEBUG("BTControl::Device not found in device_data_ - empty address string");
     return nullptr;
   }
 
-  DeviceData::iterator it = device_data_.begin();
-
-  for (it = device_data_.begin(); it != device_data_.end(); ++it) {
-    DeviceDataMap *map_it = *it;
-
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
-         ++tor) {
-      if (tor->first == address) {
-        ADK_LOG_DEBUG("BTControl::GetDeviceData(): %s found in device_data_",
-                      address.c_str());
-        return tor->second;
-      }
-    }
+  auto device = device_data_.find(address);
+  if (device == device_data_.end()) {
+    ADK_LOG_DEBUG("BTControl::Device: %s not found in device_data_",address.c_str());
+    return nullptr;
   }
-  ADK_LOG_DEBUG("BTControl::Device: %s not found in device_data_",
-                address.c_str());
-  return nullptr;
-}
-
-//  Insert the device data
-void BTControl::Private::InsertDeviceData(DeviceDataMap *device_map) {
-  ADK_LOG_DEBUG("BTControl::InsertDeviceData()");
-  device_data_.push_back(device_map);
+  ADK_LOG_DEBUG("BTControl::GetDeviceData(): %s found in device_data_", address.c_str());
+  return device->second;
 }
 
 //  Callbacks for the Device objects clients
