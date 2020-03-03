@@ -718,8 +718,11 @@ void WiFiControl::Private::ControlRXThread() {
                       received_message->message_id);
         break;
       }
-    }
-  }
+    } // end of switch statement
+
+    delete(received_message);
+
+  } // end of while loop
   ADK_LOG_DEBUG("Wi-Fi-Control::RxThread exiting");
 }
 

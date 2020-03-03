@@ -344,6 +344,9 @@ void CoexControl::Private::CoexControlThread(std::shared_ptr<adk::connectivity::
         break;
       }
     } // switch for coex message id
+
+    delete(received_message);
+
   }  // end of while loop
 }
 

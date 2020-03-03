@@ -1433,7 +1433,10 @@ void BTControl::Private::BTControlRXThread() {
       }
       break;
     } // end of switch statement
-  }   // end of while loop
+
+    delete(received_message);
+
+  } // end of while loop
   ADK_LOG_DEBUG("BTControl::RxThread exiting");
 }
 
