@@ -229,6 +229,10 @@ class BTControl::Private {
   //  Initialise BT when enabled
   bool InitialiseBTWhenEnabled();
 
+  //  Check for any existing paired or connected devices in BT-daemon, and
+  //  update the internal device_data list accordingly.
+  void CheckForExistingDeviceObjects();
+
   // Check for a user prompted disconnect
   bool ValidDisconnect(DeviceParameters *device_params);
 
@@ -583,8 +587,6 @@ void BTControl::Private::BTControlRXThread() {
           case AdkMessage::kConnectivityBtEnable: {
             ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT enable command");
 
-            //  TBD: get the current list of GetManagedObjects from BT-daemon once BT is enabled
-
             //  Update the BT enable flag in the config file
             ConfigUpdateBTEnableState(true);
 
@@ -741,7 +743,7 @@ void BTControl::Private::BTControlRXThread() {
                 break;
             }
             timeout = adk_message.connectivity_bt_setdiscoverable().timeout();
-            ADK_LOG_ERROR("BTControl::BT timeout: %d", timeout);
+            ADK_LOG_DEBUG("BTControl::BT timeout: %d", timeout);
 
 
             adapter_interface_->SetDiscoverableTimeout(timeout);
@@ -1237,8 +1239,8 @@ void BTControl::Private::BTControlRXThread() {
         //  it was the last connected device
         if (auto_connect_ && device_params->paired &&
             !device_params->connected) {
-          //  Read the last connected peer device address from the config database
-          //  and try connecting to it
+          //  Read the last connected peer device address from the config
+          //  database, and try connecting to it if it matches
           if (!last_connected_device_.connected_addr.empty()) {
             if (last_connected_device_.connected_addr.compare(address) == 0) {
               if (endpoints_registered_) {
@@ -1247,19 +1249,23 @@ void BTControl::Private::BTControlRXThread() {
                 //  Connect with the last connected BT device
                 ConnectPreferredA2dp(last_connected_device_.connected_addr);
                 break;
-                }
-              } else {
-                ADK_LOG_DEBUG(
-                    "BTControl::auto connect suppressed for %s - no endpoints "
-                    "registered yet", last_connected_device_.connected_addr.c_str());
               }
+            } else {
+              ADK_LOG_DEBUG(
+                  "BTControl::auto connect suppressed for %s - no endpoints "
+                  "registered yet",
+                  last_connected_device_.connected_addr.c_str());
             }
           }
+        }
 
-        //  Send the interface added as scan result if asked to discover the peer devices.
+        //  Send the interface added as scan result if asked to discover the
+        //  peer devices and the device isn't paired or connected (i.e. it's a
+        //  genuine scan result rather than an update of an existing device)
         bool discovering_state;
         if (adapter_interface_->GetDiscovering(&discovering_state)) {
-          if (discovering_state) {
+          if (discovering_state && !device_params->paired &&
+              !device_params->connected) {
             SendBTScanStatus(address, name);
           }
         } else {
@@ -2264,6 +2270,9 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
     }
   }
 
+  //  Check for any existing paired or connected devices in BT-daemon
+  CheckForExistingDeviceObjects();
+
   //  Set BT as discoverable (and pairable)
   SetBTDiscoverable();
 
@@ -2273,6 +2282,96 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
   adapter_interface_->StartDiscovery();
 
   return true;
+}
+
+void BTControl::Private::CheckForExistingDeviceObjects() {
+  ADK_LOG_DEBUG("BTControl::%s()", __func__);
+
+  // Get the current list of managed objects from BT-daemon
+  Interfaces::ObjectManager::InterfacesAndProperties objects;
+  bool success = adapter_interface_->GetManagedObjects(objects);
+  if (!success) {
+    ADK_LOG_DEBUG("BTControl: GetManagedObjects: Method call failed");
+    return;
+  }
+
+  // Parse the list for any pre-existing device objects
+  for (auto& object: objects) {
+    auto object_path = object.first;
+    auto interfaces = object.second;
+
+    // Device objects will support the "org.bluez.Device1" interface
+    auto device_interface = interfaces.find(DeviceInterfaces::Device1::name());
+    if (device_interface != interfaces.end()) {
+      ADK_LOG_DEBUG("BTControl: GetManagedObjects: Found device object: %s",
+                    object_path.as_string().c_str());
+
+      // Check the properties to see if device is currently paired or connected
+      auto properties = device_interface->second;
+
+      auto paired_property = properties.find(
+          DeviceInterfaces::Device1::Properties::Paired::name());
+      auto connected_property = properties.find(
+          DeviceInterfaces::Device1::Properties::Connected::name());
+
+      bool paired = false;
+      bool connected = false;
+
+      if (paired_property != properties.end()) {
+        paired = paired_property->second.as<bool>();
+      }
+      if (connected_property != properties.end()) {
+        connected = connected_property->second.as<bool>();
+      }
+
+      // Only add the device to our internal data structure if it is currently
+      // paired or connected. This function is only ever called just before a
+      // scan is about to be initiated, so any other devices will be replaced by
+      // the results of the scan anyway as soon as StartDiscovery() is called.
+      // We are only interested in devices that persist across scans and are
+      // unaffected by fresh scan results.
+      if (paired || connected) {
+        ADK_LOG_DEBUG(
+            "BTControl: GetManagedObjects:   ^ paired:%d, connected:%d, adding "
+            "to device_data list",
+            paired, connected);
+
+        // Extract the rest of the device parameters from its properties
+        auto name_property = properties.find(
+            DeviceInterfaces::Device1::Properties::Name::name());
+        auto address_property = properties.find(
+            DeviceInterfaces::Device1::Properties::Address::name());
+        auto conn_a2dp_uuid_property = properties.find(
+            DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID::name());
+        auto uuids_property = properties.find(
+            DeviceInterfaces::Device1::Properties::UUIDs::name());
+
+        std::string name;
+        std::string address;
+        std::string conn_a2dp_uuid;
+        std::vector<std::string> uuids;
+
+        if (name_property != properties.end()) {
+          name = name_property->second.as<std::string>();
+        }
+        if (address_property != properties.end()) {
+          address = address_property->second.as<std::string>();
+        }
+        if (conn_a2dp_uuid_property != properties.end()) {
+          conn_a2dp_uuid = conn_a2dp_uuid_property->second.as<std::string>();
+        }
+        if (uuids_property != properties.end()) {
+          uuids = uuids_property->second.as<std::vector<std::string>>();
+        }
+
+        // Queue up the device to be added to our internal device_data list
+        BlueZInterfaceAddedInd *event =
+            new BlueZInterfaceAddedInd(address, name, connected, paired,
+                                       object_path, uuids, conn_a2dp_uuid);
+        bt_queue_.add(event);
+      }
+    }
+  }
 }
 
 // Get HCI code for disconnect and determine if it is a valid user prompted disconnect

@@ -197,7 +197,6 @@ struct Interfaces {
 
   struct ObjectManager {
     static const std::string& name() {
-      ADK_LOG_DEBUG("Interfaces::ObjectManager::name() <-->");
       static const std::string s{"org.freedesktop.DBus.ObjectManager"};
       return s;
     }
@@ -213,7 +212,7 @@ struct Interfaces {
           return std::chrono::seconds{1};
         }
         // org.freedesktop.DBus.ObjectManager.GetManagedObjects (out DICT<OBJPATH,DICT<STRING,DICT<STRING,VARIANT>>> objpath_interfaces_and_properties);
-        typedef std::tuple<std::map<core::dbus::types::ObjectPath, std::map<std::string, std::map<std::string, core::dbus::types::Variant>>>> ArgumentType;  //  NO LINT
+        typedef std::map<core::dbus::types::ObjectPath, std::map<std::string, std::map<std::string, core::dbus::types::Variant>>> ResultType;  //  NO LINT
       };
     };
 
@@ -239,7 +238,7 @@ struct Interfaces {
     };
     typedef Interfaces::ObjectManager::Signals::InterfacesAdded::ArgumentType InterfaceAdded;  //  NO LINT
     typedef Interfaces::ObjectManager::Signals::InterfacesRemoved::ArgumentType InterfaceRemoved;  //  NO LINT
-    typedef Interfaces::ObjectManager::Methods::GetManagedObjects::ArgumentType InterfacesAndProperties;   // NO LINT
+    typedef Interfaces::ObjectManager::Methods::GetManagedObjects::ResultType InterfacesAndProperties;   // NO LINT
 
     virtual ~ObjectManager() = default;
   };
