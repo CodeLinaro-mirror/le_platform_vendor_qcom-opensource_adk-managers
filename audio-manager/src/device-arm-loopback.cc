@@ -52,7 +52,9 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
     int r = 0;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
-    TeardownLoopback();
+
+    if (src_name.compare("none") == 0)
+        return;
 
     // Set the Source Device port to selected src incase of linein/hdmi/spdif
     // if the source is BT, it has to be setup upon availability of the bt source device
@@ -66,7 +68,8 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             modarg += " adjust_time=0";
         }
         pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
-    } else*/ if (src_name == "bluetooth") {
+    } else*/
+    if (src_name == "bluetooth") {
         // Get the Bluetooth Source Device and create a loopback
         std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
         if (!pa_bt_dev_name.empty()) {
