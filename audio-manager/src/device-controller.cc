@@ -597,11 +597,7 @@ void DeviceController::HandleSplitModeStatusEvent(
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
-    // Hack to setup DSP loopback for Split mode untill the Allplay status update is available
-    if (src_name == "bluetooth" && bt_mode_ == BtMode::SPLIT)
-        return LoopbackMode::DSP;
-
-    if (isAllplay_)
+    if (isAllplay_) 
         return LoopbackMode::ARM;
     if (src_name == "hdmi-in" || src_name == "spdif-in") {
         if (isDtsDolby_) {
