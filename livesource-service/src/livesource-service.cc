@@ -85,6 +85,7 @@ LiveSourceService::LiveSourceService()
 }
 
 static void DisplaySourceDeviceInfo(PASourceDeviceInfo_t si) {
+
     ADK_LOG_DEBUG("Device details:");
     ADK_LOG_DEBUG("Name %s", si.name_.c_str());
     ADK_LOG_DEBUG("ID %d", si.id_);
@@ -92,14 +93,17 @@ static void DisplaySourceDeviceInfo(PASourceDeviceInfo_t si) {
     ADK_LOG_DEBUG("SampleSpec : Rate %d", si.sample_spec_.rate_);
     ADK_LOG_DEBUG("SampleSpec : Channels %d", si.sample_spec_.channels_);
     ADK_LOG_DEBUG("Supporting Encoding :");
-    for (int i = 0; i < si.encoding_formats_.size(); i++) {
-        ADK_LOG_DEBUG("%s", (si.encoding_formats_[i]).c_str());
+    ADK_LOG_DEBUG("Format :");
+    for (int i = 0; i < si.format_info_.encoding_formats_.size(); i++) {
+        ADK_LOG_DEBUG("%s", (si.format_info_.encoding_formats_[i]).c_str());
     }
+    ADK_LOG_DEBUG("Format prop list %s", si.format_info_.format_proplist_.c_str());
     ADK_LOG_DEBUG("Channels %d", si.channels_);
     ADK_LOG_DEBUG("Channel map :");
     for (int i = 0; i < si.channel_map_.size(); i++) {
         ADK_LOG_DEBUG("%s", (si.channel_map_[i]).c_str());
     }
+    ADK_LOG_DEBUG("BufferSize : %" PRIu64, si.buffer_size_);
 }
 
 static void DisplayInputSourceInfo(InputSourceInfo *si) {
