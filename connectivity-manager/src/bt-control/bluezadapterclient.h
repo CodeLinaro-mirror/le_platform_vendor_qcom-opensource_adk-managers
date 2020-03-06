@@ -522,6 +522,25 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     return;
   }
 
+  /** @fn GetManagedObjects
+   *  @brief Get current dbus object tree from object manager.
+   *  @param objects Reference to a map to populate with returned dbus objects,
+   *         and their respective interfaces and properties.
+   *  @returns True if dbus method call is successful, false otherwise.
+   */
+  inline bool GetManagedObjects(Interfaces::ObjectManager::InterfacesAndProperties& objects) {
+    ADK_LOG_DEBUG("BluezAdapterClient::GetManagedObjects -->");
+    try {
+      objects = object_manager_->invoke_method_asynchronously<
+          Interfaces::ObjectManager::Methods::GetManagedObjects,
+          Interfaces::ObjectManager::InterfacesAndProperties>().get().value();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetManagedObjects: %s", e.what());
+      return false;
+    }
+    return true;
+  }
+
  private:
   /** @fn set_property
    *  @brief Call org.freedesktop.DBus.Properties.Set() on a remote DBus object
