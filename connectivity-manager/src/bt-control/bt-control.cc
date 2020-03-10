@@ -838,6 +838,8 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_ERROR(
               "BTControl::BTControlRXThread(): device already connected");
           SendBTErrorResponse("device_already_connected", address);
+          // Also send a BT Connected Status message.
+          SendBTConnectStatus(address);
           break;
         }
         // Note that we have initiated a connection
