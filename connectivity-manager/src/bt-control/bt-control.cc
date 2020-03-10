@@ -514,7 +514,11 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
   ADK_LOG_DEBUG("Device ConnectProfile(%s)", device_params->connecting_uuid.c_str());
   // Note that we have initiated a connection
   UpdateBTConnectingState(address, true);
-  device_params->device_interface->ConnectProfile(device_params->connecting_uuid);
+  if (!device_params->device_interface->ConnectProfile(device_params->connecting_uuid)) {
+    ADK_LOG_DEBUG("BtControl::ConnectPreferredA2dp()::ConnectProfile failed");
+    SendBTErrorResponse("connecting_to_device_timeout", address);
+    UpdateBTConnectingState(address, false);
+  }
 }
  // Check if we already have an A2DP profile connected
 bool BTControl::Private::CheckForExistingA2dpConnection(std::string &uuid)
