@@ -401,6 +401,13 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
     SendBTErrorResponse("bt_no_remote_profiles", "", "Connect");
     return;
   }
+
+  if (device_params->connecting) {
+    ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():Already attempting to connect to device %s", address.c_str());
+    SendBTErrorResponse("bt_connection_in_progress", address);
+    return;
+  }
+
   bool sink_found = false, src_found = false;
   //  Check if endpoints are registered
   if (!endpoints_registered) {
@@ -461,11 +468,14 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
   ADK_LOG_DEBUG("Device ConnectProfile(%s)", device_params->connecting_uuid.c_str());
   // Note that we have initiated a connection
   UpdateBTConnectingState(address, true);
-  if (!device_params->device_interface->ConnectProfile(device_params->connecting_uuid)) {
-    ADK_LOG_DEBUG("BtControl::ConnectPreferredA2dp()::ConnectProfile failed");
-    SendBTErrorResponse("connecting_to_device_timeout", address);
-    UpdateBTConnectingState(address, false);
-  }
+  device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
+                                                  [this, address](const core::dbus::Result<void>& ConnectResult) {
+    if (ConnectResult.is_error()) {
+      ADK_LOG_ERROR("BtControl::ConnectPreferredA2dp()::ConnectProfile failed");
+      SendBTErrorResponse("connection_timeout", address);
+      UpdateBTConnectingState(address, false);
+    }
+  });
 }
  // Check if we already have an A2DP profile connected
 bool BTControl::Private::CheckForExistingA2dpConnection(std::string &uuid)
@@ -851,8 +861,6 @@ void BTControl::Private::BTControlRXThread() {
           SendBTConnectStatus(address);
           break;
         }
-        // Note that we have initiated a connection
-        UpdateBTConnectingState(address, true);
         ConnectPreferredA2dp(address);
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Connect initiated");
 
