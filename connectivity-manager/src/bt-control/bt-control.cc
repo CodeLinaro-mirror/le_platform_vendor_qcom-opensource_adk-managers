@@ -191,6 +191,11 @@ class BTControl::Private {
   void SendBTErrorResponse(const std::string &message,
                            const std::string &btaddress);
 
+  //  Send BT error response in ADK-IPC
+  void SendBTErrorResponse(const std::string &message,
+                           const std::string &btaddress,
+                           const std::string &command);
+
   //  Update BT connected state in device_data
   void UpdateBTConnectedState(const std::string &btaddress, const bool status);
 
@@ -387,26 +392,26 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
 
   if (device_params == nullptr) {
     ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():No valid remote device");
-    SendBTErrorResponse("bt_no_valid_device", "");
+    SendBTErrorResponse("bt_no_valid_device", "", "Connect");
     return;
   }
 
   if (device_params->uuids.empty()) {
     ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():Remote has no profiles");
-    SendBTErrorResponse("bt_no_remote_profiles", "");
+    SendBTErrorResponse("bt_no_remote_profiles", "", "Connect");
     return;
   }
   bool sink_found = false, src_found = false;
   //  Check if endpoints are registered
   if (!endpoints_registered) {
       ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():No media enpoints registered");
-      SendBTErrorResponse("bt_no_media_endpoints_registered", "");
+      SendBTErrorResponse("bt_no_media_endpoints_registered", "", "Connect");
       return;
   }
   // If the desired address == last_connected_address then we use the last_connected_uuid
   if (address == last_connected_device_.connected_addr) {
     if (last_connected_device_.connected_a2dp_uuid.empty()) {
-      SendBTErrorResponse("bt_no_previous_a2dp_connection", "");
+      SendBTErrorResponse("bt_no_previous_a2dp_connection", "", "Connect");
       ADK_LOG_DEBUG("No previous A2DP connection");
       return;
     }
@@ -425,7 +430,7 @@ void BTControl::Private::ConnectPreferredA2dp(const std::string &address) {
     ADK_LOG_DEBUG("Remote device support, SINK? %d SOURCE? %d\n", sink_found, src_found);
 
     if ((sink_found == false) && (src_found == false)) {
-      SendBTErrorResponse("bt_no_remote_a2dp_roles", "");
+      SendBTErrorResponse("bt_no_remote_a2dp_roles", "", "Connect");
       ADK_LOG_DEBUG("Remote has no A2DP role profiles");
       return;
     }
@@ -703,7 +708,7 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "start_scan");
           break;
         }
 
@@ -720,7 +725,7 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "stop_scan");
           break;
         }
 
@@ -745,13 +750,13 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "pair");
           break;
         }
 
         if(!received_command.payload_adk_ipc.connectivity_bt_pair().has_address()){
             ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
-            SendBTErrorResponse("invalid_address", "");
+            SendBTErrorResponse("invalid_address", "", "pair");
             break;
         }
         std::string address = received_command.payload_adk_ipc.connectivity_bt_pair().address();
@@ -763,7 +768,7 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_DEBUG("BTControl::address: %s device not available",
                         address.c_str());
 
-          SendBTErrorResponse("device_not_in_interface_list", address);
+          SendBTErrorResponse("device_not_in_interface_list", address, "pair");
           break;
         }
 
@@ -771,7 +776,7 @@ void BTControl::Private::BTControlRXThread() {
         if (device_params->paired) {
           ADK_LOG_ERROR(
               "BTControl::BTControlRXThread(): device already paired");
-          SendBTErrorResponse("device_already_paired", address);
+          SendBTErrorResponse("device_already_paired", address, "pair");
           break;
         }
 
@@ -793,13 +798,13 @@ void BTControl::Private::BTControlRXThread() {
         //  Check if BT is enabled or not
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "connect");
           break;
         }
         //  Check if endpoints are registered
         if (!endpoints_registered) {
             ADK_LOG_ERROR("BTControl::BTControlRXThread():No media enpoints registered");
-            SendBTErrorResponse("bt_no_media_endpoints_registered", "");
+            SendBTErrorResponse("bt_no_media_endpoints_registered", "", "connect");
             break;
         }
 
@@ -812,13 +817,13 @@ void BTControl::Private::BTControlRXThread() {
 
             if (last_connected_device_.connected_addr.empty()) {
               ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry not present");
-              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "");
+              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "","connect");
               break;
             }
             address = last_connected_device_.connected_addr;
             if (address.compare(kBTInvalidDeviceAddr) == 0) {
               ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry empty");
-              SendBTErrorResponse("bt_last_connected_peer_device_empty", "");
+              SendBTErrorResponse("bt_last_connected_peer_device_empty", "", "connect");
               break;
             }
         } else {
@@ -830,14 +835,14 @@ void BTControl::Private::BTControlRXThread() {
         if (device_params == nullptr) {
           ADK_LOG_DEBUG("BTControl::address: %s device not available",
                         address.c_str());
-          SendBTErrorResponse("device_not_in_interface_list", address);
+          SendBTErrorResponse("device_not_in_interface_list", address, "connect");
           break;
         }
         //  Check if the device is connected or not
         if (device_params->connected) {
           ADK_LOG_ERROR(
               "BTControl::BTControlRXThread(): device already connected");
-          SendBTErrorResponse("device_already_connected", address);
+          SendBTErrorResponse("device_already_connected", address, "connect");
           // Also send a BT Connected Status message.
           SendBTConnectStatus(address);
           break;
@@ -857,7 +862,7 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "disconnect");
           break;
         }
 
@@ -871,13 +876,13 @@ void BTControl::Private::BTControlRXThread() {
             //  Use the last connected device if possible
             if (last_connected_device_.connected_addr.empty()) {
               ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry not present");
-              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "");
+              SendBTErrorResponse("bt_last_connected_peer_device_entry_missing", "", "disconnect");
               break;
             }
             address = last_connected_device_.connected_addr;
             if (address.compare(kBTInvalidDeviceAddr) == 0) {
               ADK_LOG_ERROR("BTControl::BTControlRXThread():peer device entry empty");
-              SendBTErrorResponse("bt_last_connected_peer_device_empty", "");
+              SendBTErrorResponse("bt_last_connected_peer_device_empty", "", "disconnect");
               break;
             }
         } else {
@@ -890,7 +895,7 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_DEBUG("BTControl::address: %s device not available",
                         address.c_str());
 
-          SendBTErrorResponse("device_not_in_interface_list", address);
+          SendBTErrorResponse("device_not_in_interface_list", address, "disconnect");
           break;
         }
 
@@ -898,7 +903,7 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_DEBUG("BTControl::%s device object not created",
                         address.c_str());
 
-          SendBTErrorResponse("device_object_not_created", address);
+          SendBTErrorResponse("device_object_not_created", address, "disconnect");
           break;
         }
 
@@ -906,7 +911,7 @@ void BTControl::Private::BTControlRXThread() {
           ADK_LOG_ERROR("BTControl::device :%s not yet connected",
                         address.c_str());
 
-          SendBTErrorResponse("device_not_connected", address);
+          SendBTErrorResponse("device_not_connected", address, "disconnect");
           break;
         }
 
@@ -926,7 +931,7 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "clear_paired_list");
           break;
         }
 
@@ -964,13 +969,13 @@ void BTControl::Private::BTControlRXThread() {
 
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "unpair");
           break;
         }
 
         if(!received_command.payload_adk_ipc.connectivity_bt_unpair().has_address()){
              ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
-             SendBTErrorResponse("invalid_address", "");
+             SendBTErrorResponse("invalid_address", "", "unpair");
              break;
          }
          std::string address = received_command.payload_adk_ipc.connectivity_bt_unpair().address();
@@ -981,14 +986,14 @@ void BTControl::Private::BTControlRXThread() {
         if (device_params == nullptr) {
           ADK_LOG_DEBUG("BTControl::address: %s device not available",
                         address.c_str());
-          SendBTErrorResponse("device_not_in_interface_list", address);
+          SendBTErrorResponse("device_not_in_interface_list", address, "unpair");
           break;
         }
 
         //  Check if the device is paired or not
         if (!device_params->paired) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread(): device not paired");
-          SendBTErrorResponse("device_not_paired", address);
+          SendBTErrorResponse("device_not_paired", address, "unpair");
           break;
         }
 
@@ -1480,7 +1485,7 @@ void BTControl::Private::BTControlRXThread() {
         std::string error_message;
         if(!UpdateBTName(name, error_message)) {
           //ADK_LOG output in UpdateBTName(...)
-          SendBTErrorResponse(error_message, "");
+          SendBTErrorResponse(error_message, "", "set_name");
           break;
         }
 
@@ -1500,7 +1505,7 @@ void BTControl::Private::BTControlRXThread() {
         //  Check if BT is enabled or not
         if (!BTEnabledInConfig()) {
           ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-          SendBTErrorResponse("bt_not_enabled", "");
+          SendBTErrorResponse("bt_not_enabled", "", "get_device_prop");
           break;
         }
         std::string address;
@@ -1555,7 +1560,7 @@ bool BTControl::Private::SendBTPairedDeviceList(void) {
 
   if (!BTEnabledInConfig()) {
     ADK_LOG_ERROR("BTControl::BTControlRXThread():BT not enabled");
-    SendBTErrorResponse("bt_not_enabled", "");
+    SendBTErrorResponse("bt_not_enabled", "", "send_paired_device_list");
     return false;
   }
 
@@ -2224,12 +2229,21 @@ void BTControl::Private::UpdateBTPairedState(const std::string &address,
 //  Send BT error response
 void BTControl::Private::SendBTErrorResponse(const std::string &message,
                                              const std::string &address) {
+  SendBTErrorResponse(message, address, "");
+}
+//  Send BT error response
+void BTControl::Private::SendBTErrorResponse(const std::string &message,
+                                             const std::string &address,
+                                             const std::string &command) {
   AdkMessage send_message;
   auto connected_msg = send_message.mutable_connectivity_bt_errorresponse();
   ADK_LOG_DEBUG("BTControl::SendBTErrorResponse():message: %s address:%s",
                 message.c_str(), address.c_str());
   connected_msg->set_status(message);
   connected_msg->set_address(address);
+  if (!command.empty()) {
+    connected_msg->set_command(command);
+  }
 
   ADK_LOG_DEBUG("BTControl::Sending BT error response");
 
@@ -2359,7 +2373,7 @@ void BTControl::Private::SendBTConnectExtStatus(const std::string &address) {
   if (device_params == nullptr) {
     ADK_LOG_ERROR("BTControl::SendBTConnectExtStatus(): %s not available",
                   address.c_str());
-    SendBTErrorResponse("no remote device was found", "");
+    SendBTErrorResponse("no remote device was found", "", "bt_connect_ext");
     return;
   }
 
@@ -2404,7 +2418,7 @@ void BTControl::Private::SendBTRemoteProp (const std::string &address){
   if (device_params == nullptr) {
     ADK_LOG_ERROR("BTControl::SendBTRemoteProp(): %s not available",
        address.c_str());
-    SendBTErrorResponse("no remote device was found", "");
+    SendBTErrorResponse("no remote device was found", "", "remote_prop");
     return;
   }
   // update UUIDs
