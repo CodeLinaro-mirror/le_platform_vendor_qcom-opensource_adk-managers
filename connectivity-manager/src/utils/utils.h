@@ -48,6 +48,14 @@ const std::string kWakelockQcmap = "adk.connectivity-manager.qcmap";
 // Zigbee thread and the qapi
 const std::string kWakelockZigbee = "adk.connectivity-manager.zigbee_thread";
 const std::string kWakelockQapi = "adk.connectivity-manager.qapi";
+
+//Declaring UNUSED for warning free compilation for unused variables in callbacks
+#ifdef __GNUC__
+#define UNUSED(x) UNUSED_##x __attribute__((__unused__))
+#else
+#define UNUSED(x) UNUSED_##x
+#endif
+
 }	// namespace connectivity
 }	// namespace adk
 

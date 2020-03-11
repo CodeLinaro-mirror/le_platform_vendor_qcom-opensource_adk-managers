@@ -147,7 +147,7 @@ bool ZigbeeControl::Stop() {
     return self_->qapi_control_->Stop();
 }
 
-void ZigbeeControl::QapiCallbackHandler(CallbackType callback_type, QapiCallbackData *callback_data) {
+void ZigbeeControl::QapiCallbackHandler(CallbackType , QapiCallbackData *callback_data) {
     system_wake_lock_toggle(true, kWakelockQapi, 0);
 
     ADK_LOG_DEBUG("Qapi Raised Callback");
@@ -213,7 +213,7 @@ void ZigbeeControl::HandleQapiFormed(QapiCallbackData *callback_data) {
     self_->message_service_->Send(message);
 }
 
-void ZigbeeControl::HandleQapiJoin(QapiCallbackData *callback_data) {
+void ZigbeeControl::HandleQapiJoin(QapiCallbackData *) {
     if (self_->zigbee_config_.persistent_data_available()) {
         if (!self_->zigbee_config_.GetGroups(&group_map_)) {
             ADK_LOG_ERROR("Could not get group map");
@@ -231,7 +231,7 @@ void ZigbeeControl::HandleQapiDeviceAnnouncement(QapiCallbackData *callback_data
     std::list<ZigbeeDevice>::iterator device_iterator;
     for (device_iterator = self_->device_list.begin(); device_iterator != self_->device_list.end(); device_iterator++) {
         if (device_iterator->address_.ShortAddress == device_announcement_data->network_address_) {
-            ADK_LOG_INFO("Device Already exists as ID : %ld", device_iterator->device_identifier);
+            ADK_LOG_INFO("Device Already exists as ID : %lld", device_iterator->device_identifier);
             device_exists = true;
             if (device_iterator->sdStatus != APP_ZB_ServiceDiscoveryStatus_Completed) {
                 if (self_->qapi_control_ != nullptr) {
@@ -480,7 +480,7 @@ bool ZigbeeControl::RediscoverDeviceAttributes(std::list<DeviceConfig> device_co
         std::list<ZigbeeDevice>::iterator device_iterator;
         for (device_iterator = self_->device_list.begin(); device_iterator != self_->device_list.end(); device_iterator++) {
             if (device_iterator->address_.ShortAddress == device_short_address) {
-                ADK_LOG_INFO("Device Already exists as ID : %ld", device_iterator->device_identifier);
+                ADK_LOG_INFO("Device Already exists as ID : %lld", device_iterator->device_identifier);
                 device_exists = true;
                 if (device_iterator->sdStatus != APP_ZB_ServiceDiscoveryStatus_Completed) {
                     if (self_->qapi_control_ != nullptr) {
@@ -568,7 +568,7 @@ void ZigbeeControl::HandleAllowDeviceJoining(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleDisable(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleDisable(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     bool status = false;
     if (is_zigbee_enabled_) {
@@ -596,7 +596,7 @@ void ZigbeeControl::HandleDisable(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleEnable(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleEnable(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     bool status = false;
     if (!is_zigbee_enabled_) {
@@ -621,7 +621,7 @@ void ZigbeeControl::HandleEnable(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     ADK_LOG_INFO("Received Form Network Command");
     bool network_formed = false;
@@ -649,7 +649,7 @@ void ZigbeeControl::HandleFormNetwork(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleJoinNetwork(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleJoinNetwork(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     ADK_LOG_INFO("Getting Groups");
 
@@ -668,7 +668,7 @@ void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
     std::list<ZigbeeDevice>::iterator device_iterator;
     for (device_iterator = self_->device_list.begin(); device_iterator != self_->device_list.end(); device_iterator++) {
         if (device_id == device_iterator->device_identifier) {
-            ADK_LOG_INFO("device with id: %ld FOUND", device_id);
+            ADK_LOG_INFO("device with ild: %lld FOUND", device_id);
             device_id_found = true;
             device_iterator->name_ = name;
             bool group_exists = false;
@@ -721,12 +721,12 @@ void ZigbeeControl::HandleSetDeviceName(const msg::AdkMessage &message) {
         }
     }
     if (!device_id_found) {
-        ADK_LOG_ERROR("no device with identifier :%ld", device_id);
+        ADK_LOG_ERROR("no device with identifier :%lld", device_id);
     }
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleGetCoordinatorStatus(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleGetCoordinatorStatus(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     AdkMessage reply_message;
     auto reply_status = reply_message.mutable_connectivity_zigbee_coordinator_status();
@@ -743,7 +743,7 @@ void ZigbeeControl::HandleGetCoordinatorStatus(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleRequestDeviceList(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleRequestDeviceList(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     if (!SendDeviceList()) {
         ADK_LOG_ERROR("Failed to send device list");
@@ -802,7 +802,7 @@ void ZigbeeControl::HandleSetDeviceOnOffState(const msg::AdkMessage &message) {
                         ADK_LOG_ERROR("QAPI control not initialised");
                     }
                 } else {
-                    ADK_LOG_ERROR("Device id: %ld does not support on off cluster", zigbee_device.device_identifier);
+                    ADK_LOG_ERROR("Device id: %lld does not support on off cluster", zigbee_device.device_identifier);
                 }
             }
         }
@@ -839,7 +839,7 @@ void ZigbeeControl::HandleSetDeviceTemperature(const msg::AdkMessage &message) {
                 }
 
             } else {
-                ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
+                ADK_LOG_ERROR("Device id: %lld does not support thermostat cluster", zigbee_device.device_identifier);
             }
         }
     }
@@ -863,7 +863,7 @@ void ZigbeeControl::HandleIncreaseTemperature(const msg::AdkMessage &message) {
                     ADK_LOG_ERROR("QAPI control not initialised");
                 }
             } else {
-                ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
+                ADK_LOG_ERROR("Device id: %lld does not support thermostat cluster", zigbee_device.device_identifier);
             }
         }
     }
@@ -887,14 +887,14 @@ void ZigbeeControl::HandleDecreaseTemperature(const msg::AdkMessage &message) {
                     ADK_LOG_ERROR("QAPI control not initialised");
                 }
             } else {
-                ADK_LOG_ERROR("Device id: %ld does not support thermostat cluster", zigbee_device.device_identifier);
+                ADK_LOG_ERROR("Device id: %lld does not support thermostat cluster", zigbee_device.device_identifier);
             }
         }
     }
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleGetAdapterState(const msg::AdkMessage &message) {
+void ZigbeeControl::HandleGetAdapterState(const msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     AdkMessage send_message;
     if (is_zigbee_enabled_) {
@@ -912,7 +912,7 @@ void ZigbeeControl::HandleGetAdapterState(const msg::AdkMessage &message) {
     system_wake_lock_toggle(false, kWakelockZigbee, 0);
 }
 
-void ZigbeeControl::HandleZigbeeDisabledInConfig(const adk::msg::AdkMessage &message) {
+void ZigbeeControl::HandleZigbeeDisabledInConfig(const adk::msg::AdkMessage &) {
     system_wake_lock_toggle(true, kWakelockZigbee, 0);
     SendZigbeeError("Zigbee not enabled in configuration");
     system_wake_lock_toggle(false, kWakelockZigbee, 0);

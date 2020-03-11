@@ -104,7 +104,7 @@ const static qapi_ZB_Security_t Default_ZB_Secuity =
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},    /* Network Key.            */
 };
 
-void QSServerEventCb(uint32_t eventId, void *param) {
+void QSServerEventCb(uint32_t eventId, void *UNUSED(param)) {
     switch (eventId) {
         case QAPI_QS_EVENT_TARGET_ASSERT:
             ADK_LOG_INFO("Warning: Target assert and Server exit.");
@@ -136,8 +136,54 @@ std::shared_ptr<QapiControl> QapiControl::Create(bool use_persist, const std::st
     qapi_control_context = factory_qapi_control;
     return factory_qapi_control;
 }
+static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    const qapi_ZB_CL_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Identify_Server_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Identify_Server_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Identify_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Identify_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Basic_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Basic_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Groups_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Groups_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Scenes_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Scenes_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_OnOff_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_OnOff_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_LevelControl_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_LevelControl_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_ColorControl_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_ColorControl_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZCL_Thermostat_Client_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    qapi_ZB_CL_Thermostat_Client_Event_Data_t *pEvtData,
+    uint32_t cbParam);
+static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
+    qapi_ZB_Cluster_t pCluster,
+    const qapi_ZB_CL_Event_Data_t *pEvtData,
+    uint32_t cbParam);
 
-static void ZB_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_Event_t *ZB_Event, uint32_t CB_Param) {
+static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t CB_Param);
+
+static void ZB_Event_CB(qapi_ZB_Handle_t , const qapi_ZB_Event_t *ZB_Event, uint32_t ) {
     switch (ZB_Event->Event_Type) {
         case QAPI_ZB_EVENT_TYPE_FORM_CONFIRM_E: {
             ADK_LOG_INFO("Form confirm:");
@@ -153,7 +199,6 @@ static void ZB_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_Event_t *ZB_Ev
             ADK_LOG_INFO("Join confirm:");
             ADK_LOG_INFO("  Status:  %d", ZB_Event->Event_Data.Join_Confirm.Status);
             ADK_LOG_INFO("  Channel: %d", ZB_Event->Event_Data.Join_Confirm.ActiveChannel);
-            bool status = (ZB_Event->Event_Data.Form_Confirm.Status == 0) ? true : false;
             QapiJoinResponse join_data;
             join_data.type = CallbackType::kQapiJoinResponse;
             join_data.status_ = ZB_Event->Event_Data.Join_Confirm.Status;
@@ -164,7 +209,6 @@ static void ZB_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_Event_t *ZB_Ev
             ADK_LOG_INFO("Reconnect confirm:");
             ADK_LOG_INFO("  Status:  %d", ZB_Event->Event_Data.Reconnect_Confirm.Status);
             ADK_LOG_INFO("  Channel: %d", ZB_Event->Event_Data.Reconnect_Confirm.NwkAddress);
-            bool status = (ZB_Event->Event_Data.Reconnect_Confirm.Status == 0) ? true : false;
             QapiJoinResponse join_data;
             join_data.type = CallbackType::kQapiJoinResponse;
             join_data.status_ = ZB_Event->Event_Data.Reconnect_Confirm.Status;
@@ -189,7 +233,7 @@ static void ZB_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_Event_t *ZB_Ev
             break;
     }
 }
-static void ZB_ZDP_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_ZDP_Event_t *pZbZDPEvent, uint32_t CB_Param) {
+static void ZB_ZDP_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_ZDP_Event_t *pZbZDPEvent, uint32_t UNUSED(CB_Param)) {
     if ((ZB_Handle != NULL) && (pZbZDPEvent != NULL)) {
         switch (pZbZDPEvent->Event_Type) {
             case QAPI_ZB_ZDP_EVENT_TYPE_DEVICE_ANNCE_E: {
@@ -270,7 +314,8 @@ static void ZB_ZDP_Event_CB(qapi_ZB_Handle_t ZB_Handle, const qapi_ZB_ZDP_Event_
 bool QapiControl::SetupIotdConnection() {
     ADK_LOG_INFO("QapiControl::Initialise()");
     memset(&zigbee_handle_, 0, sizeof(qapi_ZB_Handle_t));
-    auto retval_init = qapi_Qs_Init("/iotdq", MSGQ_MSG_SIZE, MSGQ_MAX_NUM_MSG);
+    char fname[] ="/iotdq";
+    auto retval_init = qapi_Qs_Init(fname, MSGQ_MSG_SIZE, MSGQ_MAX_NUM_MSG);
     ADK_LOG_INFO("qapi_Qs_Init retval: %d", retval_init);
     if (retval_init != 0) {
         return false;
@@ -699,7 +744,7 @@ bool QapiControl::RestorePersistentData() {
     uint8_t *in_data;
     try {
         in_data = new uint8_t[file_size];
-    } catch (std::bad_alloc) {
+    } catch (const std::bad_alloc &) {
         ADK_LOG_ERROR("Could not allocate memory for persistent storage");
         persist_data_in_file.close();
         return false;
@@ -907,12 +952,11 @@ bool QapiControl::Stop() {
     }
     return true;
 }
-static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
+static void ZB_CL_Event_CB(qapi_ZB_Handle_t UNUSED(zbHandle),
+    qapi_ZB_Cluster_t UNUSED(pCluster),
     const qapi_ZB_CL_Event_Data_t *pEvtData,
-    uint32_t cbParam) {
+    uint32_t UNUSED(cbParam)) {
     uint8_t idx;
-    qapi_ZB_CL_General_Send_Info_t sendInfo;
 
     /* Verity the parameters. */
     if ((pEvtData != NULL)) {
@@ -958,7 +1002,7 @@ static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
     }
 }
 
-static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t CB_Param) {
+static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t UNUSED(CB_Param)) {
     ADK_LOG_INFO("ZB_Persist_Notify_CB");
     qapi_Status_t Result;
     uint32_t data_length_available;
@@ -1171,7 +1215,7 @@ static void ZCL_Scenes_Client_CB(qapi_ZB_Handle_t zbHandle,
                 ADK_LOG_INFO("ZB: Scenes Client Add Scene Response:");
                 ADK_LOG_INFO("  Status:       %d", pEvtData->Data.Add_Scene_Response.Status);
                 ADK_LOG_INFO("  SceneID: %d", pEvtData->Data.Add_Scene_Response.SceneId);
-                ADK_LOG_INFO("  IsEnhanced: %d", pEvtData->Data.Add_Scene_Response.IsEnhanced ? "Yes" : "No");
+                ADK_LOG_INFO("  IsEnhanced: %s", pEvtData->Data.Add_Scene_Response.IsEnhanced ? "Yes" : "No");
             } break;
 
             case QAPI_ZB_CL_SCENES_CLIENT_EVENT_TYPE_VIEW_SCENE_RESPONSE_E: {
@@ -1342,8 +1386,6 @@ static void ZCL_ColorControl_Client_CB(qapi_ZB_Handle_t zbHandle,
     if ((zbHandle != NULL) && (pCluster != NULL) && (pEvtData != NULL)) {
         switch (pEvtData->Event_Type) {
             case QAPI_ZB_CL_COLORCONTROL_CLIENT_EVENT_TYPE_DEFAULT_RESPONSE_E: {
-                int idx = 1;
-                uint8_t status = (pEvtData->Data.Default_Response.Status == QAPI_OK) ? QAPI_OK : (QAPI_ZB_ERR(0) - pEvtData->Data.Default_Response.Status);
 
                 ADK_LOG_INFO("ZB: ColorControl Client Default Response:");
                 if (pEvtData->Data.Default_Response.Status == QAPI_ZB_ERR_ZCL_INVALID_VALUE) {
@@ -1365,7 +1407,7 @@ static void ZCL_ColorControl_Client_CB(qapi_ZB_Handle_t zbHandle,
 static void ZCL_Thermostat_Client_CB(qapi_ZB_Handle_t zbHandle,
     qapi_ZB_Cluster_t pCluster,
     qapi_ZB_CL_Thermostat_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam) {
+    uint32_t UNUSED(cbParam)) {
     if ((zbHandle != NULL) && (pCluster != NULL) && (pEvtData != NULL)) {
         switch (pEvtData->Event_Type) {
             case QAPI_ZB_CL_THERMOSTAT_CLIENT_EVENT_TYPE_DEFAULT_RESPONSE_E: {

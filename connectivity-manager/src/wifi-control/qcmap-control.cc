@@ -87,12 +87,12 @@ void adk::QCMAPControl::registerWlanInd(bool register_ind) {
 
 void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
     unsigned int msg_id, void *ind_buf, unsigned int ind_buf_len,
-    void *ind_cb_data) {
+    void *) {
   system_wake_lock_toggle(true, adk::connectivity::kWakelockQcmap, 0);
 
   qmi_client_error_type qmi_error;
   ADK_LOG_DEBUG("QCMAPEventHandler: user_handle %d msg_id 0x%x ind_buf_len %d",
-         user_handle, msg_id, ind_buf_len);
+        user_handle, msg_id, ind_buf_len);
 
   switch (msg_id) {
     // This case "QMI_QCMAP_MSGR_WLAN_STATUS_IND_V01" is not used at the moment
@@ -116,7 +116,7 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         ADK_LOG_DEBUG("QCMAPControl::WLAN Disabled");
       }
 
-      for (int i = 0; i < ind_data.wlan_state_len; i++) {
+      for (int i = 0; i < static_cast<int>(ind_data.wlan_state_len); i++) {
         qcmap_msgr_wlan_iface_state_v01 wlan_state  = ind_data.wlan_state[i];
         struct in_addr ip_addr;
         ip_addr.s_addr = wlan_state.ip4_addr;
@@ -561,7 +561,8 @@ bool adk::QCMAPControl::getRadioCount(int &radio_count) {
   ADK_LOG_DEBUG("QCMAPControl::getRadioCount()");
 
   qmi_error_type_v01 qmi_err_num = QMI_ERR_NONE_V01;
-  qcmap_msgr_wlan_radio_info_t radio_list = {0};
+  qcmap_msgr_wlan_radio_info_t radio_list;
+  memset(&radio_list, 0, sizeof(qcmap_msgr_wlan_radio_info_t));
 
   bool result = data_->qcmap_client->GetWLANRadioList(&radio_list, &qmi_err_num);
 
@@ -571,7 +572,7 @@ bool adk::QCMAPControl::getRadioCount(int &radio_count) {
   }
 
   // Log the radio info
-  for(int index = 0; index < radio_list.wlan_radio_list_len; index++){
+  for(int index = 0; index < static_cast<int>(radio_list.wlan_radio_list_len); index++){
     ADK_LOG_DEBUG("QCMAP::WLAN Radio list index %d", radio_list.wlan_radio_arr[index].radio_index);
     if(radio_list.wlan_radio_arr[index].radio_name_len > 0) {
       ADK_LOG_DEBUG("QCMAP::WLAN Radio names: %s", radio_list.wlan_radio_arr[index].radio_name);

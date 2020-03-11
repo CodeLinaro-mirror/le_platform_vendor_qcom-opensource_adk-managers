@@ -114,6 +114,9 @@ class BTControl::Private {
 
   std::unique_ptr<Config> states_config_;
 
+    //  Connectivity Manager object for sending status signals
+  AdkMessageService *message_service_;
+
   //  bt_control message queue
   MessageQueue<ConnectivityMessage*> bt_queue_;
 
@@ -123,9 +126,6 @@ class BTControl::Private {
   // Task that is calls function periodically
   std::shared_ptr<Timer::Task> timer_task_;
 
-  //  Connectivity Manager object for sending status signals
-  AdkMessageService *message_service_;
-
   //  System bus pointer
   dbus::Bus::Ptr bus_ptr_;
 
@@ -134,9 +134,6 @@ class BTControl::Private {
 
   //  Current list of BT devices objects
   DeviceData device_data_;
-
-  // Prefer A2DP Sink
-  bool prefer_a2dp_sink_;
 
   //  Auto-connect devices
   bool auto_connect_;
@@ -148,6 +145,9 @@ class BTControl::Private {
   bool auto_reconnect_;
   int32_t reconnect_attempts_;
   std::chrono::milliseconds reconnect_attempt_period_;
+
+  // Prefer A2DP Sink
+  bool prefer_a2dp_sink_;
 
   // Keep track of the last device and its A2DP UUID
   LastConnectedDevice last_connected_device_;
@@ -405,11 +405,11 @@ bool BTControl::Init() {
   AdkMessage send_message;
   if (data_->BTEnabledInConfig()) {
     // BT was enabled before, so enable it again after a reset
-    auto connected_msg = send_message.mutable_connectivity_bt_enable();
+    send_message.mutable_connectivity_bt_enable();
     ADK_LOG_DEBUG("BTControl::Sending ADK BT enable message");
   } else {
     // BT was disabled before, so disable it again after a reset
-    auto connected_msg = send_message.mutable_connectivity_bt_disable();
+    send_message.mutable_connectivity_bt_disable();
     ADK_LOG_DEBUG("BTControl::Sending ADK BT disable message");
   }
 
@@ -982,7 +982,6 @@ void BTControl::Private::BTControlRXThread() {
               break;
             }
 
-            DeviceData::iterator it = device_data_.begin();
             DeviceParameters *device_params;
 
             for (DeviceData::iterator it = device_data_.begin(); it != device_data_.end(); ++it) {
@@ -1750,7 +1749,6 @@ void BTControl::Private::RegisterAdapterCallbacks() {
     if (device_map == payload_map.end()) {
       ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
     } else {
-      bool device_found = false;
       auto item_map = payload_map.find("org.bluez.Device1")->second;
 
       std::string address = item_map.find("Address")->second.as<std::string>();
@@ -2364,7 +2362,7 @@ void BTControl::Private::Reconnect(DeviceParameters *device_params) {
   ADK_LOG_DEBUG("BTControl::Reconnect()");
 
   if (device_params) {
-    if (!device_params->connected && (device_params->reconnect_attempt_count < reconnect_attempts_)) {
+    if (!device_params->connected && (static_cast<int32_t>(device_params->reconnect_attempt_count) < reconnect_attempts_)) {
       ADK_LOG_DEBUG("BTControl::Reconnect() No connection - retry");
       ADK_LOG_DEBUG("device_params->reconnect_attempt_count %d\n", device_params->reconnect_attempt_count);
       device_params->device_interface->Connect();

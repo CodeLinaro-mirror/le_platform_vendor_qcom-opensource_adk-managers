@@ -824,7 +824,6 @@ void WiFiControl::EnableInOnboardMode() {
 void WiFiControl::Connect() {
   std::string ssid="";
   std::string passphrase="";
-  bool homeAP = false;
   bool wps = false;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Connect()");
@@ -1045,7 +1044,7 @@ void WiFiControl::StartMlanOnboarding() {
   //  MLAN Onboarding is always over radio 1
   if (data_->dual_radio_enabled_) {
     // Re-enable the STA mode in radio 1 with the new AP credentials
-    if (!data_->PerformEnableStaMode(ssid, passphrase, false, kWlanRadio1)) {
+    if (!data_->PerformEnableStaMode(ssid, passphrase, kWlanRadio1)) {
       data_->SendMlanStartOnboardingStatus(false, ssid);
     }
   } else if (data_->StaConnect(ssid, passphrase, false, kWlanRadio1)) {
@@ -1088,7 +1087,6 @@ void WiFiControl::StartMlanSlave() {
 
   std::string ssid;
   std::string passphrase;
-  WlanRadio wlan_radio = kWlanRadio1;
 
   // Extract the MLAN ssid and password from the input ADK IPC message
   if (data_->adk_message_.connectivity_wifi_mlanstartslave().has_ssid()) {
@@ -1579,7 +1577,7 @@ void WiFiControl::Private::OnboardingCompleteTimeout() {
   // Send onboarding complete message
   if (sta_connected_) {
     AdkMessage send_message;
-    auto msg = send_message.mutable_connectivity_wifi_completeonboarding();
+    send_message.mutable_connectivity_wifi_completeonboarding();
 
     //  Creation of mutable object initializes the AdkMessage object
     if (send_message.IsInitialized()) {
@@ -1881,7 +1879,6 @@ bool WiFiControl::Private::PerformSetHomeStaMode(const WlanRadio wlan_radio) {
 //  Re-enable STA connection with new credentials
 bool WiFiControl::Private::PerformEnableStaMode(const std::string &ssid,
                                                 const std::string &password,
-                                                bool  connect_with_wps_router,
                                                 const WlanRadio wlan_radio) {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformEnableStaMode() for radio: %d", wlan_radio);
 
@@ -3000,7 +2997,6 @@ void WiFiControl::Private::SendOnboardStatus(const bool status, const std::strin
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_onboarded() message not Initialised");
   }
 }
-
 //  Send Wi-Fi Error message
 void WiFiControl::Private::SendError(const std::string &message) {
   AdkMessage send_message;
@@ -3008,7 +3004,7 @@ void WiFiControl::Private::SendError(const std::string &message) {
 
   connected_msg->set_message(message);
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi error message:  %d", message);
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi error message:  %s", message.c_str());
 
   //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
@@ -3121,7 +3117,7 @@ void WiFiControl::Private::SendScanResults(
 //  Send Ethernet connected message
 void WiFiControl::Private::SendEthernetConnected() {
   AdkMessage send_message;
-  auto connected_msg = send_message.mutable_connectivity_ethernet_connected();
+  send_message.mutable_connectivity_ethernet_connected();
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet connected message");
 
@@ -3139,7 +3135,7 @@ void WiFiControl::Private::SendEthernetConnected() {
 //  Send Ethernet disconnected message
 void WiFiControl::Private::SendEthernetDisconnected() {
   AdkMessage send_message;
-  auto connected_msg = send_message.mutable_connectivity_ethernet_disconnected();
+  send_message.mutable_connectivity_ethernet_disconnected();
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet disconnected message");
 
@@ -4352,9 +4348,6 @@ bool WiFiControl::Private::GenerateAndUpdateMLANPassword() {
 //  Change Wi-Fi low latency mode
 void WiFiControl::Private::ChangeLowLatencyMode(bool enable) {
   ADK_LOG_DEBUG("Wi-Fi-Control::ChangeLowLatencyMode(): %d", enable);
-
-  // Get the current NSM state
-  adk::connectivity::nsm::NetworkState nsm_state = state_machine_->GetCurrentState();
 
   std::string sta_interface;
   std::string ap_interface;

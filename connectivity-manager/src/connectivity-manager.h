@@ -31,6 +31,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_MANAGER_H_
 
 #include <memory>
+#include "utils/utils.h"
 
 /**
  * @class ConnectivityManager
