@@ -1307,6 +1307,7 @@ void BTControl::Private::BTControlRXThread() {
           device_params->connected_uuid = (connected_a2dp_uuid == kA2dpSrcUUID ? kA2dpSinkUUID : kA2dpSrcUUID);
           device_params->connecting_uuid.clear();
           ADK_LOG_DEBUG("Handle Connected UUID: (peer A2DP %s)", connected_a2dp_uuid);
+          SendBTConnectStatus(address);  // This will send the updated UUID list
           BTUpdateLastConnectedPeerDeviceAndUUID(address, device_params->connected_uuid);
         }
         break;
@@ -2098,6 +2099,13 @@ void BTControl::Private::SendBTConnectStatus(const std::string &address) {
 
   connected_msg->set_address(address);
   ADK_LOG_DEBUG("BTControl::Sending BT connect response");
+
+  // If available, add UUID list
+  DeviceParameters *device_params = GetDeviceData(address);
+  if (!device_params->connected_uuid.empty()) {
+    auto uuid_list = connected_msg->add_remote_uuids();
+    uuid_list->set_uuid(device_params->connected_uuid);
+  }
 
   //  Creation of mutable object initializes the AdkMessage obejct
   if (send_message.IsInitialized()) {
