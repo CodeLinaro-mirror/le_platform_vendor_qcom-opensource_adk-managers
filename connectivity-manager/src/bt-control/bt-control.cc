@@ -535,6 +535,8 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
     ADK_LOG_ERROR("BTControl::AttemptProfileConnect():Device already connected");
     if (!auto_connect) {
       SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezDeviceAlreadyConnected, address, "connect");
+      // Also send a BT Connected Status message.
+      SendBTConnectStatus(address);
     }
     return;
   }
