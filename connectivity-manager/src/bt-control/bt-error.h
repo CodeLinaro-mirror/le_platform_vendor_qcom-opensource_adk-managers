@@ -60,6 +60,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     const char* kErrorBtBluezGetRemoteNameCallFailed = "bt_bluez_GetRemoteName_call_failed";
     const char* kErrorBtBluezSetAliasCallFailed = "bt_bluez_SetAlias_call_failed";
     const char* kErrorBtBluezInvalidParameter = "bt_bluez_invalid_parameter";
+    const char* kErrorBtBluezDeviceAlreadyConnecting = "device_already_connecting";
    } BtErrorMessasge;
 
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BT_ERROR_H_
