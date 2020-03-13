@@ -351,6 +351,26 @@ class BluezDeviceClient {
         }
     }
 
+    /** @fn GetConnectedUUIDs
+     *  @brief Get Connected UUID list
+     *  @param connected Pointer to return the UUIDs
+     *  @returns true if ConnectedUUIDs property is retrieved successfully,
+     *           else returns false.
+     */
+    inline bool GetConnectedUUIDs(std::vector<std::string>* uuids) {
+        ADK_LOG_DEBUG("BluezDeviceClient::GetConnectedUUIDs -->");
+
+        assert(uuids != nullptr);
+
+        try {
+            *uuids = properties.ConnectedUUIDs->get();
+            return true;
+        } catch (const std::runtime_error& e) {
+            ADK_LOG_ERROR("BluezDeviceClient::GetUUIDs: %s", e.what());
+            return false;
+        }
+    }
+
  private:
   struct {
     std::shared_ptr<

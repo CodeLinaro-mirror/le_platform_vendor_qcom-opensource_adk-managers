@@ -2390,17 +2390,25 @@ void BTControl::Private::SendBTConnectExtStatus(const std::string &address) {
   }
 
   // update UUIDs 
-  std::vector<std::string> uuids_vector = device_params->device_interface->ConnectedUUIDs()->get();
-  ADK_LOG_ERROR("BTControl::uuid - size:%d", uuids_vector.size());
+  std::vector<std::string> uuids_vector;
   std::string uuids_str = "";
-  for (std::string str:uuids_vector)
-  {
-    ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
-    uuids_str += str.substr(4,4) + ';';
+  if (device_params->device_interface->GetConnectedUUIDs(&uuids_vector)) {
+    for (std::string str:uuids_vector)
+    {
+      ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
+      uuids_str += str.substr(4,4) + ';';
+    }
+  }else{
+    uuids_str = "";
+    ADK_LOG_ERROR("GetConnectedUUIDs() failed");
   }
   // update COD
   char cod_str [16];
-  std::uint32_t cod_uint32 = device_params->device_interface->Class()->get();
+  std::uint32_t cod_uint32 = 0;
+  if (!device_params->device_interface->GetClass(&cod_uint32)) {
+    cod_uint32 = 0;
+    ADK_LOG_ERROR("GetClass() failed");
+  }
   snprintf (cod_str, 16, "%X", cod_uint32);
 
   connected_msg->set_address(address);
@@ -2444,7 +2452,11 @@ void BTControl::Private::SendBTRemoteProp (const std::string &address){
   }
   // update COD
   char cod_str [16];
-  std::uint32_t cod_uint32 = device_params->device_interface->Class()->get();
+  std::uint32_t cod_uint32;
+  if (!device_params->device_interface->GetClass(&cod_uint32)){
+    ADK_LOG_ERROR("GetClass() failed");
+    cod_uint32 = 0;
+  }
   snprintf (cod_str, 16, "%X", cod_uint32);
   remote_prop_msg->set_address(address);
   remote_prop_msg->set_cod(std::string(cod_str));
