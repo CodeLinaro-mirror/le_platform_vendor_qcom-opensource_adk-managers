@@ -159,8 +159,11 @@ class GlobalController : public adk::audiomanager::IController {
     bool db_mute_;
     bool db_mic_mute_;
     int db_mic_mute_gpio_;
+    uint32_t hdmi_snk_id_ = PA_INVALID_INDEX;
 
     std::list<std::string> global_cmd_list_;
+
+    bool is_server_info_available_ = false;
 
     void AudioMuteSet(bool mute);
     void AudioMuteToggle();
@@ -172,6 +175,7 @@ class GlobalController : public adk::audiomanager::IController {
     void VoiceuiListening();
     void VoiceuiSpeechDone();
     void VoiceuiIdle();
+    void SetSinkVolume(std::string sink_name, uint8_t channels);
 
     void UpdateVolumeChange(double volume);
     void UpdateMuteChange(bool mute);
@@ -215,6 +219,7 @@ class GlobalController : public adk::audiomanager::IController {
     static void pa_module_info_cb(pa_context *c, const pa_module_info *i, int eol, void *userdata);
     static void load_module_loopback_cb(pa_context *c, uint32_t idx, void *userdata);
     static void get_sink_info_list_cb(pa_context *c, const pa_sink_info *i, int eol, void *userdata);
+    static void pa_sink_new_cb(pa_context *c, const pa_sink_info *si, int eol, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_GLOBAL_CONTROLLER_H_

@@ -38,6 +38,7 @@
 #define AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_
 
 #include <list>
+#include <climits>
 #ifdef HAVE_SYSTEMD
 #    include <systemd/sd-bus.h>
 #endif
@@ -145,8 +146,10 @@ typedef struct PASourceDeviceInfo_ {
     uint32_t id_;
     PADeviceSampleSpec sample_spec_;
     std::vector<std::string> encoding_formats_;
+    std::string format_proplist_;
     uint8_t channels_;
     std::vector<std::string> channel_map_;
+    uint64_t buffer_size_ = UINT64_MAX;
 } PASourceDeviceInfo;
 
 class IOEventsHandler {

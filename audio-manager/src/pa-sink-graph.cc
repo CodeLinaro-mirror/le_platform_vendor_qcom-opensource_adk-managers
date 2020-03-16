@@ -59,13 +59,13 @@ static const uint64_t pa_sink_module_delay[PASinkModule::MOD_COUNT] = {
     [PASinkModule::OFFLOAD0_DOWNMIX_TTP] = 20,
     [PASinkModule::OFFLOAD1] = 20,
     [PASinkModule::OFFLOAD_LOW_LATENCY] = 10,
-    [PASinkModule::OFFLOAD_LOW_LATENCY_TTP] = 40,
+    [PASinkModule::OFFLOAD_LOW_LATENCY_TTP] = 10,
     [PASinkModule::LOW_LATENCY0] = 10,
     [PASinkModule::ULTRA_LOW_LATENCY0] = 5,
     [PASinkModule::REMAP_SINK] = 0,
-    [PASinkModule::COMBINE_SINK] = 10,
+    [PASinkModule::COMBINE_SINK] = 5,
     [PASinkModule::NULL_SINK] = 0,
-    [PASinkModule::BT_SINK] = 200,
+    [PASinkModule::BT_SINK] = 0,
     [PASinkModule::ALLPLAY_GROUP_MANAGER] = 0,
     [PASinkModule::ALLPLAY_TS_RENDERER] = 0,
     [PASinkModule::ALLPLAY_MULTICHANNEL] = 75,
@@ -91,6 +91,9 @@ static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) 
             return pa_sink_module_delay[PASinkModule::LOW_LATENCY0];
         else if (snk_name.compare("ultra-low-latency0") == 0)
             return pa_sink_module_delay[PASinkModule::ULTRA_LOW_LATENCY0];
+        else if (snk_name.compare("offload-bta2dp") == 0)
+            return pa_sink_module_delay[PASinkModule::BT_SINK];
+
         else
             return 20;  // Sink exists but doesn't match any of above type than default offload sink delay is 20ms
     } else if (m_name.compare("module-remap-sink") == 0)
@@ -99,7 +102,7 @@ static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) 
         return pa_sink_module_delay[PASinkModule::COMBINE_SINK];
     else if (m_name.compare("module-null-sink") == 0)
         return pa_sink_module_delay[PASinkModule::NULL_SINK];
-    else if ((snk_name.find("bluez_sink") != std::string::npos) || (snk_name.find("offload-bta2dp") != std::string::npos))
+    else if (snk_name.find("bluez_sink") != std::string::npos)
         return pa_sink_module_delay[PASinkModule::BT_SINK];
     else if (snk_name.compare("group_manager") == 0)
         return pa_sink_module_delay[PASinkModule::ALLPLAY_GROUP_MANAGER];

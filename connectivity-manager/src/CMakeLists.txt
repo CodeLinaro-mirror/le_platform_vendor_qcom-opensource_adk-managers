@@ -93,6 +93,7 @@ target_link_libraries(
   libqmi_cci.so
   libnl-genl-3.so
   libnl-3.so
+  cutils
   ${ADK_IPC_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
   ${DBUSCPP_LIBRARIES}

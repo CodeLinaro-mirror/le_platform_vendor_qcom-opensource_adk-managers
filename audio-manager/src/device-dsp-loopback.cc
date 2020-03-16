@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -67,7 +67,7 @@ void DSPLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         }
 
         /* Initialize with default port configs */
-        num_sinks = snk_names.size();
+        num_sinks = std::min(MAX_SUPPORTED_SINK, (int)snk_names.size());
         loopback_init_port_config(num_srcs, &src_cfg, num_sinks, sink_cfg);
 
         // Set the Source and Sink port that is selected

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -43,10 +43,10 @@ std::function<R(P...)> CStyleCallback<R(P...)>::member_func;
 struct adk::QCMAPControl::Private {
   // QCMAP Client object
   QCMAP_Client *qcmap_client;
-  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> wifi_control_queue;
+  adk::connectivity::wifi::WiFiControl *wifi_control_;
 };
 
-adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
+adk::QCMAPControl::QCMAPControl(adk::connectivity::wifi::WiFiControl *wifi_control)
     : data_(new Private()) {
   ADK_LOG_DEBUG("QCMAPControl::QCMAPControl created()");
 
@@ -61,7 +61,7 @@ adk::QCMAPControl::QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCo
                       unsigned int, void *, unsigned int, void *)>::cb);
 
   data_->qcmap_client = new QCMAP_Client(call_back);
-  data_->wifi_control_queue = queue;
+  data_->wifi_control_ = wifi_control;
   registerWlanInd(true);
 }
 
@@ -72,6 +72,9 @@ adk::QCMAPControl::~QCMAPControl() {
 }
 
 void adk::QCMAPControl::registerWlanInd(bool register_ind) {
+
+  ADK_LOG_DEBUG("QCMAPControl::RegisterForWLANStatusIND()");
+
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
   bool result = data_->qcmap_client->RegisterForWLANStatusIND(&qmiErrNum,
           register_ind);
@@ -141,17 +144,14 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         ADK_LOG_DEBUG("QCMAPControl::Station mode Connected");
 
         //  Forward the connected indication to Wi-Fi control
-        ConnectivityCommand connectivity_command;
-        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_CONNECTED;
-        data_->wifi_control_queue->add(connectivity_command);
-
+        ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_WIFI_STA_CONNECTED);
+        data_->wifi_control_->InsertMessage(event);
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_DISCONNECTED_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Disconnected");
 
         //  Forward the disconnected indication to Wi-Fi control
-        ConnectivityCommand connectivity_command;
-        connectivity_command.command = CONNECTIVITY_WIFI_EVENT_STA_DISCONNECTED;
-        data_->wifi_control_queue->add(connectivity_command);
+        ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_WIFI_STA_DISCONNECTED);
+        data_->wifi_control_->InsertMessage(event);
 
       } else if (ind_data.station_mode_status == QCMAP_MSGR_STATION_MODE_ASSOCIATION_FAIL_V01) {
         ADK_LOG_DEBUG("QCMAPControl::Station mode Association Failed");
@@ -219,15 +219,15 @@ void adk::QCMAPControl::QCMAPEventHandler(qmi_client_type user_handle,
         if (ind_data.backhaul_v6_status_valid && ind_data.backhaul_v6_status) {
           ethernet_connected = true;
         }
-        ConnectivityCommand connectivity_command;
         if (ethernet_connected) {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Connected");
-          connectivity_command.command = CONNECTIVITY_ETHERNET_CONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
+          ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_ETHERNET_CONNECTED);
+          data_->wifi_control_->InsertMessage(event);
+
         } else {
           ADK_LOG_DEBUG("QCMAPControl::Ethernet Disconnected");
-          connectivity_command.command = CONNECTIVITY_ETHERNET_DISCONNECTED;
-          data_->wifi_control_queue->add(connectivity_command);
+          ConnectivityMessage *event = new ConnectivityMessage(ConnectivityMessage::ConnectivityMessage::QCMAP_ETHERNET_DISCONNECTED);
+          data_->wifi_control_->InsertMessage(event);
         }
       }
       break;
@@ -246,6 +246,8 @@ bool adk::QCMAPControl::QCMAPControlStatus() {
 
 bool adk::QCMAPControl::enableMobileap() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::EnableMobileAP()");
 
   bool result = data_->qcmap_client->EnableMobileAP(&qmiErrNum);
   if (!result) {
@@ -271,6 +273,8 @@ bool adk::QCMAPControl::setNATTypeToPortRestricted() {
 bool adk::QCMAPControl::enableWlan(bool enable) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::enableWlan(%d)", enable);
+
   bool result = (
       enable ?
           data_->qcmap_client->EnableWLAN(&qmiErrNum) :
@@ -284,6 +288,8 @@ bool adk::QCMAPControl::enableWlan(bool enable) {
 bool adk::QCMAPControl::activateWlan() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::ActivateWLAN()");
+
   bool result = data_->qcmap_client->ActivateWLAN(&qmiErrNum);
   if (!result) {
     ADK_LOG_ERROR("QCMAPControl::Failed to activate WLAN: %x", qmiErrNum);
@@ -293,6 +299,8 @@ bool adk::QCMAPControl::activateWlan() {
 
 bool adk::QCMAPControl::activateSupplicantConfig() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::ActivateSupplicantConfig()");
 
   bool result = data_->qcmap_client->ActivateSupplicantConfig(&qmiErrNum);
   if (!result) {
@@ -305,6 +313,8 @@ bool adk::QCMAPControl::activateSupplicantConfig() {
 bool adk::QCMAPControl::getStationModeStatus() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
   qcmap_msgr_station_mode_status_enum_v01 status;
+
+  ADK_LOG_DEBUG("QCMAPControl::getStationModeStatus()");
 
   bool result =
       data_->qcmap_client->GetStationModeStatus(&status, &qmiErrNum);
@@ -323,6 +333,8 @@ bool adk::QCMAPControl::getStationModeStatus() {
 bool adk::QCMAPControl::setWlanModeSta() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::SetWLANConfig() mode=QCMAP_MSGR_WLAN_MODE_STA_ONLY_V01");
+
   qcmap_msgr_wlan_mode_enum_v01 wlanMode = QCMAP_MSGR_WLAN_MODE_STA_ONLY_V01;
   qcmap_msgr_access_profile_v01 guestApAccessProfile =
       QCMAP_MSGR_ACCESS_PROFILE_MIN_ENUM_VAL_V01;
@@ -339,6 +351,8 @@ bool adk::QCMAPControl::setWlanModeSta() {
 
 bool adk::QCMAPControl::setWlanModeAp() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::SetWLANConfig() mode=QCMAP_MSGR_WLAN_MODE_AP_V01");
 
   qcmap_msgr_wlan_mode_enum_v01 wlanMode = QCMAP_MSGR_WLAN_MODE_AP_V01;
   qcmap_msgr_access_profile_v01 guestApAccessProfile =
@@ -357,6 +371,8 @@ bool adk::QCMAPControl::setWlanModeAp() {
 bool adk::QCMAPControl::setWlanModeApSTA() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::SetWLANConfig() mode=QCMAP_MSGR_WLAN_MODE_AP_STA_V01");
+
   qcmap_msgr_wlan_mode_enum_v01 wlanMode = QCMAP_MSGR_WLAN_MODE_AP_STA_V01;
   qcmap_msgr_access_profile_v01 guestApAccessProfile =
       QCMAP_MSGR_ACCESS_PROFILE_MIN_ENUM_VAL_V01;
@@ -373,6 +389,8 @@ bool adk::QCMAPControl::setWlanModeApSTA() {
 
 bool adk::QCMAPControl::setWlanModeApSTABridge() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::SetWLANConfig() mode=QCMAP_MSGR_WLAN_MODE_AP_STA_BRIDGE_V01");
 
   qcmap_msgr_wlan_mode_enum_v01 wlanMode =
       QCMAP_MSGR_WLAN_MODE_AP_STA_BRIDGE_V01;
@@ -392,6 +410,8 @@ bool adk::QCMAPControl::setWlanModeApSTABridge() {
 bool adk::QCMAPControl::enableWlanBoot(bool enable) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::SetQCMAPBootupCfg(%d)", enable);
+
   qcmap_msgr_bootup_flag_v01 mobileapEnable =
       QCMAP_MSGR_BOOTUP_FLAG_MIN_ENUM_VAL_V01;
   qcmap_msgr_bootup_flag_v01 wlanEnable = (
@@ -409,6 +429,8 @@ bool adk::QCMAPControl::enableWlanBoot(bool enable) {
 bool adk::QCMAPControl::reloadApConfig() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::ActivateHostapdConfig() action=QCMAP_MSGR_HOSTAPD_RESTART_V01");
+
   qcmap_msgr_activate_hostapd_ap_enum_v01 apType = QCMAP_MSGR_PRIMARY_AP_V01;
   qcmap_msgr_activate_hostapd_action_enum_v01 actionType =
       QCMAP_MSGR_HOSTAPD_RESTART_V01;
@@ -424,6 +446,8 @@ bool adk::QCMAPControl::reloadApConfig() {
 bool adk::QCMAPControl::reloadStaConfig() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::reloadStaConfig()");
+
   bool result = data_->qcmap_client->ActivateSupplicantConfig(&qmiErrNum);
   if (!result) {
     ADK_LOG_ERROR("QCMAPControl::Failed to reload STA config: %x", qmiErrNum);
@@ -433,6 +457,8 @@ bool adk::QCMAPControl::reloadStaConfig() {
 
 bool adk::QCMAPControl::setLANConfig(qcmap_msgr_lan_config_v01 lan_config) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::SetLANConfig()");
 
   bool result = data_->qcmap_client->SetLANConfig(lan_config, &qmiErrNum);
   if (!result) {
@@ -444,6 +470,8 @@ bool adk::QCMAPControl::setLANConfig(qcmap_msgr_lan_config_v01 lan_config) {
 bool adk::QCMAPControl::getLANConfig(qcmap_msgr_lan_config_v01 &lan_config) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::GetLANConfig()");
+
   bool result = data_->qcmap_client->GetLANConfig(&lan_config, &qmiErrNum);
   if (!result) {
     ADK_LOG_ERROR("QCMAPControl::Failed to get LAN config: %x", qmiErrNum);
@@ -454,9 +482,40 @@ bool adk::QCMAPControl::getLANConfig(qcmap_msgr_lan_config_v01 &lan_config) {
 bool adk::QCMAPControl::activateLAN() {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::ActivateLAN()");
+
   bool result = data_->qcmap_client->ActivateLAN(&qmiErrNum);
   if (!result) {
     ADK_LOG_ERROR("QCMAPControl::Failed to activate LAN config: %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::activateHostapdConfig(bool enable) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::ActivateHostapdConfig(%d)", enable);
+
+  qcmap_msgr_activate_hostapd_ap_enum_v01 ap_type = QCMAP_MSGR_PRIMARY_AP_V01;
+  qcmap_msgr_activate_hostapd_action_enum_v01 action_type = enable ? QCMAP_MSGR_HOSTAPD_START_V01 : QCMAP_MSGR_HOSTAPD_STOP_V01;
+
+  bool result = data_->qcmap_client->ActivateHostapdConfig(ap_type, action_type, &qmiErrNum);
+
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to activate Hostapd config: %x", qmiErrNum);
+  }
+  return result;
+}
+
+bool adk::QCMAPControl::setSupplicantConfig(bool enable) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::SetSupplicantConfig(%d)", enable);
+
+  bool result = data_->qcmap_client->SetSupplicantConfig(enable, &qmiErrNum);
+
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to set supplicant config: %x", qmiErrNum);
   }
   return result;
 }
@@ -476,6 +535,8 @@ bool adk::QCMAPControl::setWebserverWWANAccess(bool enable) {
 bool adk::QCMAPControl::getWLANRadioPref(uint8 &current_radio) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
+  ADK_LOG_DEBUG("QCMAPControl::GetWLANRadioPref()");
+
   bool result = data_->qcmap_client->GetWLANRadioPref(&current_radio, &qmiErrNum);
   if (!result) {
     ADK_LOG_ERROR("QCMAPControl::Failed to getWLANRadioPref : %x", qmiErrNum);
@@ -485,6 +546,8 @@ bool adk::QCMAPControl::getWLANRadioPref(uint8 &current_radio) {
 
 bool adk::QCMAPControl::setWLANRadioPref(const uint8 set_radio) {
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::SetWLANRadioPref(%d)", set_radio);
 
   bool result = data_->qcmap_client->SetWLANRadioPref(set_radio, &qmiErrNum);
   if (!result) {

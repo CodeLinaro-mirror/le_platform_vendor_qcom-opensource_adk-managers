@@ -108,3 +108,27 @@ std::string ExecuteSystemReturn(const char* cmd) {
     return result;
 }
 
+// Execute the input Wi-Fi driver command and return the output string on successful execution
+bool ExecuteWiFiDriverCmd(const std::string cmd, std::string &cmd_return) {
+
+  cmd_return = ExecuteSystemReturn(cmd.c_str());
+
+  // Wi-Fi driver command doesn't return an error code, instead it returns a "defined" string
+  std::size_t cmd_error = cmd_return.find("Failed to connect");
+
+  if (cmd_error == std::string::npos) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+// Execute the input Wi-Fi driver command
+bool ExecuteWiFiDriverCmd(const std::string cmd) {
+
+  std::string cmd_return;
+
+  // Invoke the ExecuteWiFiDriverCmd() version which inputs cmd_return parameter
+  return ExecuteWiFiDriverCmd(cmd, cmd_return);
+}
+

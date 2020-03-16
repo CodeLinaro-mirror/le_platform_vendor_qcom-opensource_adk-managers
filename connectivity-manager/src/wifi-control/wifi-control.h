@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -62,8 +62,7 @@ namespace wifi {
 class WiFiControl {
  public:
   WiFiControl();
-  WiFiControl(AdkMessageService* message_service,
-              const std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> &queue);
+  WiFiControl(AdkMessageService* message_service);
 
   ~WiFiControl();
 
@@ -80,6 +79,12 @@ class WiFiControl {
    * @brief Exit Wi-Fi control
    */
   void Exit();
+
+  /**
+   * @fn InsertMessage
+   * @brief Insert a message to be processed by the wifi-control module
+   */
+  void InsertMessage(ConnectivityMessage*message);
 
   enum {
     MLAN_NOT_ACTIVE = 0,
@@ -342,6 +347,13 @@ class WiFiControl {
    * @returns true if Ethernet is connected, else returns false
    */
   bool IsEthernetUp();
+
+  /**
+   * @fn IsWiFiOnboardAPEnabled
+   * @brief Get the Onboard Soft-AP enabled status
+   * @returns true if Onboard-AP is enabled, else returns false
+   */
+  bool IsWiFiOnboardAPEnabled();
 
  private:
   /** Private data */

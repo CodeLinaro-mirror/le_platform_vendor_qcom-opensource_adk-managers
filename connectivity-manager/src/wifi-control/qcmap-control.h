@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -33,6 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <data/QCMAP_Client.h>
 #include <qmi-framework/qmi_client.h>
 #include "connectivity-queue.h"
+#include "wifi-control/wifi-control.h"
 
 #include <memory>
 
@@ -56,7 +57,7 @@ struct CStyleCallback<R(P...)> {
 namespace adk {
 class QCMAPControl final {
  public:
-    QCMAPControl(std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
+    QCMAPControl(adk::connectivity::wifi::WiFiControl *wifi_control);
     ~QCMAPControl();
 
     /**
@@ -112,6 +113,20 @@ class QCMAPControl final {
      * @returns true if success, else returns false.
      */
     bool enableWlanBoot(bool enable);
+
+    /**
+     * @brief activate Hostapd configuration
+     * @returns true if success, else returns false.
+     * @param enable Enable/disable flag
+     */
+    bool activateHostapdConfig(bool enable);
+
+    /**
+     * @brief set supplicant configuration
+     * @param enable Enable/disable flag
+     * @returns true if success, else returns false.
+     */
+    bool setSupplicantConfig(bool enable);
 
     /**
      * @brief Reload AP config.

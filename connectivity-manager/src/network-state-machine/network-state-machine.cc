@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -869,12 +869,23 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @IsWiFiOnboardAPEnabled
+   * @brief Guard on Onboard-AP enabled status
+   */
+  struct IsWiFiOnboardAPEnabled {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
+        return fsm.wifi_control_->IsWiFiOnboardAPEnabled();
+      }
+  };
+
+  /**
    * @transition_table
    * @brief Boost MSM state transition table.
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector89<
+  struct transition_table : mpl::vector90<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -966,7 +977,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
                msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMode>>,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiStaConnected> >,
+               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, IsWiFiOnboardAPEnabled> > >,
+
+     // It's not required to re-enable Wi-Fi in home STA mode (once connected) if Onboard-AP isn't enabled
+     msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
+               actionWiFiOnboarded,
+               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, euml::Not_<IsWiFiOnboardAPEnabled>>> >,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta_WiFiMlanAp,
                msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMlanApMode>>,

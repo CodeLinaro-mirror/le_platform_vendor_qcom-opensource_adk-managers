@@ -41,6 +41,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/dbus/object.h>
 #include <core/dbus/signal.h>
 
+#include <cutils/properties.h>
+
 #include <unistd.h>
 #include <iostream>
 #include <map>
@@ -352,6 +354,27 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
     try {
       set_property<Interfaces::Adapter1::Properties::SplitMode>(value);
+
+      // set the split source codecs in the audio HAL
+      // format is: <codec1>-<codec2>-<codec3>... e.g. "sbc-aptx-aptxtws-aptxhd-aac-ldac"
+      const char *codec_list = "sbc-aac";
+      if (value) {
+        ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: Setting audio HAL source split to %s", codec_list );
+        if ( property_set("persist.bt.a2dp_offload_cap", codec_list ) < 0) {
+          throw std::runtime_error("property_set persist.bt.a2dp_offload_cap failed");
+        }
+        if ( property_set("persist.vendor.bt.a2dp_offload_cap", codec_list ) < 0) {
+          throw std::runtime_error("property_set persist.vendor.bt.a2dp_offload_cap failed");
+        }
+      } else {
+        if ( property_set("persist.bt.a2dp_offload_cap", "") < 0) {
+          throw std::runtime_error("property_set persist.bt.a2dp_offload_cap failed");
+        }
+        if ( property_set("persist.vendor.bt.a2dp_offload_cap", "") < 0) {
+          throw std::runtime_error("property_set persist.vendor.bt.a2dp_offload_cap failed");
+        }
+      }
+
       return true;
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezAdapterClient::SetSplitMode: %s", e.what());
@@ -520,6 +543,25 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     adapter_->invoke_method_asynchronously<
         Interfaces::Adapter1::Methods::SetAFHMap, void>(afhMap);
     return;
+  }
+
+  /** @fn GetManagedObjects
+   *  @brief Get current dbus object tree from object manager.
+   *  @param objects Reference to a map to populate with returned dbus objects,
+   *         and their respective interfaces and properties.
+   *  @returns True if dbus method call is successful, false otherwise.
+   */
+  inline bool GetManagedObjects(Interfaces::ObjectManager::InterfacesAndProperties& objects) {
+    ADK_LOG_DEBUG("BluezAdapterClient::GetManagedObjects -->");
+    try {
+      objects = object_manager_->invoke_method_asynchronously<
+          Interfaces::ObjectManager::Methods::GetManagedObjects,
+          Interfaces::ObjectManager::InterfacesAndProperties>().get().value();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezAdapterClient::GetManagedObjects: %s", e.what());
+      return false;
+    }
+    return true;
   }
 
  private:

@@ -44,6 +44,10 @@ using namespace std::placeholders;
 
 #define ACTIVE_ROLE_NAME_START_POS 26
 #define TRIGGER_ROLE_NAME_START_POS 13
+#define RECOVERY_ITERATION 5
+
+static constexpr const char kOffloadHdmiSinkName[] = "offload-hdmi-out";
+std::mutex sink_list_lock;
 
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
@@ -739,7 +743,11 @@ void GlobalController::get_sink_info_list_cb(pa_context *c, const pa_sink_info *
         std::string snk_name = i->name;
         // Qahw to provide flag in differentiating root sinks.
         if ((snk_name.find("offload") != std::string::npos) || (snk_name.find("low-latency") != std::string::npos)) {
+            sink_list_lock.lock();
             gc->sink_list_.emplace_back(snk_name);
+            sink_list_lock.unlock();
+            if (snk_name.compare(kOffloadHdmiSinkName) == 0)
+                gc->hdmi_snk_id_ = i->index;
         }
     }
 }
@@ -770,21 +778,43 @@ void GlobalController::sink_info_callback(pa_context *c, const pa_sink_info *i,
 
 void GlobalController::subscribe_callback(pa_context *c,
     pa_subscription_event_type_t type, uint32_t idx, void *userdata) {
-    unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
-    pa_operation *o = NULL;
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
 
+    unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+    unsigned evt_type = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
+    pa_operation *o = NULL;
     switch (facility) {
         case PA_SUBSCRIPTION_EVENT_SINK:
-            pa_operation_unref(pa_context_get_sink_info_by_index(
-                c, idx, sink_info_callback, userdata));
+            switch (evt_type) {
+                case PA_SUBSCRIPTION_EVENT_NEW:
+                    pa_operation_unref(pa_context_get_sink_info_by_index(
+                        gc->context_, idx, pa_sink_new_cb, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_CHANGE:
+                    pa_operation_unref(pa_context_get_sink_info_by_index(
+                        c, idx, sink_info_callback, userdata));
+                    break;
+                case PA_SUBSCRIPTION_EVENT_REMOVE:
+                    if (idx == gc->hdmi_snk_id_) {
+                        auto it = std::find(gc->sink_list_.begin(),
+                            gc->sink_list_.end(), kOffloadHdmiSinkName);
+                        if (it != gc->sink_list_.end()) {
+                            sink_list_lock.lock();
+                            gc->sink_list_.erase(it);
+                            sink_list_lock.unlock();
+                        }
+                        gc->hdmi_snk_id_ = PA_INVALID_INDEX;
+                    }
+                    break;
+                default:
+                    break;
+            }
             break;
-
         default:
             // Got event we aren't expecting.
             assert(0);
             break;
     }
-
     if (o)
         pa_operation_unref(o);
 }
@@ -793,11 +823,14 @@ void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
 
-    ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
-    ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
+    if (i) {
+        ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
+        ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
 
-    gc->default_sink_ = i->default_sink_name;
-    gc->default_source_ = i->default_source_name;
+        gc->is_server_info_available_ = true;
+        gc->default_sink_ = i->default_sink_name;
+        gc->default_source_ = i->default_source_name;
+    }
     pa_threaded_mainloop_signal(gc->mainloop_, false);
 }
 
@@ -826,7 +859,12 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
 
 void GlobalController::SetUpPADefaults() {
     // Wait till server info gets updated.
-    WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+    for (auto i = 0; i < RECOVERY_ITERATION; i++) {
+        ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
+        WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+        if (is_server_info_available_)
+            break;
+    }
 
     // Get list of all root sinks
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, GlobalController::get_sink_info_list_cb, this));
@@ -891,6 +929,49 @@ void GlobalController::context_state_callback(pa_context *c, void *userdata) {
             ADK_LOG_ERROR("Connection failure: %s\n", pa_strerror(pa_context_errno(c)));
             pa->bPAReady_ = false;
             break;
+    }
+}
+
+void GlobalController::SetSinkVolume(
+    std::string sink_name, uint8_t channels) {
+    ADK_LOG_DEBUG("%s sink_name = %s volume = %lf\n", __func__, sink_name,
+        db_volume_);
+    pa_cvolume cv;
+    pa_threaded_mainloop_lock(mainloop_);
+    // set volume
+    pa_cvolume_set(&cv, channels, db_volume_ * (double)PA_VOLUME_NORM);
+    pa_operation_unref(pa_context_set_sink_volume_by_name(
+        context_, sink_name.c_str(), &cv, NULL, NULL));
+    //set mute
+    pa_operation_unref(pa_context_set_sink_mute_by_name(
+        context_, sink_name.c_str(), db_mute_, NULL, NULL));
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void GlobalController::pa_sink_new_cb(
+    pa_context *c, const pa_sink_info *si, int eol, void *userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    GlobalController *gc = static_cast<GlobalController *>(userdata);
+
+    if (eol || !si)
+        return;
+
+    std::string sink_name = si->name;
+    ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32
+                        " state: %d",
+        __func__, si->name, si->index, si->owner_module, si->state);
+    // HDMI added
+    if (sink_name.compare(kOffloadHdmiSinkName) == 0) {
+        auto it =
+            std::find(gc->sink_list_.begin(), gc->sink_list_.end(), sink_name);
+        if (it == gc->sink_list_.end()) {
+            sink_list_lock.lock();
+            gc->sink_list_.emplace_back(sink_name);
+            sink_list_lock.unlock();
+            gc->hdmi_snk_id_ = si->index;
+            std::thread th(&GlobalController::SetSinkVolume, gc, sink_name, si->channel_map.channels);
+            th.detach();
+        }
     }
 }
 

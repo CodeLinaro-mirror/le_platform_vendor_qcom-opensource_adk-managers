@@ -61,4 +61,20 @@ bool ExecuteSystem(const char *cmd);
  */
 std::string ExecuteSystemReturn(const char *cmd);
 
+
+/** @fn ExecuteWiFiDriverCmd
+ *  @brief Execute the input Wi-Fi driver command and return the output string on successful execution
+ *  @param cmd - command to run
+ *  @param cmd_return - command return string (if successfully executed)
+ *  @return True if command executed successfully, else returns False
+ */
+bool ExecuteWiFiDriverCmd(const std::string cmd, std::string &cmd_return);
+
+/** @fn ExecuteWiFiDriverCmd
+ *  @brief Execute the input Wi-Fi driver command
+ *  @param cmd - command to run
+ *  @return True if command executed successfully, else returns False
+ */
+bool ExecuteWiFiDriverCmd(const std::string cmd);
+
 #endif  //  CONNECTIVITY_MANAGER_SRC_UTILS_UTILS_H_

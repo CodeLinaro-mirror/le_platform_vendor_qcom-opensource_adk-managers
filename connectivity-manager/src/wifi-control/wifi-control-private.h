@@ -70,14 +70,12 @@ enum WlanRadio {
 //  Private data structure for Wi-Fi Control
 class WiFiControl::Private {
  public:
-  Private(AdkMessageService *connectivity,
-          std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue)
-      : message_service_(connectivity),
-        connectivity_queue(queue)
+  Private(AdkMessageService *message_service)
+      : message_service_(message_service)
       {}
-  // Connectivity queue over which the Wifi control receives Messages from
-  // Connectivity Manager
-  std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> connectivity_queue;
+
+  //  wifi_control message queue
+  MessageQueue<ConnectivityMessage*> wifi_queue_;
 
   // Message listener thread for processing commands from the connectivity queue
   std::thread rx_thread_;
@@ -89,10 +87,10 @@ class WiFiControl::Private {
   std::unique_ptr<QCMAPControl> qcmap_control_;
 
   // Database config file handlers
-  std::unique_ptr<Config> connectivity_wifi_config_;
+  std::unique_ptr<Config> wifi_config_;
   std::unique_ptr<Config> device_config_;
-  std::unique_ptr<Config> connectivity_states_config_;
-  std::unique_ptr<Config> connectivity_ethernet_config_;
+  std::unique_ptr<Config> states_config_;
+  std::unique_ptr<Config> ethernet_config_;
 
   // Flag to maintain Ethernet connection status
   bool ethernet_connected_;
@@ -100,7 +98,12 @@ class WiFiControl::Private {
   // Flag to maintain Wi-Fi STA connection status
   bool sta_connected_;
 
-  ConnectivityCommand received_command_;
+  // Store the current ADK message for extracting the parameters while processing
+  // the message.
+  // NOTE: as a new ADK message will overwrite the contents of this variable,
+  // it shouldn't be used while handling events/messages from the lower layers
+  // (QCMAP/Wi-Fi driver)
+  adk::msg::AdkMessage adk_message_;
 
   // Network state machine handler
   std::shared_ptr<adk::connectivity::nsm::NetworkStateMachine> state_machine_;
@@ -115,10 +118,10 @@ class WiFiControl::Private {
   bool dual_radio_enabled_;
 
   // WLAN radio for MLAN AP mode
-  WlanRadio mlan_ap_radio;
+  WlanRadio mlan_ap_radio_;
 
   // WLAN radio for MLAN STA mode
-  WlanRadio mlan_sta_radio;
+  WlanRadio mlan_sta_radio_;
 
    /**
    * @fn IsLowLatencyRequested
@@ -685,6 +688,13 @@ class WiFiControl::Private {
    * @returns if reading config is successful, else returns false
    */
   bool GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time);
+
+  /**
+   * @fn IsOnboardAPEnabled
+   * @brief Get Onboard AP enable configuration from ADK database file
+   * @returns value of the config key value read
+   */
+  bool IsOnboardAPEnabled();
 
   /**
    * @fn UpdateWPASupplicantConfFile

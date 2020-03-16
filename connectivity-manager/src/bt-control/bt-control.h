@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -59,8 +59,7 @@ namespace connectivity {
 namespace bluetooth {
 class BTControl {
  public:
-  BTControl(AdkMessageService* message_service,
-            std::shared_ptr<ConnectivityQueue<ConnectivityCommand>> queue);
+  BTControl(AdkMessageService* message_service);
 
   ~BTControl();
 

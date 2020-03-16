@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -109,6 +109,13 @@ struct DeviceInterfaces {
         static const bool readable = true;
         static const bool writable = false;
       };
+      struct ConnectedA2DPUUID {
+        static std::string name() { return "ConnectedA2DPUUID"; }
+        typedef Device1 Interface;
+        typedef std::string ValueType;
+        static const bool readable = true;
+        static const bool writable = false;
+      };
     };
 
     struct Methods {
@@ -129,7 +136,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{10};
         }
       };
      struct ConnectProfile {
@@ -139,7 +146,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{10};
         }
       };
      struct Disconnect {
