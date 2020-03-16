@@ -45,6 +45,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "adk/log.h"
 #include "audio-manager.h"
 #include "effect-controller-bassboost.h"
 #include "effect-controller-dap.h"
@@ -57,12 +58,14 @@
 #include "effect-controller-dtsx-imax.h"
 
 #define CONTEXT "EffectsController"
-#ifdef HAVE_SYSTEMD
-#    include <systemdq/sd-bus.h>
-#    define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
-#    define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
+#include <systemdq/sd-bus.h>
 
-#endif
+// effects controller dbus constants
+const char kEffectsDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects";
+const char kEffectsDbusIface[] = "com.qualcomm.qti.adk.audiomanager.effects";
+
+#define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
+#define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
 
 class EffectsController : public adk::audiomanager::IController {
  private:
@@ -88,12 +91,12 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<Dap> dap_;
     std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
-    std::shared_ptr<meloD> meloD_;
+    std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
 
  public:
     EffectsController(adk::audiomanager::IAudioManager &audio_manager);
-    ~EffectsController();
+    ~EffectsController() = default;
 
     virtual void AddListeners();
     virtual void AddSender();
@@ -109,6 +112,36 @@ class EffectsController : public adk::audiomanager::IController {
         sd_bus_error *error);
 #endif
 
+    template <typename T>
+    bool SaveToDB(const char key[], T value) {
+        if (audio_manager_.Save(key, value)) {
+            ADK_LOG_INFO("Key %s saved to database ", key);
+            return true;
+        }
+        ADK_LOG_ERROR("Key %s failed to save to database ", key);
+        return false;
+    }
+
+    template <typename T>
+    bool LoadFromDB(const char key[], T &value) {
+        if (audio_manager_.Load(key, &value)) {
+            ADK_LOG_INFO("key %s is read from database ", key);
+            return true;
+        }
+        ADK_LOG_ERROR("Key %s failed to read from database ", key);
+        return false;
+    }
+
+    template <typename T1, typename T2>
+    int InRange(T1 range, T2 value) {
+        if (value < range.min || range.max < value) {
+            ADK_LOG_ERROR("%lu out of range", value);
+            ADK_LOG_ERROR("Accepted values are in range [%lu, %lu] ", range.min, range.max);
+            return -1;
+        }
+        return 0;
+    }
+
  private:
     int ListEffects();
     std::string desc_uuid_to_string(pa_qti_effect_descriptor_t desc[],
@@ -116,6 +149,7 @@ class EffectsController : public adk::audiomanager::IController {
     bool PAInit();
     void PAQuit(int r = 0);
     int PARun();
+    void EmitPropertyChange(const std::string &property_name, int &r);
     static void context_state_callback(pa_context *c, void *userdata);
     static void get_sink_info_callback(pa_context *c, const pa_sink_info *i,
         int eol, void *userdata);
