@@ -519,6 +519,9 @@ int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
                 std::string unique_name(sd_bus_message_get_sender(m));
                 const char *playback_status;
 
+                UpdatePlayerList(unique_name,
+                    player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START));
+
                 ret = sd_bus_message_enter_container(m, 'v', "s");
                 if (ret < 0) {
                     ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
@@ -602,8 +605,6 @@ int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
                 }
                 UpdateGSTPipelineDelay(unique_name, delay);
 
-                priv_->player_controller_->player_list_[unique_name] =
-                    player_name.substr(MPRIS_PLAYER_NAME_POS_START, player_name.length() - MPRIS_PLAYER_NAME_POS_START);
             }
         }
     } while (0);
