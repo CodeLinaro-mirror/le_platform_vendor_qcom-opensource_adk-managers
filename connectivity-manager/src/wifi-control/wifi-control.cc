@@ -4397,7 +4397,7 @@ void WiFiControl::Private::StaChangeLowLatencyMode(bool enable, const std::strin
 
     // Invoke Wi-Fi driver vendor specific commands to enter/exit low latency mode
     if (enable) {
-      cmd += " setUnitTestCmd 0x2f 5 0 3 20 20 0x3e48";
+      cmd += " setUnitTestCmd 0x2f 5 0 3 20 20 0x3e58";
     } else {
       cmd += " setUnitTestCmd 0x2f 5 0 0 0 0 0";
     }
