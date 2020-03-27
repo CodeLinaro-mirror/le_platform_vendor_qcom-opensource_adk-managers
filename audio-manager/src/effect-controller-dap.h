@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -266,26 +266,6 @@ const char kdp_regulatortimbrepreservationrange_min[] =
     "audio.manager.dp_regulatortimbrepreservationrange_min";
 const char kdp_regulatortimbrepreservationrange_max[] =
     "audio.manager.dp_regulatortimbrepreservationrange_max";
-const char kdp_loudnessmanagement[] =
-    "audio.manager.dp_loudnessmanagement";
-const char kdp_drcenable[] =
-    "audio.manager.dp_drcenable";
-const char kdp_drcenablerange_min[] =
-    "audio.manager.dp_drcenablerange_min";
-const char kdp_drcenablerange_max[] =
-    "audio.manager.dp_drcenablerange_max";
-const char kdp_drccut[] =
-    "audio.manager.dp_drccut";
-const char kdp_drccutrange_min[] =
-    "audio.manager.dp_drccutrange_min";
-const char kdp_drccutrange_max[] =
-    "audio.manager.dp_drccutrange_max";
-const char kdp_drcboost[] =
-    "audio.manager.dp_drcboost";
-const char kdp_drcboostrange_min[] =
-    "audio.manager.dp_drcboostrange_min";
-const char kdp_drcboostrange_max[] =
-    "audio.manager.dp_drcboostrange_max";
 
 // Dbus Properties Names
 const char kbus_Mode[] =
@@ -380,14 +360,6 @@ const char kbus_RegulatorRelaxationAmount[] =
     "audio_regulator_relaxation_amount";
 const char kbus_RegulatorTimbrePreservation[] =
     "audio_regulator_timbre_preservation";
-const char kbus_LoudnessManagement[] =
-    "nolm";
-const char kbus_DrcEnable[] =
-    "drc";
-const char kbus_DrcCut[] =
-    "drc_cut";
-const char kbus_DrcBoost[] =
-    "drc_boost";
 
 class EffectsController;
 class Dap {
@@ -441,9 +413,6 @@ class Dap {
     range_uint8 calibrationboostrange_;
     range_uint8 regulatorrelaxationamountrange_;
     range_uint8 regulatortimbrepreservationrange_;
-    range_uint8 drcenablerange_;
-    range_double drccutrange_;
-    range_double drcboostrange_;
 
  public:
     static const sd_bus_vtable dap_dbus_vtable[];
@@ -1314,83 +1283,6 @@ class Dap {
         void *userdata,
         sd_bus_error *error);
     static int property_get_regulatortimbrepreservationrange(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_loudnessmanagement(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_loudnessmanagement(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drcenable(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_drcenable(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drcenablerange(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drccut(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_drccut(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drccutrange(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drcboost(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_set_drcboost(sd_bus *bus,
-        const char *path,
-        const char *interface,
-        const char *property,
-        sd_bus_message *reply,
-        void *userdata,
-        sd_bus_error *error);
-    static int property_get_drcboostrange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
