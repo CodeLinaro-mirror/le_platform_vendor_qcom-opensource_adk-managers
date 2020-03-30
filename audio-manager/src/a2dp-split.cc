@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -691,29 +691,28 @@ A2dpSplit::~A2dpSplit() {
 
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-
+    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     // TODO: Currently MP3 source Endpoint registration fails
     /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
+    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
     //TODO: Uncomment Endpoint unregistration for registered Endpoints
     /*UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-    UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
 }
 
 void A2dpSplit::SetAsyncSystemd(bool status) {
