@@ -78,7 +78,6 @@ typedef struct DeviceParameters {
   bool connecting;
   bool connected;
   bool paired;
-  bool pair_requested;
   std::string connected_uuid;   // UUID of last successfully connected profile
   std::string connecting_uuid;  // Profile we are trying to connect to
   std::string name;
@@ -143,6 +142,9 @@ class BTControl::Private {
 
   // Keep track of the last device and its A2DP UUID
   LastConnectedDevice last_connected_device_;
+
+  // Track the device we're trying to pair with
+  std::string requested_pairing_address_;
 
   //  BT Control receiver thread
   void BTControlRXThread();
@@ -848,7 +850,7 @@ void BTControl::Private::BTControlRXThread() {
 
         //  Record the fact that we requested pairing - this is used later
         //  to decide if we should connect a profile when pairing is complete.
-        device_params->pair_requested = true;
+        requested_pairing_address_ = address;
         device_params->device_interface->Pair();
 
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
@@ -1287,7 +1289,6 @@ void BTControl::Private::BTControlRXThread() {
 
         device_params->connected = (connected == "true") ? true : false;
         device_params->connecting = false;
-        device_params->pair_requested = false;
         device_params->paired = (paired == "true") ? true : false;
         device_params->object_path = object_path;
         device_params->name = name;
@@ -1339,20 +1340,20 @@ void BTControl::Private::BTControlRXThread() {
         // If we initiated the pair request to this device then connect an A2DP profile now.
         // If this pairing is as a result of an incoming pair request/indication then
         // we do not want to initiate an A2DP connection.
-        if (device_params->pair_requested && device_params->connected) {
+        if (address == requested_pairing_address_ && device_params->connected) {
           ADK_LOG_DEBUG(
               "BTControl::No currently connected or connecting UUIDs, "
               "initiate connection of preferred profiles with new UUIDs");
           AttemptProfileConnect(address);
-          // Reset the pair requested flag
-          device_params->pair_requested = false;
+          // Reset the requested pair address
+          requested_pairing_address_ = "";
         } else {
-          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%d "\
+          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%s "\
                         "Paired? %d "\
                         "Connected? %d "\
                         "connected_UUIDs empty? %d "\
                         "connecting_UUIDs empty? %d",
-                        device_params->pair_requested, device_params->paired,
+                        requested_pairing_address_, device_params->paired,
                         device_params->connected, device_params->connected_uuid.empty(),
                         device_params->connecting_uuid.empty());
         }
