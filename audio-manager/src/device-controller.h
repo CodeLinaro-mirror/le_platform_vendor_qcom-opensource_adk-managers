@@ -97,6 +97,7 @@ static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=
 
 static constexpr const char kClockSetParamsAsyncDoneEvent[] = "type='signal',sender='org.pulseaudio.Server',path='/org/pulseaudio/ext/qahw/primary',interface='org.PulseAudio.Ext.Qahw.Module',member='SetParamsAsyncEventDone'";
 
+static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 
 enum class BtMode {
     UNKNOWN,
@@ -225,6 +226,7 @@ class DeviceController : public adk::audiomanager::IController {
     BtMode bt_mode_;
     bool isDtsDolby_;
     bool is_auto_switch_;
+    LoopbackMode loopback_mode_;
 
     //Runtime Configurations
     bool isAllplay_;

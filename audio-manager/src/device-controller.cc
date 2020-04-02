@@ -421,6 +421,17 @@ void DeviceController::SetPropertiesFromDB() {
 
     // to initialize hdmi_out_perf_ value from selected_sink_
     SetHDMISinkPort();
+
+    // Get loopback mode from DB
+    int mode;
+    if (audio_manager_.Load(kLoopbackMode, &mode)) {
+        loopback_mode_ = static_cast<LoopbackMode>(mode);
+        ADK_LOG_INFO(LOGTAG "Loaded loopback mode from DB as %d\n", loopback_mode_);
+    } else {
+        loopback_mode_ = LoopbackMode::ARM;
+        ADK_LOG_ERROR(LOGTAG "Unable to read loopback mode from DB, default - %d\n",
+                loopback_mode_);
+    }
 }
 
 void DeviceController::Deinit() {
@@ -749,7 +760,14 @@ void DeviceController::HandleSplitModeStatusEvent(
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
-    if (isAllplay_) 
+    // Currently only BT SPLIT source could be over DSP loopback as well,
+    // rest all sources are always ARM based.
+    if (loopback_mode_ == LoopbackMode::DSP) {
+        if ((bt_mode_ == BtMode::SPLIT) && (src_name == "bluetooth"))
+            return LoopbackMode::DSP;
+    }
+
+    if (isAllplay_)
         return LoopbackMode::ARM;
     if (src_name == "hdmi-in" || src_name == "spdif-in") {
         if (isDtsDolby_) {
