@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -207,16 +207,24 @@ bool ButtonConfig::MapContains(uint16_t key_code) const {
   return key_in_map;
 }
 
+std::chrono::milliseconds ButtonConfig::GetLongPressDuration() const {
+  return self_->long_press_duration_;
+}
+
+std::chrono::milliseconds ButtonConfig::GetVeryLongPressDuration() const {
+  return self_->very_long_press_duration_;
+}
+
 ButtonEvent ButtonConfig::GetButtonEvent(
     const std::chrono::milliseconds& press_duration) const {
   ButtonEvent event_type;
 
   if (press_duration >= self_->very_long_press_duration_) {
-    event_type = kButtonEventVeryLongPress;
+    event_type = kButtonEventVeryLong;
   } else if (press_duration >= self_->long_press_duration_) {
-    event_type = kButtonEventLongPress;
+    event_type = kButtonEventLong;
   } else {
-    event_type = kButtonEventShortPress;
+    event_type = kButtonEventShort;
   }
 
   return event_type;

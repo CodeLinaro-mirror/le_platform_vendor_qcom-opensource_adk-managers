@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -32,6 +32,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <fcntl.h>  // for flags
 #include <poll.h>
+#include <sys/timerfd.h>
 #include <string>
 
 namespace adk {
@@ -49,6 +50,11 @@ class FileSystemInterface {
   virtual int Pipe(int descriptors[kPipeSize], int flags) = 0;
   virtual int Poll(struct pollfd* descriptors, nfds_t num_descriptors,
                    int timeout) = 0;
+  virtual int TimerCreate(int clockid, int flags) = 0;
+  virtual int TimerStart(int descriptor, int flags,
+                         const struct itimerspec* new_value,
+                         struct itimerspec* old_value) = 0;
+  virtual int TimerCancel(int descriptor) = 0;
   virtual int Read(int descriptor, void* buffer, size_t num_bytes) = 0;
   virtual int Write(int descriptor, const void* buffer, size_t num_bytes) = 0;
   virtual int Close(int descriptor) = 0;

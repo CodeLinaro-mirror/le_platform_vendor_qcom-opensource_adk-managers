@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -74,15 +74,16 @@ using std::exit;
 
 using IpcStatusPayload = std::map<std::string, ipc::Service::AdkVariant>;
 
+enum InitState {
+  kInitStateInputDevicesOpen,
+  kInitStateOneTimerCreated,
+  kInitStateBothTimersCreated,
+  kInitStateSelfPipeOpen,
+  kInitStateFullyInitialised
+};
+
 // Path to database file containing configuration (provided by cmake)
 const char kConfigDatabaseFilePath[] = CONFIG_PATH;
-
-// Map of button events to ADK IPC status signal names
-const std::map<ButtonEvent, std::string> kIpcStatusNames = {
-    {kButtonEventShortPress, "pressed"},
-    {kButtonEventLongPress, "long_pressed"},
-    {kButtonEventVeryLongPress, "very_long_pressed"},
-};
 
 #ifdef HAVE_UEVENT_BUTTONS
 struct uevent_action_s {
@@ -97,10 +98,35 @@ class ButtonManager::Private {
  public:
   explicit Private(AdkMessageService* message_service_ptr,
                    posix::FileSystemInterface* file_system)
-      : file_system_(file_system), running_(false), processing_keys_(true) {
-    message_service_ = message_service_ptr;
+      : message_service_(message_service_ptr),
+        file_system_(file_system),
+        running_(false),
+        processing_keys_(true) {
+
+    // Load config
+    button_config_.LoadConfigFrom(kConfigDatabaseFilePath);
+
+    // Calculate Linux timespec values for the long hold timer, and pre-fill an
+    // itimerspec structure, as it will be identical for every run of the timer.
+    auto whole_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        button_config_.GetLongPressDuration());
+    auto remainder_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        button_config_.GetLongPressDuration() - whole_seconds);
+    long_hold_duration_.it_value.tv_sec = whole_seconds.count();
+    long_hold_duration_.it_value.tv_nsec = remainder_ns.count();
+    long_hold_duration_.it_interval = {0, 0}; // disable periodic interval
+
+    // Do the same for the very long hold timer
+    whole_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        button_config_.GetVeryLongPressDuration());
+    remainder_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        button_config_.GetVeryLongPressDuration() - whole_seconds);
+    very_long_hold_duration_.it_value.tv_sec = whole_seconds.count();
+    very_long_hold_duration_.it_value.tv_nsec = remainder_ns.count();
+    very_long_hold_duration_.it_interval = {0, 0}; // disable periodic interval
   }
 
+  void Cleanup(InitState from_state);
   void EventHandler();
 #ifdef HAVE_UEVENT_BUTTONS
   void EventHandlerTestStub();
@@ -112,6 +138,8 @@ class ButtonManager::Private {
   std::thread event_handler_thread_;
   bool running_;
   int self_pipe_[posix::kPipeSize];
+  int long_hold_timer_;
+  int very_long_hold_timer_;
   std::vector<int> input_devices_;
 
  private:
@@ -131,19 +159,22 @@ class ButtonManager::Private {
                       const std::chrono::milliseconds& press_time);
   void HandleKeyRelease(uint16_t key_code,
                         const std::chrono::milliseconds& release_time);
-  void SendButtonEvent(ButtonEvent button_event,
-                       const std::string& button_name);
+  bool HandleHoldTimerExpiry(int timer_fd);
+  void SendButtonHoldEvent(ButtonEvent button_event,
+                           const std::string& button_name);
+  void SendButtonPressedEvent(ButtonEvent button_event,
+                              const std::string& button_name);
 
   bool processing_keys_;
   KeyCombo keys_pressed_;
   std::map<uint16_t, std::chrono::milliseconds> key_press_times_;
+  struct itimerspec long_hold_duration_;
+  struct itimerspec very_long_hold_duration_;
 };
 
 ButtonManager::ButtonManager(adk::msg::AdkMessageService* message_service_ptr,
                              posix::FileSystemInterface* file_system)
-    : self_(new Private(message_service_ptr, file_system)) {
-  self_->button_config_.LoadConfigFrom(kConfigDatabaseFilePath);
-}
+    : self_(new Private(message_service_ptr, file_system)) {}
 
 // Destructor - Must be in same compilation unit as self_ is constructed
 ButtonManager::~ButtonManager() {}
@@ -166,6 +197,13 @@ bool ButtonManager::Run(bool test_mode) {
     ADK_LOG_ERROR("ButtonManager constructed with invalid parameters");
     return false;
   }
+
+  // Start the message service on the IPC
+  if (!self_->message_service_->Initialise()) {
+    ADK_LOG_ERROR("Failed to initialise ADK message service");
+    return false;
+  }
+
 #ifdef HAVE_UEVENT_BUTTONS
   if (self_->button_config_.GetInputButtonsCount() == 0) {
     ADK_LOG_INFO("No configured uevent buttons");
@@ -188,20 +226,26 @@ bool ButtonManager::Run(bool test_mode) {
   }
 #endif  // HAVE_UEVENT_BUTTONS
 
-  // Set up a self-pipe to allow exiting of the event handler poll() loop
-  if (self_->file_system_->Pipe(self_->self_pipe_, O_NONBLOCK) < 0) {
-    ADK_LOG_ERROR("Error opening self-pipe");
-    for (auto& input_device : self_->input_devices_) {
-      if (self_->file_system_->Close(input_device) < 0) {
-        ADK_LOG_ERROR("Error closing input device file descriptor: %d",
-                      input_device);
-      }
-    }
+  // Set up timer_fd's to provide access to timers in poll() event loop
+  self_->long_hold_timer_ =
+      self_->file_system_->TimerCreate(CLOCK_BOOTTIME_ALARM, 0);
+  if (self_->long_hold_timer_ < 0) {
+    ADK_LOG_ERROR("Error creating long hold timer file descriptor");
+    self_->Cleanup(kInitStateInputDevicesOpen);
+    return false;
+  }
+  self_->very_long_hold_timer_ =
+      self_->file_system_->TimerCreate(CLOCK_BOOTTIME_ALARM, 0);
+  if (self_->very_long_hold_timer_ < 0) {
+    ADK_LOG_ERROR("Error creating very long hold timer file descriptor");
+    self_->Cleanup(kInitStateOneTimerCreated);
     return false;
   }
 
-  // Start the message service on the IPC
-  if (!self_->message_service_->Initialise()) {
+  // Set up a self-pipe to allow exiting of the event handler poll() loop
+  if (self_->file_system_->Pipe(self_->self_pipe_, O_NONBLOCK) < 0) {
+    ADK_LOG_ERROR("Error opening self-pipe");
+    self_->Cleanup(kInitStateBothTimersCreated);
     return false;
   }
 
@@ -251,6 +295,53 @@ bool ButtonManager::Stop() {
   return true;
 }
 
+// Perform cleanup (close open file descriptors etc), depending on how far
+// through the initialisation process we got
+void ButtonManager::Private::Cleanup(InitState from_state) {
+  switch (from_state) {
+    case kInitStateFullyInitialised:
+    case kInitStateSelfPipeOpen:
+      // Close both ends of the self-pipe
+      for (int i = 0; i < posix::kPipeSize; i++) {
+        if (file_system_->Close(self_pipe_[i]) < 0) {
+          ADK_LOG_ERROR("Error closing self-pipe file descriptor: %d",
+                        self_pipe_[i]);
+        }
+      }
+      // Fall through
+
+    case kInitStateBothTimersCreated:
+      // Close the very long hold timer_fd
+      if (file_system_->Close(very_long_hold_timer_) < 0) {
+        ADK_LOG_ERROR("Error closing very long hold timer file descriptor: %d",
+                      very_long_hold_timer_);
+      }
+      // Fall through
+
+    case kInitStateOneTimerCreated:
+      // Close the long hold timer_fd
+      if (file_system_->Close(long_hold_timer_) < 0) {
+        ADK_LOG_ERROR("Error closing long hold timer file descriptor: %d",
+                      long_hold_timer_);
+      }
+      // Fall through
+
+    case kInitStateInputDevicesOpen: {
+      // Close input device file descriptors
+      for (auto& input_device : input_devices_) {
+        if (file_system_->Close(input_device) < 0) {
+          ADK_LOG_ERROR("Error closing input device file descriptor: %d",
+                        input_device);
+        }
+      }
+      // Fall through
+    }
+
+    default:
+      break;
+  }
+}
+
 // Replace EventHandler depending on the platform capabilities
 #ifdef HAVE_UEVENT_BUTTONS
 #ifdef TEST_UEVENT
@@ -291,34 +382,87 @@ enum { RCVBUF = 2 * 1024 * 1024 };
 void ButtonManager::Private::EventHandlerTestStub() {
 #define TEST_BUFFER_SIZE 1024
   char netbuf[TEST_BUFFER_SIZE];
-  struct pollfd poll_fds[1];
+
+  // Set up read file descriptors for poll()
+  enum {
+    kPollSelfPipe = 0,
+    kPollLongHoldTimer,
+    kPollVeryLongHoldTimer,
+    kPollInputButtons,
+    kPollMax
+  };
+  struct pollfd poll_fds[kPollMax];
+  poll_fds[kPollSelfPipe] = {self_pipe_[posix::kPipeReadFd], POLLIN, 0};
+  poll_fds[kPollLongHoldTimer] = {long_hold_timer_, POLLIN, 0};
+  poll_fds[kPollVeryLongHoldTimer] = {very_long_hold_timer_, POLLIN, 0};
+
   std::string file_pipe_name = TEST_FILE_PIPE;  // note file path set in cmake.
 
   // Create an FD for the netlink kernel events
   mkfifo(file_pipe_name.c_str(), 0666);
 
-  poll_fds[0].fd = file_system_->Open(file_pipe_name, O_RDONLY);
-  if (poll_fds[0].fd == 0) {
-    exit(1);
+  poll_fds[kPollInputButtons].fd = file_system_->Open(file_pipe_name, O_RDONLY);
+  if (poll_fds[kPollInputButtons].fd <= 0) {
+    ADK_LOG_ERROR("failed to open test pipe errno = %d", errno);
+    Cleanup(kInitStateFullyInitialised);
+    return;
   }
 
   /* Set up the file polling options */
-  poll_fds[0].events = POLLIN /*|POLLPRI*/;
-  poll_fds[0].revents = 0;
+  poll_fds[kPollInputButtons].events = POLLIN /*|POLLPRI*/;
+  poll_fds[kPollInputButtons].revents = 0;
 
   // Start event reading poll() loop
   while (running_) {
     // Block until poll() detects activity on a file descriptor
-    if (file_system_->Poll(poll_fds, 1, -1) <= 0) {
+    if (file_system_->Poll(poll_fds, kPollMax, -1) <= 0) {
       // Error - probably a signal interrupt so break out
       ADK_LOG_WARNING("poll failed errno = %d", errno);
       break;
     }
 
+    // check if it was triggered by the self-pipe
+    if (poll_fds[kPollSelfPipe].revents & POLLIN) {
+      // It was, read all data out of the pipe in a loop then exit cleanly
+      uint8_t byte;
+      while (file_system_->Read(self_pipe_[posix::kPipeReadFd], &byte,
+                                sizeof(byte)) == sizeof(byte)) {
+        continue;
+      }
+      break;
+    } else if (poll_fds[kPollSelfPipe].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on self-pipe: %d",
+                    poll_fds[kPollSelfPipe].revents);
+      break;
+    }
+
+    // Check if it was triggered by the long hold timer
+    if (poll_fds[kPollLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(long_hold_timer_)) break;
+    } else if (poll_fds[kPollLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on long hold timer: %d",
+                    poll_fds[kPollLongHoldTimer].revents);
+      break;
+    }
+
+    // Check if it was triggered by the very long hold timer
+    if (poll_fds[kPollVeryLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(very_long_hold_timer_)) break;
+    } else if (poll_fds[kPollVeryLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on very long hold timer: %d",
+                    poll_fds[kPollVeryLongHoldTimer].revents);
+      break;
+    }
+
     // Otherwise, poll() must have detected an event from an input device
-    if (poll_fds[0].revents & POLLIN) {
+    if (poll_fds[kPollInputButtons].revents & POLLIN) {
       int len =
-          file_system_->Read(poll_fds[0].fd, netbuf, TEST_BUFFER_SIZE - 1);
+          file_system_->Read(poll_fds[kPollInputButtons].fd, netbuf, TEST_BUFFER_SIZE - 1);
       char* end;
       if (len > 0) {
         end = netbuf + len;
@@ -330,19 +474,23 @@ void ButtonManager::Private::EventHandlerTestStub() {
 
     // we have a hangup signal, this is when the other end has closed the
     // file pipe, just close and reopen it.
-    if ((poll_fds[0].revents & POLLHUP)) {
-      file_system_->Close(poll_fds[0].fd);
-      poll_fds[0].fd = file_system_->Open(file_pipe_name, O_RDONLY);
-      if (poll_fds[0].fd == 0) {
-        exit(1);
+    if ((poll_fds[kPollInputButtons].revents & POLLHUP)) {
+      file_system_->Close(poll_fds[kPollInputButtons].fd);
+      poll_fds[kPollInputButtons].fd = file_system_->Open(file_pipe_name, O_RDONLY);
+      if (poll_fds[kPollInputButtons].fd <= 0) {
+        ADK_LOG_ERROR("failed to reopen test pipe errno = %d", errno);
+        break;
       }
     }
   }
 
   // Clean up, close input device file descriptor
-  if (file_system_->Close(poll_fds[0].fd) < 0) {
+  if (file_system_->Close(poll_fds[kPollInputButtons].fd) < 0) {
     ADK_LOG_ERROR("Error closing netlink socket");
   }
+
+  // Close all other file descriptors
+  Cleanup(kInitStateFullyInitialised);
 }
 
 // Entry point to the main input event handler loop (does not return until
@@ -372,9 +520,17 @@ void ButtonManager::Private::EventHandler() {
              sizeof(nlbufsize));
 
   // Set up read file descriptors for poll()
-  enum { kPollSelfPipe = 0, kPollInputDevicesBase };
-  struct pollfd poll_fds[2];
+  enum {
+    kPollSelfPipe = 0,
+    kPollLongHoldTimer,
+    kPollVeryLongHoldTimer,
+    kPollInputDevicesBase,
+    kPollMax
+  };
+  struct pollfd poll_fds[kPollMax];
   poll_fds[kPollSelfPipe] = {self_pipe_[posix::kPipeReadFd], POLLIN, 0};
+  poll_fds[kPollLongHoldTimer] = {long_hold_timer_, POLLIN, 0};
+  poll_fds[kPollVeryLongHoldTimer] = {very_long_hold_timer_, POLLIN, 0};
   poll_fds[kPollInputDevicesBase] = {netlink_fd, POLLIN, 0};
 
   // Start event reading poll() loop
@@ -393,7 +549,7 @@ void ButtonManager::Private::EventHandler() {
 
     // Block until poll() detects activity on a file descriptor
     system_wake_lock_toggle(false, kWakelockThread, 0);
-    if (file_system_->Poll(poll_fds, 2, -1) <= 0) {
+    if (file_system_->Poll(poll_fds, kPollMax, -1) <= 0) {
       // Error - probably a signal interrupt so break out
       ADK_LOG_WARNING("poll failed errno = %d", errno);
       break;
@@ -415,6 +571,28 @@ void ButtonManager::Private::EventHandler() {
       // Some error occurred, exit cleanly in any case
       ADK_LOG_ERROR("poll error on self-pipe: %d",
                     poll_fds[kPollSelfPipe].revents);
+      break;
+    }
+
+    // Check if it was triggered by the long hold timer
+    if (poll_fds[kPollLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(long_hold_timer_)) break;
+    } else if (poll_fds[kPollLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on long hold timer: %d",
+                    poll_fds[kPollLongHoldTimer].revents);
+      break;
+    }
+
+    // Check if it was triggered by the very long hold timer
+    if (poll_fds[kPollVeryLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(very_long_hold_timer_)) break;
+    } else if (poll_fds[kPollVeryLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on very long hold timer: %d",
+                    poll_fds[kPollVeryLongHoldTimer].revents);
       break;
     }
 
@@ -454,12 +632,8 @@ void ButtonManager::Private::EventHandler() {
     ADK_LOG_ERROR("Error closing netlink socket");
   }
 
-  // Close both ends of self-pipe
-  for (int i = 0; i < posix::kPipeSize; i++) {
-    if (file_system_->Close(self_pipe_[i]) < 0) {
-      ADK_LOG_ERROR("Error closing self-pipe descriptor: %d", self_pipe_[i]);
-    }
-  }
+  // Close all other file descriptors
+  Cleanup(kInitStateFullyInitialised);
 
   // release the wakelock
   system_wake_lock_toggle(false, kWakelockThread, 0);
@@ -606,11 +780,18 @@ void ButtonManager::Private::ProcessInput(const char* k_str, int len) {
 // Stop() is called). Provides the core functionality of the button manager.
 void ButtonManager::Private::EventHandler() {
   // Set up read file descriptors for poll()
-  enum { kPollSelfPipe = 0, kPollInputDevicesBase };
+  enum {
+    kPollSelfPipe = 0,
+    kPollLongHoldTimer,
+    kPollVeryLongHoldTimer,
+    kPollInputDevicesBase
+  };
   const unsigned int num_poll_fds =
       kPollInputDevicesBase + input_devices_.size();
   struct pollfd poll_fds[num_poll_fds];
   poll_fds[kPollSelfPipe] = {self_pipe_[posix::kPipeReadFd], POLLIN, 0};
+  poll_fds[kPollLongHoldTimer] = {long_hold_timer_, POLLIN, 0};
+  poll_fds[kPollVeryLongHoldTimer] = {very_long_hold_timer_, POLLIN, 0};
   for (int i = 0; i < input_devices_.size(); i++) {
     poll_fds[kPollInputDevicesBase + i] = {input_devices_[i], POLLIN, 0};
   }
@@ -628,7 +809,7 @@ void ButtonManager::Private::EventHandler() {
     // Activity detected, acquire the wakelock
     system_wake_lock_toggle(true, kWakelockThread, 0);
 
-    // check if it was triggered by the self-pipe
+    // Check if it was triggered by the self-pipe
     if (poll_fds[kPollSelfPipe].revents & POLLIN) {
       // It was, read all data out of the pipe in a loop then exit cleanly
       uint8_t byte;
@@ -641,6 +822,28 @@ void ButtonManager::Private::EventHandler() {
       // Some error occurred, exit cleanly in any case
       ADK_LOG_ERROR("poll error on self-pipe: %d",
                     poll_fds[kPollSelfPipe].revents);
+      break;
+    }
+
+    // Check if it was triggered by the long hold timer
+    if (poll_fds[kPollLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(long_hold_timer_)) break;
+    } else if (poll_fds[kPollLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on long hold timer: %d",
+                    poll_fds[kPollLongHoldTimer].revents);
+      break;
+    }
+
+    // Check if it was triggered by the very long hold timer
+    if (poll_fds[kPollVeryLongHoldTimer].revents & POLLIN) {
+      // It was, handle the timer expiry
+      if (!HandleHoldTimerExpiry(very_long_hold_timer_)) break;
+    } else if (poll_fds[kPollVeryLongHoldTimer].revents) {
+      // Some error occurred, exit cleanly in any case
+      ADK_LOG_ERROR("poll error on very long hold timer: %d",
+                    poll_fds[kPollVeryLongHoldTimer].revents);
       break;
     }
 
@@ -673,19 +876,8 @@ void ButtonManager::Private::EventHandler() {
     }
   }
 
-  // Clean up, close input device file descriptor
-  for (auto& input_device : input_devices_) {
-    if (file_system_->Close(input_device) < 0) {
-      ADK_LOG_ERROR("Error closing file descriptor: %d", input_device);
-    }
-  }
-
-  // Close both ends of self-pipe
-  for (int i = 0; i < posix::kPipeSize; i++) {
-    if (file_system_->Close(self_pipe_[i]) < 0) {
-      ADK_LOG_ERROR("Error closing self-pipe descriptor: %d", self_pipe_[i]);
-    }
-  }
+  // Clean up, close all file descriptors
+  Cleanup(kInitStateFullyInitialised);
 
   // release the wakelock
   system_wake_lock_toggle(false, kWakelockThread, 0);
@@ -718,10 +910,10 @@ void ButtonManager::Private::ProcessInput(const struct input_event& event) {
 // Check if there is a mapping for the key and if so, record the press and time
 void ButtonManager::Private::HandleKeyPress(
     uint16_t key_code, const std::chrono::milliseconds& press_time) {
-  ADK_LOG_DEBUG("key pressed code: %04x, pressed at %lld", key_code, press_time.count());
+  ADK_LOG_DEBUG("key pressed: %04x, at: %lld", key_code, press_time.count());
 
   if (!button_config_.MapContains(key_code)) {
-    ADK_LOG_DEBUG("keycode not in combo");
+    ADK_LOG_DEBUG("keycode not in map");
     // Key not in any combo - ignore
     return;
   }
@@ -731,9 +923,29 @@ void ButtonManager::Private::HandleKeyPress(
   key_press_times_[key_code] = press_time;
 
   if (!button_config_.MapContains(keys_pressed_)) {
-    ADK_LOG_DEBUG("not a valid key");
+    ADK_LOG_DEBUG("not a valid key combo");
     // Not a valid key combination, stop processing until all keys released
     processing_keys_ = false;
+
+    // Cancel hold timers
+    if (file_system_->TimerCancel(long_hold_timer_) < 0) {
+      ADK_LOG_ERROR("Error clearing long hold timer");
+    }
+    if (file_system_->TimerCancel(very_long_hold_timer_) < 0) {
+      ADK_LOG_ERROR("Error clearing very long hold timer");
+    }
+  }
+
+  if (processing_keys_) {
+    // Start hold timers (or reset them if already running)
+    if (file_system_->TimerStart(long_hold_timer_, 0,
+                                 &long_hold_duration_, nullptr) < 0) {
+      ADK_LOG_ERROR("Error setting long hold timer");
+    }
+    if (file_system_->TimerStart(very_long_hold_timer_, 0,
+                                 &very_long_hold_duration_, nullptr) < 0) {
+      ADK_LOG_ERROR("Error setting very long hold timer");
+    }
   }
 }
 
@@ -741,10 +953,10 @@ void ButtonManager::Private::HandleKeyPress(
 // Calculate press duration, look up event and send it on the ADK IPC bus.
 void ButtonManager::Private::HandleKeyRelease(
     uint16_t key_code, const std::chrono::milliseconds& release_time) {
-  ADK_LOG_DEBUG("Handle key release 1 at %lld", release_time.count());
+  ADK_LOG_DEBUG("key released: %04x, at: %lld", key_code, release_time.count());
   if (keys_pressed_.count(key_code) == 0) {
-    ADK_LOG_DEBUG("Handle key release, no keys pressed");
     // No previous press for this key, ignore
+    ADK_LOG_DEBUG("no record of previous press, ignore");
     return;
   }
 
@@ -762,13 +974,21 @@ void ButtonManager::Private::HandleKeyRelease(
     auto press_duration = release_time - press_time;
     auto button_event = button_config_.GetButtonEvent(press_duration);
     auto button_name = button_config_.GetButtonName(keys_pressed_);
-    ADK_LOG_DEBUG("Emit ADK event duration %lld (released at  %lld) for %s",
-                  press_duration.count(), release_time.count(), button_name.c_str());
+    ADK_LOG_DEBUG("Button name: %s, press duration: %lld ms",
+                  button_name.c_str(), press_duration.count());
     // Send event out on ADK IPC bus
-    SendButtonEvent(button_event, button_name);
+    SendButtonPressedEvent(button_event, button_name);
 
     // Don't process any more keys until all are released
     processing_keys_ = false;
+
+    // Cancel hold timers
+    if (file_system_->TimerCancel(long_hold_timer_) < 0) {
+      ADK_LOG_ERROR("Error clearing long hold timer");
+    }
+    if (file_system_->TimerCancel(very_long_hold_timer_) < 0) {
+      ADK_LOG_ERROR("Error clearing very long hold timer");
+    }
   }
 
   keys_pressed_.erase(key_code);
@@ -780,29 +1000,95 @@ void ButtonManager::Private::HandleKeyRelease(
   }
 }
 
-// Send a status signal for given button event using the parent IPC service
-void ButtonManager::Private::SendButtonEvent(ButtonEvent button_event,
-                                             const std::string& button_name) {
+// Handle a button hold timer expiry. Read from the file descriptor, determine
+// the currently held set of keys, and semd a button event if appropriate.
+// Returns False if there is an error reading from the timer_fd, True otherwise.
+bool ButtonManager::Private::HandleHoldTimerExpiry(int timer_fd) {
+  // Read from the timer file descriptor to clear out data
+  uint64_t num_expiries;
+  if (file_system_->Read(timer_fd, &num_expiries, sizeof(num_expiries)) !=
+      sizeof(num_expiries)) {
+    ADK_LOG_ERROR("Error reading timer file descriptor: %d", timer_fd);
+    return false;
+  }
+
+  if (!processing_keys_) {
+    // Timer was cancelled between expiry and processing, ignore
+    ADK_LOG_DEBUG("ignoring cancelled hold timer expiry");
+    return true;
+  }
+
+  // Convert currently held set of keys into a logical button name
+  auto button_name = button_config_.GetButtonName(keys_pressed_);
+
+  // Determine which timer fired and send the appropriate button event
+  if (timer_fd == long_hold_timer_) {
+    SendButtonHoldEvent(kButtonEventLong, button_name);
+  } else if (timer_fd == very_long_hold_timer_) {
+    SendButtonHoldEvent(kButtonEventVeryLong, button_name);
+  }
+
+  return true;
+}
+
+// Send an ADK "hold" message for the given button, signifying that it has been
+// held down for a length of time exceeding that defined by the specified button
+// event, and is currently still being held down (it has not yet been released).
+void ButtonManager::Private::SendButtonHoldEvent(
+    ButtonEvent button_event, const std::string& button_name) {
   AdkMessage send_message;
 
   switch (button_event) {
-    case kButtonEventShortPress: {
+    case kButtonEventLong: {
+      auto long_hold = send_message.mutable_button_long_hold();
+      long_hold->set_button(button_name);
+      break;
+    }
+    case kButtonEventVeryLong: {
+      auto very_long_hold = send_message.mutable_button_very_long_hold();
+      very_long_hold->set_button(button_name);
+      break;
+    }
+    default:
+      ADK_LOG_ERROR("Invalid button hold event: %d", button_event);
+      return;
+  }
+
+  message_service_->Send(send_message);
+  auto dbus_args =
+      adk::msg::oneof_id_to_dbus_args.at(send_message.adk_msg_case());
+
+  ADK_LOG_DEBUG("Emit status signal: %s.%s, payload: button=\"%s\"",
+                dbus_args.group.c_str(), dbus_args.name.c_str(),
+                button_name.c_str());
+}
+
+// Send an ADK "pressed" message for a given button, signifying that it has been
+// released, after being pressed for a length of time exceeding that defined by
+// the specified button event.
+void ButtonManager::Private::SendButtonPressedEvent(
+    ButtonEvent button_event, const std::string& button_name) {
+  AdkMessage send_message;
+
+  switch (button_event) {
+    case kButtonEventShort: {
       auto pressed = send_message.mutable_button_pressed();
       pressed->set_button(button_name);
       break;
     }
-    case kButtonEventLongPress: {
+    case kButtonEventLong: {
       auto long_pressed = send_message.mutable_button_long_pressed();
       long_pressed->set_button(button_name);
       break;
     }
-    case kButtonEventVeryLongPress: {
+    case kButtonEventVeryLong: {
       auto very_long_pressed = send_message.mutable_button_very_long_pressed();
       very_long_pressed->set_button(button_name);
       break;
     }
     default:
-      break;
+      ADK_LOG_ERROR("Invalid button pressed event: %d", button_event);
+      return;
   }
 
   message_service_->Send(send_message);
