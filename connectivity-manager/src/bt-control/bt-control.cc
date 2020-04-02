@@ -1261,16 +1261,20 @@ void BTControl::Private::BTControlRXThread() {
           delete device_params;
           // Delete the entry in the device_data vector of map pointers
           for (auto vector_map_entry = device_data.begin() ;
-               vector_map_entry != device_data.end() ;
-               vector_map_entry++) {
+               vector_map_entry != device_data.end() ; ) {
             // since it is vector of map pointers we need to dereference the
             // iterator
+            bool erased = false;
             auto map_ptr = *vector_map_entry;
             if (map_ptr != nullptr) {
               // If the address exists in the map. erase the map from the vector
               if (map_ptr->find(address) != map_ptr->end()) {
-                 device_data.erase(vector_map_entry);
+                 vector_map_entry = device_data.erase(vector_map_entry);
+                 erased = true;
               }
+            }
+            if (!erased) {
+              ++vector_map_entry;
             }
           }
         }
