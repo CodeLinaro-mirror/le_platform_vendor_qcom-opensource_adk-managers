@@ -439,9 +439,12 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   inline void StartDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StartDiscovery -->");
 
-    adapter_->invoke_method_asynchronously<
-        Interfaces::Adapter1::Methods::StartDiscovery, void>();
-    return;
+    try {
+      adapter_->invoke_method_asynchronously<
+          Interfaces::Adapter1::Methods::StartDiscovery, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::StartDiscovery: %s", e.what());
+    }
   }
 
   /** @fn GetDiscoverable
@@ -493,9 +496,12 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
   inline void StopDiscovery() {
     ADK_LOG_DEBUG("BluezAdapterClient::StopDiscovery -->");
 
-    adapter_->invoke_method_asynchronously<
-        Interfaces::Adapter1::Methods::StopDiscovery, void>();
-    return;
+    try {
+      adapter_->invoke_method_asynchronously<
+          Interfaces::Adapter1::Methods::StopDiscovery, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::StopDiscovery: %s", e.what());
+    }
   }
 
   /** @fn RemoveDevice
@@ -505,9 +511,13 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void RemoveDevice(core::dbus::types::ObjectPath object) {
     ADK_LOG_DEBUG("BluezAdapterClient::RemoveDevice -->");
-    adapter_->invoke_method_asynchronously<
-        Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
-    return;
+
+    try {
+      adapter_->invoke_method_asynchronously<
+          Interfaces::Adapter1::Methods::RemoveDevice, void>(object);
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::RemoveDevice: %s", e.what());
+    }
   }
 
   /** @fn SetAFHMap
@@ -517,9 +527,13 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   inline void SetAFHMap(std::string afhMap) {
     ADK_LOG_DEBUG("BluezAdapterClient::SetAFHMap -->");
-    adapter_->invoke_method_asynchronously<
-        Interfaces::Adapter1::Methods::SetAFHMap, void>(afhMap);
-    return;
+
+    try {
+      adapter_->invoke_method_asynchronously<
+          Interfaces::Adapter1::Methods::SetAFHMap, void>(afhMap);
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::SetAFHMap: %s", e.what());
+    }
   }
 
  private:
