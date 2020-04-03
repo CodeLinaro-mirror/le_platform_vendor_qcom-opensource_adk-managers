@@ -2384,27 +2384,27 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
     switch (active_mode_) {
         case LoopbackMode::ARM: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, selected_source_.c_str());
-            if("hdmi-in" == selected_source_) {
-                //if clock is external do playback on root-sink
-                if(active_clock_type_.compare(kClockExternal) == 0) {
-                    if(playback_on_root_sink(true)) {
-                        ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on root sink", __func__);
-                        DeviceController *dc = static_cast<DeviceController *>(userdata);
-                        dc->UpdateSource("none");
-                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
-                        return;
-                    }
-                } else {
-                    //if clock is internal do playback on default sink
-                    if(playback_on_root_sink(false)) {
-                        ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
-                        DeviceController *dc = static_cast<DeviceController *>(userdata);
-                        dc->UpdateSource("none");
-                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
-                        return;
-                    }
+
+            //if clock is external do playback on root-sink
+            if(active_clock_type_.compare(kClockExternal) == 0) {
+                if(playback_on_root_sink(true)) {
+                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on root sink", __func__);
+                    DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    dc->UpdateSource("none");
+                    dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+                    return;
+                }
+            } else {
+                //if clock is internal do playback on default sink
+                if(playback_on_root_sink(false)) {
+                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
+                    DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    dc->UpdateSource("none");
+                    dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+                    return;
                 }
             }
+
             arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
         } break;
         case LoopbackMode::DSP: {
