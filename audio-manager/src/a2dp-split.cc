@@ -989,31 +989,14 @@ int A2dpSplit::CreatePABtSplitDevice(bool isSource, const char *encoding, uint32
         dev_path += "bta2dp_out";
     }
 
-    // Create an Address bus to communitate with PA dbus interface directly
-    do {
-        r = sd_bus_new(&pa_add_bus);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        r = sd_bus_set_address(pa_add_bus,
-            "unix:path=/var/run/pulse/dbus-socket");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
-            break;
-        }
-        r = sd_bus_set_anonymous(pa_add_bus, 1);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        if (sd_bus_start(pa_add_bus) < 0) {
-            ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-            break;
-        }
+    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+         ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+         return -1;
+    }
 
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
             dev_path.c_str(),
@@ -1034,7 +1017,7 @@ int A2dpSplit::CreatePABtSplitDevice(bool isSource, const char *encoding, uint32
                 __func__, r, strerror(-r));
             break;
         }
-
+        std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);
 
         if (r < 0) {
@@ -1048,7 +1031,7 @@ int A2dpSplit::CreatePABtSplitDevice(bool isSource, const char *encoding, uint32
     if (NULL != m)
         sd_bus_message_unref(m);
     sd_bus_error_free(&error);
-    sd_bus_flush_close_unref(pa_add_bus);
+
     return r;
 }
 
@@ -1068,33 +1051,15 @@ int A2dpSplit::RemovePABtSplitDevice(bool isSource) {
         dev_path += "bta2dp_out";
     }
 
-    // Create an Address bus to communitate with PA dbus interface directly
+    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+         ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+         return -1;
+    }
 
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
-        r = sd_bus_new(&pa_add_bus);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        r = sd_bus_set_address(pa_add_bus,
-            "unix:path=/var/run/pulse/dbus-socket");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        r = sd_bus_set_anonymous(pa_add_bus, 1);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        if (sd_bus_start(pa_add_bus) < 0) {
-            ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-            break;
-        }
-
+        std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call_method(pa_add_bus, NULL,
             dev_path.c_str(),
             "org.PulseAudio.Ext.Qahw.Module", "StopStream", &error, &m,
@@ -1109,7 +1074,7 @@ int A2dpSplit::RemovePABtSplitDevice(bool isSource) {
     sd_bus_error_free(&error);
     if (NULL != m)
         sd_bus_message_unref(m);
-    sd_bus_flush_close_unref(pa_add_bus);
+
     return r;
 }
 

@@ -53,9 +53,11 @@ using namespace std::placeholders;
 #define DBUS_SIG_PA_SOURCE_DEVICE_ADDED "PASourceDeviceAdded"
 #define DBUS_SIG_PA_SOURCE_DEVICE_UPDATED "PASourceDeviceUpdated"
 #define DBUS_SIG_PA_SOURCE_DEVICE_REMOVED "PASourceDeviceRemoved"
+#define DBUS_SIG_SET_SOURCE_EVENT "SetSourceEvent"
 #define DBUS_METHOD_PA_SOURCES_LIST "GetPASourcesList"
 #define DBUS_METHOD_PA_SOURCE_DEVICE_INFO "GetPASourceDeviceInfo"
 #define DBUS_METHOD_SET_SINK_DELAY "SetSinkDelay"
+#define DBUS_METHOD_SET_SOURCE "SetSource"
 #define DBUS_PROP_PA_DELAY "PADelay"
 
 static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
@@ -470,22 +472,34 @@ int IOEventsHandler::method_set_sink_delay(sd_bus_message *m, void *userdata, sd
     return sd_bus_reply_method_return(m, NULL);
 }
 
+int IOEventsHandler::method_set_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    int r;
+    const char *src_name = NULL;
+    const char *clock_type = NULL;
+    uint64_t clock_frequency;
+    r = sd_bus_message_read(m, "sst", &src_name, &clock_type, &clock_frequency);
+    if (r < 0){
+        ADK_LOG_ERROR(LOGTAG "%s Failed to parse response message:%s\n", __func__, strerror(-r));
+        return r;
+    }
+    io_evt->device_controller_.UpdateSource(src_name, clock_type, clock_frequency);
+    return sd_bus_reply_method_return(m, NULL);
+}
+
 int IOEventsHandler::property_get_available_sources(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
-
     int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
     if (r < 0)
         return r;
     std::list<std::string> &sources = io_evt->device_controller_.GetSupportedSources();
-
     for (auto it = sources.begin(); it != sources.end(); it++) {
         r = sd_bus_message_append_basic(reply, 's', ((*it).c_str()));
         if (r < 0)
             return r;
     }
-
     r = sd_bus_message_close_container(reply);
     return r;
 }
@@ -535,21 +549,6 @@ int IOEventsHandler::property_get_selected_source(
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
     return sd_bus_message_append(reply, "s", io_evt->device_controller_.GetSelectedSource().c_str());
-}
-
-int IOEventsHandler::property_set_source(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
-    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
-    const char *value;
-
-    int r = sd_bus_message_read(reply, "s", &value);
-    if (r < 0) {
-        ADK_LOG_ERROR("SD_BUS message reading failed\n");
-        return r;
-    }
-    io_evt->device_controller_.UpdateSource(value);
-    return 1;
 }
 
 int IOEventsHandler::property_set_sinks(
@@ -623,6 +622,13 @@ int IOEventsHandler::property_get_pa_delay(
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
     return sd_bus_message_append(reply, "t", io_evt->device_controller_.GetSinkGraphDelay());
+}
+
+int IOEventsHandler::property_get_active_clock(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    return sd_bus_message_append(reply, "s", io_evt->device_controller_.GetActiveClockType().c_str());
 }
 
 int IOEventsHandler::method_pa_src_list(sd_bus_message *m, void *userdata,
@@ -868,15 +874,18 @@ void IOEventsHandler::Init() {
         SD_BUS_METHOD(DBUS_METHOD_PA_SOURCES_LIST, NULL, "a{su}", IOEventsHandler::method_pa_src_list, 0),
         SD_BUS_METHOD(DBUS_METHOD_PA_SOURCE_DEVICE_INFO, "s", "sa{sv}", IOEventsHandler::method_pa_src_device_info, 0),
         SD_BUS_METHOD(DBUS_METHOD_SET_SINK_DELAY, "sut", NULL, IOEventsHandler::method_set_sink_delay, 0),
-        SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_METHOD(DBUS_METHOD_SET_SOURCE, "sst", NULL, IOEventsHandler::method_set_source, 0),
+        SD_BUS_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SINK, "as", IOEventsHandler::property_get_selected_sinks, IOEventsHandler::property_set_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SINK, "as", IOEventsHandler::property_get_available_sinks, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_PA_DELAY, "t", IOEventsHandler::property_get_pa_delay, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_PROPERTY(DBUS_PROP_CLOCK, "s", IOEventsHandler::property_get_active_clock, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_ADDED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_UPDATED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_REMOVED, "u", 0),
+        SD_BUS_SIGNAL(DBUS_SIG_SET_SOURCE_EVENT, "s", 0),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
@@ -916,7 +925,6 @@ void IOEventsHandler::Init() {
             }
         }
     }
-
     LoadZoneConfig();
     if (RegisterZonesObject()) {
         for (int i = 1; i <= zone_controller->zoneCount; i++) {
@@ -1151,7 +1159,7 @@ void IOEventsHandler::LoadZoneConfig() {
                         cConfig->channelList.push_back(label2);
                     } else {
                         ADK_LOG_DEBUG(LOGTAG "Unable to load channel list for zone%d profile%d userConfig%d", i, j, k);
-                        cConfig->count = 0;
+                         cConfig->count = 0;
                         break;
                     }
                 }
@@ -1284,7 +1292,6 @@ void IOEventsHandler::PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa
             sd_bus_message_unref(msg);
     }
 }
-
 void IOEventsHandler::PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (dbus_conn_) {
@@ -1326,6 +1333,17 @@ void IOEventsHandler::PASourceDeviceRemoved(uint32_t id) {
     }
 }
 
+void IOEventsHandler::SetSourceEvent(std::string source_event) {
+    ADK_LOG_INFO(LOGTAG "%s: %s", __func__, source_event.c_str());
+    if (dbus_conn_) {
+        int r = sd_bus_emit_signal(dbus_conn_, DBUS_OBJ_PATH,
+            DBUS_IF_NAME, DBUS_SIG_SET_SOURCE_EVENT, "s", source_event.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal: %s", __func__, strerror(-r));
+        }
+    }
+}
+
 void IOEventsHandler::PADelayUpdated() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     int r;
@@ -1342,6 +1360,31 @@ void IOEventsHandler::PADelayUpdated() {
             ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on system bus: %s", strerror(-r));
     }
     ADK_LOG_INFO(LOGTAG "%s EXIT", __func__);
+}
+void IOEventsHandler::StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if ((device_controller_.IsSourceSupported(player_name)) || (player_name.compare("am_a2dp_sink") == 0)
+        || (player_name.compare("") == 0)) {
+        ADK_LOG_INFO("Player is for Live Source\n");
+        return;
+    }
+    if(dbus_conn_){
+        int r = sd_bus_call_method_async(
+            dbus_conn_, NULL, unique_name.c_str(), "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player", "Stop", NULL, NULL, NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on session bus: %s", strerror(-r));
+    }
+}
+
+void IOEventsHandler::EmitPropertyChangedSignalOnSessionBus(std::string property) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    int r;
+    if (dbus_conn_) {
+        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, property.c_str(), NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for %s on session bus: %s", property.c_str(), strerror(-r));
+    }
 }
 
 IOEventsHandler::~IOEventsHandler() = default;

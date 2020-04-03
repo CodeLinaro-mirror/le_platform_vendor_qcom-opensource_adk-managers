@@ -37,7 +37,6 @@
 #ifndef AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_
 #define AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_
 
-#include <list>
 #include <climits>
 #ifdef HAVE_SYSTEMD
 #    include <systemd/sd-bus.h>
@@ -180,7 +179,11 @@ class IOEventsHandler {
     void PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceRemoved(uint32_t id);
+    void SetSourceEvent(std::string source_event);
+
     void PADelayUpdated();
+    void StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name);
+    void EmitPropertyChangedSignalOnSessionBus(std::string property);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -200,19 +203,20 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_selected_source(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_set_source(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_selected_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_pa_delay(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_get_active_clock(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int method_pa_src_list(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_pa_src_device_info(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_set_sink_delay(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_set_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
