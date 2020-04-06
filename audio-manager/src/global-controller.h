@@ -161,6 +161,8 @@ class GlobalController : public adk::audiomanager::IController {
     bool db_mic_mute_;
     int db_mic_mute_gpio_;
 
+    bool is_server_info_available_ = false;
+
     std::list<std::string> global_cmd_list_;
 
     void AudioMuteSet(bool mute);

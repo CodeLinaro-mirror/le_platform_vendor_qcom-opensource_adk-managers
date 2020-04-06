@@ -43,6 +43,7 @@ using namespace std::placeholders;
 
 #define ACTIVE_ROLE_NAME_START_POS 26
 #define TRIGGER_ROLE_NAME_START_POS 13
+#define RECOVERY_ITERATION 5
 
 GlobalController::GlobalController(
     adk::audiomanager::IAudioManager &audio_manager)
@@ -770,30 +771,35 @@ void GlobalController::server_info_callback(pa_context *c,
     const pa_server_info *i, void *userdata) {
     GlobalController *gc = (GlobalController *)userdata;
 
-    ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
-    ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
+    if(i) {
+        ADK_LOG_INFO("default sink name = %s\n", i->default_sink_name);
+        ADK_LOG_INFO("default source name = %s\n", i->default_source_name);
 
-    // Use default sink for volume if we are auto selecting
-    if (gc->volume_sink_.auto_select_) {
-        gc->volume_sink_.sink_name_ = i->default_sink_name;
+        // Use default sink for volume if we are auto selecting
+        if (gc->volume_sink_.auto_select_) {
+            gc->volume_sink_.sink_name_ = i->default_sink_name;
+        }
+        gc->default_sink_ = i->default_sink_name;
+        gc->default_source_ = i->default_source_name;
+        gc->is_server_info_available_ = true;
+        // Load values of volume and mute from database for selected sink.
+        gc->volume_sink_.volume_ = gc->db_volume_;
+        gc->volume_sink_.mute_ = gc->db_mute_;
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
+
+        pa_operation_unref(pa_context_get_sink_info_by_name(
+                c, i->default_sink_name, set_def_sink_info_callback, userdata));
+
+        //  gc->sink_name_ = default_sink
+
+        // Subscribe to sink events from the server to get volume change notifications
+        // from the server.
+        pa_context_set_subscribe_callback(c, subscribe_callback, userdata);
+        pa_operation_unref(
+                pa_context_subscribe(c, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
+    } else {
+        pa_threaded_mainloop_signal(gc->mainloop_, false);
     }
-    gc->default_sink_ = i->default_sink_name;
-    gc->default_source_ = i->default_source_name;
-    // Load values of volume and mute from database for selected sink.
-    gc->volume_sink_.volume_ = gc->db_volume_;
-    gc->volume_sink_.mute_ = gc->db_mute_;
-    pa_threaded_mainloop_signal(gc->mainloop_, false);
-
-    pa_operation_unref(pa_context_get_sink_info_by_name(
-        c, i->default_sink_name, set_def_sink_info_callback, userdata));
-
-    //  gc->sink_name_ = default_sink
-
-    // Subscribe to sink events from the server to get volume change notifications
-    // from the server.
-    pa_context_set_subscribe_callback(c, subscribe_callback, userdata);
-    pa_operation_unref(
-        pa_context_subscribe(c, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
 }
 
 /** This callback should not be reused for any other functionality over the
@@ -821,7 +827,12 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
 
 void GlobalController::SetUpPADefaults() {
     // Wait till server info gets updated.
-    WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+    for (auto i = 0; i < RECOVERY_ITERATION; i++) {
+        ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
+        WaitForPAOperationComplete(pa_context_get_server_info(context_, GlobalController::server_info_callback, this));
+        if (is_server_info_available_)
+            break;
+    }
 
     // Get list of Modules which were previously loaded.
     WaitForPAOperationComplete(pa_context_get_module_info_list(context_, GlobalController::pa_module_info_cb, this));
