@@ -577,9 +577,11 @@ inline bool DeviceController::IsClockSwitchRequired(std::string src_name, std::s
     }
     return true;
 }
-void DeviceController::UpdateSource(std::string src_name, std::string clock_type, uint64_t clock_frequency) {
+
+void DeviceController::UpdateSource(std::string src_name, std::string clock_type, uint64_t clock_frequency, bool src_from_mcu) {
     ADK_LOG_INFO(LOGTAG "%s %s %s %" PRIu64, __func__, src_name.c_str(), clock_type.c_str(), clock_frequency);
     LoopbackMode mode = LoopbackMode::DSP;
+    is_setsource_from_mcu_ = src_from_mcu;
 
     if(!IsSourceSupported(src_name)){
         if(is_ext_mclock_available_)
@@ -618,7 +620,8 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
                 if(is_ext_mclock_available_ && (src_name == "hdmi-in")) {
                     //even if clock switch is not required, signal MCU that set source was sucessful
                     //This is to maintain parity with other SetSources coming from MCU
-                    io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
+                    if(is_setsource_from_mcu_)
+                        io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
                 }
             }
         } break;
@@ -2336,7 +2339,8 @@ int DeviceController::update_clock_params_cb(sd_bus_message *m, void *userdata,
     if (e) {
         ADK_LOG_ERROR(LOGTAG "clock switch failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
         dc->selected_source_ = "none";
-        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+        if(dc->is_setsource_from_mcu_)
+            dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
         return -1;
     }
     dc->active_clock_type_ = dc->transient_clock_type_;
@@ -2408,8 +2412,9 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
                 if(playback_on_root_sink(true)) {
                     ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on root sink", __func__);
                     DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    if(dc->is_setsource_from_mcu_)
+                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
                     dc->UpdateSource("none");
-                    dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
                     return;
                 }
             } else {
@@ -2417,8 +2422,9 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
                 if(playback_on_root_sink(false)) {
                     ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
                     DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    if(dc->is_setsource_from_mcu_)
+                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
                     dc->UpdateSource("none");
-                    dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
                     return;
                 }
             }
@@ -2432,7 +2438,8 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
     }
     io_event_handler_.SourceUpdated();
     io_event_handler_.EmitPropertyChangedSignalOnSessionBus(DBUS_PROP_CLOCK);
-    io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
+    if(is_setsource_from_mcu_)
+        io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
 }
 std::string DeviceController::GetActiveClockType() {
     return active_clock_type_;
@@ -2458,8 +2465,9 @@ int DeviceController::on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_b
         dc->OnClockSwitchDone(userdata);
     } else {
         ADK_LOG_ERROR(LOGTAG "%s Clock switch failed", __func__);
+        if(dc->is_setsource_from_mcu_)
+            dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
         dc->UpdateSource("none");
-        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
     }
     return r;
 }

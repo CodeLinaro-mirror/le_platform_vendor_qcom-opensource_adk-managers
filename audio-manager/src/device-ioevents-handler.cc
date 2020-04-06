@@ -483,7 +483,7 @@ int IOEventsHandler::method_set_source(sd_bus_message *m, void *userdata, sd_bus
         ADK_LOG_ERROR(LOGTAG "%s Failed to parse response message:%s\n", __func__, strerror(-r));
         return r;
     }
-    io_evt->device_controller_.UpdateSource(src_name, clock_type, clock_frequency);
+    io_evt->device_controller_.UpdateSource(src_name, clock_type, clock_frequency,true);
     return sd_bus_reply_method_return(m, NULL);
 }
 

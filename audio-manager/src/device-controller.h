@@ -136,7 +136,7 @@ class DeviceController : public adk::audiomanager::IController {
     void SetPropertiesFromDB();
     bool IsSourceAlreadySet(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
     bool IsClockSwitchRequired(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
-    void UpdateSource(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
+    void UpdateSource(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0, bool src_from_mcu = false);
     void UpdateSinks(std::list<std::string> &snk_names);
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
@@ -187,6 +187,7 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::set<std::string> sink_wake_locks_;
 
+    bool is_setsource_from_mcu_;
     bool updatesrc_on_startup_ = false;
     // Clock params
     bool is_ext_mclock_available_;
