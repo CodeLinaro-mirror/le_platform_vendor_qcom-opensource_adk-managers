@@ -178,9 +178,12 @@ class BluezDeviceClient {
   inline void Pair() {
     ADK_LOG_DEBUG("BluezDeviceClient::Pair -->");
 
-    object_->invoke_method_asynchronously<
-    DeviceInterfaces::Device1::Methods::Pair, void>();
-    return;
+    try {
+      object_->invoke_method_asynchronously<
+      DeviceInterfaces::Device1::Methods::Pair, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::Pair: %s", e.what());
+    }
   }
 
   /** @fn Connect
@@ -235,9 +238,12 @@ class BluezDeviceClient {
   inline void Disconnect() {
     ADK_LOG_DEBUG("BluezDeviceClient::Disconnect -->");
 
-    object_->invoke_method_asynchronously<
-    DeviceInterfaces::Device1::Methods::Disconnect, void>();
-    return;
+    try {
+      object_->invoke_method_asynchronously<
+      DeviceInterfaces::Device1::Methods::Disconnect, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::Disconnect: %s", e.what());
+    }
   }
 
   /** @fn CancelPairing
@@ -247,9 +253,12 @@ class BluezDeviceClient {
   inline void CancelPairing() {
     ADK_LOG_DEBUG("BluezDeviceClient::CancelPairing -->");
 
-    object_->invoke_method_asynchronously<
-    DeviceInterfaces::Device1::Methods::CancelPairing, void>();
-    return;
+    try {
+      object_->invoke_method_asynchronously<
+      DeviceInterfaces::Device1::Methods::CancelPairing, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::CancelPairing: %s", e.what());
+    }
   }
 
   /** @fn GetRemoteName
