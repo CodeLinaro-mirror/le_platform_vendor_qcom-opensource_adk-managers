@@ -66,6 +66,8 @@ const char* kBTLastConnectedPeerDevice = "connectivity.states.bt_last_connected_
 const char* kBTA2DPSplitMode = "connectivity.bt.split_mode";
 /** @brief If the remote peer supports both source and sink, should we connect to Sink or Source*/
 const char* kBTPreferA2DPSink = "connectivity.bt.prefer_a2dp_sink";
+/** @brief Re-enable BT if the org.bluez service gets restarted*/
+const char* kBTAutoReEnable = "connectivity.bt.auto_re_enable";
 
 }  // namespace bt
 }  // namespace keys

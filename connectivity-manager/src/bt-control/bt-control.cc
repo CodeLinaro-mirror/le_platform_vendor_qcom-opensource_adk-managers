@@ -41,6 +41,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/config/config.h>
 #include <core/dbus/resolver.h>
+#include <core/dbus/service_watcher.h>
 #include "config-keys.h"
 
 #include <adk/wakelock.h>
@@ -98,6 +99,9 @@ const char* kBTInvalidDeviceAddr = "00:00:00:00:00:00";
 const char* kA2dpSrcUUID  = "0000110a-0000-1000-8000-00805f9b34fb";
 const char* kA2dpSinkUUID = "0000110b-0000-1000-8000-00805f9b34fb";
 
+// org.bluez service (btdaemon)
+const char *kBlueZService = "org.bluez";
+
 // Private data structure for BT Control
 class BTControl::Private {
  public:
@@ -151,6 +155,9 @@ class BTControl::Private {
 
   //  BT enable status in config file
   bool BTEnabledInConfig();
+
+  //  BT auto re-enable status in config file
+  bool AutoReEnableBT();
 
   //  Update BT enable state in config file
   bool ConfigUpdateBTEnableState(const bool state);
@@ -236,6 +243,9 @@ class BTControl::Private {
   //  Set the BT as discoverable
   void SetBTDiscoverable();
 
+  //  Enable BT
+  void EnableBT();
+
   //  Initialise BT when enabled
   bool InitialiseBTWhenEnabled();
 
@@ -257,6 +267,9 @@ class BTControl::Private {
   // Check if we already have an A2DP profile connected
   bool CheckForExistingA2dpConnection(std::string &uuid);
 
+  // Delete device_data entries
+  void DeleteDeviceData();
+
   // Helper function to look up connected UUID
   std::string GetConnectedUUIDFromAddress(std::string &address);
 };
@@ -277,28 +290,8 @@ BTControl::~BTControl() {
     Stop();
   }
 
-  //  Delete the device_data entries which were created dynamically
-  //  when device interfaces were added
-  DeviceData::iterator it = data_->device_data.begin();
-  DeviceParameters *device_params;
-  DeviceDataMap *map_it;
-
-  for (it = data_->device_data.begin();
-       it != data_->device_data.end();
-       ++it) {
-    DeviceDataMap *map_it = *it;
-
-    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
-         ++tor) {
-      device_params = tor->second;
-      if (device_params) {
-        delete device_params;
-      }
-    }
-  }
-
-  //  Now delete the device_data entry itself
-  data_->device_data.clear();
+  // Delete the device params entries in the device_data_
+  data_->DeleteDeviceData();
 
   ADK_LOG_DEBUG("BTControl::BTControl~ device_data deleted");
 }
@@ -358,7 +351,37 @@ bool BTControl::Init() {
   // Start BT Control listener thread
   data_->rx_thread_ = std::thread([this]() { data_->BTControlRXThread(); });
 
-  // Enable BT after a reset
+  // During normal boot up of the device, connectivity-manager application is started only
+  // after org.bluez service (btdaemon) is started.
+  // But, if btdaemon (providing org.bluez service) restarts (recovery after a crash) during run time,
+  // then bt-control needs to handle (for example enable BT again) the service restart
+
+  // Start monitoring the "org.bluez" service owner change (unregistration/registration) in the dbus
+  dbus::DBus dbus_daemon(data_->bus_ptr);
+  dbus::ServiceWatcher::Ptr service_watcher(
+                dbus_daemon.make_service_watcher(adk::connectivity::bluetooth::kBlueZService,
+                                            dbus::DBus::WatchMode::owner_change));
+
+  service_watcher->service_registered().connect(
+    [this] ()
+    {
+      ConnectivityCommand connectivity_command;
+      ADK_LOG_ERROR("BTControl::org.bluez service registered (restarted)");
+      connectivity_command.command = CONNECTIVITY_BLUEZ_SERVICE_REGISTERED_IND;
+      data_->connectivity_queue->add(connectivity_command);
+    });
+
+  service_watcher->service_unregistered().connect(
+    [this] ()
+    {
+      ConnectivityCommand connectivity_command;
+      ADK_LOG_ERROR("BTControl::org.bluez service unregistered");
+      connectivity_command.command = CONNECTIVITY_BLUEZ_SERVICE_UNREGISTERED_IND;
+      data_->connectivity_queue->add(connectivity_command);
+    });
+
+  // Enable/disable BT after a reset based on the config database
+  AdkMessage send_message;
   if (data_->BTEnabledInConfig()) {
     // BT was enabled before, so enable it again after a reset
     connectivity_command.command = CONNECTIVITY_BT_ENABLE_CMD;
@@ -404,6 +427,23 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
       return;
     }
   }
+
+  // There's a chance that BlueZ Device interfaces gets added (triggering the A2DP connection)
+  // whilst the BT Adapter interface is getting Powered ON
+  // So, confirm the BT Adapter Powered status before invoking Device Connect Method()
+  bool powered;
+  if (!adapter_interface->GetPowered(&powered)) {
+    ADK_LOG_ERROR("BTControl::Getpowered call failed");
+    SendBTErrorResponse("bt_bluez_GetPowered_call_failed", "connect");
+    return;
+  }
+  if (!powered) {
+    SendBTErrorResponse("bt_bluez_not_enabled", "connect");
+    return;
+  }
+
+
+
   DeviceParameters *device_params = GetDeviceData(address);
   //  Connect the BT device, currently we only connect A2DP profile
   //  If remote UUIDs contain both source & sink then select just one
@@ -452,12 +492,6 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
     return;
   }
 
-  if (device_params->connecting) {
-    ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():Already attempting to connect to device %s", address.c_str());
-    SendBTErrorResponse("bt_connection_in_progress", address);
-    return;
-  }
-
   bool sink_found = false, src_found = false;
   //  Check if endpoints are registered
   if (!endpoints_registered) {
@@ -476,7 +510,22 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
       ADK_LOG_ERROR("No previous A2DP connection");
       return;
     }
-    device_params->connecting_uuid = last_connected_device_.connected_a2dp_uuid;
+    // Check if the last connected UUID is present in the device interface UUID list 
+    bool last_connected_a2dp_uuid_found = false;
+    for (auto& uuid : device_params->uuids) {
+      if (uuid.compare(last_connected_device_.connected_a2dp_uuid) == 0) {
+        ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Found the last connected A2DP UUID in the device UUID list");
+        last_connected_a2dp_uuid_found = true;
+        break;
+      }
+    }
+    if (last_connected_a2dp_uuid_found) {
+      device_params->connecting_uuid = last_connected_device_.connected_a2dp_uuid;
+    } else {
+      ADK_LOG_ERROR("BTControl::ConnectPreferredA2dp():Last connected A2DP UUID not yet ready");
+      SendBTErrorResponse("bt_bluez_last_connected_a2dp_uuid_not_", "", "connect" );
+      return;
+    }
   } else {
     // Check if the remote device has both source and sink profiles
     for (std::vector<std::string>::iterator it = device_params->uuids.begin();
@@ -519,14 +568,16 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
       device_params->connecting_uuid = src_found ? kA2dpSrcUUID : kA2dpSinkUUID;
     }
   }
-  ADK_LOG_DEBUG("Device ConnectProfile(%s)", device_params->connecting_uuid.c_str());
+  ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Device ConnectProfile(%s)", device_params->connecting_uuid.c_str());
   // Note that we have initiated a connection
   UpdateBTConnectingState(address, true);
   device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
                                                   [this, address](const core::dbus::Result<void>& ConnectResult) {
     if (ConnectResult.is_error()) {
       ADK_LOG_ERROR("BtControl::AttemptProfileConnect()::ConnectProfile failed");
-      SendBTErrorResponse("connection_timeout", address);
+      std::string err = "Connect failed: " + ConnectResult.error().message();
+
+      SendBTErrorResponse(err, address);
       UpdateBTConnectingState(address, false);
     }
   });
@@ -601,32 +652,11 @@ void BTControl::Private::BTControlRXThread() {
           break;
         }
 
-        ADK_LOG_DEBUG("BTControl::enable BT");
-
         //  First update th BT state as disabled to avoid processing
         //  of any further commands whilst the BT-daemon is getting powered ON
         ConfigUpdateBTEnableState(false);
 
-        // Set A2DP split-mode before enabling BT
-        bool split_mode = false;
-
-        if (connectivity_bt_config->Read(
-             &split_mode, adk::Connectivity::keys::bt::kBTA2DPSplitMode)) {
-          ADK_LOG_DEBUG("BTControl::Set A2DP splitmode: %d", split_mode);
-
-          if (!adapter_interface->SetSplitMode(split_mode)) {
-            ADK_LOG_ERROR("BTControl::SetSplitMode call failed - btdaemon may not be up/supporting it");
-            SendBTErrorResponse("btdaemon_SetSplitMode_call_failed", "");
-          }
-        } else {
-          ADK_LOG_ERROR("BTControl::split mode configuration read failed");
-        }
-
-        //  Power-ON BT
-        if (!adapter_interface->SetPowered(true)) {
-          ADK_LOG_ERROR("BTControl::SetPowered call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_SetPowered_call_failed", "");
-        }
+        EnableBT();
 
         //  The response is sent when the BT-daemon changes the "Powered" state.
         break;
@@ -668,7 +698,6 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
-      //  Enable BT
       case CONNECTIVITY_BT_GET_STATE_CMD: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT get state command");
 
@@ -1548,6 +1577,46 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      //  BlueZ service unregistered indication
+      case CONNECTIVITY_BLUEZ_SERVICE_UNREGISTERED_IND: {
+        ADK_LOG_ERROR("BTControl::BTControlRXThread():BlueZ service unregistered ind");
+
+        // It's not expected that the BlueZ service will get unregistered during run time,
+        // so send this info in the ADK-IPC bus
+        SendBTErrorResponse("bt_bluez_service_unregistered", "");
+
+        // Clear the btdaemon (org.bluez) related internal data in CM
+
+        // Delete the device data entries (passed by btdaemon via BLUEZ_INTERFACE_ADDED_IND message)
+        DeleteDeviceData();
+
+        // There shouldn't be any media endpoints registered when "org.bluez" is unregistered
+        endpoints_registered = false;
+
+        break;
+      }
+
+      //  BlueZ service registered indication
+      case CONNECTIVITY_BLUEZ_SERVICE_REGISTERED_IND: {
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BlueZ service registered ind");
+
+        // It's not expected that the BlueZ service will get registered (restarted) during run time,
+        // so send this info in the ADK-IPC bus
+        SendBTErrorResponse("bt_bluez_service_registered", "");
+
+        // Re-enable BT if BT is not disabled by the user (BT enable config key in the database)
+        // and if auto re-enable is allowed in configuration
+        if (BTEnabledInConfig() && AutoReEnableBT()) {
+          // BT is still enabled in config database, so re-enable BT
+          ADK_LOG_DEBUG("BTControl::Re-enable BT");
+
+          EnableBT();
+        } else {
+          ADK_LOG_DEBUG("BTControl::not re-enabling BT as it's disabled in config file");
+        }
+        break;
+      }
+
       case CONNECTIVITY_BT_SET_NAME_CMD: {
         ADK_LOG_DEBUG("BTControl::SetName");
 
@@ -1629,6 +1698,20 @@ bool BTControl::Private::BTEnabledInConfig() {
   }
 }
 
+//  Get the BT auto re-enable configuration
+bool BTControl::Private::AutoReEnableBT() {
+  bool state;
+  if (connectivity_bt_config->Read(&state, adk::Connectivity::keys::bt::kBTAutoReEnable)) {
+    ADK_LOG_DEBUG("BTControl::AutoReEnableBT():BT auto re-enable get state: %d",
+                  state);
+    return state;
+  } else {
+    ADK_LOG_ERROR("BTControl::AutoReEnableBT():BT auto re-enable key read failed");
+
+    // Set auto re-enable of BT if the config key doesn't exist or failed to read
+    return true;
+  }
+}
 
 bool BTControl::Private::SendBTPairedDeviceList(void) {
   AdkMessage send_message;
@@ -2165,6 +2248,9 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(
 
 void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
     const std::string &address, DeviceParameters *device_params) {
+
+  ADK_LOG_DEBUG("BTControl::CreateDeviceInterfaceAndRegisterCb() for address: %s", address.c_str());
+
   //  Create the device client if not present
   if (device_params->device_interface == nullptr) {
     device_params->device_interface =
@@ -2658,6 +2744,53 @@ void BTControl::Private::SendBTScanStoppedStatus() {
   }
 }
 
+//  Enable BT in the platform
+void BTControl::Private::EnableBT() {
+  ADK_LOG_DEBUG("BTControl::EnableBT()");
+
+  bool powered;
+  if (!adapter_interface->GetPowered(&powered)) {
+    ADK_LOG_ERROR("BTControl::Getpowered call failed");
+    SendBTErrorResponse("bt_bluez_GetPowered_call_failed", "");
+    return;
+  }
+
+  if (powered) {
+    ADK_LOG_DEBUG("BTControl::BT already enabled in BT-daemon");
+
+    if (!InitialiseBTWhenEnabled()) {
+	  ADK_LOG_ERROR("BTControl::InitialiseBTWhenEnabled() failed");
+	  SendBTEnableStatus(false);
+    }
+    return;
+  }
+
+  ADK_LOG_DEBUG("BTControl::enabling BT");
+
+  // Set A2DP split-mode before enabling BT
+  bool split_mode = false;
+
+  if (connectivity_bt_config->Read(&split_mode, adk::Connectivity::keys::bt::kBTA2DPSplitMode)) {
+    ADK_LOG_DEBUG("BTControl::Set A2DP splitmode: %d", split_mode);
+
+    if (!adapter_interface->SetSplitMode(split_mode)) {
+      ADK_LOG_ERROR("BTControl::SetSplitMode call failed");
+      SendBTErrorResponse("bt_bluez_SetSplitMode_call_failed", "");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl::split mode configuration read failed");
+  }
+
+  //  Power-ON BT
+  if (!adapter_interface->SetPowered(true)) {
+    ADK_LOG_ERROR("BTControl::SetPowered call failed");
+    SendBTErrorResponse("bt_bluez_SetPowered_call_failed", "");
+  }
+
+  // Rest of the BT initialisation and auto-connection will be done when
+  // BT is actually enabled (Adapter Property Powered = True) by btdaemon
+}
+
 //  Initialise BT when enabled
 bool BTControl::Private::InitialiseBTWhenEnabled() {
   ADK_LOG_DEBUG("BTControl::InitialiseBTWhenEnabled()");
@@ -2685,10 +2818,43 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
 
   SendBTEnableStatus(true);
 
+
+ // Initiate re-connection with the last connected device if it's not already done  2391
+ if (auto_connect) {
+   AttemptProfileConnect(last_connected_device_.connected_addr);
+ }
+
   //  Start scan(discovery) automatically to update the peer devices
   adapter_interface->StartDiscovery();
 
   return true;
+}
+
+void BTControl::Private::DeleteDeviceData() {
+  ADK_LOG_DEBUG("BTControl::DeleteDeviceData()");
+
+  //  Delete the device_data entries which were created dynamically
+  //  when device interfaces were added
+  DeviceData::iterator it = device_data.begin();
+  DeviceParameters *device_params;
+  DeviceDataMap *map_it;
+
+  for (it = device_data.begin();
+       it != device_data.end();
+       ++it) {
+    DeviceDataMap *map_it = *it;
+
+    for (DeviceDataMap::iterator tor = map_it->begin(); tor != map_it->end();
+         ++tor) {
+      device_params = tor->second;
+      if (device_params) {
+        delete device_params;
+      }
+    }
+  }
+
+  //  Now delete the device_data entry itself
+  device_data.clear();
 }
 
 }  //  namespace bluetooth
