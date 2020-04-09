@@ -60,7 +60,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     const char* kErrorBtBluezGetRemoteNameCallFailed = "bt_bluez_GetRemoteName_call_failed";
     const char* kErrorBtBluezSetAliasCallFailed = "bt_bluez_SetAlias_call_failed";
     const char* kErrorBtBluezInvalidParameter = "bt_bluez_invalid_parameter";
-    const char* kErrorBtBluezDeviceAlreadyConnecting = "device_already_connecting";
+    const char* kErrorBtBluezDeviceAlreadyConnecting = "bt_device_already_connecting";
+    const char* kErrorBtBluezRegistered = "bt_bluez_service_registered";
+    const char* kErrorBtBluezUnregistered = "bt_bluez_service_unregistered";
+    const char* kErrorBtConnectionInProgress = "bt_connection_in_progress";
+    const char* kErrorBtBluezLastA2DPConnectedUUIDNotReady = "bt_bluez_last_connected_a2dp_uuid_not_available";
+    const char* kErrorBtBluzConnectionTimeout = "bt_bluez_connection_timeout";
    } BtErrorMessasge;
 
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BT_ERROR_H_
