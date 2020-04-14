@@ -210,10 +210,9 @@ class BluezDeviceClient {
    */
   inline void ConnectProfile(std::string uuid, std::function<void(const core::dbus::Result<void>&)> Callback) {
     ADK_LOG_DEBUG("BluezDeviceClient::ConnectProfile %s -->", uuid.c_str());
-
     try {
       object_->invoke_method_asynchronously_with_callback<
-      DeviceInterfaces::Device1::Methods::Connect, void>(Callback);
+      DeviceInterfaces::Device1::Methods::ConnectProfile, void, std::string>(Callback, uuid);
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezDeviceClient::ConnectProfile: %s", e.what());
     }
