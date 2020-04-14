@@ -525,7 +525,7 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
   device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
                                                   [this, address](const core::dbus::Result<void>& ConnectResult) {
     if (ConnectResult.is_error()) {
-      ADK_LOG_ERROR("BtControl::ConnectPreferredA2dp()::ConnectProfile failed");
+      ADK_LOG_ERROR("BtControl::AttemptProfileConnect()::ConnectProfile failed");
       SendBTErrorResponse("connection_timeout", address);
       UpdateBTConnectingState(address, false);
     }
