@@ -46,8 +46,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <unistd.h>
 
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
 #include "adk/log.h"
 
 /** @file bluezdeviceclient.h */
@@ -181,6 +179,21 @@ class BluezDeviceClient {
     try {
       object_->invoke_method_asynchronously<
       DeviceInterfaces::Device1::Methods::Pair, void>();
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::Pair: %s", e.what());
+    }
+  }
+
+  /** @fn Pair
+   *  @brief Invoke BlueZ Pair method with callback
+   *  @returns None
+   */
+  inline void Pair(std::function<void(const core::dbus::Result<void>&)> Callback) {
+    ADK_LOG_DEBUG("BluezDeviceClient::Pair(callback) -->");
+
+    try {
+       object_->invoke_method_asynchronously_with_callback<
+      DeviceInterfaces::Device1::Methods::Pair, void>(Callback);
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezDeviceClient::Pair: %s", e.what());
     }

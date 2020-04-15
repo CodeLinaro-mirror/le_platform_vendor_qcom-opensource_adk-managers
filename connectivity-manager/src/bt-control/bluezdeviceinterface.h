@@ -126,7 +126,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{0};
+          return std::chrono::seconds{60};  // Pairing can take a very long time
         }
       };
      struct Connect {
