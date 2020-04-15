@@ -940,7 +940,15 @@ void BTControl::Private::BTControlRXThread() {
             //  Record the fact that we requested pairing - this is used later
             //  to decide if we should connect a profile when pairing is complete.
             requested_pairing_address_ = address;
-            device_params->device_interface->Pair();
+            ADK_LOG_DEBUG("Device Pair");
+            device_params->device_interface->Pair(
+                      [this, address](const core::dbus::Result<void>& PairResult) {
+              if (PairResult.is_error()) {
+                std::string err = "Pair failed: " + PairResult.error().message();
+                SendBTErrorResponse(err, address);
+                requested_pairing_address_ = "";
+              }
+            });
 
             ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
 
