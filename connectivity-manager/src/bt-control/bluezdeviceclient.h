@@ -55,11 +55,32 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   *
   * @brief BluezDeviceClient is a class for interfacing with the Bluez Device interface.
   *
+  * Adding any calls to get or set properties should pass in a std:error and
+  * return errors which came from org.bluez, filtering out all others.
+  * Method calls which can return errors should be called using the one of
+  * the _with_callback() methods and handle the response with the Result
+  * parameter in the callback handler.
+  *
   **/
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
 class BluezDeviceClient {
+  private:
+    static constexpr const char * org_bluez_error_prefix = "org.bluez.Error";
+    // Only propagate errors from BT Daemon upwards; This is because dbus-cpp passes
+    // up errors via the exception handler rather than via a normal return code in
+    // the set/get property call.
+    // Full dbus exception logging is done using the ADK LOG macro; this ensures that
+    // from the Applicaiton point of view, method calls and Property access gets
+    // return codes in the same manner.
+    inline void filter_org_bluez_errors(const std::runtime_error &e, std::string *err) {
+               std::string temp = e.what();
+               if (temp.find(org_bluez_error_prefix) != std::string::npos) {
+                 *err = e.what();
+               }
+             }
+
  public:
   typedef std::shared_ptr<adk::connectivity::bluetooth::BluezDeviceClient> Ptr;
     BluezDeviceClient(const core::dbus::Object::Ptr object_ptr,
@@ -161,21 +182,6 @@ class BluezDeviceClient {
   }
 
   /** @fn Pair
-   *  @brief Invoke BlueZ Pair method
-   *  @returns None
-   */
-  inline void Pair() {
-    ADK_LOG_DEBUG("BluezDeviceClient::Pair -->");
-
-    try {
-      object_->invoke_method_asynchronously<
-      DeviceInterfaces::Device1::Methods::Pair, void>();
-    } catch (const std::runtime_error& e) {
-      ADK_LOG_ERROR("BluezDeviceClient::Pair: %s", e.what());
-    }
-  }
-
-  /** @fn Pair
    *  @brief Invoke BlueZ Pair method with callback
    *  @returns None
    */
@@ -199,8 +205,9 @@ class BluezDeviceClient {
 
     try {
       object_->invoke_method_asynchronously<
-      DeviceInterfaces::Device1::Methods::Connect, void>();
+        DeviceInterfaces::Device1::Methods::Connect, void>();
     } catch (const std::runtime_error& e) {
+      // Only filter property responses, method calls can be handled in the async callback
       ADK_LOG_ERROR("BluezDeviceClient::Connect: %s", e.what());
     }
   }
@@ -269,7 +276,7 @@ class BluezDeviceClient {
    *  @param name Pointer to return the name of remote device
    *  @returns true if name property value is retrieved successfully, else returns false.
    */
-  inline bool GetRemoteName(std::string *name) {
+  inline bool GetRemoteName(std::string *name, std::string *err = nullptr) {
     ADK_LOG_DEBUG("BluezAdapterClient::GetRemoteName -->");
 
     assert(name != nullptr);
@@ -278,6 +285,9 @@ class BluezDeviceClient {
       *name = properties.name->get();
       return true;
     } catch (const std::runtime_error& e) {
+      if (err != nullptr) {
+        filter_org_bluez_errors(e, err);
+      }
       ADK_LOG_ERROR("BluezAdapterClient::name: %s", e.what());
       return false;
     }
@@ -289,7 +299,7 @@ class BluezDeviceClient {
    *  @returns true if Paired property is retrieved successfully,
    *           else returns false.
    */
-  inline bool GetPaired(bool* paired) {
+  inline bool GetPaired(bool* paired, std::string *err = nullptr) {
       ADK_LOG_DEBUG("BluezDeviceClient::GetPaired -->");
 
       assert(paired != nullptr);
@@ -298,8 +308,11 @@ class BluezDeviceClient {
           *paired = properties.paired->get();
           return true;
       } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("BluezDeviceClient::GetPaired: %s", e.what());
-          return false;
+        if (err != nullptr) {
+            filter_org_bluez_errors(e, err);
+        }
+        ADK_LOG_ERROR("BluezDeviceClient::GetPaired: %s", e.what());
+        return false;
       }
   }
 
@@ -309,7 +322,7 @@ class BluezDeviceClient {
    *  @returns true if Connected property is retrieved successfully,
    *           else returns false.
    */
-  inline bool GetConnected(bool* connected) {
+  inline bool GetConnected(bool* connected, std::string *err = nullptr) {
       ADK_LOG_DEBUG("BluezDeviceClient::GetConnected -->");
 
       assert(connected != nullptr);
@@ -318,8 +331,11 @@ class BluezDeviceClient {
           *connected = properties.connected->get();
           return true;
       } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("BluezDeviceClient::GetConnected: %s", e.what());
-          return false;
+        if (err != nullptr) {
+            filter_org_bluez_errors(e, err);
+        }
+        ADK_LOG_ERROR("BluezDeviceClient::GetConnected: %s", e.what());
+        return false;
       }
   }
 
@@ -345,7 +361,7 @@ class BluezDeviceClient {
    *  @returns true if Class property is retrieved successfully,
    *           else returns false.
    */
-  inline bool GetClass(std::uint32_t* cod) {
+  inline bool GetClass(std::uint32_t* cod, std::string *err = nullptr) {
       ADK_LOG_DEBUG("BluezDeviceClient::GetClass -->");
 
       assert(cod != nullptr);
@@ -354,8 +370,11 @@ class BluezDeviceClient {
           *cod = properties.Class->get();
           return true;
       } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("BluezDeviceClient::GetClass: %s", e.what());
-          return false;
+        if (err != nullptr) {
+            filter_org_bluez_errors(e, err);
+        }
+        ADK_LOG_ERROR("BluezDeviceClient::GetClass: %s", e.what());
+        return false;
       }
   }
 
@@ -365,7 +384,7 @@ class BluezDeviceClient {
      *  @returns true if UUIDs property is retrieved successfully,
      *           else returns false.
      */
-    inline bool GetUUIDs(std::vector<std::string>* uuids) {
+    inline bool GetUUIDs(std::vector<std::string>* uuids, std::string *err = nullptr) {
         ADK_LOG_DEBUG("BluezDeviceClient::GetUUIDs -->");
 
         assert(uuids != nullptr);
@@ -374,8 +393,11 @@ class BluezDeviceClient {
             *uuids = properties.UUIDs->get();
             return true;
         } catch (const std::runtime_error& e) {
-            ADK_LOG_ERROR("BluezDeviceClient::GetUUIDs: %s", e.what());
-            return false;
+          if (err != nullptr) {
+            filter_org_bluez_errors(e, err);
+          }
+          ADK_LOG_ERROR("BluezDeviceClient::GetUUIDs: %s", e.what());
+          return false;
         }
     }
 
