@@ -636,9 +636,10 @@ void BTControl::Private::BTControlRXThread() {
         //  TBD: get the current list of GetManagedObjects from BT-daemon once BT is enabled
 
         bool powered;
-        if (!adapter_interface->GetPowered(&powered)) {
-          ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_GetPowered_call_failed", "");
+        std::string err;
+        if (!adapter_interface->GetPowered(&powered, &err)) {
+          ADK_LOG_ERROR("BTControl::Getpowered call failed, %s", err.c_str());
+          SendBTErrorResponse("btdaemon_GetPowered_call_failed:" + err, "");
           break;
         }
 
@@ -666,9 +667,10 @@ void BTControl::Private::BTControlRXThread() {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT disable command");
 
         bool powered;
-        if (!adapter_interface->GetPowered(&powered)) {
-          ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_GetPowered_call_failed", "");
+        std::string err;
+        if (!adapter_interface->GetPowered(&powered, &err)) {
+          ADK_LOG_ERROR("BTControl::Getpowered call failed %s", err.c_str());
+          SendBTErrorResponse("btdaemon_GetPowered_call_failed:" + err, "");
           break;
         }
 
@@ -689,9 +691,9 @@ void BTControl::Private::BTControlRXThread() {
         ConfigUpdateBTEnableState(false);
 
         //  Power-OFF BT
-        if (!adapter_interface->SetPowered(false)) {
-          ADK_LOG_ERROR("BTControl::SetPowered call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_SetPowered_call_failed", "");
+        if (!adapter_interface->SetPowered(false, &err)) {
+          ADK_LOG_ERROR("BTControl::Setpowered call failed %s", err.c_str());
+          SendBTErrorResponse("btdaemon_SetPowered_call_failed:" + err, "");
         }
 
         //  The response is sent when the BT-daemon changes the "Powered" state.
@@ -705,9 +707,10 @@ void BTControl::Private::BTControlRXThread() {
         auto connected_msg = send_message.mutable_connectivity_bt_state();
 
         bool powered;
-        if (!adapter_interface->GetPowered(&powered)) {
-          ADK_LOG_ERROR("BTControl::Getpowered call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_GetPowered_call_failed", "");
+        std::string err;
+        if (!adapter_interface->GetPowered(&powered, &err)) {
+          ADK_LOG_ERROR("BTControl::Getpowered call failed, %s", err.c_str());
+          SendBTErrorResponse("btdaemon_GetPowered_call_failed:" + err, "");
           break;
         }
 
@@ -720,9 +723,9 @@ void BTControl::Private::BTControlRXThread() {
         }
 
         bool discoverable;
-        if (!adapter_interface->GetDiscoverable(&discoverable)) {
-          ADK_LOG_ERROR("BTControl::GetDiscoverable call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_GetDiscoverable_call_failed", "");
+        if (!adapter_interface->GetDiscoverable(&discoverable, &err)) {
+          ADK_LOG_ERROR("BTControl::GetDiscoverable call failed, %s", err.c_str());
+          SendBTErrorResponse("btdaemon_GetDiscoverable_call_failed:" + err, "");
           break;
         }
         connected_msg->set_discoverable(discoverable);
@@ -731,9 +734,9 @@ void BTControl::Private::BTControlRXThread() {
         connected_msg->set_connectable(powered);
 
         bool discovering;
-        if (!adapter_interface->GetDiscovering(&discovering)) {
-          ADK_LOG_ERROR("BTControl::GetDiscovering call failed - btdaemon may not be up");
-          SendBTErrorResponse("btdaemon_GetDiscovering_call_failed", "");
+        if (!adapter_interface->GetDiscovering(&discovering, &err)) {
+          ADK_LOG_ERROR("BTControl::GetDiscovering call failed, %s", err.c_str());
+          SendBTErrorResponse("btdaemon_GetDiscovering_call_failed:" + err, "");
           break;
         }
         connected_msg->set_discovering(discovering);
@@ -1018,7 +1021,6 @@ void BTControl::Private::BTControlRXThread() {
 
         // Disconnect the BT device
         device_params->device_interface->Disconnect();
-
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():Disconnect invoked");
 
         break;
@@ -1348,7 +1350,7 @@ void BTControl::Private::BTControlRXThread() {
             SendBTScanStatus(address, name);
             // send bt scan status ext
             SendBTScanStatusExt(address, name, cod);
-          }
+         }
         } else {
           ADK_LOG_ERROR("BTControl::GetDiscovering call failed - btdaemon may not be up");
           SendBTErrorResponse("btdaemon_GetDiscovering_call_failed", "");
@@ -1560,10 +1562,10 @@ void BTControl::Private::BTControlRXThread() {
       case CONNECTIVITY_BT_GET_NAME_CMD: {
         ADK_LOG_DEBUG("BTControl::GetName");
 
-        std::string name;
-        if(!adapter_interface->GetAlias(name)) {
-          ADK_LOG_ERROR("BTControl::Getalias call failed");
-          SendBTErrorResponse("btdaemon_GetAlias_call_failed", "");
+        std::string name, err;
+        if(!adapter_interface->GetAlias(name, &err)) {
+          ADK_LOG_ERROR("BTControl::Getalias call failed, %s", err);
+          SendBTErrorResponse("btdaemon_GetAlias_call_failed:" + err, "");
           break;
         }
 
@@ -1857,11 +1859,12 @@ bool BTControl::Private::BTUpdateLastConnectedPeerDeviceAndUUID(const std::strin
 bool BTControl::Private::UpdateBTName(const std::string &name,
                                       std::string &error_message) {
   std::string current_name;
+  std::string err;
   // Retrieve current name in case of failure to write to DB
   // to avoid adapter and DB having different values
-  if(!adapter_interface->GetAlias(current_name)) {
+  if(!adapter_interface->GetAlias(current_name, &err)) {
     ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to read name from adapter");
-    error_message = "failed_to_set_adapter_name";
+    error_message = "failed_to_set_adapter_name:" + err;
     return false;
   }
 
@@ -1869,21 +1872,22 @@ bool BTControl::Private::UpdateBTName(const std::string &name,
     return true;
   }
 
-  if(!adapter_interface->SetAlias(name)) {
+  if(!adapter_interface->SetAlias(name, &err)) {
     ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to write name to adapter");
-    error_message = "failed_to_set_adapter_name";
+    error_message = "failed_to_set_adapter_name:" + err;
     return false;
   }
 
   if (!connectivity_bt_config->Write(
     name, adk::Connectivity::keys::bt::kBTDeviceName)) {
     ADK_LOG_ERROR("BTControl::UpdateBTName()::Failed to write name to DB");
+    error_message = "failed_to_set_adapter_name";
 
-    if(!adapter_interface->SetAlias(current_name)) {
+    if(!adapter_interface->SetAlias(current_name, &err)) {
       ADK_LOG_ERROR("BTControl::UpdateBTName()::DB and adapter name out of sync");
+      error_message += ":" + err;
     }
 
-    error_message = "failed_to_set_adapter_name";
     return false;
   }
 
@@ -2795,14 +2799,14 @@ void BTControl::Private::EnableBT() {
 bool BTControl::Private::InitialiseBTWhenEnabled() {
   ADK_LOG_DEBUG("BTControl::InitialiseBTWhenEnabled()");
 
-  std::string name;
+  std::string name, err;
 
   //  Set the BT device name
   if (connectivity_bt_config->Read(
           &name, adk::Connectivity::keys::bt::kBTDeviceName)) {
-    if (!adapter_interface->SetAlias(name)) {
-      ADK_LOG_ERROR("BTControl::SetAlias call failed - btdaemon may not be up");
-      SendBTErrorResponse("btdaemon_SetAlias_call_failed", "");
+    if (!adapter_interface->SetAlias(name, &err)) {
+      ADK_LOG_ERROR("BTControl::SetAlias call failed, %s", err.c_str());
+      SendBTErrorResponse("btdaemon_SetAlias_call_failed:" + err, "");
       return false;
     }
   }
