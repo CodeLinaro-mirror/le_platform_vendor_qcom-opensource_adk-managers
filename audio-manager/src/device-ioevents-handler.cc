@@ -31,6 +31,8 @@
 #include "device-controller.h"
 #include "sd-bus-utility.h"
 
+#include <errno.h>
+
 #include <condition_variable>
 #include <regex>
 #include <tuple>
@@ -719,7 +721,7 @@ int IOEventsHandler::method_pa_src_device_info(sd_bus_message *m, void *userdata
 
     if (PA_INVALID_INDEX == pa_si->id_) {
         ADK_LOG_ERROR(LOGTAG "%s Device not found", __func__);
-        return -1;
+        return -ENODEV;
     }
 
     r = sd_bus_message_new_method_return(m, &reply);
