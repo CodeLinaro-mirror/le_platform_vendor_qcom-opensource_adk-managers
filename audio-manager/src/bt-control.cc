@@ -41,6 +41,14 @@
 #define LOGTAG "BT_CONTROL "
 #define ACCEPTABLE_DIFFERENCE 1
 
+#define A2DP_CODEC_SBC 0x00     // SBC
+#define A2DP_CODEC_MP3 0x01     // MP3
+#define A2DP_CODEC_AAC 0x02     // AAC
+#define A2DP_CODEC_VENDOR 0xFF  // Vendor specific codec
+
+#define APTX_VENDOR_ID 0x000000D7      // QTI Vendor ID
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
+
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
 const char *const BLUEZ_DEVICE1_INTF = "org.bluez.Device1";
@@ -169,30 +177,29 @@ static int append_mpris_array_property(sd_bus_message *msg,
 }
 
 template <typename T>
-static int parse_array_property(sd_bus_message *m, T *value) {
+static int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
+    const char *arr_type, char ele_type) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
     int r = 0;
     do {
-        size_t sz = 0;
-
-        r = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT, "as");
+        r = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT, arr_type);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to enter variant container %s",
+            ADK_LOG_ERROR(LOGTAG "Failed to enter variant container %s\n",
                 strerror(-r));
             return r;
         }
 
-        r = sd_bus_message_read_array(m, 's',
-            reinterpret_cast<const void **>(value), &sz);
+        r = sd_bus_message_read_array(m, ele_type,
+            reinterpret_cast<const void **>(value), size);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to read array %s", strerror(-r));
+            ADK_LOG_ERROR(LOGTAG "Failed to read array %s\n", strerror(-r));
             return r;
         }
 
-        ADK_LOG_ERROR(LOGTAG "array value: %s: ", value);
-
         r = sd_bus_message_exit_container(m);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to exit variant container %s",
+            ADK_LOG_ERROR(LOGTAG "Failed to exit variant container %s\n",
                 strerror(-r));
             return r;
         }
@@ -1626,8 +1633,15 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                 if (strcmp(prop, "Codec") == 0) {
                     uint8_t codec = 0;
                     r = sd_bus_message_read(m, "v", "y", &codec);
-
-                    ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 codec: %d", codec);
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "Codec err: %s",
+                                strerror(-r));
+                    } else {
+                        ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 Codec: %d", codec);
+                        transport.codec = codec;
+                    }
                 } else if (strcmp(prop, "UUID") == 0) {
                     const char *uuid = NULL;
                     r = sd_bus_message_read(m, "v", "s", &uuid);
@@ -1636,19 +1650,17 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                             "error parsing MediaTransport1 property "
                             "UUID err: %s",
                             strerror(-r));
-                    }
-                    ADK_LOG_INFO(LOGTAG "Transport UUID : %s", uuid);
-
-                    if (strcmp(UUID_A2DP[0], uuid) == 0) {
-                        transport.profile = A2dpTypes::SOURCE;
-                    } else if (strcmp(UUID_A2DP[1], uuid) == 0) {
-                        transport.profile = A2dpTypes::SINK;
                     } else {
-                        ADK_LOG_ERROR(LOGTAG "Invalid transport UUID");
+                        ADK_LOG_INFO(LOGTAG "Transport UUID : %s", uuid);
+                        if (strcmp(UUID_A2DP[0], uuid) == 0) {
+                            transport.profile = A2dpTypes::SOURCE;
+                        } else if (strcmp(UUID_A2DP[1], uuid) == 0) {
+                            transport.profile = A2dpTypes::SINK;
+                        } else {
+                            ADK_LOG_ERROR(LOGTAG "Invalid transport UUID");
+                        }
                     }
-                }
-
-                else if (strcmp(prop, "AbsVolumeSupport") == 0) {
+                } else if (strcmp(prop, "AbsVolumeSupport") == 0) {
                     int absSupport = 0;
                     r = sd_bus_message_read(m, "v", "b", &absSupport);
                     if (r < 0) {
@@ -1656,37 +1668,34 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                             "error parsing MediaTransport1 property "
                             "AbsVolumeSupport err: %s",
                             strerror(-r));
+                    } else {
+                        transport.abs_volume_support = (absSupport) ? true : false;
+                        ADK_LOG_INFO(LOGTAG "AbsVolumeSupport: %d", transport.abs_volume_support);
                     }
-
-                    transport.abs_volume_support = (absSupport) ? true : false;
-                    ADK_LOG_INFO(LOGTAG "AbsVolumeSupport: %d", transport.abs_volume_support);
-
                 } else if (strcmp(prop, "Volume") == 0) {
                     uint16_t volume = 0;
                     r = sd_bus_message_read(m, "v", "q", &volume);
                     if (r < 0) {
                         ADK_LOG_ERROR(LOGTAG
                             "error parsing MediaTransport1 property "
-                            "AbsVolumeSupport err: %s",
+                            "Volume err: %s",
                             strerror(-r));
+                    } else {
+                        ADK_LOG_INFO(LOGTAG "Initial transport volume : %" PRIu16, volume);
+                        transport.transport_volume = volume;
                     }
-
-                    ADK_LOG_INFO(LOGTAG "Initial transport volume : %" PRIu16, volume);
-                    transport.transport_volume = volume;
-
                 } else if (strcmp(prop, "Muted") == 0) {
                     int isMuted = 0;
                     r = sd_bus_message_read(m, "v", "b", &isMuted);
                     if (r < 0) {
                         ADK_LOG_ERROR(LOGTAG
                             "error parsing MediaTransport1 property "
-                            "Mute err: %s",
+                            "Muted err: %s",
                             strerror(-r));
+                    } else {
+                        ADK_LOG_INFO(LOGTAG "Initial mute status: %d", isMuted);
+                        transport.mute = (isMuted) ? true : false;
                     }
-
-                    ADK_LOG_INFO(LOGTAG "Initial mute status: %d", isMuted);
-                    transport.mute = (isMuted) ? true : false;
-
                 } else if (strcmp(prop, "State") == 0) {
                     const char *state = NULL;
                     r = sd_bus_message_read(m, "v", "s", &state);
@@ -1695,11 +1704,10 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                             "error parsing MediaTransport1 property "
                             "State err: %s",
                             strerror(-r));
+                    } else {
+                        ADK_LOG_INFO(LOGTAG "Initial transport state: %s", state);
+                        transport.state = get_transport_state_from_string(state);
                     }
-
-                    ADK_LOG_INFO(LOGTAG "Initial transport state: %s", state);
-                    transport.state = get_transport_state_from_string(state);
-
                 } else if (strcmp(prop, "Delay") == 0) {
                     uint16_t delay = 0;
                     r = sd_bus_message_read(m, "v", "q", &delay);
@@ -1708,13 +1716,22 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                             "error parsing MediaTransport1 property "
                             "Delay err: %s",
                             strerror(-r));
+                    } else {
+                        ADK_LOG_INFO(LOGTAG "Initial Delay: %" PRIu16, delay);
+                        transport.delay = delay;
                     }
-
-                    ADK_LOG_INFO(LOGTAG "Initial Delay: %" PRIu16, delay);
-                    transport.delay = delay;
-                }
-
-                else {
+                } else if (strcmp(prop, "Configuration") == 0) {
+                    r = parse_array_property<const uint8_t *>(m, &(transport.config), &(transport.config_size), "ay", 'y');
+                    if (r < 0) {
+                        ADK_LOG_ERROR(LOGTAG
+                                "error parsing MediaTransport1 property "
+                                "Configuration err: %s",
+                                strerror(-r));
+                    } else {
+                        for (auto i = 0; i < transport.config_size; i++)
+                            ADK_LOG_DEBUG(LOGTAG "byte: %" PRIu8 "\n", transport.config[i]);
+                    }
+                } else {
                     r = sd_bus_message_skip(m, "v");
                 }
 
@@ -1733,8 +1750,10 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
             }
         }
 
-        if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0)
+        if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0) {
             btctrl->transports[path] = transport;
+            btctrl->SendCodecInfoOfTransport(path);
+        }
 
         r = sd_bus_message_exit_container(m);
         if (r < 0) {
@@ -2915,6 +2934,55 @@ void BtControl::GetSelectedSinks() {
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "Error getting selected sinks: %s", strerror(-r));
     }
+}
+
+void BtControl::SendCodecInfoOfTransport(std::string path) {
+    ADK_LOG_DEBUG(LOGTAG " %s", __func__);
+    if(path.empty())
+        return;
+
+    auto it = transports.find(path);
+    if(it == transports.end())
+        return;
+
+    AdkMessage send_message;
+    auto bt_connected_codec_info = send_message.mutable_audio_bt_connected_codec_info();
+
+    std::string profile = (it->second.profile == A2dpTypes::SINK) ? "A2DPSink" : "A2DPSource";
+    bt_connected_codec_info->set_profile(profile.c_str());
+
+    switch (it->second.codec) {
+    case A2DP_CODEC_SBC:
+        bt_connected_codec_info->set_codec("SBC");
+        break;
+    case A2DP_CODEC_MP3:
+        bt_connected_codec_info->set_codec("MP3");
+        break;
+    case A2DP_CODEC_AAC:
+        bt_connected_codec_info->set_codec("AAC");
+        break;
+    case A2DP_CODEC_VENDOR: {
+        if(it->second.config && it->second.config_size) {
+            uint32_t *vendor_id = (uint32_t *)(it->second.config);
+            if (APTX_VENDOR_ID == *vendor_id) {
+                uint16_t *codec_id = (uint16_t *)&(it->second.config[4]);
+                if (APTX_CODEC_ID_ADAPTIVE == *codec_id) {
+                    bt_connected_codec_info->set_codec("aptX Adaptive");
+                } else {
+                    ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of aptX");
+                }
+            } else {
+                ADK_LOG_ERROR(LOGTAG " Unknown Vendor ID");
+            }
+        } else {
+            ADK_LOG_ERROR(LOGTAG " A2dp vender codec configuration unavailable");
+        }
+    } break;
+    default:
+        ADK_LOG_DEBUG(LOGTAG "%s Unknown A2dp codec", __func__);
+        break;
+    }
+    audio_manager_.SendMessageSignal(send_message);
 }
 
 int BtControl::get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
