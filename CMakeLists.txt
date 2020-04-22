@@ -4,13 +4,13 @@ project(adk-managers)
 
 # Configuration options
 option(WITH_CONNECTIVITY_MANAGER "Set to ON to build the connectivity manager binaries" OFF)
-option(WITH_TESTS "Enable building and automatic running of unit tests" ON)
-option(WITH_DISPLAY_MANAGER "Enable building the display manager" ON)
+option(WITH_TESTS "Enable building and automatic running of unit tests" OFF)
+option(WITH_DISPLAY_MANAGER "Enable building the display manager" OFF)
 option(WITH_AUDIO_MANAGER "Enable building the audio manager" ON)
-option(WITH_LED_MANAGER "Enable building the led manager" ON)
-option(WITH_BUTTON_MANAGER "Enable building the button manager" ON)
-option(WITH_SYSTEM_MANAGER "Enable building the system manager" ON)
-option(WITH_RULES_MANAGER  "Enable building the rules manager" ON)
+option(WITH_LED_MANAGER "Enable building the led manager" OFF)
+option(WITH_BUTTON_MANAGER "Enable building the button manager" OFF)
+option(WITH_SYSTEM_MANAGER "Enable building the system manager" OFF)
+option(WITH_RULES_MANAGER  "Enable building the rules manager" OFF)
 
 set(GTEST_DIR "" CACHE PATH "Path to googletest source directory (containing GTest/GMock)")
 
