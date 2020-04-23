@@ -837,9 +837,19 @@ void BTControl::Private::BTControlRXThread() {
               break;
             }
 
-            //  Record the fact that we requested pairing - this is used later
-            //  to decide if we should connect a profile when pairing is complete.
-            device_params->pair_requested = true;
+            //  Check if the optional 'no_auto_connect' flag was provided,
+            //  otherwise default to automatically connecting preferred profiles
+            //  after pairing completes.
+            bool auto_profile_connect = true;
+            if (adk_message.connectivity_bt_pair().has_no_auto_connect() &&
+                adk_message.connectivity_bt_pair().no_auto_connect()) {
+              auto_profile_connect = false;
+            }
+
+            //  If profile auto connection is enabled, then record the fact that
+            //  we requested pairing - this is used later to decide if we should
+            //  connect a profile when pairing is complete.
+            device_params->pair_requested = auto_profile_connect;
             device_params->device_interface->Pair();
 
             ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
@@ -1278,9 +1288,10 @@ void BTControl::Private::BTControlRXThread() {
         // connection of preferred profiles as there may now be some of interest
         // (and otherwise the ACL will timeout and the link will be dropped).
 
-        // If we initiated the pair request to this device then connect an A2DP profile now.
-        // If this pairing is as a result of an incoming pair request/indication then
-        // we do not want to initiate an A2DP connection.
+        // If we initiated the pair request to this device then connect an A2DP
+        // profile now. If this pairing is as a result of an incoming pair
+        // request/indication, or the auto profile connect feature was
+        // overridden, then we do not want to initiate an A2DP connection.
         if (device_params->pair_requested &&
             device_params->paired && device_params->connected &&
             device_params->connected_uuid.empty() &&
