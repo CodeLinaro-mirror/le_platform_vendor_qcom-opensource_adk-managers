@@ -549,6 +549,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @actionEnableMlanApModeOnHomeStaOnboardingCompletion
+   * @brief Enable MLAN AP mode on home-STA onboarding completion
+   */
+  struct actionEnableMlanApModeOnHomeStaOnboardingCompletion{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionEnableMlanApModeOnHomeStaOnboardingCompletion()");
+      fsm.wifi_control_->EnableMlanApModeOnHomeStaOnboardingCompletion();
+    }
+  };
+
+  /**
    * @actionWiFiStopMlanApInHomeStaMode
    * @brief Stop MLAN AP when STA mode connected to home-AP
    */
@@ -597,15 +609,14 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
-   * @actionWiFiOnboarded
-   * @brief Wi-Fi onboarded (connected to home-AP) action during
-   * the state transition.
+   * @actionCompleteWiFiOnboarding
+   * @brief Complete Wi-Fi onboarding (connected to home-AP)
    */
-  struct actionWiFiOnboarded {
+  struct actionCompleteWiFiOnboarding {
     template <class Fsm,class Evt,class SourceState,class TargetState>
       void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
-      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiOnboarded()");
-      fsm.wifi_control_->SetOnboardedMode();
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionCompleteWiFiOnboarding()");
+      fsm.wifi_control_->CompleteOnboarding();
     }
   };
 
@@ -869,23 +880,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
-   * @IsWiFiOnboardAPEnabled
-   * @brief Guard on Onboard-AP enabled status
-   */
-  struct IsWiFiOnboardAPEnabled {
-    template <class Fsm,class Evt,class SourceState,class TargetState>
-      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        return fsm.wifi_control_->IsWiFiOnboardAPEnabled();
-      }
-  };
-
-  /**
    * @transition_table
    * @brief Boost MSM state transition table.
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector90<
+  struct transition_table : mpl::vector89<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -976,16 +976,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
-               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMode>>,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, IsWiFiOnboardAPEnabled> > >,
-
-     // It's not required to re-enable Wi-Fi in home STA mode (once connected) if Onboard-AP isn't enabled
-     msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
-               actionWiFiOnboarded,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, euml::Not_<IsWiFiOnboardAPEnabled>>> >,
+               actionCompleteWiFiOnboarding,
+               euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiStaConnected>>,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta_WiFiMlanAp,
-               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMlanApMode>>,
+               msmf::ActionSequence_<mpl::vector<actionCompleteWiFiOnboarding, actionEnableMlanApModeOnHomeStaOnboardingCompletion>>,
                euml::And_<IsWiFiMlanLead, IsWiFiStaConnected>>,
 
      msmf::Row<WiFiOnboarding, WiFiMlanStartSlaveEvent, WiFiMlanSta,
