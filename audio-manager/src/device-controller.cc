@@ -243,8 +243,16 @@ void DeviceController::Init() {
     auto bt_sink_delay_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnBTSinkDelayUdpate), this, std::placeholders::_1);
     bt_sink_delay_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayFromRemoteSink, bt_sink_delay_update_event_handler);
 
-    auto gst_delay_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnGSTPipelineDelayUpdate), this, std::placeholders::_1);
-    gst_delay_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::GSTPipelineDelayUpdate, gst_delay_update_event_handler);
+    //Currently pipeline delay is only applicable for live sources and
+    //media player do not support pipeline delay calculations for livesources
+    if (isLiveSourceService_) {
+        auto gst_delay_update_event_handler =
+                std::bind(std::mem_fn(&DeviceController::OnGSTPipelineDelayUpdate),
+                        this, std::placeholders::_1);
+        gst_delay_update_event_key = audio_manager_.RegisterEvent(
+                adk::audiomanager::IAudioManager::Event::GSTPipelineDelayUpdate,
+                gst_delay_update_event_handler);
+    }
 
     //To avoid spurious signals from QAHW even if clock params are not set
     if(is_ext_mclock_available_){
@@ -431,6 +439,15 @@ void DeviceController::SetPropertiesFromDB() {
         loopback_mode_ = LoopbackMode::ARM;
         ADK_LOG_ERROR(LOGTAG "Unable to read loopback mode from DB, default - %d\n",
                 loopback_mode_);
+    }
+
+    // If enabled, use livesource service or else use legacy loopback app
+    if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_)) {
+        ADK_LOG_INFO("LiveSourceService is %s\n",
+                (isLiveSourceService_ ? "enabled" : "disabled"));
+    } else {
+        ADK_LOG_INFO("Failed to load LiveSourceService flag from database, default disabled\n");
+        isLiveSourceService_ = false;
     }
 }
 
