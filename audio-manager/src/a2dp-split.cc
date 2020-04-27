@@ -46,6 +46,7 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
     A2DP_CODEC_SBC,
     A2DP_CODEC_MP3,
     A2DP_CODEC_AAC,
+    A2DP_CODEC_VENDOR,
     A2DP_CODEC_VENDOR};
 
 #define SBC_SAMPLING_RATE_16000 (1 << 3)
@@ -114,8 +115,10 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 
 #define AAC_BIT_RATE_MSK 0x007FFFFF
 
-#define APTX_VENDOR_ID 0x000000D7      // QTI Vendor ID
-#define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
+#define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
+#define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
+#define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
 #define APTX_AD_SAMPLERATE_44100 (1 << 3)
 #define APTX_AD_SAMPLERATE_48000 (1 << 4)
@@ -128,11 +131,18 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 #define APTX_AD_CHANNELS_JOINT_STEREO (1 << 3)
 #define APTX_AD_CHANNELS_TWS_MONO (1 << 4)
 
+#define APTX_SAMPLERATE_48000 1
+#define APTX_SAMPLERATE_44100 (1 << 1)
+
+#define APTX_CHANNELS_MONO 1
+#define APTX_CHANNELS_STEREO (1 << 1)
+
 const char *const A2DP_ENDPOINTS_PATH[A2dpCodec::CODEC_COUNT][2] = {
     {"/MediaEndpoint/A2DPSource/SBC", "/MediaEndpoint/A2DPSink/SBC"},
     {"/MediaEndpoint/A2DPSource/MP3", "/MediaEndpoint/A2DPSink/MP3"},
     {"/MediaEndpoint/A2DPSource/AAC", "/MediaEndpoint/A2DPSink/AAC"},
-    {"/MediaEndpoint/A2DPSource/APTX_AD", "/MediaEndpoint/A2DPSink/APTX_AD"}};
+    {"/MediaEndpoint/A2DPSource/APTX_AD", "/MediaEndpoint/A2DPSink/APTX_AD"},
+    {"/MediaEndpoint/A2DPSource/APTX", "/MediaEndpoint/A2DPSink/APTX"}};
 
 static const sd_bus_vtable sbc_endpoint_vtable[] = {
     SD_BUS_VTABLE_START(0),
@@ -166,11 +176,20 @@ static const sd_bus_vtable aptx_ad_endpoint_vtable[] = {
     SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::aptx_ad_release, 0),
     SD_BUS_VTABLE_END};
 
+static const sd_bus_vtable aptx_endpoint_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("SetConfiguration", "oa{sv}", NULL, &A2dpSplit::set_configuration, 0),
+    SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
+    SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
+    SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::aptx_release, 0),
+    SD_BUS_VTABLE_END};
+
 static const sd_bus_vtable *codec_table[A2dpCodec::CODEC_COUNT] = {
     sbc_endpoint_vtable,
     mp3_endpoint_vtable,
     aac_endpoint_vtable,
-    aptx_ad_endpoint_vtable};
+    aptx_ad_endpoint_vtable,
+    aptx_endpoint_vtable};
 
 static bool get_transport_state_from_string(std::string str_state, bt_transport_state_t *state) {
     *state = TRANSPORT_STATE_DISCONNECTED;
@@ -317,7 +336,7 @@ static int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
         case A2dpCodec::APTX_AD: {
             a2dp_aptx_ad_t capabilities;
 
-            capabilities.vendor_id = APTX_VENDOR_ID;
+            capabilities.vendor_id = QTI_VENDOR_ID;
             capabilities.codec_id = APTX_CODEC_ID_ADAPTIVE;
             capabilities.samp_freq = APTX_AD_SAMPLERATE_44100 | APTX_AD_SAMPLERATE_48000
                 | APTX_AD_SAMPLERATE_96000 | APTX_AD_SAMPLERATE_192000;
@@ -327,6 +346,18 @@ static int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
             // Initialize rest of the capabilities structure with 0
             memset(capabilities.params, 0, sizeof(capabilities.params));
             r = sd_bus_message_append_array(msg, 'y', &capabilities, sizeof(a2dp_aptx_ad_t));
+            break;
+        }
+        case A2dpCodec::APTX: {
+            a2dp_aptx_t capabilities;
+
+            capabilities.vendor_id = APT_VENDOR_ID;
+            capabilities.codec_id = APTX_CODEC_ID_CLASSIC;
+            capabilities.samp_freq = APTX_SAMPLERATE_44100 | APTX_SAMPLERATE_48000;
+            capabilities.channel_mode = APTX_CHANNELS_STEREO | APTX_CHANNELS_MONO;
+            // Initialize rest of the capabilities structure with 0
+            memset(capabilities.params, 0, sizeof(capabilities.params));
+            r = sd_bus_message_append_array(msg, 'y', &capabilities, sizeof(a2dp_aptx_t));
             break;
         }
         default:
@@ -567,16 +598,26 @@ static int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transpor
             case A2DP_CODEC_VENDOR: {
                 // Check if the Vendor ID is that of QTI
                 uint32_t *vendor_id = (uint32_t *)config;
-                if (APTX_VENDOR_ID == *vendor_id) {
+                if (QTI_VENDOR_ID == *vendor_id) {
                     uint16_t *codec_id = (uint16_t *)&(config[4]);
                     if (APTX_CODEC_ID_ADAPTIVE == *codec_id) {
                         transport->codec_id = A2dpCodec::APTX_AD;
                         memcpy(&transport->config.aptx_ad, config, sizeof(a2dp_aptx_ad_t));
                     } else {
-                        ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of APTX");
+                        ADK_LOG_ERROR(LOGTAG " Unknown Codec Type: %d  for vendor: %d",
+                            *codec_id, *vendor_id);
+                    }
+                } else if (APT_VENDOR_ID == *vendor_id) {
+                    uint16_t *codec_id = (uint16_t *)&(config[4]);
+                    if (APTX_CODEC_ID_CLASSIC == *codec_id) {
+                        transport->codec_id = A2dpCodec::APTX;
+                        memcpy(&transport->config.aptx, config, sizeof(a2dp_aptx_t));
+                    } else {
+                        ADK_LOG_ERROR(LOGTAG " Unknown Codec Type: %d  for vendor: %d",
+                            *codec_id, *vendor_id);
                     }
                 } else {
-                    ADK_LOG_ERROR(LOGTAG " Unknown Vendor ID");
+                    ADK_LOG_ERROR(LOGTAG " Unknown Vendor ID: %d", *vendor_id);
                 }
             } break;
             default:
@@ -677,6 +718,19 @@ static uint32_t aptx_ad_get_rate(uint8_t freq) {
     return 48000;
 }
 
+static uint32_t aptx_get_rate(uint8_t freq) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    switch (freq) {
+        case APTX_SAMPLERATE_44100:
+            return 44100;
+        case APTX_SAMPLERATE_48000:
+            return 48000;
+        default:
+            ADK_LOG_ERROR(LOGTAG "Invalid frequency\n");
+    }
+    return 48000;
+}
+
 A2dpSplit::A2dpSplit(adk::audiomanager::IAudioManager &audio_manager,
     std::pair<sd_bus *, std::mutex *> sys_bus)
     : audio_manager_(audio_manager), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
@@ -691,8 +745,10 @@ A2dpSplit::~A2dpSplit() {
 
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+
     //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    RegisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
@@ -704,8 +760,10 @@ void A2dpSplit::HandlePowerOn() {
 
 void A2dpSplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+
     //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+    UnregisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
@@ -1241,6 +1299,10 @@ int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error
                 accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
                 transport.sampling_rate = aptx_ad_get_rate(transport.config.aptx_ad.samp_freq);
                 break;
+            case A2dpCodec::APTX:
+                accept_config = a2dp_split->check_aptx_configuration(&transport.config.aptx);
+                transport.sampling_rate = aptx_get_rate(transport.config.aptx.samp_freq);
+                break;
             default:
                 ADK_LOG_DEBUG(LOGTAG " Unsupported Codec Format");
                 break;
@@ -1344,6 +1406,12 @@ int A2dpSplit::aac_release(sd_bus_message *m, void *userdata,
 }
 
 int A2dpSplit::aptx_ad_release(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    return sd_bus_reply_method_return(m, NULL);
+}
+
+int A2dpSplit::aptx_release(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     return sd_bus_reply_method_return(m, NULL);
@@ -1473,7 +1541,7 @@ bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c) {
 
 bool A2dpSplit::check_aptx_ad_configuration(a2dp_aptx_ad_t *c) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    if (c->vendor_id != APTX_VENDOR_ID || c->codec_id != APTX_CODEC_ID_ADAPTIVE) {
+    if (c->vendor_id != QTI_VENDOR_ID || c->codec_id != APTX_CODEC_ID_ADAPTIVE) {
         ADK_LOG_ERROR(LOGTAG "Invalid Vendor ID or codec ID for the Endpoint");
         return false;
     }
@@ -1495,5 +1563,27 @@ bool A2dpSplit::check_aptx_ad_configuration(a2dp_aptx_ad_t *c) {
         return false;
     }
     ADK_LOG_DEBUG(LOGTAG "APTX Adaptive : channels: %d" PRIu16 "freq: %" PRIu8 "\n", c->channel_mode, c->samp_freq);
+    return true;
+}
+
+bool A2dpSplit::check_aptx_configuration(a2dp_aptx_t *c) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (c->vendor_id != APT_VENDOR_ID || c->codec_id != APTX_CODEC_ID_CLASSIC) {
+        ADK_LOG_ERROR(LOGTAG "Invalid Vendor ID or codec ID for the Endpoint");
+        return false;
+    }
+
+    if (c->samp_freq != APTX_SAMPLERATE_44100
+        && c->samp_freq != APTX_SAMPLERATE_48000) {
+        ADK_LOG_ERROR(LOGTAG "Invalid sampling frequency in configuration");
+        return false;
+    }
+
+    if (c->channel_mode != APTX_CHANNELS_MONO
+        && c->channel_mode != APTX_CHANNELS_STEREO) {
+        ADK_LOG_ERROR(LOGTAG "Invalid channel mode in configuration");
+        return false;
+    }
+    ADK_LOG_DEBUG(LOGTAG "APTX Classic: channels: %d" PRIu16 "freq: %" PRIu8 "\n", c->channel_mode, c->samp_freq);
     return true;
 }

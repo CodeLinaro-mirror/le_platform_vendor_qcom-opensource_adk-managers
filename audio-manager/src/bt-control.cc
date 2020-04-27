@@ -46,8 +46,13 @@
 #define A2DP_CODEC_AAC 0x02     // AAC
 #define A2DP_CODEC_VENDOR 0xFF  // Vendor specific codec
 
-#define APTX_VENDOR_ID 0x000000D7      // QTI Vendor ID
-#define APTX_CODEC_ID_ADAPTIVE 0x00AD  //Aptx Adaptive
+#define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
+
+#define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
+#define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
+
+
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -2964,10 +2969,17 @@ void BtControl::SendCodecInfoOfTransport(std::string path) {
     case A2DP_CODEC_VENDOR: {
         if(it->second.config && it->second.config_size) {
             uint32_t *vendor_id = (uint32_t *)(it->second.config);
-            if (APTX_VENDOR_ID == *vendor_id) {
+            if (QTI_VENDOR_ID == *vendor_id) {
                 uint16_t *codec_id = (uint16_t *)&(it->second.config[4]);
                 if (APTX_CODEC_ID_ADAPTIVE == *codec_id) {
                     bt_connected_codec_info->set_codec("aptX Adaptive");
+                } else {
+                    ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of aptX");
+                }
+            } else if (APT_VENDOR_ID == *vendor_id) {
+                uint16_t *codec_id = (uint16_t *)&(it->second.config[4]);
+                if (APTX_CODEC_ID_CLASSIC == *codec_id) {
+                    bt_connected_codec_info->set_codec("aptX Classic");
                 } else {
                     ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of aptX");
                 }
