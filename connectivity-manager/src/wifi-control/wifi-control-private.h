@@ -156,6 +156,14 @@ class WiFiControl::Private {
   bool PerformDisable(const WlanRadio wlan_radio);
 
   /**
+   * @fn PerformDisableAP
+   * @brief Disable AP mode by invoking QCMAP API
+   * @param wlan_radio WLAN radio
+   * @returns true if AP mode is disabled, else returns false
+   */
+  bool PerformDisableAP(const WlanRadio wlan_radio);
+
+  /**
    * @fn PerformOnboarding
    * @brief Start Wi-Fi onboarding
    * @param wlan_radio Wi-Fi radio for Onboarding

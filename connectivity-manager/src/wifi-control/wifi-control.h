@@ -130,11 +130,11 @@ class WiFiControl {
   void Connect();
 
   /**
-   * @fn SetOnboardedMode
-   * @brief Set Wi-Fi onboarded mode
+   * @fn CompleteOnboarding
+   * @brief Complete Wi-Fi onboarding
    * @returns None
    */
-  void SetOnboardedMode();
+  void CompleteOnboarding();
 
   /**
    * @fn SendMlanOnboardingStatus
@@ -193,6 +193,13 @@ class WiFiControl {
    * @returns None
    */
   void EnableInHomeStaMlanApMode();
+
+  /**
+   * @fn EnableMlanApModeOnHomeStaOnboardingCompletion
+   * @brief Enable Wi-Fi MLAN AP mode on home-STA onboarding completion
+   * @returns None
+   */
+  void EnableMlanApModeOnHomeStaOnboardingCompletion();
 
   /**
    * @fn EnableInHomeStaMode
@@ -347,13 +354,6 @@ class WiFiControl {
    * @returns true if Ethernet is connected, else returns false
    */
   bool IsEthernetUp();
-
-  /**
-   * @fn IsWiFiOnboardAPEnabled
-   * @brief Get the Onboard Soft-AP enabled status
-   * @returns true if Onboard-AP is enabled, else returns false
-   */
-  bool IsWiFiOnboardAPEnabled();
 
  private:
   /** Private data */

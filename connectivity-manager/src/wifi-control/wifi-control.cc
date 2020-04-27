@@ -798,6 +798,9 @@ void WiFiControl::EnableInOnboardMode() {
     data_->SetOnboardAPSSIDPrefix(ssid);
   }
 
+  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
+  data_->ChangeLowLatencyMode(false);
+
   // It's expected that the application will first stop MLAN before starting onboarding again
 
   // Disable radio 2 if it's currently used for MLAN
@@ -950,6 +953,30 @@ void WiFiControl::EnableInHomeStaMlanApMode() {
     ADK_LOG_ERROR("Wi-Fi-Control::EnableInHomeStaMlanApMode() failed");
 
     // Send failed indications in ADK-IPC bus
+    data_->SendMlanStartLeadStatus(false, "", "");
+  }
+}
+
+void WiFiControl::EnableMlanApModeOnHomeStaOnboardingCompletion() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::EnableMlanApModeOnHomeStaOnboardingCompletion()");
+
+  std::string ssid, password;
+  bool ret_val = true;
+
+  if (data_->mlan_ap_radio_ == kWlanRadio2) {
+    // Dual radio platform
+    // Enable MLAN AP over radio 2
+    ret_val =  data_->PerformSetMlanApMode(kWlanRadio2);
+    // We don't have to set HomeSTA over radio 1 as it's already done during Wi-Fi onboarding
+  } else {
+    // Single radio platform
+    // Both Home-STA + MLAN AP are over radio 1
+    ret_val = data_->PerformSetHomeStaMlanApMode(kWlanRadio1);
+  }
+
+  if (ret_val && data_->GetMlanAPCredentials(&ssid, &password) ) {
+    data_->SendMlanStartLeadStatus(true, ssid, password);
+  } else {
     data_->SendMlanStartLeadStatus(false, "", "");
   }
 }
@@ -1302,9 +1329,9 @@ void WiFiControl::StopMlanLeadInHomeStaMode() {
   data_->RestoreDefaultLANConfiguration();
 }
 
-//  Enter home-AP onboarded mode
-void WiFiControl::SetOnboardedMode() {
-  ADK_LOG_DEBUG("Wi-Fi-Control::SetOnboardedMode()");
+//  Complete Onboarding
+void WiFiControl::CompleteOnboarding() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::CompleteOnboarding()");
 
   // Set the onboarded state
   data_->SetOnboardState(true);
@@ -1316,7 +1343,15 @@ void WiFiControl::SetOnboardedMode() {
   //  Take a backup of the current wpa_supplicant.conf file as it's required
   //  to revert to home-AP if a new connection fails later on
   if (!data_->BackupHomeWPASupplicantConf()) {
-    ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
+    ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): backup wpa_supplicant conf failed");
+  }
+
+  // Disable Onboarding-AP if it's enabled
+  if (data_->IsOnboardAPEnabled()) {
+    // Onboard Soft AP is always over radio1
+    if (!data_->PerformDisableAP(kWlanRadio1)) {
+      ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): Disabling Onboard-AP failed");
+    }
   }
 }
 
@@ -1437,12 +1472,6 @@ bool WiFiControl::IsWiFiStaConnected() {
   return (data_->sta_connected_);
 }
 
-// Get Wi-Fi Onboard AP enabled status
-bool WiFiControl::IsWiFiOnboardAPEnabled() {
-  // Onboard-AP will be enabled as per the ADK database configuration
-  return data_->IsOnboardAPEnabled();
-}
-
 // Perform Wi-Fi disable
 bool WiFiControl::Private::PerformDisable(const WlanRadio wlan_radio) {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisable() radio: %d", wlan_radio);
@@ -1491,9 +1520,6 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during onboarding", wlan_radio);
     return false;
   }
-
-  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
-  ChangeLowLatencyMode(false);
 
   // Restore the default bridge interface LAN configuration
   RestoreDefaultLANConfiguration();
@@ -1963,6 +1989,32 @@ bool WiFiControl::Private::PerformSetMlanSlaveMode(const WlanRadio wlan_radio) {
   StaConnecting();
 
   // STA will be configured in low latency mode after it's connected
+
+  return true;
+}
+
+//  Disable Soft-AP
+bool WiFiControl::Private::PerformDisableAP(const WlanRadio wlan_radio) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisableAP() over radio: %d", wlan_radio);
+
+  //  Reset NSM timers
+  ResetControlTimer();
+
+  if (wlan_radio > kWlanRadio2) {
+    ADK_LOG_ERROR("Wi-Fi-Control::PerformDisable() unexpected wlan_radio: %d ", wlan_radio);
+    return false;
+  }
+
+  if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
+    ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during Disable AP mode", wlan_radio);
+    return false;
+  }
+
+  // Invoke QCMAP API to disable AP mode (hostapd)
+  if (!qcmap_control_->activateHostapdConfig(false)) {
+    ADK_LOG_ERROR("Wi-Fi-Control:: activateHostapdConfig stop failed during Disable AP mode", wlan_radio);
+    return false;
+  }
 
   return true;
 }
