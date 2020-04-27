@@ -1346,11 +1346,25 @@ void WiFiControl::CompleteOnboarding() {
     ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): backup wpa_supplicant conf failed");
   }
 
-  // Disable Onboarding-AP if it's enabled
+  // Disable Onboarding-AP if it's enabled and set only STA mode in QCMAP WLANConfig
   if (data_->IsOnboardAPEnabled()) {
     // Onboard Soft AP is always over radio1
     if (!data_->PerformDisableAP(kWlanRadio1)) {
       ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): Disabling Onboard-AP failed");
+    }
+
+    //  Set only STA mode (for home-AP connection) in QCMAP WLAN Config to avoid
+    //  AP mode getting enabled again (accidentally) when some other state transitions happen before a reboot
+
+    // First set the WLAN radio preference - home-STA is always over radio 1
+    if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::CompleteOnboarding() QCMAP set WLAN radio preference: %d failed", kWlanRadio1);
+      return;
+    }
+    if (data_->qcmap_control_->setWlanModeSta()) {
+      ADK_LOG_DEBUG("Wi-Fi-Control::CompleteOnboarding():Set STA mode successful");
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::CompleteOnboarding():Set STA mode failed");
     }
   }
 }
