@@ -114,13 +114,19 @@ bool ExecuteWiFiDriverCmd(const std::string cmd, std::string &cmd_return) {
   cmd_return = ExecuteSystemReturn(cmd.c_str());
 
   // Wi-Fi driver command doesn't return an error code, instead it returns a "defined" string
-  std::size_t cmd_error = cmd_return.find("Failed to connect");
+  // As we're invoking different Wi-Fi driver commands (iwpriv, iw, wpa_cli, hostapd_cli, etc)
+  // there're different error/failure messages to check for!
+  const char *wifi_driver_error[3] = {"Failed to connect", "FAIL", "Not connected"};
 
-  if (cmd_error == std::string::npos) {
-    return true;
-  } else {
-    return false;
+  // Check for the expected error/failure messages in the cmd_return
+  for (std::string error_msg : wifi_driver_error) {
+    if (cmd_return.find(error_msg) != std::string::npos) {
+      ADK_LOG_ERROR("ExecuteWiFiDriverCmd: %s failed", cmd.c_str());
+      return false;
+    }
   }
+
+  return true;
 }
 
 // Execute the input Wi-Fi driver command

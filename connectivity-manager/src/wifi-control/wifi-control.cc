@@ -4269,7 +4269,12 @@ int WiFiControl::Private::GetStaConnectedFrequency() {
 
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetStaConnectedFrequency() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
@@ -4285,7 +4290,12 @@ int WiFiControl::Private::GetStaConnectedRSSI(const std::string &conn_interface)
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
     cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetStaConnectedRSSI() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
@@ -4327,7 +4337,12 @@ int WiFiControl::Private::GetAPModeFrequency(const std::string &conn_interface) 
 
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetAPModeFrequency() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
