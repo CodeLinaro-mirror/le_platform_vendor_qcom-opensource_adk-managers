@@ -136,7 +136,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{10};
+          return std::chrono::seconds{60};  // In case of renegotiating bonding
         }
       };
      struct ConnectProfile {
@@ -146,7 +146,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{10};
+          return std::chrono::seconds{60};  // In case of renegotiating bonding
         }
       };
       struct Disconnect{
@@ -156,7 +156,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{60};  // In case of BT link issue
         }
       };
      struct CancelPairing {
@@ -166,7 +166,7 @@ struct DeviceInterfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{60};  // In case of renegotiating bonding
         }
       };
     };

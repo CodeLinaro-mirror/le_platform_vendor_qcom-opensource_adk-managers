@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -140,7 +140,7 @@ struct Interfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{10};
         }
       };
       struct StopDiscovery {
@@ -150,7 +150,7 @@ struct Interfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{10};
         }
       };
       struct RemoveDevice {
@@ -160,7 +160,7 @@ struct Interfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{60};  // In case of BT link issues
         }
       };
 
@@ -171,7 +171,7 @@ struct Interfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{60};  // In case of BT link issues
         }
       };
     };
@@ -210,7 +210,7 @@ struct Interfaces {
           return s;
         }
         inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{1};
+          return std::chrono::seconds{10};
         }
         // org.freedesktop.DBus.ObjectManager.GetManagedObjects (out DICT<OBJPATH,DICT<STRING,DICT<STRING,VARIANT>>> objpath_interfaces_and_properties);
         typedef std::tuple<std::map<core::dbus::types::ObjectPath, std::map<std::string, std::map<std::string, core::dbus::types::Variant>>>> ArgumentType;  //  NO LINT
