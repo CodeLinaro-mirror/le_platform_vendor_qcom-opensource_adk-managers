@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -30,1454 +30,1491 @@
 #include <iostream>
 #include <mutex>
 #include <tuple>
+
 #include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 #include "effect-controller.h"
-using namespace std::placeholders;
 
-const sd_bus_vtable meloD::melod_dbus_vtable[] = {
+const sd_bus_vtable MeloD::melod_dbus_vtable_[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_PROPERTY("GEQBands", "n",
-        meloD::property_get_geqbands, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetGEQBands, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("GEQCenterFreq", "an",
-        meloD::property_get_geqcenterfreq,
-        meloD::property_set_geqcenterfreq, 0,
+        MeloD::PropertyGetGEQCenterFreq,
+        MeloD::PropertySetGEQCenterFreq, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementEnable", "b",
-        meloD::property_get_bassmanagementenable,
-        meloD::property_set_bassmanagementenable, 0,
+        MeloD::PropertyGetBassManagementEnable,
+        MeloD::PropertySetBassManagementEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementSubWooferOut", "b",
-        meloD::property_get_bassmanagementsubwooferout,
-        meloD::property_set_bassmanagementsubwooferout, 0,
+        MeloD::PropertyGetBassManagementSubWooferOut,
+        MeloD::PropertySetBassManagementSubWooferOut, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementSurroundSpeakerLeft", "s",
-        meloD::property_get_bassmanagementsurroundspeakerleft,
-        meloD::property_set_bassmanagementsurroundspeakerleft, 0,
+        MeloD::PropertyGetBassManagementSurroundSpeakerLeft,
+        MeloD::PropertySetBassManagementSurroundSpeakerLeft, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementSurroundSpeakerRight", "s",
-        meloD::property_get_bassmanagementsurroundspeakerright,
-        meloD::property_set_bassmanagementsurroundspeakerright, 0,
+        MeloD::PropertyGetBassManagementSurroundSpeakerRight,
+        MeloD::PropertySetBassManagementSurroundSpeakerRight, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementSpkSurrHeightLeft", "b",
-        meloD::property_get_bassmanagementspksurrheightleft,
-        meloD::property_set_bassmanagementspksurrheightleft, 0,
+        MeloD::PropertyGetBassManagementSpkSurrHeightLeft,
+        MeloD::PropertySetBassManagementSpkSurrHeightLeft, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementSpkSurrHeightRight", "b",
-        meloD::property_get_bassmanagementspksurrheightright,
-        meloD::property_set_bassmanagementspksurrheightright, 0,
+        MeloD::PropertyGetBassManagementSpkSurrHeightRight,
+        MeloD::PropertySetBassManagementSpkSurrHeightRight, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassManagementCornerFreqBass", "n",
-        meloD::property_get_bassmanagementcornerfreqbass,
-        meloD::property_set_bassmanagementcornerfreqbass, 0,
+        MeloD::PropertyGetBassManagementCornerFreqBass,
+        MeloD::PropertySetBassManagementCornerFreqBass, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BassManagementCornerFreqBassRange", "a{sv}",
-        meloD::property_get_bassmanagementcornerfreqbassrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBassManagementCornerFreqBassRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("DRCEnable", "b",
-        meloD::property_get_drcenable,
-        meloD::property_set_drcenable, 0,
+        MeloD::PropertyGetDRCEnable,
+        MeloD::PropertySetDRCEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("DRCMode", "s",
-        meloD::property_get_drcmode,
-        meloD::property_set_drcmode, 0,
+        MeloD::PropertyGetDRCMode,
+        MeloD::PropertySetDRCMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("DRCRefLevel", "n",
-        meloD::property_get_drcreflevel,
-        meloD::property_set_drcreflevel, 0,
+        MeloD::PropertyGetDRCRefLevel,
+        MeloD::PropertySetDRCRefLevel, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("DRCRefLevelRange", "a{sv}",
-        meloD::property_get_drcreflevelrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetDRCRefLevelRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("MatrixEnable", "b",
-        meloD::property_get_matrixenable,
-        meloD::property_set_matrixenable, 0,
+        MeloD::PropertyGetMatrixEnable,
+        MeloD::PropertySetMatrixEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("MatrixMode", "s",
-        meloD::property_get_matrixmode,
-        meloD::property_set_matrixmode, 0,
+        MeloD::PropertyGetMatrixMode,
+        MeloD::PropertySetMatrixMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("AroundProEnable", "b",
-        meloD::property_get_aroundproenable,
-        meloD::property_set_aroundproenable, 0,
+        MeloD::PropertyGetAroundProEnable,
+        MeloD::PropertySetAroundProEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("AroundProEffect", "s",
-        meloD::property_get_aroundproeffect,
-        meloD::property_set_aroundproeffect, 0,
+    SD_BUS_WRITABLE_PROPERTY("AroundProEffect", "q",
+        MeloD::PropertyGetAroundProEffect,
+        MeloD::PropertySetAroundProEffect, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("AroundProMode", "s",
-        meloD::property_get_aroundpromode,
-        meloD::property_set_aroundpromode, 0,
+        MeloD::PropertyGetAroundProMode,
+        MeloD::PropertySetAroundProMode, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BtlToneCtrlEnable", "b",
-        meloD::property_get_btltonectrlenable,
-        meloD::property_set_btltonectrlenable, 0,
+        MeloD::PropertyGetBtlToneCtrlEnable,
+        MeloD::PropertySetBtlToneCtrlEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BtlToneCtrlLoudness", "n",
-        meloD::property_get_btltonectrlloudness,
-        meloD::property_set_btltonectrlloudness, 0,
+        MeloD::PropertyGetBtlToneCtrlLoudness,
+        MeloD::PropertySetBtlToneCtrlLoudness, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BtlToneCtrlLoudnessRange", "a{sv}",
-        meloD::property_get_btltonectrlloudnessrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBtlToneCtrlLoudnessRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("BtlToneCtrlBass", "n",
-        meloD::property_get_btltonectrlbass,
-        meloD::property_set_btltonectrlbass, 0,
+        MeloD::PropertyGetBtlToneCtrlBass,
+        MeloD::PropertySetBtlToneCtrlBass, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BtlToneCtrlBassRange", "a{sv}",
-        meloD::property_get_btltonectrlbassrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBtlToneCtrlBassRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("BtlToneCtrlTreble", "n",
-        meloD::property_get_btltonectrltreble,
-        meloD::property_set_btltonectrltreble, 0,
+        MeloD::PropertyGetBtlToneCtrlTreble,
+        MeloD::PropertySetBtlToneCtrlTreble, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BtlToneCtrlTrebleRange", "a{sv}",
-        meloD::property_get_btltonectrltreblerange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBtlToneCtrlTrebleRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("GEQEnable", "b",
-        meloD::property_get_geqenable,
-        meloD::property_set_geqenable, 0,
+        MeloD::PropertyGetGEQEnable,
+        MeloD::PropertySetGEQEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("GEQCurrentPreset", "s",
-        meloD::property_get_geqcurrentpreset,
-        meloD::property_set_geqcurrentpreset, 0,
+        MeloD::PropertyGetGEQCurrentPreset,
+        MeloD::PropertySetGEQCurrentPreset, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("GEQPresets", "as",
-        meloD::property_get_geqpresets, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetGEQPresets, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("GEQBandLevels", "an",
-        meloD::property_get_geqbandlevels,
-        meloD::property_set_geqbandlevels, 0,
+        MeloD::PropertyGetGEQBandLevels,
+        MeloD::PropertySetGEQBandLevels, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("GEQBandLevelsRange", "a{sv}",
-        meloD::property_get_geqbandlevelsrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetGEQBandLevelsRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("XOverFilterEnable", "b",
-        meloD::property_get_xoverfilterenable,
-        meloD::property_set_xoverfilterenable, 0,
+        MeloD::PropertyGetXOverFilterEnable,
+        MeloD::PropertySetXOverFilterEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("MultiBandLimiterEnable", "b",
-        meloD::property_get_multibandlimiterenable,
-        meloD::property_set_multibandlimiterenable, 0,
+        MeloD::PropertyGetMultiBandLimiterEnable,
+        MeloD::PropertySetMultiBandLimiterEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("VoicePlusEnable", "b",
-        meloD::property_get_voiceplusenable,
-        meloD::property_set_voiceplusenable, 0,
+        MeloD::PropertyGetVoicePlusEnable,
+        MeloD::PropertySetVoicePlusEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("VoicePlusEffect", "s",
-        meloD::property_get_voicepluseffect,
-        meloD::property_set_voicepluseffect, 0,
+        MeloD::PropertyGetVoicePlusEffect,
+        MeloD::PropertySetVoicePlusEffect, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassPlusEnable", "b",
-        meloD::property_get_bassplusenable,
-        meloD::property_set_bassplusenable, 0,
+        MeloD::PropertyGetBassPlusEnable,
+        MeloD::PropertySetBassPlusEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("BassPlusStrength", "n",
-        meloD::property_get_bassplusstrength,
-        meloD::property_set_bassplusstrength, 0,
+        MeloD::PropertyGetBassPlusStrength,
+        MeloD::PropertySetBassPlusStrength, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BassPlusStrengthRange", "a{sv}",
-        meloD::property_get_bassplusstrengthrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBassPlusStrengthRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("BassPlusHarmonics", "n",
-        meloD::property_get_bassplusharmonics,
-        meloD::property_set_bassplusharmonics, 0,
+        MeloD::PropertyGetBassPlusHarmonics,
+        MeloD::PropertySetBassPlusHarmonics, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("BassPlusHarmonicsRange", "a{sv}",
-        meloD::property_get_bassplusharmonicsrange, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        MeloD::PropertyGetBassPlusHarmonicsRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("PEQEnable", "b",
-        meloD::property_get_peqenable,
-        meloD::property_set_peqenable, 0,
+        MeloD::PropertyGetPEQEnable,
+        MeloD::PropertySetPEQEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
-meloD::meloD(EffectsController *effect_controller)
+MeloD::MeloD(EffectsController *effect_controller)
     : effect_controller_{effect_controller} {
     ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
-    num_bands_ = 7;
     num_presets_ = 6;
-    geqpresetsfreq_ = {{120, 200, 500, 1200, 3000, 7500, 12000},  // "Flat"
-        {120, 200, 500, 1200, 3000, 7500, 12000},                 // "Concert"
-        {120, 200, 500, 1200, 3000, 7500, 12000},                 // "Speech"
-        {120, 200, 500, 1200, 3000, 7500, 12000},                 // "Jazz"
-        {120, 200, 500, 1200, 3000, 7500, 12000},                 // "Rock"
-        {120, 200, 500, 1200, 3000, 7500, 12000}};                // "Custom"
+    geq_presets_ = {"Flat", "Concert", "Speech", "Jazz", "Rock", "Custom"};
 
-    geqpresetslevel_ = {{0, 0, 0, 0, 0, 0, 0},  // "Flat"
-        {0, 0, 0, 0, 0, 0, 0},                  // "Concert"
-        {0, 0, 0, 0, 0, 0, 0},                  // "Speech"
-        {0, 0, 0, 0, 0, 0, 0},                  // "Jazz"
-        {0, 0, 0, 0, 0, 0, 0},                  // "Rock"
-        {0, 0, 0, 0, 0, 0, 0}};                 // "Custom"
-
-    bassmanagementcornerfreqbassrange_.min = 5;
-    bassmanagementcornerfreqbassrange_.max = 200;
-    drcreflevelrange_.min = -40;
-    drcreflevelrange_.max = 0;
-    btltonectrlloudnessrange_.min = 0;
-    btltonectrlloudnessrange_.max = 18;
-    btltonectrlbassrange_.min = -12;
-    btltonectrlbassrange_.max = 12;
-    btltonectrltreblerange_.min = -12;
-    btltonectrltreblerange_.max = 12;
-    geqpresets_ = {"Flat", "Concert", "Speech", "Jazz", "Rock", "Custom"};
-    geqcenterfreq_ = {120, 200, 500, 1200, 3000, 7500, 12000};  // current center freq
-    geqbandlevels_ = {0, 0, 0, 0, 0, 0, 0};                     // current band levels
-    geqbandlevelsrange_.min = -12;
-    geqbandlevelsrange_.max = 12;
-    bassplusstrengthrange_.min = 0;
-    bassplusstrengthrange_.max = 100;
-    bassplusharmonicsrange_.min = 0;
-    bassplusharmonicsrange_.max = 100;
+    // Set default values for all dbus properties
+    bass_management_enable_ = 0;
+    bass_management_sub_woofer_out_ = 0;
+    bass_management_surround_speaker_left_ = "";
+    bass_management_surround_speaker_right_ = "";
+    bass_management_spk_surr_height_left_ = 0;
+    bass_management_spk_surr_height_right_ = 0;
+    bass_management_corner_freq_bass_ = 100;
+    bass_management_corner_freq_bass_range_.min = 5;
+    bass_management_corner_freq_bass_range_.max = 200;
+    drcenable_ = 0;
+    drcmode_ = "";
+    drcref_level_ = -18;
+    drcref_level_range_.min = -64;
+    drcref_level_range_.max = 0;
+    matrix_enable_ = 0;
+    matrix_mode_ = "";
+    around_pro_enable_ = 0;
+    around_pro_effect_ = 0;
+    around_pro_effect_range_.min = 0;
+    around_pro_effect_range_.max = 100;
+    around_pro_mode_ = "";
+    btl_tone_ctrl_enable_ = 0;
+    btl_tone_ctrl_loudness_ = 0;
+    btl_tone_ctrl_loudness_range_.min = 0;
+    btl_tone_ctrl_loudness_range_.max = 10;
+    btl_tone_ctrl_bass_ = 0;
+    btl_tone_ctrl_bass_range_.min = 0;
+    btl_tone_ctrl_bass_range_.max = 10;
+    btl_tone_ctrl_treble_ = 0;
+    btl_tone_ctrl_treble_range_.min = 0;
+    btl_tone_ctrl_treble_range_.max = 10;
+    xover_filter_enable_ = 0;
+    multi_band_limiter_enable_ = 0;
+    voice_plus_enable_ = 0;
+    voice_plus_effect_ = "";
+    bass_plus_enable_ = 0;
+    bass_plus_strength_ = 0;
+    bass_plus_strength_range_.min = 0;
+    bass_plus_strength_range_.max = 10;
+    bass_plus_harmonics_ = 0;
+    bass_plus_harmonics_range_.min = 0;
+    bass_plus_harmonics_range_.max = 10;
+    peqenable_ = 0;
 }
 
-template <typename T>
-void meloD::SaveToDB(const char key[], T value) {
-    if (effect_controller_->GetAudioManger().Save(key, value)) {
-        ADK_LOG_INFO("key %s saved to database ", key);
-    } else {
-        ADK_LOG_ERROR("key %s failed to save to database ", key);
-    }
-    std::cout << "value " << value << std::endl;
-}
-
-template <typename T>
-bool meloD::LoadFromDB(const char key[], T &value) {
-    if (effect_controller_->GetAudioManger().Load(key, &value)) {
-        ADK_LOG_INFO("key %s read from database ", key);
-        return true;
-    }
-    ADK_LOG_ERROR("key %s failed to read from database", key);
-    return false;
-}
-
-template <typename T>
-bool meloD::ReadMsg(sd_bus_message *m, const char sig[], T &value) {
-    int r = sd_bus_message_read(m, sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "meloD :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool meloD::ReadMsg(sd_bus_message *m, const char UNUSED(sigv[]), const char sig[], T &value) {
-    int r = sd_bus_message_read(m, "v", sig, &value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "meloD :: %s sd_bus_message_read failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-bool meloD::InRange(range_int16 range, int16_t value) {
-    if (value < range.min || range.max < value) {
-        ADK_LOG_ERROR("meloD :: %lu out of range", value);
-        ADK_LOG_ERROR("accepted values are in range [%lu, %lu] ", range.min, range.max);
-        return false;
-    }
-    return true;
-}
-
-template <typename T>
-bool meloD::SetProperty(const char property_name[], const char sig[], T value) {
-    ADK_LOG_INFO("meloD :: %s called for %s ", __func__, property_name);
-    int r = -1;
-    // r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
-    //     BE_MELOD_IF_NAME, "Set", nullptr, nullptr, "ssv",
-    //     BE_MELOD_DBUS_IF_NAME,
-    //     property_name, sig, value);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "meloD :: %s sd_bus_set_property failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-bool meloD::GetProperty(const char property_name[], sd_bus_message *m) {
-    ADK_LOG_INFO("meloD :: %s called for %s ", __func__, property_name);
-    int r = -1;
-    // r = sd_bus_call_method(bus_md_, nullptr, BE_MELOD_DBUS_OBJ_PATH,
-    //     BE_MELOD_IF_NAME, "Get", NULL, &m, "ss",
-    //     BE_MELOD_DBUS_IF_NAME, property_name);
-    if (r < 0) {
-        ADK_LOG_ERROR(
-            "meloD :: %s sd_bus_set_property failed error %d - %s\n",
-            __func__, r, strerror(-r));
-        return false;
-    }
-    return true;
-}
-
-void meloD::EmitChange(const char property_name[]) {
+void MeloD::EmitChange(const char property_name[], int &r) {
     if (effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed(effect_controller_->GetDbusConn(),
-            MELOD_DBUS_OBJ_PATH,
-            MELOD_DBUS_IF_NAME, property_name,
+        r = sd_bus_emit_properties_changed(effect_controller_->GetDbusConn(),
+            kMeloDDbusObjPath,
+            kMeloDDbusIfName, property_name,
             NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR("MeloD::%s, Failed to emit for property %s, error %d - %s",
+                __func__, property_name, r, strerror(-r));
+        }
     }
 }
 
-int meloD::Init() {
+int MeloD::Init() {
     ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
-    SetPropertiesFromDB();
+    InitPropertiesFromDB();
     // registering vtable with bus
     int r = 0;
     if (effect_controller_->GetDbusConn()) {
         r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-            MELOD_DBUS_OBJ_PATH,  // object path
-            MELOD_DBUS_IF_NAME,   // interface name
-            melod_dbus_vtable, this);
+            kMeloDDbusObjPath,  // object path
+            kMeloDDbusIfName,   // interface name
+            melod_dbus_vtable_, this);
 
         if (r < 0) {
-            ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
             ADK_LOG_ERROR("VTable creation failed\n ");
             return r;
         }
-        ADK_LOG_DEBUG("meloD::%s VTable creation success \n", __func__);
-        if (effect_controller_->GetDbusConn()) {
-            sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
-                MELOD_DBUS_OBJ_PATH);
+        ADK_LOG_DEBUG("MeloD::%s VTable creation success \n", __func__);
+
+        r = sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
+            kMeloDDbusObjPath);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Object added emission failed \n");
         }
-    }
-    r = sd_bus_open_user(&bus_md_);
-    if (r < 0) {
-        fprintf(stderr, "Failed to connect to system bus: %s\n", strerror(-r));
-        return r;
     }
     return r;
 }
 
-void meloD::SetPropertiesFromDB() {
+void MeloD::InitPropertiesFromDB() {
     int value_int;
-    int16_t value_int16;
     double value_double;
     std::string value_str;
+    bool value_bool;
+    if (effect_controller_->LoadFromDB(kMdBassManagementEnable, value_bool)) {
+        bass_management_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSubWooferOut, value_bool)) {
+        bass_management_sub_woofer_out_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSurroundSpeakerLeft, value_str)) {
+        bass_management_surround_speaker_left_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSurroundSpeakerRight, value_str)) {
+        bass_management_surround_speaker_right_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSpkSurrHeightLeft, value_bool)) {
+        bass_management_spk_surr_height_left_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSpkSurrHeightRight, value_bool)) {
+        bass_management_spk_surr_height_right_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBass, value_int)) {
+        if (effect_controller_->InRange(bass_management_corner_freq_bass_range_, value_int) == 0) {
+            bass_management_corner_freq_bass_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdDRCEnable, value_bool)) {
+        drcenable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdDRCMode, value_str)) {
+        drcmode_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdDRCRefLevel, value_int)) {
+        if (effect_controller_->InRange(drcref_level_range_, value_int) == 0) {
+            drcref_level_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdMatrixEnable, value_bool)) {
+        matrix_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdMatrixMode, value_str)) {
+        matrix_mode_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdAroundProEnable, value_bool)) {
+        around_pro_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdAroundProEffect, value_int)) {
+        around_pro_effect_ = value_int;
+    }
+    if (effect_controller_->LoadFromDB(kMdAroundProMode, value_str)) {
+        around_pro_mode_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdBtlToneCtrlEnable, value_bool)) {
+        btl_tone_ctrl_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBtlToneCtrlLoudness, value_int)) {
+        if (effect_controller_->InRange(btl_tone_ctrl_loudness_range_, value_int) == 0) {
+            btl_tone_ctrl_loudness_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBtlToneCtrlBass, value_int)) {
+        if (effect_controller_->InRange(btl_tone_ctrl_bass_range_, value_int) == 0) {
+            btl_tone_ctrl_bass_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBtlToneCtrlTreble, value_int)) {
+        if (effect_controller_->InRange(btl_tone_ctrl_treble_range_, value_int) == 0) {
+            btl_tone_ctrl_treble_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdXOverFilterEnable, value_bool)) {
+        xover_filter_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdMultiBandLimiterEnable, value_bool)) {
+        multi_band_limiter_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdVoicePlusEnable, value_bool)) {
+        voice_plus_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdVoicePlusEffect, value_str)) {
+        voice_plus_effect_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusEnable, value_bool)) {
+        bass_plus_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusStrength, value_int)) {
+        if (effect_controller_->InRange(bass_plus_strength_range_, value_int) == 0) {
+            bass_plus_strength_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusHarmonics, value_int)) {
+        if (effect_controller_->InRange(bass_plus_harmonics_range_, value_int) == 0) {
+            bass_plus_harmonics_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdPEQEnable, value_bool)) {
+        peqenable_ = static_cast<uint32_t>(value_bool);
+    }
 
-    if (LoadFromDB(kmd_geqbands, value_int)) {
+    if (effect_controller_->LoadFromDB(kMdGEQBands, value_int)) {
         num_bands_ = value_int;
-        ADK_LOG_INFO("number of bands : %d\n", value_int);
     }
-
-    std::vector<int16_t> value_vec(geqbandlevels_);
-    for (int i = 0; i < num_bands_; i++) {
-        std::string key = prefix_level + std::to_string(i) + sufix_level;
-        if (LoadFromDB(key.c_str(), value_int)) {
-            value_vec[i] = static_cast<int16_t>(value_int);
-        }
-    }
-    SetGEQBandLevels(value_vec);
-
-    std::vector<int16_t> value_vec1(geqcenterfreq_);
-    for (int i = 0; i < num_bands_; i++) {
-        std::string key = prefix_freq + std::to_string(i) + sufix_freq;
-        if (LoadFromDB(key.c_str(), value_int)) {
-            value_vec1[i] = static_cast<int16_t>(value_int);
-        }
-    }
-    SetGEQCenterFreq(value_vec1);
-
-    if (LoadFromDB(kmd_num_presets, value_int)) {
-        num_presets_ = value_int;
-        ADK_LOG_INFO("number of presets : %d\n", value_int);
-    }
-
-    for (int i = 0; i < num_presets_; i++) {
-        std::string key = prefix_presets + std::to_string(i) + sufix_presets;
-        if (LoadFromDB(key.c_str(), value_str)) {
-            geqpresets_[i] = value_str;
-            ADK_LOG_INFO("id = %d, value = %s\n", i, value_str);
-        }
-    }
-    ADK_LOG_INFO("GEQ Center Freq by Presets ");
-    for (int i = 0; i < num_presets_; i++) {
-        ADK_LOG_INFO("Presets id %d", i);
-        for (int j = 0; j < num_bands_; j++) {
-            std::string key = prefix_presetsfreq + std::to_string(i) + std::to_string(j) + sufix_presetsfreq;
-            if (LoadFromDB(key.c_str(), value_int)) {
-                geqpresetsfreq_[i][j] = value_int;
-                ADK_LOG_INFO("Center Freq id = %d, vakue = %d\n", j, value_int);
-            }
-        }
-    }
-    ADK_LOG_INFO("GEQ Band levels by Presets ");
-    for (int i = 0; i < num_presets_; i++) {
-        ADK_LOG_INFO("Presets id %d", i);
-        for (int j = 0; j < num_bands_; j++) {
-            std::string key = prefix_presetslevel + std::to_string(i) + std::to_string(j) + sufix_presetslevel;
-            if (LoadFromDB(key.c_str(), value_int)) {
-                geqpresets_[i] = value_str;
-                ADK_LOG_INFO("Band level id = %d, vakue = %d\n", j, value_int);
-            }
-            ADK_LOG_INFO("local channel : %s\n", value_str);
-        }
-    }
-
-    if (LoadFromDB(kmd_bassmanagementenable, value_int)) {
-        SetProperty("bassmanagementenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassmanagementsubwooferout, value_int)) {
-        SetProperty("bassmanagementsubwooferout", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassmanagementspksurrheightleft, value_int)) {
-        SetProperty("bassmanagementspksurrheightleft", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassmanagementspksurrheightright, value_int)) {
-        SetProperty("bassmanagementspksurrheightright", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassmanagementcornerfreqbass, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(bassmanagementcornerfreqbassrange_, value_int16)) {
-            SetProperty("bassmanagementcornerfreqbass", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_drcenable, value_int)) {
-        SetProperty("drcenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_drcreflevel, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(drcreflevelrange_, value_int16)) {
-            SetProperty("drcreflevel", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_matrixenable, value_int)) {
-        SetProperty("matrixenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_aroundproenable, value_int)) {
-        SetProperty("aroundproenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_btltonectrlenable, value_int)) {
-        SetProperty("btltonectrlenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_btltonectrlloudness, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(btltonectrlloudnessrange_, value_int16)) {
-            SetProperty("btltonectrlloudness", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_btltonectrlbass, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(btltonectrlbassrange_, value_int16)) {
-            SetProperty("btltonectrlbass", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_btltonectrltreble, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(btltonectrltreblerange_, value_int16)) {
-            SetProperty("btltonectrltreble", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_geqenable, value_int)) {
-        SetProperty("geqenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_xoverfilterenable, value_int)) {
-        SetProperty("xoverfilterenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_multibandlimiterenable, value_int)) {
-        SetProperty("multibandlimiterenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_voiceplusenable, value_int)) {
-        SetProperty("voiceplusenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassplusenable, value_int)) {
-        SetProperty("bassplusenable", "b", static_cast<int>(value_int));
-    }
-
-    if (LoadFromDB(kmd_bassplusstrength, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(bassplusstrengthrange_, value_int16)) {
-            SetProperty("bassplusstrength", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_bassplusharmonics, value_int)) {
-        value_int16 = static_cast<uint32_t>(value_int);
-        if (InRange(bassplusharmonicsrange_, value_int16)) {
-            SetProperty("bassplusharmonics", "n", value_int16);
-        }
-    }
-
-    if (LoadFromDB(kmd_peqenable, value_int)) {
-        SetProperty("peqenable", "b", static_cast<int>(value_int));
-    }
-
+    GetGEQCenterFreq();
+    GetGEQBandLevels();
 }
 
-int meloD::GetGEQBands() {
-    ADK_LOG_DEBUG("meloD::%s \n", __func__);
-    int temp_geqbands;
-    if (LoadFromDB(kmd_geqbands, temp_geqbands)) {
-        num_bands_ = static_cast<int>(temp_geqbands);
-    }
-    return 0;
-}
-
-int meloD::GetGEQCenterFreq() {
-    ADK_LOG_DEBUG("meloD::%s \n", __func__);
+void MeloD::GetGEQCenterFreq() {
+    ADK_LOG_DEBUG("MeloD::%s \n", __func__);
     int value_int;
+    std::vector<int> geq_center_freq;
     for (int i = 0; i < num_bands_; i++) {
-        std::string key = prefix_freq + std::to_string(i) + sufix_freq;
-        if (LoadFromDB(key.c_str(), value_int)) {
-            geqbandlevels_[i] = static_cast<int16_t>(value_int);
+        std::string key = prefix_freq_ + std::to_string(i) + sufix_freq_;
+        if (effect_controller_->LoadFromDB(key.c_str(), value_int)) {
+            geq_center_freq.emplace_back(value_int);
         }
     }
-    return 0;
+    if (geq_center_freq.size() == num_bands_) {
+        geq_center_freq_.clear();
+        for (auto &i : geq_center_freq) {
+            geq_center_freq_.emplace_back(static_cast<int16_t>(i));
+        }
+    }
 }
 
-int meloD::SetGEQCenterFreq(std::vector<int16_t> geqcenterfreq) {
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    bool success = true;
+bool MeloD::SetGEQCenterFreq(std::vector<int16_t> geq_center_freq) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    if (geq_center_freq.size() != num_bands_) {
+        return false;
+    }
     for (int i = 0; i < num_bands_; i++) {
-        if (!SetProperty("geqbandlevels", "n", geqcenterfreq[i])) {
-            success = false;
+        std::string temp = prefix_freq_ + std::to_string(i) + sufix_freq_;
+        if (!effect_controller_->SaveToDB(temp.c_str(),
+                static_cast<int>(geq_center_freq[i]))) {
+            return false;
         }
     }
-    if (success) {
-        geqcenterfreq_ = geqcenterfreq;
-        for (int i = 0; i < num_bands_; i++) {
-            std::string temp = prefix_freq + std::to_string(i) + sufix_freq;
-            SaveToDB(temp.c_str(),
-                static_cast<int>(geqcenterfreq_[i]));
-        }
-    }
-    return success;
+    return true;
 }
 
-int meloD::GetGEQBandLevels() {
-    ADK_LOG_DEBUG("meloD::%s \n", __func__);
+void MeloD::GetGEQBandLevels() {
+    ADK_LOG_DEBUG("MeloD::%s \n", __func__);
     int value_int;
+    std::vector<int> geq_band_levels;
     for (int i = 0; i < num_bands_; i++) {
-        std::string key = prefix_level + std::to_string(i) + sufix_level;
-        if (LoadFromDB(key.c_str(), value_int)) {
-            geqbandlevels_[i] = static_cast<int16_t>(value_int);
+        std::string key = prefix_freq_ + std::to_string(i) + sufix_freq_;
+        if (effect_controller_->LoadFromDB(key.c_str(), value_int)) {
+            geq_band_levels.emplace_back(value_int);
         }
     }
-    return 0;
+    if (geq_band_levels.size() == num_bands_) {
+        geq_band_levels_.clear();
+        for (auto &i : geq_band_levels) {
+            geq_band_levels.emplace_back(static_cast<int16_t>(i));
+        }
+    }
 }
 
-int meloD::SetGEQBandLevels(std::vector<int16_t> geqbandlevels) {
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    bool success = true;
+bool MeloD::SetGEQBandLevels(std::vector<int16_t> geq_band_levels) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    if (geq_band_levels.size() != num_bands_) {
+        return false;
+    }
     for (int i = 0; i < num_bands_; i++) {
-        if (!SetProperty("geqbandlevels", "n", geqbandlevels[i])) {
-            success = false;
+        std::string temp = prefix_freq_ + std::to_string(i) + sufix_freq_;
+        if (!effect_controller_->SaveToDB(temp.c_str(),
+                static_cast<int>(geq_band_levels[i]))) {
+            return false;
         }
     }
-    if (success) {
-        geqbandlevels_ = geqbandlevels;
-        for (int i = 0; i < num_bands_; i++) {
-            std::string temp = prefix_level + std::to_string(i) + sufix_level;
-            SaveToDB(temp.c_str(),
-                static_cast<int>(geqbandlevels_[i]));
-        }
-    }
-    return success;
+    return true;
 }
 
-int meloD::property_get_geqbands(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    md->GetGEQBands();
-    return sd_bus_message_append(reply, "n", md->num_bands_);
+int MeloD::PropertyGetBassManagementEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->bass_management_enable_);
 }
 
-int meloD::property_get_bassmanagementenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementenable", m)) {
-        if (md->ReadMsg(m, "v", "b", bassmanagementenable)) {
-            md->SaveToDB(kmd_bassmanagementenable, bassmanagementenable);
-            success = true;
-        }
+int MeloD::PropertySetBassManagementEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t bass_management_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &bass_management_enable);
+    if (r < 0) {
+        return r;
     }
-    if (!success) {
-        md->LoadFromDB(kmd_bassmanagementenable, bassmanagementenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", bassmanagementenable);
+    md->effect_controller_->SaveToDB(kMdBassManagementEnable,
+     static_cast<bool>(bass_management_enable));
+    md->bass_management_enable_ = bass_management_enable;
+    md->EmitChange("BassManagementEnable", r);
+    return r;
 }
 
-int meloD::property_set_bassmanagementenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementenable;
-    if (md->ReadMsg(reply, "b", bassmanagementenable)) {
-        if (md->SetProperty("bassmanagementenable", "b", bassmanagementenable)) {
-            md->EmitChange("BassManagementEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementsubwooferout(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementsubwooferout;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementsubwooferout", m)) {
-        if (md->ReadMsg(m, "v", "b", bassmanagementsubwooferout)) {
-            md->SaveToDB(kmd_bassmanagementsubwooferout, bassmanagementsubwooferout);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_bassmanagementsubwooferout, bassmanagementsubwooferout);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", bassmanagementsubwooferout);
+int MeloD::PropertyGetBassManagementSubWooferOut(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->bass_management_sub_woofer_out_);
 }
 
-int meloD::property_set_bassmanagementsubwooferout(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementsubwooferout;
-    if (md->ReadMsg(reply, "b", bassmanagementsubwooferout)) {
-        if (md->SetProperty("bassmanagementsubwooferout", "b", bassmanagementsubwooferout)) {
-            md->EmitChange("BassManagementSubWooferOut");
-        }
+int MeloD::PropertySetBassManagementSubWooferOut(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t bass_management_sub_woofer_out;
+    int r;
+    r = sd_bus_message_read(reply, "b", &bass_management_sub_woofer_out);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementsurroundspeakerleft(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *bassmanagementsurroundspeakerleft;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementsurroundspeakerleft", m)) {
-        if (md->ReadMsg(m, "v", "s", bassmanagementsurroundspeakerleft)) {
-            md->SaveToDB(kmd_bassmanagementsurroundspeakerleft, bassmanagementsurroundspeakerleft);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_bassmanagementsurroundspeakerleft, str);
-        bassmanagementsurroundspeakerleft = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", bassmanagementsurroundspeakerleft);
+    md->effect_controller_->SaveToDB(kMdBassManagementSubWooferOut,
+     static_cast<bool>(bass_management_sub_woofer_out));
+    md->bass_management_sub_woofer_out_ = bass_management_sub_woofer_out;
+    md->EmitChange("BassManagementSubWooferOut", r);
+    return r;
 }
 
-int meloD::property_set_bassmanagementsurroundspeakerleft(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *bassmanagementsurroundspeakerleft;
-    if (md->ReadMsg(reply, "s", bassmanagementsurroundspeakerleft)) {
-        if (md->SetProperty("bassmanagementsurroundspeakerleft", "s", bassmanagementsurroundspeakerleft)) {
-            md->EmitChange("BassManagementSurroundSpeakerLeft");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementsurroundspeakerright(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *bassmanagementsurroundspeakerright;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementsurroundspeakerright", m)) {
-        if (md->ReadMsg(m, "v", "s", bassmanagementsurroundspeakerright)) {
-            md->SaveToDB(kmd_bassmanagementsurroundspeakerright, bassmanagementsurroundspeakerright);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_bassmanagementsurroundspeakerright, str);
-        bassmanagementsurroundspeakerright = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", bassmanagementsurroundspeakerright);
+int MeloD::PropertyGetBassManagementSurroundSpeakerLeft(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->bass_management_surround_speaker_left_.c_str());
 }
 
-int meloD::property_set_bassmanagementsurroundspeakerright(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *bassmanagementsurroundspeakerright;
-    if (md->ReadMsg(reply, "s", bassmanagementsurroundspeakerright)) {
-        if (md->SetProperty("bassmanagementsurroundspeakerright", "s", bassmanagementsurroundspeakerright)) {
-            md->EmitChange("BassManagementSurroundSpeakerRight");
-        }
+int MeloD::PropertySetBassManagementSurroundSpeakerLeft(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    char *bass_management_surround_speaker_left;
+    int r;
+    r = sd_bus_message_read(reply, "s", &bass_management_surround_speaker_left);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementspksurrheightleft(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementspksurrheightleft;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementspksurrheightleft", m)) {
-        if (md->ReadMsg(m, "v", "b", bassmanagementspksurrheightleft)) {
-            md->SaveToDB(kmd_bassmanagementspksurrheightleft, bassmanagementspksurrheightleft);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_bassmanagementspksurrheightleft, bassmanagementspksurrheightleft);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", bassmanagementspksurrheightleft);
+    md->effect_controller_->SaveToDB(kMdBassManagementSurroundSpeakerLeft,
+     static_cast<std::string>(bass_management_surround_speaker_left));
+    md->bass_management_surround_speaker_left_ = static_cast<std::string>(bass_management_surround_speaker_left);
+    md->EmitChange("BassManagementSurroundSpeakerLeft", r);
+    return r;
 }
 
-int meloD::property_set_bassmanagementspksurrheightleft(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementspksurrheightleft;
-    if (md->ReadMsg(reply, "b", bassmanagementspksurrheightleft)) {
-        if (md->SetProperty("bassmanagementspksurrheightleft", "b", bassmanagementspksurrheightleft)) {
-            md->EmitChange("BassManagementSpkSurrHeightLeft");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementspksurrheightright(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementspksurrheightright;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementspksurrheightright", m)) {
-        if (md->ReadMsg(m, "v", "b", bassmanagementspksurrheightright)) {
-            md->SaveToDB(kmd_bassmanagementspksurrheightright, bassmanagementspksurrheightright);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_bassmanagementspksurrheightright, bassmanagementspksurrheightright);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", bassmanagementspksurrheightright);
+int MeloD::PropertyGetBassManagementSurroundSpeakerRight(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->bass_management_surround_speaker_right_.c_str());
 }
 
-int meloD::property_set_bassmanagementspksurrheightright(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassmanagementspksurrheightright;
-    if (md->ReadMsg(reply, "b", bassmanagementspksurrheightright)) {
-        if (md->SetProperty("bassmanagementspksurrheightright", "b", bassmanagementspksurrheightright)) {
-            md->EmitChange("BassManagementSpkSurrHeightRight");
-        }
+int MeloD::PropertySetBassManagementSurroundSpeakerRight(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    char *bass_management_surround_speaker_right;
+    int r;
+    r = sd_bus_message_read(reply, "s", &bass_management_surround_speaker_right);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassmanagementcornerfreqbass(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassmanagementcornerfreqbass_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassmanagementcornerfreqbass", m)) {
-        if (md->ReadMsg(m, "v", "n", bassmanagementcornerfreqbass_int16)) {
-            md->SaveToDB(kmd_bassmanagementcornerfreqbass, static_cast<int>(bassmanagementcornerfreqbass_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int bassmanagementcornerfreqbass_int;
-        md->LoadFromDB(kmd_bassmanagementcornerfreqbass, bassmanagementcornerfreqbass_int);
-        bassmanagementcornerfreqbass_int16 = static_cast<int16_t>(bassmanagementcornerfreqbass_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", bassmanagementcornerfreqbass_int16);
+    md->effect_controller_->SaveToDB(kMdBassManagementSurroundSpeakerRight,
+     static_cast<std::string>(bass_management_surround_speaker_right));
+    md->bass_management_surround_speaker_right_ = static_cast<std::string>(bass_management_surround_speaker_right);
+    md->EmitChange("BassManagementSurroundSpeakerRight", r);
+    return r;
 }
 
-int meloD::property_set_bassmanagementcornerfreqbass(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassmanagementcornerfreqbass;
-    if (md->ReadMsg(reply, "n", bassmanagementcornerfreqbass)) {
-        if (md->InRange(md->bassmanagementcornerfreqbassrange_, bassmanagementcornerfreqbass)) {
-            if (md->SetProperty("bassmanagementcornerfreqbass", "n", bassmanagementcornerfreqbass)) {
-                md->EmitChange("BassManagementCornerFreqBass");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+int MeloD::PropertyGetBassManagementSpkSurrHeightLeft(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->bass_management_spk_surr_height_left_);
 }
 
-int meloD::property_get_bassmanagementcornerfreqbassrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertySetBassManagementSpkSurrHeightLeft(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t bass_management_spk_surr_height_left;
+    int r;
+    r = sd_bus_message_read(reply, "b", &bass_management_spk_surr_height_left);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdBassManagementSpkSurrHeightLeft,
+     static_cast<bool>(bass_management_spk_surr_height_left));
+    md->bass_management_spk_surr_height_left_ = bass_management_spk_surr_height_left;
+    md->EmitChange("BassManagementSpkSurrHeightLeft", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementSpkSurrHeightRight(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->bass_management_spk_surr_height_right_);
+}
+
+int MeloD::PropertySetBassManagementSpkSurrHeightRight(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t bass_management_spk_surr_height_right;
+    int r;
+    r = sd_bus_message_read(reply, "b", &bass_management_spk_surr_height_right);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdBassManagementSpkSurrHeightRight,
+     static_cast<bool>(bass_management_spk_surr_height_right));
+    md->bass_management_spk_surr_height_right_ = bass_management_spk_surr_height_right;
+    md->EmitChange("BassManagementSpkSurrHeightRight", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementCornerFreqBass(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->bass_management_corner_freq_bass_);
+}
+
+int MeloD::PropertySetBassManagementCornerFreqBass(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t bass_management_corner_freq_bass;
+    int r;
+    r = sd_bus_message_read(reply, "n", &bass_management_corner_freq_bass);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_management_corner_freq_bass_range_, bass_management_corner_freq_bass) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassManagementCornerFreqBass,
+            static_cast<int>(bass_management_corner_freq_bass));
+        md->bass_management_corner_freq_bass_ = bass_management_corner_freq_bass;
+        md->EmitChange("BassManagementCornerFreqBass", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementCornerFreqBassRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->bassmanagementcornerfreqbassrange_.min,
-        "max", "n", md->bassmanagementcornerfreqbassrange_.max);
-}
-int meloD::property_get_drcenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int drcenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("drcenable", m)) {
-        if (md->ReadMsg(m, "v", "b", drcenable)) {
-            md->SaveToDB(kmd_drcenable, drcenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_drcenable, drcenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", drcenable);
+        "Min", "n", md->bass_management_corner_freq_bass_range_.min,
+        "Max", "n", md->bass_management_corner_freq_bass_range_.max);
 }
 
-int meloD::property_set_drcenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int drcenable;
-    if (md->ReadMsg(reply, "b", drcenable)) {
-        if (md->SetProperty("drcenable", "b", drcenable)) {
-            md->EmitChange("DRCEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+int MeloD::PropertyGetDRCEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->drcenable_);
 }
-int meloD::property_get_drcmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+
+int MeloD::PropertySetDRCEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t drcenable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &drcenable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdDRCEnable,
+     static_cast<bool>(drcenable));
+    md->drcenable_ = drcenable;
+    md->EmitChange("DRCEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetDRCMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->drcmode_.c_str());
+}
+
+int MeloD::PropertySetDRCMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
     char *drcmode;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("drcmode", m)) {
-        if (md->ReadMsg(m, "v", "s", drcmode)) {
-            md->SaveToDB(kmd_drcmode, drcmode);
-            success = true;
-        }
+    int r;
+    r = sd_bus_message_read(reply, "s", &drcmode);
+    if (r < 0) {
+        return r;
     }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_drcmode, str);
-        drcmode = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", drcmode);
+    md->effect_controller_->SaveToDB(kMdDRCMode,
+     static_cast<std::string>(drcmode));
+    md->drcmode_ = static_cast<std::string>(drcmode);
+    md->EmitChange("DRCMode", r);
+    return r;
 }
 
-int meloD::property_set_drcmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *drcmode;
-    if (md->ReadMsg(reply, "s", drcmode)) {
-        if (md->SetProperty("drcmode", "s", drcmode)) {
-            md->EmitChange("DRCMode");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_drcreflevel(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t drcreflevel_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("drcreflevel", m)) {
-        if (md->ReadMsg(m, "v", "n", drcreflevel_int16)) {
-            md->SaveToDB(kmd_drcreflevel, static_cast<int>(drcreflevel_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int drcreflevel_int;
-        md->LoadFromDB(kmd_drcreflevel, drcreflevel_int);
-        drcreflevel_int16 = static_cast<int16_t>(drcreflevel_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", drcreflevel_int16);
+int MeloD::PropertyGetDRCRefLevel(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->drcref_level_);
 }
 
-int meloD::property_set_drcreflevel(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t drcreflevel;
-    if (md->ReadMsg(reply, "n", drcreflevel)) {
-        if (md->InRange(md->drcreflevelrange_, drcreflevel)) {
-            if (md->SetProperty("drcreflevel", "n", drcreflevel)) {
-                md->EmitChange("DRCRefLevel");
-            }
-        }
+int MeloD::PropertySetDRCRefLevel(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t drcref_level;
+    int r;
+    r = sd_bus_message_read(reply, "n", &drcref_level);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    if (md->effect_controller_->InRange(md->drcref_level_range_, drcref_level) == 0) {
+        md->effect_controller_->SaveToDB(kMdDRCRefLevel,
+            static_cast<int>(drcref_level));
+        md->drcref_level_ = drcref_level;
+        md->EmitChange("DRCRefLevel", r);
+    }
+    return r;
 }
 
-int meloD::property_get_drcreflevelrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertyGetDRCRefLevelRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->drcreflevelrange_.min,
-        "max", "n", md->drcreflevelrange_.max);
-}
-int meloD::property_get_matrixenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int matrixenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("matrixenable", m)) {
-        if (md->ReadMsg(m, "v", "b", matrixenable)) {
-            md->SaveToDB(kmd_matrixenable, matrixenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_matrixenable, matrixenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", matrixenable);
+        "Min", "n", md->drcref_level_range_.min,
+        "Max", "n", md->drcref_level_range_.max);
 }
 
-int meloD::property_set_matrixenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int matrixenable;
-    if (md->ReadMsg(reply, "b", matrixenable)) {
-        if (md->SetProperty("matrixenable", "b", matrixenable)) {
-            md->EmitChange("MatrixEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_matrixmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *matrixmode;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("matrixmode", m)) {
-        if (md->ReadMsg(m, "v", "s", matrixmode)) {
-            md->SaveToDB(kmd_matrixmode, matrixmode);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_matrixmode, str);
-        matrixmode = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", matrixmode);
+int MeloD::PropertyGetMatrixEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->matrix_enable_);
 }
 
-int meloD::property_set_matrixmode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *matrixmode;
-    if (md->ReadMsg(reply, "s", matrixmode)) {
-        if (md->SetProperty("matrixmode", "s", matrixmode)) {
-            md->EmitChange("MatrixMode");
-        }
+int MeloD::PropertySetMatrixEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t matrix_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &matrix_enable);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_aroundproenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int aroundproenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("aroundproenable", m)) {
-        if (md->ReadMsg(m, "v", "b", aroundproenable)) {
-            md->SaveToDB(kmd_aroundproenable, aroundproenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_aroundproenable, aroundproenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", aroundproenable);
+    md->effect_controller_->SaveToDB(kMdMatrixEnable,
+     static_cast<bool>(matrix_enable));
+    md->matrix_enable_ = matrix_enable;
+    md->EmitChange("MatrixEnable", r);
+    return r;
 }
 
-int meloD::property_set_aroundproenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int aroundproenable;
-    if (md->ReadMsg(reply, "b", aroundproenable)) {
-        if (md->SetProperty("aroundproenable", "b", aroundproenable)) {
-            md->EmitChange("AroundProEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_aroundproeffect(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *aroundproeffect;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("aroundproeffect", m)) {
-        if (md->ReadMsg(m, "v", "s", aroundproeffect)) {
-            md->SaveToDB(kmd_aroundproeffect, aroundproeffect);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_aroundproeffect, str);
-        aroundproeffect = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", aroundproeffect);
+int MeloD::PropertyGetMatrixMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->matrix_mode_.c_str());
 }
 
-int meloD::property_set_aroundproeffect(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *aroundproeffect;
-    if (md->ReadMsg(reply, "s", aroundproeffect)) {
-        if (md->SetProperty("aroundproeffect", "s", aroundproeffect)) {
-            md->EmitChange("AroundProEffect");
-        }
+int MeloD::PropertySetMatrixMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    char *matrix_mode;
+    int r;
+    r = sd_bus_message_read(reply, "s", &matrix_mode);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_aroundpromode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *aroundpromode;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("aroundpromode", m)) {
-        if (md->ReadMsg(m, "v", "s", aroundpromode)) {
-            md->SaveToDB(kmd_aroundpromode, aroundpromode);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_aroundpromode, str);
-        aroundpromode = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", aroundpromode);
+    md->effect_controller_->SaveToDB(kMdMatrixMode,
+     static_cast<std::string>(matrix_mode));
+    md->matrix_mode_ = static_cast<std::string>(matrix_mode);
+    md->EmitChange("MatrixMode", r);
+    return r;
 }
 
-int meloD::property_set_aroundpromode(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *aroundpromode;
-    if (md->ReadMsg(reply, "s", aroundpromode)) {
-        if (md->SetProperty("aroundpromode", "s", aroundpromode)) {
-            md->EmitChange("AroundProMode");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_btltonectrlenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int btltonectrlenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("btltonectrlenable", m)) {
-        if (md->ReadMsg(m, "v", "b", btltonectrlenable)) {
-            md->SaveToDB(kmd_btltonectrlenable, btltonectrlenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_btltonectrlenable, btltonectrlenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", btltonectrlenable);
+int MeloD::PropertyGetAroundProEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->around_pro_enable_);
 }
 
-int meloD::property_set_btltonectrlenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int btltonectrlenable;
-    if (md->ReadMsg(reply, "b", btltonectrlenable)) {
-        if (md->SetProperty("btltonectrlenable", "b", btltonectrlenable)) {
-            md->EmitChange("BtlToneCtrlEnable");
-        }
+int MeloD::PropertySetAroundProEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t around_pro_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &around_pro_enable);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_btltonectrlloudness(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrlloudness_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("btltonectrlloudness", m)) {
-        if (md->ReadMsg(m, "v", "n", btltonectrlloudness_int16)) {
-            md->SaveToDB(kmd_btltonectrlloudness, static_cast<int>(btltonectrlloudness_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int btltonectrlloudness_int;
-        md->LoadFromDB(kmd_btltonectrlloudness, btltonectrlloudness_int);
-        btltonectrlloudness_int16 = static_cast<int16_t>(btltonectrlloudness_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", btltonectrlloudness_int16);
+    md->effect_controller_->SaveToDB(kMdAroundProEnable,
+     static_cast<bool>(around_pro_enable));
+    md->around_pro_enable_ = around_pro_enable;
+    md->EmitChange("AroundProEnable", r);
+    return r;
 }
 
-int meloD::property_set_btltonectrlloudness(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrlloudness;
-    if (md->ReadMsg(reply, "n", btltonectrlloudness)) {
-        if (md->InRange(md->btltonectrlloudnessrange_, btltonectrlloudness)) {
-            if (md->SetProperty("btltonectrlloudness", "n", btltonectrlloudness)) {
-                md->EmitChange("BtlToneCtrlLoudness");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+int MeloD::PropertyGetAroundProEffect(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s Line %d\n", __func__, __LINE__);
+    return sd_bus_message_append(reply, "q", md->around_pro_effect_);
 }
 
-int meloD::property_get_btltonectrlloudnessrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertySetAroundProEffect(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint16_t around_pro_effect;
+    int r;
+    r = sd_bus_message_read(reply, "q", &around_pro_effect);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->around_pro_effect_range_, around_pro_effect) == 0) {
+        md->effect_controller_->SaveToDB(kMdAroundProEffect, around_pro_effect);
+        md->around_pro_effect_ = around_pro_effect;
+        md->EmitChange("AroundProEffect", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetAroundProMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->around_pro_mode_.c_str());
+}
+
+int MeloD::PropertySetAroundProMode(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    char *around_pro_mode;
+    int r;
+    r = sd_bus_message_read(reply, "s", &around_pro_mode);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdAroundProMode,
+     static_cast<std::string>(around_pro_mode));
+    md->around_pro_mode_ = static_cast<std::string>(around_pro_mode);
+    md->EmitChange("AroundProMode", r);
+    return r;
+}
+
+int MeloD::PropertyGetBtlToneCtrlEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->btl_tone_ctrl_enable_);
+}
+
+int MeloD::PropertySetBtlToneCtrlEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t btl_tone_ctrl_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &btl_tone_ctrl_enable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdBtlToneCtrlEnable,
+     static_cast<bool>(btl_tone_ctrl_enable));
+    md->btl_tone_ctrl_enable_ = btl_tone_ctrl_enable;
+    md->EmitChange("BtlToneCtrlEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetBtlToneCtrlLoudness(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->btl_tone_ctrl_loudness_);
+}
+
+int MeloD::PropertySetBtlToneCtrlLoudness(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t btl_tone_ctrl_loudness;
+    int r;
+    r = sd_bus_message_read(reply, "n", &btl_tone_ctrl_loudness);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->btl_tone_ctrl_loudness_range_, btl_tone_ctrl_loudness) == 0) {
+        md->effect_controller_->SaveToDB(kMdBtlToneCtrlLoudness,
+            static_cast<int>(btl_tone_ctrl_loudness));
+        md->btl_tone_ctrl_loudness_ = btl_tone_ctrl_loudness;
+        md->EmitChange("BtlToneCtrlLoudness", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBtlToneCtrlLoudnessRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->btltonectrlloudnessrange_.min,
-        "max", "n", md->btltonectrlloudnessrange_.max);
-}
-int meloD::property_get_btltonectrlbass(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrlbass_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("btltonectrlbass", m)) {
-        if (md->ReadMsg(m, "v", "n", btltonectrlbass_int16)) {
-            md->SaveToDB(kmd_btltonectrlbass, static_cast<int>(btltonectrlbass_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int btltonectrlbass_int;
-        md->LoadFromDB(kmd_btltonectrlbass, btltonectrlbass_int);
-        btltonectrlbass_int16 = static_cast<int16_t>(btltonectrlbass_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", btltonectrlbass_int16);
+        "Min", "n", md->btl_tone_ctrl_loudness_range_.min,
+        "Max", "n", md->btl_tone_ctrl_loudness_range_.max);
 }
 
-int meloD::property_set_btltonectrlbass(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrlbass;
-    if (md->ReadMsg(reply, "n", btltonectrlbass)) {
-        if (md->InRange(md->btltonectrlbassrange_, btltonectrlbass)) {
-            if (md->SetProperty("btltonectrlbass", "n", btltonectrlbass)) {
-                md->EmitChange("BtlToneCtrlBass");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+int MeloD::PropertyGetBtlToneCtrlBass(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->btl_tone_ctrl_bass_);
 }
 
-int meloD::property_get_btltonectrlbassrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertySetBtlToneCtrlBass(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t btl_tone_ctrl_bass;
+    int r;
+    r = sd_bus_message_read(reply, "n", &btl_tone_ctrl_bass);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->btl_tone_ctrl_bass_range_, btl_tone_ctrl_bass) == 0) {
+        md->effect_controller_->SaveToDB(kMdBtlToneCtrlBass,
+            static_cast<int>(btl_tone_ctrl_bass));
+        md->btl_tone_ctrl_bass_ = btl_tone_ctrl_bass;
+        md->EmitChange("BtlToneCtrlBass", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBtlToneCtrlBassRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->btltonectrlbassrange_.min,
-        "max", "n", md->btltonectrlbassrange_.max);
-}
-int meloD::property_get_btltonectrltreble(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrltreble_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("btltonectrltreble", m)) {
-        if (md->ReadMsg(m, "v", "n", btltonectrltreble_int16)) {
-            md->SaveToDB(kmd_btltonectrltreble, static_cast<int>(btltonectrltreble_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int btltonectrltreble_int;
-        md->LoadFromDB(kmd_btltonectrltreble, btltonectrltreble_int);
-        btltonectrltreble_int16 = static_cast<int16_t>(btltonectrltreble_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", btltonectrltreble_int16);
+        "Min", "n", md->btl_tone_ctrl_bass_range_.min,
+        "Max", "n", md->btl_tone_ctrl_bass_range_.max);
 }
 
-int meloD::property_set_btltonectrltreble(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t btltonectrltreble;
-    if (md->ReadMsg(reply, "n", btltonectrltreble)) {
-        if (md->InRange(md->btltonectrltreblerange_, btltonectrltreble)) {
-            if (md->SetProperty("btltonectrltreble", "n", btltonectrltreble)) {
-                md->EmitChange("BtlToneCtrlTreble");
-            }
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+int MeloD::PropertyGetBtlToneCtrlTreble(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->btl_tone_ctrl_treble_);
 }
 
-int meloD::property_get_btltonectrltreblerange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertySetBtlToneCtrlTreble(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t btl_tone_ctrl_treble;
+    int r;
+    r = sd_bus_message_read(reply, "n", &btl_tone_ctrl_treble);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->btl_tone_ctrl_treble_range_, btl_tone_ctrl_treble) == 0) {
+        md->effect_controller_->SaveToDB(kMdBtlToneCtrlTreble,
+            static_cast<int>(btl_tone_ctrl_treble));
+        md->btl_tone_ctrl_treble_ = btl_tone_ctrl_treble;
+        md->EmitChange("BtlToneCtrlTreble", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBtlToneCtrlTrebleRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->btltonectrltreblerange_.min,
-        "max", "n", md->btltonectrltreblerange_.max);
-}
-int meloD::property_get_geqenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int geqenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("geqenable", m)) {
-        if (md->ReadMsg(m, "v", "b", geqenable)) {
-            md->SaveToDB(kmd_geqenable, geqenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_geqenable, geqenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", geqenable);
+        "Min", "n", md->btl_tone_ctrl_treble_range_.min,
+        "Max", "n", md->btl_tone_ctrl_treble_range_.max);
 }
 
-int meloD::property_set_geqenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int geqenable;
-    if (md->ReadMsg(reply, "b", geqenable)) {
-        if (md->SetProperty("geqenable", "b", geqenable)) {
-            md->EmitChange("GEQEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_geqcurrentpreset(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+int MeloD::PropertyGetXOverFilterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
 
-    std::string str;
-    md->LoadFromDB(kmd_geqcurrentpreset, str);
-    return sd_bus_message_append(reply, "s", str.c_str());
+    return sd_bus_message_append(reply, "b", md->xover_filter_enable_);
 }
 
-int meloD::property_set_geqcurrentpreset(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *geqcurrentpreset;
-    int index = 0;
-    if (md->ReadMsg(reply, "s", geqcurrentpreset)) {
-        for (int i = 0; i < md->geqpresets_.size(); i++) {
-            if (strcmp(geqcurrentpreset, (md->geqpresets_[i]).c_str())) {
-                index = i;
-                break;
-            }
-        }
-        if (md->SetGEQCenterFreq(md->geqpresetsfreq_[index])) {
-            if (md->SetGEQBandLevels(md->geqpresetslevel_[index])) {
-                std::string str(geqcurrentpreset);
-                md->SaveToDB(kmd_geqcurrentpreset, str);
-                md->EmitChange("GEQCurrentPreset");
-            }
-        }
+int MeloD::PropertySetXOverFilterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t xover_filter_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &xover_filter_enable);
+    if (r < 0) {
+        return r;
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    md->effect_controller_->SaveToDB(kMdXOverFilterEnable,
+     static_cast<bool>(xover_filter_enable));
+    md->xover_filter_enable_ = xover_filter_enable;
+    md->EmitChange("XOverFilterEnable", r);
+    return r;
 }
-int meloD::property_get_geqpresets(
+
+int MeloD::PropertyGetMultiBandLimiterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->multi_band_limiter_enable_);
+}
+
+int MeloD::PropertySetMultiBandLimiterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t multi_band_limiter_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &multi_band_limiter_enable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdMultiBandLimiterEnable,
+     static_cast<bool>(multi_band_limiter_enable));
+    md->multi_band_limiter_enable_ = multi_band_limiter_enable;
+    md->EmitChange("MultiBandLimiterEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetVoicePlusEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->voice_plus_enable_);
+}
+
+int MeloD::PropertySetVoicePlusEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t voice_plus_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &voice_plus_enable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdVoicePlusEnable,
+     static_cast<bool>(voice_plus_enable));
+    md->voice_plus_enable_ = voice_plus_enable;
+    md->EmitChange("VoicePlusEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetVoicePlusEffect(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "s", md->voice_plus_effect_.c_str());
+}
+
+int MeloD::PropertySetVoicePlusEffect(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    char *voice_plus_effect;
+    int r;
+    r = sd_bus_message_read(reply, "s", &voice_plus_effect);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdVoicePlusEffect,
+     static_cast<std::string>(voice_plus_effect));
+    md->voice_plus_effect_ = static_cast<std::string>(voice_plus_effect);
+    md->EmitChange("VoicePlusEffect", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->bass_plus_enable_);
+}
+
+int MeloD::PropertySetBassPlusEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t bass_plus_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &bass_plus_enable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdBassPlusEnable,
+     static_cast<bool>(bass_plus_enable));
+    md->bass_plus_enable_ = bass_plus_enable;
+    md->EmitChange("BassPlusEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusStrength(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->bass_plus_strength_);
+}
+
+int MeloD::PropertySetBassPlusStrength(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t bass_plus_strength;
+    int r;
+    r = sd_bus_message_read(reply, "n", &bass_plus_strength);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_plus_strength_range_, bass_plus_strength) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassPlusStrength,
+            static_cast<int>(bass_plus_strength));
+        md->bass_plus_strength_ = bass_plus_strength;
+        md->EmitChange("BassPlusStrength", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusStrengthRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "n", md->bass_plus_strength_range_.min,
+        "Max", "n", md->bass_plus_strength_range_.max);
+}
+
+int MeloD::PropertyGetBassPlusHarmonics(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->bass_plus_harmonics_);
+}
+
+int MeloD::PropertySetBassPlusHarmonics(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t bass_plus_harmonics;
+    int r;
+    r = sd_bus_message_read(reply, "n", &bass_plus_harmonics);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_plus_harmonics_range_, bass_plus_harmonics) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassPlusHarmonics,
+            static_cast<int>(bass_plus_harmonics));
+        md->bass_plus_harmonics_ = bass_plus_harmonics;
+        md->EmitChange("BassPlusHarmonics", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusHarmonicsRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "n", md->bass_plus_harmonics_range_.min,
+        "Max", "n", md->bass_plus_harmonics_range_.max);
+}
+
+int MeloD::PropertyGetPEQEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "b", md->peqenable_);
+}
+
+int MeloD::PropertySetPEQEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    uint32_t peqenable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &peqenable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdPEQEnable,
+     static_cast<bool>(peqenable));
+    md->peqenable_ = peqenable;
+    md->EmitChange("PEQEnable", r);
+    return r;
+}
+
+int MeloD::PropertyGetGEQEnable(
     sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
     const char *UNUSED(property), sd_bus_message *reply, void *userdata,
     sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    return sd_bus_message_append(reply, "b", md->geq_enable_);
+}
+
+int MeloD::PropertySetGEQEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    uint8_t geq_enable;
+    int r;
+    r = sd_bus_message_read(reply, "b", &geq_enable);
+    if (r < 0) {
+        return r;
+    }
+    md->effect_controller_->SaveToDB(kMdGEQEnable,
+     static_cast<bool>(geq_enable));
+    md->geq_enable_ = geq_enable;
+    md->EmitChange("GEQEnable", r);
+
+    return r;
+}
+
+int MeloD::PropertyGetGEQCurrentPreset(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    return sd_bus_message_append(reply, "s", md->geq_current_preset_.c_str());
+}
+
+int MeloD::PropertySetGEQCurrentPreset(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    char *geq_current_preset;
+    int r;
+    r = sd_bus_message_read(reply, "s", &geq_current_preset);
+    if (r < 0) {
+        return r;
+    }
+
+    if (std::find(md->geq_presets_.begin(), md->geq_presets_.end(), std::string(geq_current_preset)) != md->geq_presets_.end()) {
+        md->effect_controller_->SaveToDB(kMdGEQCurrentPreset,
+            static_cast<std::string>(geq_current_preset));
+        md->geq_current_preset_ = std::string(geq_current_preset);
+        md->EmitChange("GEQCurrentPreset", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetGEQPresets(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
 
     int r = sd_bus_message_open_container(reply, 'a', "s");
     if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
             strerror(-r));
         return r;
     }
-    for (auto it = md->geqpresets_.begin(); it != md->geqpresets_.end(); ++it) {
-        r = sd_bus_message_append(reply, "s", (*it).c_str());
+    for (auto &it : md->geq_presets_) {
+        r = sd_bus_message_append(reply, "s", (it).c_str());
         if (r < 0) {
             sd_bus_message_close_container(reply);
-            ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
             ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
                 strerror(-r));
             return r;
@@ -1485,459 +1522,170 @@ int meloD::property_get_geqpresets(
     }
     r = sd_bus_message_close_container(reply);
     if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
             strerror(-r));
         return r;
     }
     return r;
 }
-int meloD::property_get_geqcenterfreq(
+
+int MeloD::PropertyGetGEQCenterFreq(
     sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
     const char *UNUSED(property), sd_bus_message *reply, void *userdata,
     sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    md->GetGEQCenterFreq();
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
 
-    int r = sd_bus_message_open_container(reply, 'a', "n");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    for (auto it = md->geqcenterfreq_.begin(); it != md->geqcenterfreq_.end(); ++it) {
-        r = sd_bus_message_append(reply, "n", *it);
+    int r;
+    if (md->geq_center_freq_.size() == static_cast<size_t>(md->num_bands_)) {
+        int r = sd_bus_message_open_container(reply, 'a', "n");
         if (r < 0) {
-            sd_bus_message_close_container(reply);
-            ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
                 strerror(-r));
             return r;
         }
-    }
-    r = sd_bus_message_close_container(reply);
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    return r;
-}
-int meloD::property_set_geqcenterfreq(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int r = 0;
-    std::vector<int16_t> geqcenterfreq;
-    int16_t temp;
-    r = sd_bus_message_enter_container(reply, 'a', "n");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    while (md->ReadMsg(reply, "n", temp)) {
-        geqcenterfreq.push_back(temp);
-    }
-    md->SetGEQCenterFreq(geqcenterfreq);
-    md->EmitChange("GEQCenterFreq");
-    return sd_bus_reply_method_return(reply, NULL);
-}
-
-int meloD::property_get_geqbandlevels(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    md->GetGEQBandLevels();
-
-    int r = sd_bus_message_open_container(reply, 'a', "n");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    for (auto it = md->geqbandlevels_.begin(); it != md->geqbandlevels_.end(); ++it) {
-        r = sd_bus_message_append(reply, "n", *it);
-        if (r < 0) {
-            sd_bus_message_close_container(reply);
-            ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-            ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
-                strerror(-r));
-            return r;
-        }
-    }
-    r = sd_bus_message_close_container(reply);
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    return r;
-}
-
-int meloD::property_set_geqbandlevels(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int r = 0;
-    std::vector<int16_t> geqbandlevels;
-    int16_t temp;
-    r = sd_bus_message_enter_container(reply, 'a', "n");
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d meloD::%s ", __LINE__, __func__);
-        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
-            strerror(-r));
-        return r;
-    }
-    while (md->ReadMsg(reply, "n", temp)) {
-        geqbandlevels.push_back(temp);
-    }
-    md->SetGEQBandLevels(geqbandlevels);
-    md->EmitChange("GEQBandLevels");
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_geqbandlevelsrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->geqbandlevelsrange_.min,
-        "max", "n", md->geqbandlevelsrange_.max);
-}
-int meloD::property_get_xoverfilterenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int xoverfilterenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("xoverfilterenable", m)) {
-        if (md->ReadMsg(m, "v", "b", xoverfilterenable)) {
-            md->SaveToDB(kmd_xoverfilterenable, xoverfilterenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_xoverfilterenable, xoverfilterenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", xoverfilterenable);
-}
-
-int meloD::property_set_xoverfilterenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int xoverfilterenable;
-    if (md->ReadMsg(reply, "b", xoverfilterenable)) {
-        if (md->SetProperty("xoverfilterenable", "b", xoverfilterenable)) {
-            md->EmitChange("XOverFilterEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_multibandlimiterenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int multibandlimiterenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("multibandlimiterenable", m)) {
-        if (md->ReadMsg(m, "v", "b", multibandlimiterenable)) {
-            md->SaveToDB(kmd_multibandlimiterenable, multibandlimiterenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_multibandlimiterenable, multibandlimiterenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", multibandlimiterenable);
-}
-
-int meloD::property_set_multibandlimiterenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int multibandlimiterenable;
-    if (md->ReadMsg(reply, "b", multibandlimiterenable)) {
-        if (md->SetProperty("multibandlimiterenable", "b", multibandlimiterenable)) {
-            md->EmitChange("MultiBandLimiterEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_voiceplusenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int voiceplusenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("voiceplusenable", m)) {
-        if (md->ReadMsg(m, "v", "b", voiceplusenable)) {
-            md->SaveToDB(kmd_voiceplusenable, voiceplusenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_voiceplusenable, voiceplusenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", voiceplusenable);
-}
-
-int meloD::property_set_voiceplusenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int voiceplusenable;
-    if (md->ReadMsg(reply, "b", voiceplusenable)) {
-        if (md->SetProperty("voiceplusenable", "b", voiceplusenable)) {
-            md->EmitChange("VoicePlusEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_voicepluseffect(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *voicepluseffect;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("voicepluseffect", m)) {
-        if (md->ReadMsg(m, "v", "s", voicepluseffect)) {
-            md->SaveToDB(kmd_voicepluseffect, voicepluseffect);
-            success = true;
-        }
-    }
-    if (!success) {
-        std::string str;
-        md->LoadFromDB(kmd_voicepluseffect, str);
-        voicepluseffect = const_cast<char *>(str.c_str());
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "s", voicepluseffect);
-}
-
-int meloD::property_set_voicepluseffect(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    char *voicepluseffect;
-    if (md->ReadMsg(reply, "s", voicepluseffect)) {
-        if (md->SetProperty("voicepluseffect", "s", voicepluseffect)) {
-            md->EmitChange("VoicePlusEffect");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassplusenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassplusenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassplusenable", m)) {
-        if (md->ReadMsg(m, "v", "b", bassplusenable)) {
-            md->SaveToDB(kmd_bassplusenable, bassplusenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_bassplusenable, bassplusenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", bassplusenable);
-}
-
-int meloD::property_set_bassplusenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int bassplusenable;
-    if (md->ReadMsg(reply, "b", bassplusenable)) {
-        if (md->SetProperty("bassplusenable", "b", bassplusenable)) {
-            md->EmitChange("BassPlusEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-int meloD::property_get_bassplusstrength(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassplusstrength_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassplusstrength", m)) {
-        if (md->ReadMsg(m, "v", "n", bassplusstrength_int16)) {
-            md->SaveToDB(kmd_bassplusstrength, static_cast<int>(bassplusstrength_int16));
-            success = true;
-        }
-    }
-    if (!success) {
-        int bassplusstrength_int;
-        md->LoadFromDB(kmd_bassplusstrength, bassplusstrength_int);
-        bassplusstrength_int16 = static_cast<int16_t>(bassplusstrength_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", bassplusstrength_int16);
-}
-
-int meloD::property_set_bassplusstrength(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassplusstrength;
-    if (md->ReadMsg(reply, "n", bassplusstrength)) {
-        if (md->InRange(md->bassplusstrengthrange_, bassplusstrength)) {
-            if (md->SetProperty("bassplusstrength", "n", bassplusstrength)) {
-                md->EmitChange("BassPlusStrength");
+        for (auto &it : md->geq_center_freq_) {
+            r = sd_bus_message_append(reply, "n", it);
+            if (r < 0) {
+                sd_bus_message_close_container(reply);
+                ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+                ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
+                    strerror(-r));
+                return r;
             }
         }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-
-int meloD::property_get_bassplusstrengthrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->bassplusstrengthrange_.min,
-        "max", "n", md->bassplusstrengthrange_.max);
-}
-int meloD::property_get_bassplusharmonics(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassplusharmonics_int16;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("bassplusharmonics", m)) {
-        if (md->ReadMsg(m, "v", "n", bassplusharmonics_int16)) {
-            md->SaveToDB(kmd_bassplusharmonics, static_cast<int>(bassplusharmonics_int16));
-            success = true;
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
+                strerror(-r));
+            return r;
         }
     }
-    if (!success) {
-        int bassplusharmonics_int;
-        md->LoadFromDB(kmd_bassplusharmonics, bassplusharmonics_int);
-        bassplusharmonics_int16 = static_cast<int16_t>(bassplusharmonics_int);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "n", bassplusharmonics_int16);
+    return r;
 }
 
-int meloD::property_set_bassplusharmonics(
+int MeloD::PropertySetGEQCenterFreq(
     sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
     const char *UNUSED(property), sd_bus_message *reply, void *userdata,
     sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int16_t bassplusharmonics;
-    if (md->ReadMsg(reply, "n", bassplusharmonics)) {
-        if (md->InRange(md->bassplusharmonicsrange_, bassplusharmonics)) {
-            if (md->SetProperty("bassplusharmonics", "n", bassplusharmonics)) {
-                md->EmitChange("BassPlusHarmonics");
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    int r = 0;
+    int16_t temp;
+    std::vector<int16_t> geq_center_freq;
+
+    r = sd_bus_message_enter_container(reply, 'a', "n");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
+            strerror(-r));
+        return r;
+    }
+
+    for (;;) {
+        r = sd_bus_message_read(reply, "n", &temp);
+        geq_center_freq.emplace_back(temp);
+        if (r <= 0) {
+            break;
+        }
+    }
+
+    md->SetGEQCenterFreq(geq_center_freq);
+    md->geq_center_freq_ = geq_center_freq;
+    md->EmitChange("GEQCenterFreq", r);
+
+    return r;
+}
+
+int MeloD::PropertyGetGEQBandLevels(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    int r;
+    if (md->geq_band_levels_.size() == static_cast<size_t>(md->num_bands_)) {
+        r = sd_bus_message_open_container(reply, 'a', "n");
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
+                strerror(-r));
+            return r;
+        }
+        for (auto &it : md->geq_band_levels_) {
+            r = sd_bus_message_append(reply, "n", static_cast<int16_t>(it));
+            if (r < 0) {
+                sd_bus_message_close_container(reply);
+                ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+                ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
+                    strerror(-r));
+                return r;
             }
         }
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+            ADK_LOG_ERROR("Failed to Close Container, error %d - %s\n ", r,
+                strerror(-r));
+            return r;
+        }
     }
-    return sd_bus_reply_method_return(reply, NULL);
+    return r;
 }
 
-int meloD::property_get_bassplusharmonicsrange(
+int MeloD::PropertySetGEQBandLevels(
     sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
     const char *UNUSED(property), sd_bus_message *reply, void *userdata,
     sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    int r = 0;
+    std::vector<int16_t> geq_band_levels;
+    int16_t temp;
+
+    r = sd_bus_message_enter_container(reply, 'a', "n");
+    if (r < 0) {
+        ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
+        ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
+            strerror(-r));
+        return r;
+    }
+    for (;;) {
+        r = sd_bus_message_read(reply, "n", &temp);
+        geq_band_levels.emplace_back(temp);
+        if (r <= 0) {
+            break;
+        }
+    }
+    md->SetGEQBandLevels(geq_band_levels);
+    md->geq_band_levels_ = geq_band_levels;
+    md->EmitChange("GEQBandLevels", r);
+
+    return r;
+}
+
+int MeloD::PropertyGetGEQBandLevelsRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
+    sd_bus_error *UNUSED(error)) {
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "min", "n", md->bassplusharmonicsrange_.min,
-        "max", "n", md->bassplusharmonicsrange_.max);
-}
-int meloD::property_get_peqenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-    const char *UNUSED(property), sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int peqenable;
-    bool success = false;
-    sd_bus_message *m = nullptr;
-    if (md->GetProperty("peqenable", m)) {
-        if (md->ReadMsg(m, "v", "b", peqenable)) {
-            md->SaveToDB(kmd_peqenable, peqenable);
-            success = true;
-        }
-    }
-    if (!success) {
-        md->LoadFromDB(kmd_peqenable, peqenable);
-    }
-    sd_bus_message_unref(m);
-    return sd_bus_message_append(reply, "b", peqenable);
+        "min", "n", md->geq_band_levels_range_.min,
+        "max", "n", md->geq_band_levels_range_.max);
 }
 
-int meloD::property_set_peqenable(
+int MeloD::PropertyGetGEQBands(
     sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
     const char *UNUSED(property), sd_bus_message *reply, void *userdata,
     sd_bus_error *UNUSED(error)) {
-    meloD *md = static_cast<meloD *>(userdata);
-    ADK_LOG_DEBUG("meloD::%s\n", __func__);
-    int peqenable;
-    if (md->ReadMsg(reply, "b", peqenable)) {
-        if (md->SetProperty("peqenable", "b", peqenable)) {
-            md->EmitChange("PEQEnable");
-        }
-    }
-    return sd_bus_reply_method_return(reply, NULL);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+
+    return sd_bus_message_append(reply, "n", static_cast<int16_t>(md->num_bands_));
 }
