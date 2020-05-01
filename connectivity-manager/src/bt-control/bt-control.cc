@@ -82,7 +82,6 @@ typedef struct DeviceParameters {
   bool connected;
   bool paired;
   uint32_t reconnect_attempt_count;
-  bool pair_requested;
   std::string connected_uuid;   // UUID of last successfully connected profile
   std::string connecting_uuid;  // Profile we are trying to connect to
   std::string name;
@@ -158,6 +157,9 @@ class BTControl::Private {
 
   // BT error message
   BtErrorMessasge bt_error_messasge_;
+
+  // Track the device we're trying to pair with
+  std::string requested_pairing_address_;
 
   //  BT Control receiver thread
   void BTControlRXThread();
@@ -923,10 +925,9 @@ void BTControl::Private::BTControlRXThread() {
               auto_profile_connect = false;
             }
 
-            //  If profile auto connection is enabled, then record the fact that
-            //  we requested pairing - this is used later to decide if we should
-            //  connect a profile when pairing is complete.
-            device_params->pair_requested = auto_profile_connect;
+            //  Record the fact that we requested pairing - this is used later
+            //  to decide if we should connect a profile when pairing is complete.
+            requested_pairing_address_ = address;
             device_params->device_interface->Pair();
 
             ADK_LOG_DEBUG("BTControl::BTControlRXThread():Pair invoked");
@@ -1284,7 +1285,6 @@ void BTControl::Private::BTControlRXThread() {
 
         device_params->connected = connected;
         device_params->connecting = false;
-        device_params->pair_requested = false;
         device_params->paired = paired;
         device_params->object_path = object_path;
         device_params->name = name;
@@ -1337,20 +1337,20 @@ void BTControl::Private::BTControlRXThread() {
         // profile now. If this pairing is as a result of an incoming pair
         // request/indication, or the auto profile connect feature was
         // overridden, then we do not want to initiate an A2DP connection.
-        if (device_params->pair_requested && device_params->connected) {
+        if (address == requested_pairing_address_ && device_params->connected) {
           ADK_LOG_DEBUG(
               "BTControl::No currently connected or connecting UUIDs, "
               "initiate connection of preferred profiles with new UUIDs");
           AttemptProfileConnect(address);
-          // Reset the pair requested flag
-          device_params->pair_requested = false;
+          // Reset the requested pair address
+          requested_pairing_address_ = "";
         } else {
-          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%d "\
+          ADK_LOG_DEBUG("Not connecting A2DP profile right now. Pair requested ?%s "\
                         "Paired? %d "\
                         "Connected? %d "\
                         "connected_UUIDs empty? %d "\
                         "connecting_UUIDs empty? %d",
-                        device_params->pair_requested, device_params->paired,
+                        requested_pairing_address_, device_params->paired,
                         device_params->connected, device_params->connected_uuid.empty(),
                         device_params->connecting_uuid.empty());
         }
@@ -1398,6 +1398,12 @@ void BTControl::Private::BTControlRXThread() {
         for ( it = device_data_.begin(); it != device_data_.end(); ++it) {
           if ((device_params = it->second) != nullptr) {
             if (device_params->object_path == object_path) {
+              // if the address of the found device object is the same as the
+              // requested pairing address. Reset the requested pairing address
+              // variable as well
+              if (it->first == requested_pairing_address_) {
+                requested_pairing_address_ = "";
+              }
               ADK_LOG_DEBUG("BTControl::removing device: %s",  it->first.c_str());
               remove_device = true;
               break;
@@ -1411,6 +1417,7 @@ void BTControl::Private::BTControlRXThread() {
           delete device_params;
           device_data_.erase(it);
         }
+
 
         break;
       }
@@ -1488,6 +1495,9 @@ void BTControl::Private::BTControlRXThread() {
 
         // There shouldn't be any media endpoints registered when "org.bluez" is unregistered
         endpoints_registered_ = false;
+
+        // Clear any pairing in progress information
+        requested_pairing_address_ = "";
 
         break;
       }
@@ -2089,7 +2099,10 @@ void BTControl::Private::UpdateBTConnectedState(const std::string &address,
   //  Update the connected status
   device_params->connected = status;
   if (!status){
-    device_params->connected_uuid.clear();
+    if (address == requested_pairing_address_) {
+      requested_pairing_address_ = "";
+    }
+    device_params->connected_uuid.clear(); 
   }
 }
 
