@@ -72,9 +72,6 @@ struct ConnectivityMessage {
     // BlueZ service registered notification
     BLUEZ_SERVICE_REGISTERED_IND,
 
-    // BlueZ service unregistered notification
-    BLUEZ_SERVICE_UNREGISTERED_IND,
-
     // QCMAP notifications
     QCMAP_WIFI_STA_CONNECTED,
     QCMAP_WIFI_STA_DISCONNECTED,
@@ -232,12 +229,6 @@ struct BlueZDeviceConnectedA2dpUUIDChangedInd : public ConnectivityMessage {
 struct BlueZServiceRegisteredInd : public ConnectivityMessage {
   BlueZServiceRegisteredInd() : ConnectivityMessage(BLUEZ_SERVICE_REGISTERED_IND) {}
   ~BlueZServiceRegisteredInd() override = default;
-};
-
-// BlueZ service unregistered indication
-struct BlueZServiceUnregisteredInd : public ConnectivityMessage {
-  BlueZServiceUnregisteredInd() : ConnectivityMessage(BLUEZ_SERVICE_UNREGISTERED_IND) {}
-  ~BlueZServiceUnregisteredInd() override = default;
 };
 
 #endif  // CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_
