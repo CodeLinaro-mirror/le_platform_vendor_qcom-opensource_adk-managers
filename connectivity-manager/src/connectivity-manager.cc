@@ -30,8 +30,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "connectivity-manager.h"
 #include "connectivity-queue.h"
 #include "wifi-control/wifi-control.h"
+
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
 #include "bt-control/bt-control.h"
 #include "coex-control/coex-control.h"
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
+
 #include "network-state-machine/network-state-machine.h"
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
@@ -83,7 +87,9 @@ struct adk::ConnectivityManager::Private {
   // ADK IPC signal emitter.
   bool StartServerService();
 
+#ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   std::unique_ptr<adk::connectivity::coex::CoexControl> coex_control_;
+#endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 };
 
 

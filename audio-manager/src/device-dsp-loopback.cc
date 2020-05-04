@@ -51,7 +51,6 @@ DSPLoopback::~DSPLoopback() {
 }
 
 void DSPLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
-    TeardownLoopback();
     ADK_LOG_INFO("Creating DSP loopback\n");
     int status, num_srcs, num_sinks, i, r;
     struct pa_qti_loopback_port_config src_cfg;

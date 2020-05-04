@@ -33,7 +33,7 @@
 #include <tuple>
 #include <utility>
 #include "adk/ipc/servicefactory.h"
-#include "adk/log.h"
+
 #define UUID_NODE_ARRAY_SIZE 6
 using namespace std::placeholders;
 std::mutex pa1;
@@ -72,6 +72,19 @@ void EffectsController::AddListeners() {
     if (dap_)
         dap_->AddListeners();
     return;
+}
+
+void EffectsController::EmitPropertyChange(const std::string &property_name, int &r) {
+    if (dbus_conn_) {
+        r = sd_bus_emit_properties_changed(dbus_conn_,
+            kEffectsDbusObjPath,
+            kEffectsDbusIface, property_name.c_str(),
+            NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR("EffectsController::%s, Failed to emit for property %s, error %d - %s ",
+             __func__, property_name, r, strerror(-r));
+        }
+    }
 }
 
 #ifdef HAVE_SYSTEMD
@@ -168,7 +181,7 @@ int EffectsController::method_listeffects(sd_bus_message *m, void *userdata,
 
     // adding melod to list
     r = sd_bus_message_append(reply, "{ss}",
-        MELOD_UUID, "meloD");
+        kMeloDUuid, "meloD");
     if (r < 0) {
         ADK_LOG_ERROR("Line %d EffectsController::%s ", __LINE__, __func__);
         ADK_LOG_ERROR("failed to append message r = %d\n ", r);
@@ -229,8 +242,8 @@ void EffectsController::Init() {
 
     if (dbus_conn_) {
         int r = sd_bus_add_object_vtable(dbus_conn_, NULL,
-            EFFECTS_DBUS_OBJ_PATH,  // object path
-            EFFECTS_DBUS_IF_NAME,   // interface name
+            kEffectsDbusObjPath,  // object path
+            kEffectsDbusIface,   // interface name
             effects_dbus_vtable, this);
 
         if (r < 0) {
@@ -278,7 +291,7 @@ void EffectsController::Init() {
     // moving this call after virtualx_sink_ is updated
 
     ADK_LOG_DEBUG("meloD \n ");
-    meloD_ = std::make_shared<meloD>(this);
+    meloD_ = std::make_shared<MeloD>(this);
     meloD_->Init();
 
     ADK_LOG_DEBUG("DtsXimax \n ");
@@ -410,5 +423,3 @@ void EffectsController::Deinit() {
     if (session_bus_mtx_)
         session_bus_mtx_ = NULL;
 }
-
-EffectsController::~EffectsController() = default;

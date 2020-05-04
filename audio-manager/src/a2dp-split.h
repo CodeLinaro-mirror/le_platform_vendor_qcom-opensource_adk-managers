@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -50,6 +50,7 @@ enum A2dpCodec {
     MP3,
     AAC,
     APTX_AD,
+    APTX,
     CODEC_COUNT
 };
 
@@ -96,11 +97,20 @@ typedef struct {
     uint8_t params[32];
 } __attribute__((packed)) a2dp_aptx_ad_t;
 
+typedef struct {
+    uint32_t vendor_id;
+    uint16_t codec_id;
+    uint8_t channel_mode : 4;
+    uint8_t samp_freq : 4;
+    uint8_t params[10];
+} __attribute__((packed)) a2dp_aptx_t;
+
 typedef union {
     a2dp_sbc_t sbc;
     a2dp_mp3_t mp3;
     a2dp_aac_t aac;
     a2dp_aptx_ad_t aptx_ad;
+    a2dp_aptx_t aptx;
 } a2dp_config_t;
 
 typedef enum bt_transport_state {
@@ -162,6 +172,7 @@ class A2dpSplit : public IA2dpData {
     bool check_mp3_configuration(a2dp_mp3_t *config);
     bool check_aac_configuration(a2dp_aac_t *config);
     bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
+    bool check_aptx_configuration(a2dp_aptx_t *config);
 
  public:
     // Static members for enpoint vtable
@@ -179,6 +190,8 @@ class A2dpSplit : public IA2dpData {
     static int aac_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int aptx_ad_release(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int aptx_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 };
 

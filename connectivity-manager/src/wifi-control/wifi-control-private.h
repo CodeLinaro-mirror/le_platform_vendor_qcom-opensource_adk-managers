@@ -74,14 +74,15 @@ class WiFiControl::Private {
       : message_service_(message_service)
       {}
 
+  //  Connectivity Manager object for sending status signals
+  AdkMessageService *message_service_;
+
   //  wifi_control message queue
   MessageQueue<ConnectivityMessage*> wifi_queue_;
 
   // Message listener thread for processing commands from the connectivity queue
   std::thread rx_thread_;
 
-  //  Connectivity Manager object for sending status signals
-  AdkMessageService *message_service_;
 
   //  QCMAP Control object
   std::unique_ptr<QCMAPControl> qcmap_control_;
@@ -153,6 +154,14 @@ class WiFiControl::Private {
    * @returns true if Wi-Fi is disabled, else returns false
    */
   bool PerformDisable(const WlanRadio wlan_radio);
+
+  /**
+   * @fn PerformDisableAP
+   * @brief Disable AP mode by invoking QCMAP API
+   * @param wlan_radio WLAN radio
+   * @returns true if AP mode is disabled, else returns false
+   */
+  bool PerformDisableAP(const WlanRadio wlan_radio);
 
   /**
    * @fn PerformOnboarding
@@ -441,13 +450,11 @@ class WiFiControl::Private {
    * @brief Re-enable Wi-Fi in STA mode
    * @param ssid SSID of the remote-AP
    * @param password Password of the remote-AP
-   * @param connect_with_wps_router Flag for establishing a WPS connection
    * @param wlan_radio WLAN radio for STA connection
    * @returns true if connection is initiated successfully, else false
    */
   bool PerformEnableStaMode(const std::string &ssid,
                             const std::string &password,
-                            bool  connect_with_wps_router,
                             const WlanRadio wlan_radio);
 
   /**

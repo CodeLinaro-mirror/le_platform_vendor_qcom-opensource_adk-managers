@@ -72,6 +72,8 @@ const char* kBTLinkLossReconnectRetryAttempts = "connectivity.bt_num_of_reconnec
 const char* kBTLinkLossReconnectAttemptPeriod = "connectivity.bt_reconnect_attempt_period";
 /** @brief If the remote peer supports both source and sink, should we connect to Sink or Source*/
 const char* kBTPreferA2DPSink = "connectivity.bt.prefer_a2dp_sink";
+/** @brief Re-enable BT if the org.bluez service gets restarted*/
+const char* kBTAutoReEnable = "connectivity.bt.auto_re_enable";
 
 }  // namespace bt
 }  // namespace keys

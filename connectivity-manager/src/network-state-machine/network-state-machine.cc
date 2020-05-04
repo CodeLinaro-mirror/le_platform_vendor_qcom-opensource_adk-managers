@@ -245,7 +245,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::Init_on_exit()");
     }
   };
@@ -265,7 +265,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiDisabled_on_exit()");
     }
   };
@@ -286,7 +286,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiOnboarding_on_exit()");
     }
   };
@@ -307,7 +307,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSTA_on_exit()");
     }
   };
@@ -329,7 +329,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiHomeSta_WiFiMlanAp_on_exit()");
     }
   };
@@ -349,7 +349,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanOnboardingStart_on_exit()");
     }
   };
@@ -375,7 +375,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanSta_on_exit()");
     }
   };
@@ -396,7 +396,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_on_exit()");
     }
   };
@@ -418,7 +418,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::EthernetHome_WiFiMlanAp_on_exit()");
     }
   };
@@ -441,7 +441,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
     }
 
     template <class Event, class Fsm>
-    void on_exit(Event const&, Fsm &fsm) {
+    void on_exit(Event const&, Fsm &UNUSED(fsm)) {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::WiFiMlanAp_on_exit()");
     }
   };
@@ -457,7 +457,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiDisable {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiDisable()");
       fsm.wifi_control_->Disable();
     }
@@ -469,7 +469,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiStop {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+     void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStop()");
       fsm.wifi_control_->Stop();
     }
@@ -481,7 +481,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiEnableInOnboardingMode {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInOnboardingMode()");
       fsm.wifi_control_->EnableInOnboardMode();
     }
@@ -494,7 +494,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionSetWiFiEnableInConfig {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSetWiFiEnableInConfig()");
       fsm.wifi_control_->SetEnableInConfig();
     }
@@ -506,7 +506,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiConnect {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiConnect()");
       fsm.wifi_control_->Connect();
     }
@@ -518,7 +518,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiScan {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiScan()");
       fsm.wifi_control_->Scan();
     }
@@ -530,7 +530,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiEnableInHomeStaMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInHomeStaMode()");
       fsm.wifi_control_->EnableInHomeStaMode();
     }
@@ -542,9 +542,21 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiEnableInHomeStaMlanApMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInHomeStaMlanApMode()");
       fsm.wifi_control_->EnableInHomeStaMlanApMode();
+    }
+  };
+
+  /**
+   * @actionEnableMlanApModeOnHomeStaOnboardingCompletion
+   * @brief Enable MLAN AP mode on home-STA onboarding completion
+   */
+  struct actionEnableMlanApModeOnHomeStaOnboardingCompletion{
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionEnableMlanApModeOnHomeStaOnboardingCompletion()");
+      fsm.wifi_control_->EnableMlanApModeOnHomeStaOnboardingCompletion();
     }
   };
 
@@ -554,7 +566,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiStopMlanApInHomeStaMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStopMlanApInHomeStaMode()");
       fsm.wifi_control_->StopMlanLeadInHomeStaMode();
     }
@@ -566,7 +578,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiEnableInMlanApMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInMlanApMode()");
       fsm.wifi_control_->EnableInMlanApMode();
     }
@@ -578,7 +590,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiConnectHomeStaInMlanApMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiConnectHomeStaInMlanApMode()");
       fsm.wifi_control_->ConnectHomeStaMlanApMode();
     }
@@ -590,22 +602,21 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiDisconnectHomeStaInMlanApMode{
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiDisconnectHomeStaInMlanApMode()");
       fsm.wifi_control_->DisconnectHomeStaMlanApMode();
     }
   };
 
   /**
-   * @actionWiFiOnboarded
-   * @brief Wi-Fi onboarded (connected to home-AP) action during
-   * the state transition.
+   * @actionCompleteWiFiOnboarding
+   * @brief Complete Wi-Fi onboarding (connected to home-AP)
    */
-  struct actionWiFiOnboarded {
+  struct actionCompleteWiFiOnboarding {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
-      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiOnboarded()");
-      fsm.wifi_control_->SetOnboardedMode();
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionCompleteWiFiOnboarding()");
+      fsm.wifi_control_->CompleteOnboarding();
     }
   };
 
@@ -615,7 +626,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiReconnectToHomeAp {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiReconnectToHomeAp()");
       fsm.wifi_control_->StaReconnectToHomeAP();
     }
@@ -627,7 +638,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiStartOnboardCompTimer {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStartOnboardCompTimer()");
       fsm.wifi_control_->StartWaitingForOnboardCompleteMessage();
     }
@@ -639,7 +650,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiEnableInMlanSlaveMode {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInMlanSlaveMode()");
       fsm.wifi_control_->EnableInMlanStaMode();
     }
@@ -651,7 +662,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanOnboardingConnected {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanOnboardingConnected()");
       fsm.wifi_control_->SendMlanOnboardingStatus();
     }
@@ -663,7 +674,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanOnboardingStop {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanOnboardingStop()");
       fsm.wifi_control_->StopMlanOnboarding();
     }
@@ -675,7 +686,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiHomeStaMlanLeadStart {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiHomeStaMlanLeadStart()");
       fsm.wifi_control_->StartHomeStaMlanLead();
     }
@@ -687,7 +698,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiSendMlanLeadStatus {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiSendMlanLeadStatus()");
       fsm.wifi_control_->SendMlanLeadStaus();
     }
@@ -699,7 +710,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanLeadStart {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanLeadStart()");
       fsm.wifi_control_->StartMlanLead();
     }
@@ -711,7 +722,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanSlaveStart {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanSlaveStart()");
       fsm.wifi_control_->StartMlanSlave();
     }
@@ -723,7 +734,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanSlaveConnected {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanSlaveConnected()");
       fsm.wifi_control_->SetMlanSlaveConnected();
     }
@@ -735,7 +746,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiResetMlanState {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiResetMlanState()");
       fsm.wifi_control_->ResetMlanState();
     }
@@ -747,7 +758,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiMlanStop {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanStop()");
       fsm.wifi_control_->StopMlan();
     }
@@ -759,7 +770,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionWiFiStartMlanOnboarding {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiStartMlanOnboarding()");
       fsm.wifi_control_->StartMlanOnboarding();
     }
@@ -771,7 +782,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionSendWiFiEnabled {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiEnabled()");
       fsm.wifi_control_->SendEnabledStatus(true);
     }
@@ -783,7 +794,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   struct actionSendWiFiDisabled {
     template <class Fsm,class Evt,class SourceState,class TargetState>
-      void operator()(const Evt &evt, Fsm &fsm, SourceState &source, TargetState &target) const {
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendWiFiDisabled()");
       fsm.wifi_control_->SendDisabledStatus(true);
     }
@@ -869,23 +880,12 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
-   * @IsWiFiOnboardAPEnabled
-   * @brief Guard on Onboard-AP enabled status
-   */
-  struct IsWiFiOnboardAPEnabled {
-    template <class Fsm,class Evt,class SourceState,class TargetState>
-      bool operator()(const Evt&, Fsm& fsm, SourceState&, TargetState&) const {
-        return fsm.wifi_control_->IsWiFiOnboardAPEnabled();
-      }
-  };
-
-  /**
    * @transition_table
    * @brief Boost MSM state transition table.
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector90<
+  struct transition_table : mpl::vector89<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -976,16 +976,11 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
-               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMode>>,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, IsWiFiOnboardAPEnabled> > >,
-
-     // It's not required to re-enable Wi-Fi in home STA mode (once connected) if Onboard-AP isn't enabled
-     msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta,
-               actionWiFiOnboarded,
-               euml::And_<euml::Not_<IsWiFiMlanLead>, euml::And_<IsWiFiStaConnected, euml::Not_<IsWiFiOnboardAPEnabled>>> >,
+               actionCompleteWiFiOnboarding,
+               euml::And_<euml::Not_<IsWiFiMlanLead>, IsWiFiStaConnected>>,
 
      msmf::Row<WiFiOnboarding, WiFiCompleteOnboardingEvent, WiFiHomeSta_WiFiMlanAp,
-               msmf::ActionSequence_<mpl::vector<actionWiFiOnboarded, actionWiFiEnableInHomeStaMlanApMode>>,
+               msmf::ActionSequence_<mpl::vector<actionCompleteWiFiOnboarding, actionEnableMlanApModeOnHomeStaOnboardingCompletion>>,
                euml::And_<IsWiFiMlanLead, IsWiFiStaConnected>>,
 
      msmf::Row<WiFiOnboarding, WiFiMlanStartSlaveEvent, WiFiMlanSta,
@@ -1286,7 +1281,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
   template <class FSM,class Event>
    void no_transition(Event const& event, FSM& fsm, int state) {
-     ADK_LOG_DEBUG("NetworkStateMachineInternal::no_transition() from the current state for event id:%d", event.id);
+     ADK_LOG_DEBUG("NetworkStateMachineInternal::no_transition() from the current state for event id:%d state:%d", event.id,state);
      fsm.wifi_control_->SendErrorMessage(event.id);
   }
 

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -32,6 +32,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/timerfd.h>
 #include <unistd.h>
 #include <string>
 
@@ -50,6 +51,17 @@ class FileSystem : public FileSystemInterface {
   }
   int Poll(struct pollfd* descriptors, nfds_t num_descriptors, int timeout) {
     return poll(descriptors, num_descriptors, timeout);
+  }
+  int TimerCreate(int clockid, int flags) {
+    return timerfd_create(clockid, flags);
+  }
+  int TimerStart(int descriptor, int flags, const struct itimerspec* new_value,
+                 struct itimerspec* old_value) {
+    return timerfd_settime(descriptor, flags, new_value, old_value);
+  }
+  int TimerCancel(int descriptor) {
+    const struct itimerspec time = {{0, 0}, {0, 0}};
+    return timerfd_settime(descriptor, 0, &time, nullptr);
   }
   int Read(int descriptor, void* buffer, size_t num_bytes) {
     return read(descriptor, buffer, num_bytes);

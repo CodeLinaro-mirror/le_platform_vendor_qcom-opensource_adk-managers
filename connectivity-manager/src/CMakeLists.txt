@@ -62,13 +62,14 @@ add_executable (
   wifi-control/wifi-control.cc
   wifi-control/qcmap-control.cc
   wifi-control/wifi-scan.cc
-  coex-control/coex-control.cc
   utils/timer.cc
   utils/utils.cc
 )
 
 if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
-  target_sources(${PROJECT_NAME} PUBLIC bt-control/bt-control.cc)
+  target_sources(${PROJECT_NAME} PUBLIC
+    bt-control/bt-control.cc
+    coex-control/coex-control.cc)
 endif()
 
 if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)

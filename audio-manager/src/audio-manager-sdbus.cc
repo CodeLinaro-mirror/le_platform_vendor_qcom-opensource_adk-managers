@@ -62,27 +62,51 @@ struct Private {
 };
 
 static void InitBus(AudioManagerDBus *am_dbus, DBusConnectionType type) {
-    if (DBusConnectionType::SESSION_BUS == type) {
-        if (sd_bus_open_user(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
-            ADK_LOG_ERROR("Session Bus is not Initialised\n");
+    if (DBusConnectionType::PA_ADDRESS_BUS == type) {
+        int r = sd_bus_new(&(am_dbus->priv_->bus_[type].connection_));
+        if (r < 0) {
+            ADK_LOG_ERROR("PA Address bus Creation Failed with %d - %s", r, strerror(-r));
+            return;
+        }
+        r = sd_bus_set_address(am_dbus->priv_->bus_[type].connection_, "unix:path=/var/run/pulse/dbus-socket");
+        if (r < 0) {
+            ADK_LOG_ERROR("Set PA bus address Failed %d - %s", r, strerror(-r));
+            sd_bus_unref(am_dbus->priv_->bus_[type].connection_);
+            return;
+        }
+        r = sd_bus_set_anonymous(am_dbus->priv_->bus_[type].connection_, 1);
+        if (r < 0) {
+            ADK_LOG_ERROR("PA bus set anonymous Failed: %d - %s", r, strerror(-r));
+            sd_bus_unref(am_dbus->priv_->bus_[type].connection_);
+            return;
+        }
+        r = sd_bus_start(am_dbus->priv_->bus_[type].connection_);
+        if (r < 0) {
+            ADK_LOG_ERROR("Couldn't Start the PA Address Bus\n");
+            sd_bus_unref(am_dbus->priv_->bus_[type].connection_);
             return;
         }
     } else {
-        if (sd_bus_open_system(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
-            ADK_LOG_ERROR("System Bus is not Initialised\n");
-            return;
+        if (DBusConnectionType::SESSION_BUS == type) {
+            if (sd_bus_open_user(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
+                ADK_LOG_ERROR("Session Bus is not Initialised\n");
+                return;
+            }
+        } else {
+            if (sd_bus_open_system(&(am_dbus->priv_->bus_[type].connection_)) < 0) {
+                ADK_LOG_ERROR("System Bus is not Initialised\n");
+                return;
+            }
+        }
+        if (sd_bus_request_name(am_dbus->priv_->bus_[type].connection_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
+            ADK_LOG_ERROR("Failed to acquire name on bus\n");
+        }
+
+        int r = sd_bus_add_object_manager(am_dbus->priv_->bus_[type].connection_, NULL, "/");
+        if (r < 0) {
+            ADK_LOG_ERROR("Failed to add object manager on root object path: %d - %s\n", -r, strerror(-r));
         }
     }
-
-    if (sd_bus_request_name(am_dbus->priv_->bus_[type].connection_, "com.qualcomm.qti.adk.audiomanager", 0) < 0) {
-        ADK_LOG_ERROR("Failed to acquire name on bus\n");
-    }
-
-    int r = sd_bus_add_object_manager(am_dbus->priv_->bus_[type].connection_, NULL, "/");
-    if (r < 0) {
-        ADK_LOG_ERROR("Failed to add object manager on root object path: %d - %s\n", -r, strerror(-r));
-    }
-
     ADK_LOG_INFO("%s type:%d bus: %p mutex:%p", __func__, type, am_dbus->priv_->bus_[type].connection_, &(am_dbus->priv_->bus_[type].bus_mtx_));
 }
 
@@ -97,7 +121,7 @@ static void DeinitBus(AudioManagerDBus *am_dbus, DBusConnectionType type) {
 static void ProcessRequest(AudioManagerDBus *am_dbus, DBusConnectionType type) {
     struct pollfd fds_[2];
     int r;
-
+    ADK_LOG_INFO(" ProcessRequest %d\n", type);
     am_dbus->priv_->bus_[type].thread_stop_fd_ = eventfd(0, 0);
 
     fds_[0].fd = am_dbus->priv_->bus_[type].thread_stop_fd_;
@@ -115,7 +139,6 @@ static void ProcessRequest(AudioManagerDBus *am_dbus, DBusConnectionType type) {
                 ADK_LOG_ERROR("Failed to process bus request: %s\n", strerror(-r));
             }
         }
-
         /* we processed a request, try to process another one, right-away */
         if (r > 0) {
             continue;
@@ -148,16 +171,19 @@ void *AudioManagerDBus::GetDBusProcessThreadMutex(DBusConnectionType type) {
 void AudioManagerDBus::ProcessDBusRequest() {
     priv_->bus_[DBusConnectionType::SESSION_BUS].thread_ = std::move(std::thread(ProcessRequest, this, DBusConnectionType::SESSION_BUS));
     priv_->bus_[DBusConnectionType::SYSTEM_BUS].thread_ = std::move(std::thread(ProcessRequest, this, DBusConnectionType::SYSTEM_BUS));
+    priv_->bus_[DBusConnectionType::PA_ADDRESS_BUS].thread_ = std::move(std::thread(ProcessRequest, this, DBusConnectionType::PA_ADDRESS_BUS));
 }
 
 void AudioManagerDBus::AudioManagerDBusInit() {
     InitBus(this, DBusConnectionType::SESSION_BUS);
     InitBus(this, DBusConnectionType::SYSTEM_BUS);
+    InitBus(this, DBusConnectionType::PA_ADDRESS_BUS);
 }
 
 void AudioManagerDBus::AudioManagerDBusDeInit() {
     DeinitBus(this, DBusConnectionType::SESSION_BUS);
     DeinitBus(this, DBusConnectionType::SYSTEM_BUS);
+    DeinitBus(this, DBusConnectionType::PA_ADDRESS_BUS);
 }
 
 }  // namespace audiomanager

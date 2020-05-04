@@ -104,7 +104,7 @@ class CoexControl::Private {
   uint8_t current_afhMap_[AFH_MAP_SIZE] = { 0 };
 
   //  Coex control receiver thread
-  void CoexControlThread(std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control, Afh_Map &map);
+  void CoexControlThread(Afh_Map &map);
 
   // Generate the map for BT bad channel
   void CalculateBTbadChannelMap(int channelFrequency, int bandwidthMhzPerChannel,
@@ -193,7 +193,7 @@ bool CoexControl::Init() {
   }
 
   //  Start Coex Control listener thread
-  data_->rx_thread_ = std::thread([this]() { data_->CoexControlThread(data_->bt_control_, map); });
+  data_->rx_thread_ = std::thread([this]() { data_->CoexControlThread(map); });
   return true;
 }
 
@@ -208,7 +208,7 @@ void CoexControl::Stop() {
   }
 }
 
-void CoexControl::Private::CoexControlThread(std::shared_ptr<adk::connectivity::bluetooth::BTControl> bt_control, Afh_Map &map) {
+void CoexControl::Private::CoexControlThread(Afh_Map &map) {
   ADK_LOG_INFO("CoexControl::CoexControlThread()");
 
   bool running = true;

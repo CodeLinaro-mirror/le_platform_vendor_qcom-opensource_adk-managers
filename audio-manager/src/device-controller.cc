@@ -180,6 +180,15 @@ static void read_pa_device_info(const pa_source_info *si, std::shared_ptr<PASour
     }
 }
 
+static int playback_on_root_sink(bool enable) {
+    std::string command, file(kLoopBackAppHdmiArgumentsFilePath), sink(kLoopBackAppHdmiArgumentsArg1);
+    if(enable) {
+        command=command+"echo "+sink+" > "+file;
+    } else {
+        command=command+"echo "+" > "+file;
+    }
+    return system(command.c_str());
+}
 DeviceController::DeviceController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager)
@@ -237,6 +246,63 @@ void DeviceController::Init() {
     auto gst_delay_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnGSTPipelineDelayUpdate), this, std::placeholders::_1);
     gst_delay_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::GSTPipelineDelayUpdate, gst_delay_update_event_handler);
 
+    //To avoid spurious signals from QAHW even if clock params are not set
+    if(is_ext_mclock_available_){
+
+        sd_bus *pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+        // add match for status done
+        auto r = sd_bus_add_filter(pa_add_bus, NULL, DeviceController::on_clock_switch_cb, this);
+        if(r < 0)
+            ADK_LOG_ERROR(LOGTAG "Add match for ClockSetParamsAsyncDoneEvent failed");
+
+        sd_bus_message *msg = NULL;
+        sd_bus_error error = SD_BUS_ERROR_NULL;
+
+        do {
+            ADK_LOG_INFO(LOGTAG "Send ListenForSignal to PA to allow signals getting reported to clients");
+
+            auto r = sd_bus_message_new_method_call(pa_add_bus, &msg,
+                kPulseAudioConnectionName,
+                kPulseAudioCoreObjectPath,
+                kPulseAudioCoreInterfaceName, "ListenForSignal");
+
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG
+                    "Failed to create method call message object for ListenForSignal "
+                    "error %d - %s\n",
+                    r, strerror(-r));
+                break;
+            }
+
+            r = sd_bus_message_append_basic(msg, 's',
+                "org.PulseAudio.Ext.Qahw.Module.SetParamsAsyncEventDone");
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to append signal");
+                break;
+            }
+            //Receive signal from any object thats sending this
+            r = sd_bus_message_append(msg, "ao",1,
+                "/org/pulseaudio/ext/qahw/primary");
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to append qahw object path ");
+                break;
+            }
+
+            r = sd_bus_call(pa_add_bus, msg, 0, &error, NULL);
+
+            if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG
+                "Device-Controller ::%s sd_bus_call_method failed error %d - %s:%s\n",
+                __func__, r, strerror(-r), error.message);
+            break;
+            }
+        }while(0);
+
+        if (NULL != msg)
+            sd_bus_message_unref(msg);
+        sd_bus_error_free(&error);
+    }
+
     if (!PAInit())
         PAQuit();
     PARun();
@@ -287,7 +353,16 @@ void DeviceController::SetPropertiesFromDB() {
         sources_.push_back("bluetooth");
     }
 
-    /// Get the Current Selected selected source name.
+    // Check whether external mclock is enabled/disabled.
+    if (audio_manager_.Load(kExtMClock, &is_ext_mclock_available_))
+        ADK_LOG_INFO(LOGTAG "External mclock: %d", is_ext_mclock_available_);
+    else {
+        ADK_LOG_INFO(LOGTAG "Unable to load external mclock from db");
+        is_ext_mclock_available_ = false;
+    }
+    active_clock_type_ = kClockInternal;
+    active_clock_frequency_ = 0;
+
     if (audio_manager_.Load(kSelectedSource, &selected_source_))
         ADK_LOG_INFO(LOGTAG "Current Selected Source Name: %s\n",
             selected_source_.c_str());
@@ -346,6 +421,17 @@ void DeviceController::SetPropertiesFromDB() {
 
     // to initialize hdmi_out_perf_ value from selected_sink_
     SetHDMISinkPort();
+
+    // Get loopback mode from DB
+    int mode;
+    if (audio_manager_.Load(kLoopbackMode, &mode)) {
+        loopback_mode_ = static_cast<LoopbackMode>(mode);
+        ADK_LOG_INFO(LOGTAG "Loaded loopback mode from DB as %d\n", loopback_mode_);
+    } else {
+        loopback_mode_ = LoopbackMode::ARM;
+        ADK_LOG_ERROR(LOGTAG "Unable to read loopback mode from DB, default - %d\n",
+                loopback_mode_);
+    }
 }
 
 void DeviceController::Deinit() {
@@ -461,12 +547,51 @@ std::string DeviceController::GetBluetoothSourceDevice() {
     return "";
 }
 
-void DeviceController::UpdateSource(std::string src_name) {
-    LoopbackMode mode = LoopbackMode::DSP;
+inline bool DeviceController::IsSourceAlreadySet(std::string src_name, std::string clock_type, uint64_t clock_frequency) {
+    // Check if Setsource was called on boot or pa_connection
+    // In such case, proceed with creation of loopback
+    // TODO: on reboot, we dont store the extMLCK details yet on the database
+    if(updatesrc_on_startup_)
+        return false;
 
-    //check is the current src is same as previous src
+    //Check for source name
     if (src_name == GetSelectedSource()) {
-        ADK_LOG_INFO(LOGTAG "trying to set same source\n");
+        if(!is_ext_mclock_available_)
+            return true;
+        else {
+            //If external mclock is enabled, check if the clocktype and frequency are already set
+            if((active_clock_type_.compare(clock_type) == 0) && (active_clock_frequency_ == clock_frequency))
+                return true;
+        }
+    }
+    return false;
+}
+inline bool DeviceController::IsClockSwitchRequired(std::string src_name, std::string clock_type, uint64_t clock_frequency) {
+    //Clock switch is not needed if external MLCK is not enabled
+    if(!is_ext_mclock_available_)
+        return false;
+
+    //Clock switch is not needed when source is hdmi-in and active clock and frequency are the same
+    if((active_clock_type_.compare(clock_type) == 0) && (active_clock_frequency_ == clock_frequency)) {
+        return false;
+    }
+    return true;
+}
+
+void DeviceController::UpdateSource(std::string src_name, std::string clock_type, uint64_t clock_frequency, bool src_from_mcu) {
+    ADK_LOG_INFO(LOGTAG "%s %s %s %" PRIu64, __func__, src_name.c_str(), clock_type.c_str(), clock_frequency);
+    LoopbackMode mode = LoopbackMode::DSP;
+    is_setsource_from_mcu_ = src_from_mcu;
+
+    if(!IsSourceSupported(src_name)){
+        if(is_ext_mclock_available_)
+            io_event_handler_.SetSourceEvent(kSetSourceNotSupported);
+        ADK_LOG_INFO(LOGTAG "Trying to set Unsupported Source\n");
+        return;
+    }
+    //check is the current src is same as previous src
+    if (IsSourceAlreadySet(src_name, clock_type, clock_frequency)) {
+        ADK_LOG_INFO(LOGTAG "Trying to set same source\n");
         return;
     }
     //Predict the Mode for current Sink configuration + selected source
@@ -477,23 +602,52 @@ void DeviceController::UpdateSource(std::string src_name) {
     switch (mode) {
         case LoopbackMode::ARM: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, src_name.c_str());
+            if (active_mode_ == LoopbackMode::DSP)
+                dsp_loopback_.TeardownLoopback();
+            arm_loopback_.TeardownLoopback();
             active_mode_ = mode;
-            dsp_loopback_.TeardownLoopback();
-            arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+            selected_source_ = src_name;
+            if (IsClockSwitchRequired(src_name, clock_type, clock_frequency) ) {
+                //Stop the playback of active player only for live sources
+                //Other sources would have already become active
+                if(src_name == "hdmi-in") {
+                    io_event_handler_.StopPlaybackOfActivePlayer(player_info_.unique_name, player_info_.player_name);
+                }
+                UpdateClockParams(clock_type, clock_frequency);
+            }else {
+                arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+                io_event_handler_.SourceUpdated();
+                if(is_ext_mclock_available_ && (src_name == "hdmi-in")) {
+                    //even if clock switch is not required, signal MCU that set source was sucessful
+                    //This is to maintain parity with other SetSources coming from MCU
+                    if(is_setsource_from_mcu_)
+                        io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
+                }
+            }
         } break;
 
         case LoopbackMode::DSP: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on DSP for %s", __func__, src_name.c_str());
+            if (active_mode_ == LoopbackMode::ARM)
+                arm_loopback_.TeardownLoopback();
+            dsp_loopback_.TeardownLoopback();
             active_mode_ = mode;
-            arm_loopback_.TeardownLoopback();
-            dsp_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+            selected_source_ = src_name;
+            if (IsClockSwitchRequired(src_name, clock_type, clock_frequency) ) {
+                //Stop the playback of active player only for live sources
+                //Other sources would have already become active
+                if(src_name == "hdmi-in") {
+                    io_event_handler_.StopPlaybackOfActivePlayer(player_info_.unique_name, player_info_.player_name);
+                }
+                UpdateClockParams(clock_type, clock_frequency);
+            } else {
+                dsp_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+                io_event_handler_.SourceUpdated();
+            }
         } break;
     }
 
-    active_mode_ = mode;
-    selected_source_ = src_name;
-    ADK_LOG_INFO(LOGTAG "%s selected_source: %s\n", __func__, selected_source_.c_str());
-    io_event_handler_.SourceUpdated();
+    ADK_LOG_INFO(LOGTAG "%s selected_source: %s active mode: %d\n", __func__, selected_source_.c_str(), active_mode_);
 }
 
 void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
@@ -513,6 +667,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
         case LoopbackMode::ARM: {
             //dsp_loopback_.TeardownLoopback();
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, GetSelectedSource().c_str());
+            arm_loopback_.TeardownLoopback();
             arm_loopback_.CreateLoopback(GetSelectedSource(), snk_names);
         } break;
         case LoopbackMode::DSP: {
@@ -529,16 +684,25 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
 void DeviceController::UpdateSourceOnPlayerChangedEvt(
     std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_INFO(LOGTAG "UpdateSourceOnPlayerChangedEvt\n");
-    const char *player_name = msg->data.player_changed.player_name;
+    std::string pname = msg->data.player_changed.player_name;
+    std::string uname = msg->data.player_changed.unique_name;
+    if(sizeof(player_info_.player_name) > pname.length()){
+        std::size_t plength = pname.copy(player_info_.player_name, pname.length());
+        player_info_.player_name[plength] = '\0';
+    }
+    if(sizeof(player_info_.unique_name) > uname.length()){
+        std::size_t ulength = uname.copy(player_info_.unique_name, uname.length());
+        player_info_.unique_name[ulength] = '\0';
+    }
+
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
-    ADK_LOG_INFO("Player name is %s\n", player_name);
-    if ((strcmp(player_name, "linein") == 0) || (strcmp(player_name, "spdif-in") == 0)
-        || (strcmp(player_name, "hdmi-in") == 0) || (strcmp(player_name, "am_a2dp_sink") == 0)
-        || (strcmp(player_name, "") == 0)) {
+    ADK_LOG_INFO("Player name is %s\n", player_info_.player_name);
+    if ((IsSourceSupported(player_info_.player_name)) || (strcmp(player_info_.player_name, "am_a2dp_sink") == 0)
+        || (strcmp(player_info_.player_name, "")== 0)) {
         ADK_LOG_INFO("Player changed for Live Source\n");
     } else {
-        ADK_LOG_INFO("Player changed new player is : %s\n", player_name);
+        ADK_LOG_INFO("Player changed new player is : %s\n", player_info_.player_name);
         UpdateSource("none");
     }
 }
@@ -599,7 +763,14 @@ void DeviceController::HandleSplitModeStatusEvent(
 }
 
 LoopbackMode DeviceController::PredictForSource(std::string src_name) {
-    if (isAllplay_) 
+    // Currently only BT SPLIT source could be over DSP loopback as well,
+    // rest all sources are always ARM based.
+    if (loopback_mode_ == LoopbackMode::DSP) {
+        if ((bt_mode_ == BtMode::SPLIT) && (src_name == "bluetooth"))
+            return LoopbackMode::DSP;
+    }
+
+    if (isAllplay_)
         return LoopbackMode::ARM;
     if (src_name == "hdmi-in" || src_name == "spdif-in") {
         if (isDtsDolby_) {
@@ -725,16 +896,29 @@ void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
             if (active_mode_ == LoopbackMode::DSP) {
                 dsp_loopback_.TeardownLoopback();
             }
-            arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+            arm_loopback_.TeardownLoopback();
+            active_mode_ = predict_mode;
+            selected_source_ = "bluetooth";
+            if (is_ext_mclock_available_ && (active_clock_type_.compare(kClockExternal) == 0)) {
+                UpdateClockParams(kClockInternal, 0);
+            } else {
+                arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+                io_event_handler_.SourceUpdated();
+            }
         } else {
-            if (active_mode_ == LoopbackMode::DSP) {
+            if (active_mode_ == LoopbackMode::ARM) {
                 arm_loopback_.TeardownLoopback();
             }
-            dsp_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+            dsp_loopback_.TeardownLoopback();
+            active_mode_ = predict_mode;
+            selected_source_ = "bluetooth";
+            if (is_ext_mclock_available_ && (active_clock_type_.compare(kClockExternal) == 0)) {
+                UpdateClockParams(kClockInternal, 0);
+            } else {
+               dsp_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
+               io_event_handler_.SourceUpdated();
+            }
         }
-        active_mode_ = predict_mode;
-        selected_source_ = "bluetooth";
-        io_event_handler_.SourceUpdated();
     }
 }
 
@@ -989,29 +1173,15 @@ void DeviceController::OnPAConnection() {
         if (is_server_info_available_)
             break;
     }
+
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
     snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));
     WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
 
-    //Predict the Mode for current Sink configuration + selected source
-    LoopbackMode mode = LoopbackMode::DSP;
-    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
-        mode = LoopbackMode::ARM;
-    }
-
-    ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, selected_source_.c_str());
-    switch (mode) {
-        case LoopbackMode::ARM: {
-            arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
-        } break;
-
-        case LoopbackMode::DSP: {
-            dsp_loopback_.CreateLoopback(selected_source_, selected_sinks_);
-        } break;
-    }
-
-    io_event_handler_.SourceUpdated();
+    updatesrc_on_startup_ = true;
+    UpdateSource(selected_source_);
+    updatesrc_on_startup_ = false;
     io_event_handler_.SinksUpdated();
 
     if (io_event_handler_.IsZoneCfgEnabled()) {
@@ -1846,35 +2016,20 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     if (channel_count == 0)
         return;
 
-    // Create an Address bus to communicate with PA dbus interface directly
-    do {
-        r = sd_bus_new(&pa_add_bus);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        r = sd_bus_set_address(pa_add_bus,
-            "unix:path=/var/run/pulse/dbus-socket");
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
-            break;
-        }
-        r = sd_bus_set_anonymous(pa_add_bus, 1);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                strerror(-r));
-            break;
-        }
-        if (sd_bus_start(pa_add_bus) < 0) {
-            ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-            break;
-        }
 
+    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+         ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+         return;
+    }
+
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+
+    do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
-            "org.pulseaudio.Server",
+            kPulseAudioConnectionName,
             obj_path.c_str(),
-            "org.PulseAudio.Ext.Qahw.Module", "SetChannelConfig");
+            kPulseAudioQAHWModuleInterfaceName, "SetChannelConfig");
 
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG
@@ -1920,7 +2075,7 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
         r = sd_bus_message_close_container(m);
         if (r < 0)
             break;
-
+        std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);
 
         if (r < 0) {
@@ -1936,7 +2091,6 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     if (NULL != m)
         sd_bus_message_unref(m);
     sd_bus_error_free(&error);
-    sd_bus_flush_close_unref(pa_add_bus);
 }
 
 void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
@@ -2088,37 +2242,21 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
         sd_bus *pa_add_bus;
         std::string obj_path("/org/pulseaudio/ext/qahw/source");
 
+        pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+        if (!pa_add_bus) {
+            ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+            return;
+        }
+
+        std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
         do {
             ADK_LOG_DEBUG(LOGTAG "%s PA source index: %" PRIu32, __func__, pa_src_index);
-            r = sd_bus_new(&pa_add_bus);
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "PA Address bus Creation Failed with %d - %s", r,
-                    strerror(-r));
-                break;
-            }
-            r = sd_bus_set_address(pa_add_bus,
-                "unix:path=/var/run/pulse/dbus-socket");
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "Set PA bus address Failed %d - %s", r, strerror(-r));
-                break;
-            }
-            r = sd_bus_set_anonymous(pa_add_bus, 1);
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "PA bus set anonymous Failed: %d - %s", r,
-                    strerror(-r));
-                break;
-            }
-            if (sd_bus_start(pa_add_bus) < 0) {
-                ADK_LOG_ERROR(LOGTAG "Couldn't Start the PA Address Bus\n");
-                break;
-            }
-
             obj_path = obj_path + std::to_string(pa_src_index);
 
             r = sd_bus_message_new_method_call(pa_add_bus, &m,
-                "org.pulseaudio.Server",
+                kPulseAudioConnectionName,
                 obj_path.c_str(),
-                "org.PulseAudio.Ext.Qahw.Source", "SetTTPOffset");
+                kPulseAudioQAHWSourceInterfaceName, "SetTTPOffset");
 
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG
@@ -2133,8 +2271,8 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
                 break;
             }
-
-            r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);  // Cannot perform an async call as we send the message over pulse address bus.
+            std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
+            r = sd_bus_call(pa_add_bus, m, 0, &error, NULL);
 
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG
@@ -2148,7 +2286,6 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
         if (NULL != m)
             sd_bus_message_unref(m);
         sd_bus_error_free(&error);
-        sd_bus_flush_close_unref(pa_add_bus);
     }
     ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
 }
@@ -2192,6 +2329,147 @@ bool DeviceController::IsLiveTTPSource(std::string src_name) {
         return true;
     else
         return false;
+}
+
+int DeviceController::update_clock_params_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "ASYNC:%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    const sd_bus_error *e = sd_bus_message_get_error(m);
+    if (e) {
+        ADK_LOG_ERROR(LOGTAG "clock switch failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
+        dc->selected_source_ = "none";
+        if(dc->is_setsource_from_mcu_)
+            dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+        return -1;
+    }
+    dc->active_clock_type_ = dc->transient_clock_type_;
+    dc->active_clock_frequency_ = dc->transient_clock_frequency_;
+    return 1;
+}
+void DeviceController::UpdateClockParams(std::string clock_type, uint64_t clock_frequency) {
+    ADK_LOG_INFO(LOGTAG "%s %s %" PRIu64, __func__, clock_type.c_str(), clock_frequency);
+    std::string clk_params;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *m = NULL;
+    sd_bus *pa_add_bus;
+    int r;
+    transient_clock_type_ = clock_type;
+    transient_clock_frequency_ = clock_frequency;
+
+    if (clock_type.compare(kClockExternal) == 0) {
+        clk_params = "clock=1;";
+    } else {
+        clk_params = "clock=0;";
+    }
+
+    clk_params += "clock_frequency=" + std::to_string(clock_frequency) + ";bus=I2S1";
+
+    pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    do {
+        r = sd_bus_message_new_method_call(pa_add_bus, &m,
+            kPulseAudioConnectionName,
+            kPulseAudioQAHWPrimaryObjectPath,
+            kPulseAudioQAHWModuleInterfaceName, "SetParametersAsync");
+
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG
+                "Failed to create method call message object for SetParametersAsync "
+                "error %d - %s\n",
+                r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_append(m, "s", clk_params.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to append clock params %d - %s", r, strerror(-r));
+            break;
+        }
+        r = sd_bus_call_async(pa_add_bus, NULL, m, update_clock_params_cb, this, 0);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG
+                "%s sd_bus_call_method failed error %d - %s:%s\n",
+                __func__, r, strerror(-r), error.message);
+            break;
+        }
+    } while (0);
+
+    if (NULL != m)
+        sd_bus_message_unref(m);
+    sd_bus_error_free(&error);
+    ADK_LOG_DEBUG(LOGTAG "%s EXIT", __func__);
+}
+
+void DeviceController::OnClockSwitchDone(void* userdata) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+
+    switch (active_mode_) {
+        case LoopbackMode::ARM: {
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, selected_source_.c_str());
+
+            //if clock is external do playback on root-sink
+            if(active_clock_type_.compare(kClockExternal) == 0) {
+                if(playback_on_root_sink(true)) {
+                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on root sink", __func__);
+                    DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    if(dc->is_setsource_from_mcu_)
+                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+                    dc->UpdateSource("none");
+                    return;
+                }
+            } else {
+                //if clock is internal do playback on default sink
+                if(playback_on_root_sink(false)) {
+                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
+                    DeviceController *dc = static_cast<DeviceController *>(userdata);
+                    if(dc->is_setsource_from_mcu_)
+                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+                    dc->UpdateSource("none");
+                    return;
+                }
+            }
+
+            arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+        } break;
+        case LoopbackMode::DSP: {
+            ADK_LOG_INFO(LOGTAG "%s CreateLoopback on DSP for %s", __func__, selected_source_.c_str());
+            dsp_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+        } break;
+    }
+    io_event_handler_.SourceUpdated();
+    io_event_handler_.EmitPropertyChangedSignalOnSessionBus(DBUS_PROP_CLOCK);
+    if(is_setsource_from_mcu_)
+        io_event_handler_.SetSourceEvent(kSetSourceSuccessful);
+}
+std::string DeviceController::GetActiveClockType() {
+    return active_clock_type_;
+}
+
+bool DeviceController::IsSourceSupported(std::string source){
+    if(std::find(sources_.begin(), sources_.end(), source) != sources_.end())
+        return true;
+    else
+        return false;
+}
+int DeviceController::on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    int32_t status;
+    int r = sd_bus_message_read_basic(m, 'i', &status);
+    if(r < 0){
+        ADK_LOG_ERROR(LOGTAG "%s Failed to parse response message:%s\n", __func__, strerror(-r));
+        return r;
+    }
+    ADK_LOG_INFO(LOGTAG "%s %d", __func__, status);
+    if (status == 0) {
+        dc->OnClockSwitchDone(userdata);
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s Clock switch failed", __func__);
+        if(dc->is_setsource_from_mcu_)
+            dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+        dc->UpdateSource("none");
+    }
+    return r;
 }
 
 DeviceController::~DeviceController() = default;

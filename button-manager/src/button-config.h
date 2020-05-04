@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -46,9 +46,9 @@ using KeyCombo = std::set<uint16_t>;
 
 /** Represents different types of button events */
 enum ButtonEvent {
-  kButtonEventShortPress = 0,
-  kButtonEventLongPress,
-  kButtonEventVeryLongPress,
+  kButtonEventShort = 0,
+  kButtonEventLong,
+  kButtonEventVeryLong,
   kButtonEventMax,
 };
 
@@ -84,6 +84,20 @@ class ButtonConfig {
    * @returns True if the key is used in any combination, false if not.
    */
   bool MapContains(uint16_t key_code) const;
+
+  /**
+   * @brief Get the minimum time a button must be held down for in order to
+   * trigger a long press event.
+   * @returns Length of time above which a press is considered "long".
+   */
+  std::chrono::milliseconds GetLongPressDuration() const;
+
+  /**
+   * @brief Get the minimum time a button must be held down for in order to
+   * trigger a very long press event.
+   * @returns Length of time above which a press is considered "very long".
+   */
+  std::chrono::milliseconds GetVeryLongPressDuration() const;
 
   /**
    * @brief Work out button event type from a press duration.

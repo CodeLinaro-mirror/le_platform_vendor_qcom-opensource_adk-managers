@@ -71,7 +71,7 @@ static const char * const NL80211_GENL_FAMILY = "nl80211";
     ptr += (numBytes); \
     len -= (numBytes);
 
-#define LogError(ARGS...) fprintf(stderr, ARGS); fputc('\n', stderr);
+#define LogError(...) fprintf(stderr, __VA_ARGS__); fputc('\n', stderr);
 
 #define UNUSED(param) ((void)param)
 

@@ -96,8 +96,11 @@ typedef struct a2dp_transport_info_t {
     bool mute;
     TransportState state;
     uint16_t delay;
+    uint8_t codec;
+    const uint8_t *config;
+    std::size_t config_size;
     a2dp_transport_info_t()
-        : transport_volume(0), abs_volume_support(false), mute(false), state(TransportState::IDLE), delay(0) {}
+        : transport_volume(0), abs_volume_support(false), mute(false), state(TransportState::IDLE), delay(0), codec(UINT8_MAX), config(NULL), config_size(0) {}
     ~a2dp_transport_info_t() {}
 } a2dp_transport_info;
 
@@ -148,6 +151,7 @@ class BtControl {
     void UpdateBtSinkMuteStatus(bool status);
     void PropagateRemoteBtSinkDelay(uint16_t delay);
     void GetSelectedSinks();
+    void SendCodecInfoOfTransport(std::string path);
 
     //AVRCP TG
     void RegisterMPRISObject();

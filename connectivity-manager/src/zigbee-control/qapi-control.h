@@ -33,6 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <functional>
 #include <list>
 #include <memory>
+#include "utils/utils.h"
 extern "C" {
 #include "qapi/qapi.h"
 #include "qapi/qapi_firmware_upgrade_ext.h"
@@ -261,52 +262,6 @@ typedef enum {
 
     APP_ZB_Server_Cluster_Count
 } APP_ZB_Server_Cluster;
-static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    const qapi_ZB_CL_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Identify_Server_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Identify_Server_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Identify_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Identify_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Basic_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Basic_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Groups_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Groups_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Scenes_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Scenes_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_OnOff_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_OnOff_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_LevelControl_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_LevelControl_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_ColorControl_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_ColorControl_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZCL_Thermostat_Client_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    qapi_ZB_CL_Thermostat_Client_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-static void ZB_CL_Event_CB(qapi_ZB_Handle_t zbHandle,
-    qapi_ZB_Cluster_t pCluster,
-    const qapi_ZB_CL_Event_Data_t *pEvtData,
-    uint32_t cbParam);
-
-static void ZB_Persist_Notify_CB(qapi_ZB_Handle_t ZB_Handle, uint32_t CB_Param);
 
 typedef std::function<void(CallbackType, QapiCallbackData *)> QapiCallback;
 

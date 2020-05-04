@@ -798,6 +798,9 @@ void WiFiControl::EnableInOnboardMode() {
     data_->SetOnboardAPSSIDPrefix(ssid);
   }
 
+  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
+  data_->ChangeLowLatencyMode(false);
+
   // It's expected that the application will first stop MLAN before starting onboarding again
 
   // Disable radio 2 if it's currently used for MLAN
@@ -824,7 +827,6 @@ void WiFiControl::EnableInOnboardMode() {
 void WiFiControl::Connect() {
   std::string ssid="";
   std::string passphrase="";
-  bool homeAP = false;
   bool wps = false;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Connect()");
@@ -955,6 +957,30 @@ void WiFiControl::EnableInHomeStaMlanApMode() {
   }
 }
 
+void WiFiControl::EnableMlanApModeOnHomeStaOnboardingCompletion() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::EnableMlanApModeOnHomeStaOnboardingCompletion()");
+
+  std::string ssid, password;
+  bool ret_val = true;
+
+  if (data_->mlan_ap_radio_ == kWlanRadio2) {
+    // Dual radio platform
+    // Enable MLAN AP over radio 2
+    ret_val =  data_->PerformSetMlanApMode(kWlanRadio2);
+    // We don't have to set HomeSTA over radio 1 as it's already done during Wi-Fi onboarding
+  } else {
+    // Single radio platform
+    // Both Home-STA + MLAN AP are over radio 1
+    ret_val = data_->PerformSetHomeStaMlanApMode(kWlanRadio1);
+  }
+
+  if (ret_val && data_->GetMlanAPCredentials(&ssid, &password) ) {
+    data_->SendMlanStartLeadStatus(true, ssid, password);
+  } else {
+    data_->SendMlanStartLeadStatus(false, "", "");
+  }
+}
+
 //  Enable Wi-Fi STA mode (for connection to home-AP)
 void WiFiControl::EnableInHomeStaMode() {
   ADK_LOG_DEBUG("Wi-Fi-Control::EnableInHomeStaMode()");
@@ -1045,7 +1071,7 @@ void WiFiControl::StartMlanOnboarding() {
   //  MLAN Onboarding is always over radio 1
   if (data_->dual_radio_enabled_) {
     // Re-enable the STA mode in radio 1 with the new AP credentials
-    if (!data_->PerformEnableStaMode(ssid, passphrase, false, kWlanRadio1)) {
+    if (!data_->PerformEnableStaMode(ssid, passphrase, kWlanRadio1)) {
       data_->SendMlanStartOnboardingStatus(false, ssid);
     }
   } else if (data_->StaConnect(ssid, passphrase, false, kWlanRadio1)) {
@@ -1088,7 +1114,6 @@ void WiFiControl::StartMlanSlave() {
 
   std::string ssid;
   std::string passphrase;
-  WlanRadio wlan_radio = kWlanRadio1;
 
   // Extract the MLAN ssid and password from the input ADK IPC message
   if (data_->adk_message_.connectivity_wifi_mlanstartslave().has_ssid()) {
@@ -1304,9 +1329,9 @@ void WiFiControl::StopMlanLeadInHomeStaMode() {
   data_->RestoreDefaultLANConfiguration();
 }
 
-//  Enter home-AP onboarded mode
-void WiFiControl::SetOnboardedMode() {
-  ADK_LOG_DEBUG("Wi-Fi-Control::SetOnboardedMode()");
+//  Complete Onboarding
+void WiFiControl::CompleteOnboarding() {
+  ADK_LOG_DEBUG("Wi-Fi-Control::CompleteOnboarding()");
 
   // Set the onboarded state
   data_->SetOnboardState(true);
@@ -1318,7 +1343,29 @@ void WiFiControl::SetOnboardedMode() {
   //  Take a backup of the current wpa_supplicant.conf file as it's required
   //  to revert to home-AP if a new connection fails later on
   if (!data_->BackupHomeWPASupplicantConf()) {
-    ADK_LOG_ERROR( "Wi-Fi-Control::backup wpa_supplicant conf failed");
+    ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): backup wpa_supplicant conf failed");
+  }
+
+  // Disable Onboarding-AP if it's enabled and set only STA mode in QCMAP WLANConfig
+  if (data_->IsOnboardAPEnabled()) {
+    // Onboard Soft AP is always over radio1
+    if (!data_->PerformDisableAP(kWlanRadio1)) {
+      ADK_LOG_ERROR( "Wi-Fi-Control::CompleteOnboarding(): Disabling Onboard-AP failed");
+    }
+
+    //  Set only STA mode (for home-AP connection) in QCMAP WLAN Config to avoid
+    //  AP mode getting enabled again (accidentally) when some other state transitions happen before a reboot
+
+    // First set the WLAN radio preference - home-STA is always over radio 1
+    if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::CompleteOnboarding() QCMAP set WLAN radio preference: %d failed", kWlanRadio1);
+      return;
+    }
+    if (data_->qcmap_control_->setWlanModeSta()) {
+      ADK_LOG_DEBUG("Wi-Fi-Control::CompleteOnboarding():Set STA mode successful");
+    } else {
+      ADK_LOG_ERROR("Wi-Fi-Control::CompleteOnboarding():Set STA mode failed");
+    }
   }
 }
 
@@ -1439,12 +1486,6 @@ bool WiFiControl::IsWiFiStaConnected() {
   return (data_->sta_connected_);
 }
 
-// Get Wi-Fi Onboard AP enabled status
-bool WiFiControl::IsWiFiOnboardAPEnabled() {
-  // Onboard-AP will be enabled as per the ADK database configuration
-  return data_->IsOnboardAPEnabled();
-}
-
 // Perform Wi-Fi disable
 bool WiFiControl::Private::PerformDisable(const WlanRadio wlan_radio) {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisable() radio: %d", wlan_radio);
@@ -1493,9 +1534,6 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during onboarding", wlan_radio);
     return false;
   }
-
-  // Disable low latency mode when during Onboarding as it's required to allow scan during onboarding
-  ChangeLowLatencyMode(false);
 
   // Restore the default bridge interface LAN configuration
   RestoreDefaultLANConfiguration();
@@ -1579,7 +1617,7 @@ void WiFiControl::Private::OnboardingCompleteTimeout() {
   // Send onboarding complete message
   if (sta_connected_) {
     AdkMessage send_message;
-    auto msg = send_message.mutable_connectivity_wifi_completeonboarding();
+    send_message.mutable_connectivity_wifi_completeonboarding();
 
     //  Creation of mutable object initializes the AdkMessage object
     if (send_message.IsInitialized()) {
@@ -1881,7 +1919,6 @@ bool WiFiControl::Private::PerformSetHomeStaMode(const WlanRadio wlan_radio) {
 //  Re-enable STA connection with new credentials
 bool WiFiControl::Private::PerformEnableStaMode(const std::string &ssid,
                                                 const std::string &password,
-                                                bool  connect_with_wps_router,
                                                 const WlanRadio wlan_radio) {
   ADK_LOG_DEBUG("Wi-Fi-Control::PerformEnableStaMode() for radio: %d", wlan_radio);
 
@@ -1966,6 +2003,32 @@ bool WiFiControl::Private::PerformSetMlanSlaveMode(const WlanRadio wlan_radio) {
   StaConnecting();
 
   // STA will be configured in low latency mode after it's connected
+
+  return true;
+}
+
+//  Disable Soft-AP
+bool WiFiControl::Private::PerformDisableAP(const WlanRadio wlan_radio) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::PerformDisableAP() over radio: %d", wlan_radio);
+
+  //  Reset NSM timers
+  ResetControlTimer();
+
+  if (wlan_radio > kWlanRadio2) {
+    ADK_LOG_ERROR("Wi-Fi-Control::PerformDisable() unexpected wlan_radio: %d ", wlan_radio);
+    return false;
+  }
+
+  if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
+    ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during Disable AP mode", wlan_radio);
+    return false;
+  }
+
+  // Invoke QCMAP API to disable AP mode (hostapd)
+  if (!qcmap_control_->activateHostapdConfig(false)) {
+    ADK_LOG_ERROR("Wi-Fi-Control:: activateHostapdConfig stop failed during Disable AP mode", wlan_radio);
+    return false;
+  }
 
   return true;
 }
@@ -3000,7 +3063,6 @@ void WiFiControl::Private::SendOnboardStatus(const bool status, const std::strin
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_onboarded() message not Initialised");
   }
 }
-
 //  Send Wi-Fi Error message
 void WiFiControl::Private::SendError(const std::string &message) {
   AdkMessage send_message;
@@ -3008,7 +3070,7 @@ void WiFiControl::Private::SendError(const std::string &message) {
 
   connected_msg->set_message(message);
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi error message:  %d", message);
+  ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi error message:  %s", message.c_str());
 
   //  Creation of mutable object initializes the AdkMessage object
   if (send_message.IsInitialized()) {
@@ -3121,7 +3183,7 @@ void WiFiControl::Private::SendScanResults(
 //  Send Ethernet connected message
 void WiFiControl::Private::SendEthernetConnected() {
   AdkMessage send_message;
-  auto connected_msg = send_message.mutable_connectivity_ethernet_connected();
+  send_message.mutable_connectivity_ethernet_connected();
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet connected message");
 
@@ -3139,7 +3201,7 @@ void WiFiControl::Private::SendEthernetConnected() {
 //  Send Ethernet disconnected message
 void WiFiControl::Private::SendEthernetDisconnected() {
   AdkMessage send_message;
-  auto connected_msg = send_message.mutable_connectivity_ethernet_disconnected();
+  send_message.mutable_connectivity_ethernet_disconnected();
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Ethernet disconnected message");
 
@@ -4221,7 +4283,12 @@ int WiFiControl::Private::GetStaConnectedFrequency() {
 
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetStaConnectedFrequency() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
@@ -4237,7 +4304,12 @@ int WiFiControl::Private::GetStaConnectedRSSI(const std::string &conn_interface)
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
     cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetStaConnectedRSSI() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
@@ -4279,7 +4351,12 @@ int WiFiControl::Private::GetAPModeFrequency(const std::string &conn_interface) 
 
   std::string cmd_return;
   if (ExecuteWiFiDriverCmd(cmd, cmd_return)) {
-    return std::stoi(cmd_return,nullptr,0);
+    try {
+      return std::stoi(cmd_return,nullptr,0);
+    } catch (...){
+      ADK_LOG_ERROR("Wi-Fi-Control::GetAPModeFrequency() stoi failed");
+      return 0;
+    }
   } else {
     return 0;
   }
@@ -4352,9 +4429,6 @@ bool WiFiControl::Private::GenerateAndUpdateMLANPassword() {
 //  Change Wi-Fi low latency mode
 void WiFiControl::Private::ChangeLowLatencyMode(bool enable) {
   ADK_LOG_DEBUG("Wi-Fi-Control::ChangeLowLatencyMode(): %d", enable);
-
-  // Get the current NSM state
-  adk::connectivity::nsm::NetworkState nsm_state = state_machine_->GetCurrentState();
 
   std::string sta_interface;
   std::string ap_interface;

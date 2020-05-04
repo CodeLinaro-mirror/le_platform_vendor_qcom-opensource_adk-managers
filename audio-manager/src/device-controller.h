@@ -38,6 +38,7 @@
 #define AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
 
 #include <pulse/pulseaudio.h>
+#include <string.h>
 #include <algorithm>
 #include <list>
 #include <mutex>
@@ -57,6 +58,7 @@
 #define DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS 30
 #define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 30
 #define DEFAULT_SINK_GRAPH_DELAY_IN_MS 20
+#define DBUS_PROP_CLOCK "Clock"
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
 static constexpr const char kSourceList[] = "audio.manager.sources_list";
@@ -76,6 +78,26 @@ static constexpr const char kBtProxySinkName[] = "bt_proxy";
 static constexpr const char kHdmiTxProxySinkName[] = "hdmi_proxy";
 static constexpr const char kOffloadHdmiSinkName[] = "offload-hdmi-out";
 static constexpr const char kHdmiRemapProxyName[] = "hdmi_proxy_remap";
+static constexpr const char kExtMClock[] = "audio.manager.external_mclock_enabled";
+static constexpr const char kSetSourceNotSupported[] = "Not Supported";
+static constexpr const char kSetSourceFailed[] = "Failed";
+static constexpr const char kSetSourceSuccessful[] = "Successful";
+static constexpr const char kClockExternal[] = "external";
+static constexpr const char kClockInternal[] = "internal";
+
+static constexpr const char kPulseAudioConnectionName[] = "org.pulseaudio.Server";
+static constexpr const char kPulseAudioCoreObjectPath[] = "/org/pulseaudio/core1";
+static constexpr const char kPulseAudioQAHWPrimaryObjectPath[] = "/org/pulseaudio/ext/qahw/primary";
+static constexpr const char kPulseAudioCoreInterfaceName[] = "org.PulseAudio.Core1";
+static constexpr const char kPulseAudioQAHWModuleInterfaceName[] = "org.PulseAudio.Ext.Qahw.Module";
+static constexpr const char kPulseAudioQAHWSourceInterfaceName[] = "org.PulseAudio.Ext.Qahw.Source";
+
+static constexpr const char kLoopBackAppHdmiArgumentsFilePath[] = "/tmp/loop_back_app-hdmi_args";
+static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=offload-low-latency";
+
+static constexpr const char kClockSetParamsAsyncDoneEvent[] = "type='signal',sender='org.pulseaudio.Server',path='/org/pulseaudio/ext/qahw/primary',interface='org.PulseAudio.Ext.Qahw.Module',member='SetParamsAsyncEventDone'";
+
+static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 
 enum class BtMode {
     UNKNOWN,
@@ -112,7 +134,9 @@ class DeviceController : public adk::audiomanager::IController {
     std::list<std::string> &GetSelectedSinks();
     std::string GetBluetoothSourceDevice();
     void SetPropertiesFromDB();
-    void UpdateSource(std::string src_name);
+    bool IsSourceAlreadySet(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
+    bool IsClockSwitchRequired(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
+    void UpdateSource(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0, bool src_from_mcu = false);
     void UpdateSinks(std::list<std::string> &snk_names);
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
@@ -143,6 +167,10 @@ class DeviceController : public adk::audiomanager::IController {
     uint64_t GetSinkGraphDelay();
     std::string GetQahwSourceName(std::string src_name);
     bool IsLiveTTPSource(std::string src_name);
+    void UpdateClockParams(std::string clock_type, uint64_t clock_frequency);
+    void OnClockSwitchDone(void* user_data);
+    std::string GetActiveClockType();
+    bool IsSourceSupported(std::string source);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -159,12 +187,24 @@ class DeviceController : public adk::audiomanager::IController {
 
     std::set<std::string> sink_wake_locks_;
 
+    bool is_setsource_from_mcu_;
+    bool updatesrc_on_startup_ = false;
+    // Clock params
+    bool is_ext_mclock_available_;
+    std::string active_clock_type_;
+    uint64_t active_clock_frequency_;
+    std::string transient_clock_type_;
+    uint64_t transient_clock_frequency_;
+
     std::unique_ptr<adk::MediaPlayer> player_;
 
     std::string bt_snk_name_;
     uint32_t bt_snk_id_ = PA_INVALID_INDEX;
     pa_sink_state bt_snk_state_ = PA_SINK_INVALID_STATE;
     std::tuple<uint32_t, std::string> bt_snk_card_info_;  //id, active profile name
+
+    // Player names
+    adk::audiomanager::PlayerChanged player_info_;
 
     std::string bt_src_name_;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
@@ -187,6 +227,7 @@ class DeviceController : public adk::audiomanager::IController {
     BtMode bt_mode_;
     bool isDtsDolby_;
     bool is_auto_switch_;
+    LoopbackMode loopback_mode_;
 
     //Runtime Configurations
     bool isAllplay_;
@@ -292,6 +333,9 @@ class DeviceController : public adk::audiomanager::IController {
     static void get_src_info_list_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
     static void get_src_info_by_name_cb(pa_context *c, const pa_source_info *i, int eol, void *userdata);
     static void get_server_info_cb(pa_context *c, const pa_server_info *i, void *userdata);
+    static int on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
+    //Callback method to handle async call to QAHW to switch the clock
+    static int update_clock_params_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

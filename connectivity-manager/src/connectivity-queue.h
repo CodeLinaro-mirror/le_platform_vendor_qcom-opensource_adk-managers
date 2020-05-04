@@ -69,6 +69,12 @@ struct ConnectivityMessage {
     BLUEZ_DEVICE_UUIDS_CHANGED_IND,
     BLUEZ_DEVICE_A2DP_CONNECTED_UUID_CHANGED_IND,
 
+    // BlueZ service registered notification
+    BLUEZ_SERVICE_REGISTERED_IND,
+
+    // BlueZ service unregistered notification
+    BLUEZ_SERVICE_UNREGISTERED_IND,
+
     // QCMAP notifications
     QCMAP_WIFI_STA_CONNECTED,
     QCMAP_WIFI_STA_DISCONNECTED,
@@ -105,7 +111,6 @@ struct ConnectivityAdkMessage : public ConnectivityMessage {
   // ADK IPC message payload
   adk::msg::AdkMessage adk_message;
 };
-
 
 // BlueZ adapter power change indication
 struct BlueZAdapterPowerChangeInd : public ConnectivityMessage {
@@ -223,5 +228,16 @@ struct BlueZDeviceConnectedA2dpUUIDChangedInd : public ConnectivityMessage {
   std::string address;
 };
 
+// BlueZ service registered indication
+struct BlueZServiceRegisteredInd : public ConnectivityMessage {
+  BlueZServiceRegisteredInd() : ConnectivityMessage(BLUEZ_SERVICE_REGISTERED_IND) {}
+  ~BlueZServiceRegisteredInd() override = default;
+};
+
+// BlueZ service unregistered indication
+struct BlueZServiceUnregisteredInd : public ConnectivityMessage {
+  BlueZServiceUnregisteredInd() : ConnectivityMessage(BLUEZ_SERVICE_UNREGISTERED_IND) {}
+  ~BlueZServiceUnregisteredInd() override = default;
+};
 
 #endif  // CONNECTIVITY_MANAGER_SRC_CONNECTIVITY_QUEUE_H_

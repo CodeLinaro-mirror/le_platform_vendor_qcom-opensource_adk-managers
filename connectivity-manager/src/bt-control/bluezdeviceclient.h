@@ -176,44 +176,46 @@ class BluezDeviceClient {
 
   /** @fn Connect
    *  @brief Invoke BlueZ Connect method
-   *  @returns Boolean. True if connection is successful, false if connection failed
+   *  @returns None
    */
-  inline bool Connect() {
+  inline void Connect() {
     ADK_LOG_DEBUG("BluezDeviceClient::Connect -->");
 
-    bool success = false;
-    std::future<core::dbus::Result<void>> connectingFuture;
     try {
-      connectingFuture = object_->invoke_method_asynchronously<
+      object_->invoke_method_asynchronously<
       DeviceInterfaces::Device1::Methods::Connect, void>();
-      success = !connectingFuture.get().is_error();
     } catch (const std::runtime_error& e) {
-      ADK_LOG_ERROR("BluezDeviceClient::ConnectProfile: %s", e.what());
-      success = false;
+      ADK_LOG_ERROR("BluezDeviceClient::Connect: %s", e.what());
     }
+  }
 
-    return success;
+  /** @fn Connect
+   *  @brief Invoke BlueZ Connect method with a callback that handles dbus return
+   *  @returns None
+   */
+  inline void Connect(std::function<void(const core::dbus::Result<void>&)> Callback) {
+    ADK_LOG_DEBUG("BluezDeviceClient::Connect with callback -->");
+
+    try {
+      object_->invoke_method_asynchronously_with_callback<
+      DeviceInterfaces::Device1::Methods::Connect, void>(Callback);
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::Connect: %s", e.what());
+    }
   }
 
   /** @fn ConnectProfile
-   *  @brief Invoke BlueZ ConnectProfile method
-   *  @returns Boolean. True if connection is successful, false if connection failed
+   *  @brief Invoke BlueZ ConnectProfile method with a callback that handles dbus return
+   *  @returns None
    */
-  inline bool ConnectProfile(std::string uuid) {
+  inline void ConnectProfile(std::string uuid, std::function<void(const core::dbus::Result<void>&)> Callback) {
     ADK_LOG_DEBUG("BluezDeviceClient::ConnectProfile %s -->", uuid.c_str());
-
-    bool success = false;
-    std::future<core::dbus::Result<void>> connectingFuture;
     try {
-      connectingFuture = object_->invoke_method_asynchronously<
-      DeviceInterfaces::Device1::Methods::ConnectProfile, void>(uuid);
-      success = !connectingFuture.get().is_error();
+      object_->invoke_method_asynchronously_with_callback<
+      DeviceInterfaces::Device1::Methods::ConnectProfile, void, std::string>(Callback, uuid);
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezDeviceClient::ConnectProfile: %s", e.what());
-      success = false;
     }
-
-    return success;
   }
 
   /** @fn Disconnect
