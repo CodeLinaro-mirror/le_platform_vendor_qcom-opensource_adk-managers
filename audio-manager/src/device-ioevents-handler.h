@@ -203,6 +203,8 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_selected_source(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_selected_source(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_selected_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_sinks(sd_bus *bus, const char *path, const char *interface,
