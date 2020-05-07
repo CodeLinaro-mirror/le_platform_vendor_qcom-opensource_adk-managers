@@ -272,8 +272,8 @@ class BTControl::Private {
   // Check if we already have an A2DP profile connected
   bool CheckForExistingA2dpConnection(std::string &uuid);
 
-  // Delete device_data entries
-  void DeleteDeviceData();
+  // Reset/delete BT control data
+  void ClearData();
 
   // Helper function to look up connected UUID
   std::string GetConnectedUUIDFromAddress(std::string &address);
@@ -294,14 +294,9 @@ BTControl::~BTControl() {
     Stop();
   }
 
-  // Delete the device params entries in the device_data_
-  data_->DeleteDeviceData();
+  // Delete/reset BT control data
+  data_->ClearData();
 
-  // delete all the pending events in the bt message queue
-  while (data_->bt_queue_.size()){
-    auto event =  data_->bt_queue_.remove();
-    delete event;
-  }
   ADK_LOG_DEBUG("BTControl::~BTControl data deleted");
 }
 
@@ -430,8 +425,16 @@ bool BTControl::Init() {
     [this] ()
     {
       ADK_LOG_ERROR("BTControl::org.bluez service unregistered");
-      BlueZServiceUnregisteredInd *event = new BlueZServiceUnregisteredInd();
-      data_->bt_queue_.add(event);
+
+      // Inform the upper layers immediately that the org.bluez service has gone down
+      data_->SendBTErrorResponse(data_->bt_error_messasge_.kErrorBtBluezUnregistered, "", "");
+
+      // Reset all BT control data including the pending messages in the queue as they will fail anyways
+      // when org.bluez service (btdaemon) is down
+      data_->ClearData();
+
+      // It's expected that the new ADK-IPC commands will fail
+      // until the org.bluez service is up again
     });
 
   // Enable/disable BT after a reset based on the config database
@@ -1500,28 +1503,6 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
-      //  BlueZ service unregistered indication
-      case ConnectivityMessage::ConnectivityMessageID::BLUEZ_SERVICE_UNREGISTERED_IND: {
-        ADK_LOG_ERROR("BTControl::BTControlRXThread():BlueZ service unregistered ind");
-
-        // It's not expected that the BlueZ service will get unregistered during run time,
-        // so send this info in the ADK-IPC bus
-        SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezUnregistered, "", "");
-
-        // Clear the btdaemon (org.bluez) related internal data in CM
-
-        // Delete the device data entries (passed by btdaemon via BLUEZ_INTERFACE_ADDED_IND message)
-        DeleteDeviceData();
-
-        // There shouldn't be any media endpoints registered when "org.bluez" is unregistered
-        endpoints_registered_ = false;
-
-        // Clear any pairing in progress information
-        requested_pairing_address_ = "";
-
-        break;
-      }
-
       //  BlueZ service registered indication
       case ConnectivityMessage::ConnectivityMessageID::BLUEZ_SERVICE_REGISTERED_IND: {
         ADK_LOG_DEBUG("BTControl::BTControlRXThread():BlueZ service registered ind");
@@ -2585,8 +2566,8 @@ void BTControl::Private::Reconnect(DeviceParameters *device_params) {
   }
 }
 
-void BTControl::Private::DeleteDeviceData() {
-  ADK_LOG_DEBUG("BTControl::DeleteDeviceData()");
+void BTControl::Private::ClearData() {
+  ADK_LOG_DEBUG("BTControl::ClearData()");
 
   // Delete the device params entries in the device_data_
   DeviceParameters *device_params;
@@ -2599,6 +2580,16 @@ void BTControl::Private::DeleteDeviceData() {
 
   //  Now delete the device_data_ entry itself
   device_data_.clear();
+
+  // delete all the pending events in the bt message queue
+  while (bt_queue_.size()){
+    auto event =  bt_queue_.remove();
+    delete event;
+  }
+
+  // Reset the other BT control variables
+  endpoints_registered_ = false;
+  requested_pairing_address_ = "";
 }
 
 }  //  namespace bluetooth
