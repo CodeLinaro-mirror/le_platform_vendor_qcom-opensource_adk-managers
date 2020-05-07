@@ -124,6 +124,12 @@ class WiFiControl::Private {
   // WLAN radio for MLAN STA mode
   WlanRadio mlan_sta_radio_;
 
+  // Onboard-AP vendor E
+  std::unordered_set<std::string> onboard_ap_vendor_ie_;
+
+  // MLAN AP vendor IE
+  std::unordered_set<std::string> mlan_ap_vendor_ie_;
+
    /**
    * @fn IsLowLatencyRequested
    * @brief Check if low latency mode is requested
@@ -167,9 +173,10 @@ class WiFiControl::Private {
    * @fn PerformOnboarding
    * @brief Start Wi-Fi onboarding
    * @param wlan_radio Wi-Fi radio for Onboarding
+   * @param enable_wps Enable WPS mode in Onboard AP
    * @returns true if Wi-Fi onboarding is started, else returns false
    */
-  bool PerformOnboarding(const WlanRadio wlan_radio);
+  bool PerformOnboarding(const WlanRadio wlan_radio, bool wps_enable);
 
   /**
    * @fn StaConnectedIndWaitTimeout
@@ -258,10 +265,10 @@ class WiFiControl::Private {
   /**
    * @fn UpdateOnboardAPConfig
    * @brief Set Wi-Fi onboard AP configuration in /etc/misc/wifi/ files
-   * @param sta_mode_active flag to keep sta mode
+   * @param wps_enabled Enable WPS
    * @returns True if updating config file is successful, else returns false
    */
-  bool UpdateOnboardAPConfig(const bool sta_mode_active);
+  bool UpdateOnboardAPConfig(const bool wps_enabled);
 
   /**
    * @fn UpdateMlanAPConfig
@@ -289,12 +296,43 @@ class WiFiControl::Private {
   bool UpdateMlanAPTSFDriftAdjustment(const std::string &wlan_interface);
 
   /**
+   * @fn UpdateMlanAPDynamicParams
+   * @brief Update dynamic parameters of MLAN AP from the input ADK-IPC message
+   * @returns None
+   */
+  void UpdateMlanAPDynamicParams();
+
+  /**
    * @fn SendEnableStatus
    * @brief Send Wi-Fi enable status message in ADK-IPC bus
    * @param status enable status in the message
    * @returns None
    */
   void SendEnableStatus(const bool status);
+
+  /**
+   * @fn SendBeaconVendorIEPayload
+   * @brief Send beacon frame vendor IE payload in ADK message
+   * @returns None
+   */
+  void SendBeaconVendorIEPayload();
+
+  /**
+   * @fn SendAddedBeaconVendorIEMessage
+   * @brief Send beacon vendor IE added ADK message
+   * @param status vendor IE added status in the message
+   * @param payload vendor IE added in beacon frames
+   * @returns None
+   */
+  void SendAddedBeaconVendorIEMessage(const bool status, const std::string &payload);
+
+  /**
+   * @fn SendRemovedBeaconVendorIEMessage
+   * @brief Send beacon vendor IE removed ADK message
+   * @param status vendor IE removed status in the message
+   * @returns None
+   */
+  void SendRemovedBeaconVendorIEMessage(const bool status);
 
   /**
    * @fn SendDisableStatus
@@ -325,9 +363,10 @@ class WiFiControl::Private {
    * @fn SendOnboardingStatus
    * @brief Send Wi-Fi onboarding status message in ADK-IPC bus
    * @param status status in the message
+   * @param wps_enabled WPS enabled status
    * @returns None
    */
-  void SendOnboardingStatus(const bool status);
+  void SendOnboardingStatus(const bool status, const bool wps_enabled = false);
 
   /**
    * @fn SendOnboardStatus
@@ -447,15 +486,11 @@ class WiFiControl::Private {
 
   /**
    * @fn PerformEnableStaMode
-   * @brief Re-enable Wi-Fi in STA mode
-   * @param ssid SSID of the remote-AP
-   * @param password Password of the remote-AP
+   * @brief Enable Wi-Fi in STA mode
    * @param wlan_radio WLAN radio for STA connection
    * @returns true if connection is initiated successfully, else false
    */
-  bool PerformEnableStaMode(const std::string &ssid,
-                            const std::string &password,
-                            const WlanRadio wlan_radio);
+  bool PerformEnableStaMode(const WlanRadio wlan_radio);
 
   /**
    * @fn StaConnect
@@ -775,6 +810,14 @@ class WiFiControl::Private {
   std::string GetStaConnectedSSID();
 
   /**
+   * @fn GetVendorIEPayload
+   * @brief Get vendor IE payloads from beacon frames
+   * @vendor_ie pointer to pass vendor IE
+   * @returns true if getting vendor IEs are successful, else return fail
+   */
+  bool GetVendorIEPayload(std::vector<std::string> *vendor_ie_payload);
+
+  /**
    * @fn GetStaConnectedBSSID
    * @brief Get the BSSID of AP to which the device STA mode is connected
    * @returns BSSID
@@ -828,11 +871,17 @@ class WiFiControl::Private {
   std::string GetAPModeBSSID(const std::string &conn_interface);
 
   /**
-   * @fn GenerateAndUpdateMLANPassword
-   * @brief Generate a new MLAN AP Password and update the config database
-   * @returns True if generating a new password succeeded, else false.
+   * @fn GenerateRandomPassword
+   * @brief Generate a new random Password.
    */
-  bool GenerateAndUpdateMLANPassword();
+  void GenerateRandomPassword(std::string &password);
+
+  /**
+   * @fn UpdateMLANPassword
+   * @brief Update the new MLAN password in the config database
+   * @returns True if updating the new password succeeded, else false.
+   */
+  bool UpdateMLANPassword(std::string &password);
 
   /**
    * @fn ChangeLowLatencyMode

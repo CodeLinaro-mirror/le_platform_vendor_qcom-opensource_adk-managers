@@ -645,8 +645,20 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @actionWiFiEnableInStaMode
+   * @brief Enable Wi-Fi in STA mode
+   */
+  struct actionWiFiEnableInStaMode {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiEnableInStaMode()");
+      fsm.wifi_control_->EnableInStaMode();
+    }
+  };
+
+  /**
    * @actionWiFiEnableInMlanSlaveMode
-   * @brief Re-enable Wi-Fi in in MLAN slave (STA) mode
+   * @brief Re-enable Wi-Fi in MLAN slave (STA) mode
    */
   struct actionWiFiEnableInMlanSlaveMode {
     template <class Fsm,class Evt,class SourceState,class TargetState>
@@ -681,6 +693,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
   };
 
   /**
+   * @actionSendBeaconVendorIEs
+   * @brief Read and send beacon vendor IE when Wi-Fi STA mode is connected.
+   */
+  struct actionSendBeaconVendorIEs {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionSendBeaconVendorIEs()");
+      fsm.wifi_control_->SendBeaconVendorIEPayload();
+    }
+  };
+
+  /**
    * @actionWiFiHomeStaMlanLeadStart
    * @brief Wi-Fi STA (home-AP) + Mlan start lead action during the state transition.
    */
@@ -689,6 +713,18 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
       void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
       ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiHomeStaMlanLeadStart()");
       fsm.wifi_control_->StartHomeStaMlanLead();
+    }
+  };
+
+  /**
+   * @actionWiFiMlanLeadStartWithRadioReconfig
+   * @brief Wi-Fi MLAN lead start with reconfiguring Wi-Fi radios.
+   */
+  struct actionWiFiMlanLeadStartWithRadioReconfig {
+    template <class Fsm,class Evt,class SourceState,class TargetState>
+      void operator()(const Evt &UNUSED(evt), Fsm &fsm, SourceState &UNUSED(source), TargetState &UNUSED(target)) const {
+      ADK_LOG_DEBUG("NetworkStateMachineInternal::actionWiFiMlanLeadStartWithRadioReconfig()");
+      fsm.wifi_control_->StartMlanLeadWithRadioReconfig();
     }
   };
 
@@ -885,7 +921,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector89<
+  struct transition_table : mpl::vector94<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -1016,6 +1052,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionSendWiFiEnabled,
                msmf::none >,
 
+     msmf::Row<WiFiOnboarding, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
+               actionWiFiStartMlanOnboarding,
+               msmf::none >,
+
      // WIFI_HOME_STA state
      msmf::Row<WiFiHomeSta, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
@@ -1133,6 +1173,23 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiDisable,
                euml::Not_<IsEthernetUp> >,
 
+     msmf::Row<WiFiMlanOnboarding, WiFiConnectedEvent, msmf::none,
+               actionSendBeaconVendorIEs,
+               msmf::none >,
+
+     // Handle MLAN start lead in MLAN onboarding state without an explicit MLAN onboarding stop in between
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanStartLeadEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiMlanLeadStartWithRadioReconfig,
+               IsEthernetUp >,
+
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanStartLeadEvent, WiFiHomeSta_WiFiMlanAp,
+               actionWiFiMlanLeadStartWithRadioReconfig,
+               euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded> >,
+
+     msmf::Row<WiFiMlanOnboarding, WiFiMlanStartLeadEvent, WiFiMlanAp,
+               actionWiFiMlanLeadStartWithRadioReconfig,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::Not_<IsWiFiOnboarded>> >,
+
      // Send the current Wi-Fi enabled state if a new enable event is received
      msmf::Row<WiFiMlanOnboarding, WiFiEnableEvent, msmf::none,
                actionSendWiFiEnabled,
@@ -1198,7 +1255,8 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<EthernetHome, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
-               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               // First enable in STA mode before trying to establish the MLAN onboarding connection
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInStaMode, actionWiFiStartMlanOnboarding>>,
                msmf::none >,
 
      msmf::Row<EthernetHome, WiFiEnableEvent, EthernetHome_WiFiMlanAp,
@@ -1225,7 +1283,8 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<EthernetHome_WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
-               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               // First enable in STA mode before trying to establish the MLAN onboarding connection
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInStaMode, actionWiFiStartMlanOnboarding>>,
                msmf::none >,
 
      msmf::Row<EthernetHome_WiFiMlanAp, WiFiMlanStartLeadEvent, msmf::none,
@@ -1255,7 +1314,8 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                msmf::none >,
 
      msmf::Row<WiFiMlanAp, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
-               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInHomeStaMlanApMode, actionWiFiStartMlanOnboarding>>,
+               // First enable in STA mode before trying to establish the MLAN onboarding connection
+               msmf::ActionSequence_<mpl::vector<actionWiFiEnableInStaMode, actionWiFiStartMlanOnboarding>>,
                msmf::none >,
 
      msmf::Row<WiFiMlanAp, WiFiMlanStartLeadEvent, msmf::none,

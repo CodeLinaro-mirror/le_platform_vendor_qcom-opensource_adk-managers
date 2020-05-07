@@ -216,6 +216,13 @@ class WiFiControl {
   void EnableInMlanStaMode();
 
   /**
+   * @fn EnableInStaMode
+   * @brief Enable Wi-Fi in STA mode for establishing connection with a remote AP later on (typically used for MLAN onboarding)
+   * @returns None
+   */
+  void EnableInStaMode();
+
+  /**
    * @fn ConnectHomeStaMlanApMode
    * @brief Connect STA mode (for home-AP connection) when MLAN AP is also enabled
    * @returns None
@@ -242,6 +249,13 @@ class WiFiControl {
    * @returns None
    */
   void StopMlanOnboarding();
+
+  /**
+   * @fn SendBeaconVendorIEPayload
+   * @brief Read and send vendor IE payloads from beacon frames
+   * @returns None
+   */
+  void SendBeaconVendorIEPayload();
 
   /**
    * @fn StopMlan
@@ -298,6 +312,13 @@ class WiFiControl {
    * @returns None
    */
   void StartMlanOnboarding();
+
+  /**
+   * @fn StartMlanLeadWithRadioReconfig
+   * @brief Start MLAN lead with reconfiguring Wi-Fi radio
+   * @returns None
+   */
+  void StartMlanLeadWithRadioReconfig();
 
   /**
    * @fn SendNetworkInfo
