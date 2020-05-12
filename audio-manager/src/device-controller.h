@@ -53,10 +53,11 @@
 #include "pa-sink-graph.h"
 
 #define DEFAULT_PCM_PIPELINE_DELAY_IN_MS 20
-#define DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS 10
+#define DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS 10
-#define DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS 30
-#define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 30
+#define DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS 80
+#define DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS 40
+#define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SINK_GRAPH_DELAY_IN_MS 20
 #define DBUS_PROP_CLOCK "Clock"
 
@@ -276,7 +277,7 @@ class DeviceController : public adk::audiomanager::IController {
         {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
         {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS},
         {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS}};
+        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS}};
 
     bool is_server_info_available_ = false;
 
