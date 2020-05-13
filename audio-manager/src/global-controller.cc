@@ -373,10 +373,12 @@ void GlobalController::Deinit() {
     //Unregister listening to latency level changes
     audio_manager_.UnRegisterEvent(latency_level_changed_event_key);
 
+    pa_threaded_mainloop_lock(mainloop_);
     // Unload PA modules.
     for (auto i = 0; i < module_list_.size(); i++) {
         WaitForPAOperationComplete(pa_context_unload_module(context_, module_list_[i], GlobalController::success_cb, this));
     }
+    pa_threaded_mainloop_unlock(mainloop_);
 
     gc_dbus_ctx_.GlocalControllerDBusDeInit();
 
@@ -615,23 +617,30 @@ void GlobalController::AudioMicMuteToggle() {
 }
 
 void GlobalController::VoiceuiListening() {
-    if (voiceui_session_loopback_id_ == PA_INVALID_INDEX)
+    if (voiceui_session_loopback_id_ == PA_INVALID_INDEX) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_load_module(context_, "module-loopback",
             "source=AM_VoiceUI_session_source sink=AM_VoiceUI_session_sink sink_input_properties=media.role=voice-ui-session",
             GlobalController::load_module_loopback_cb, this));
+        pa_threaded_mainloop_unlock(mainloop_);
+    }
 }
 
 void GlobalController::VoiceuiSpeechDone() {
     if (voiceui_session_loopback_id_ != PA_INVALID_INDEX) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_unload_module(context_, voiceui_session_loopback_id_, GlobalController::success_cb, this));
         voiceui_session_loopback_id_ = PA_INVALID_INDEX;
+        pa_threaded_mainloop_unlock(mainloop_);
     }
 }
 
 void GlobalController::VoiceuiIdle() {
     if (voiceui_session_loopback_id_ != PA_INVALID_INDEX) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_unload_module(context_, voiceui_session_loopback_id_, GlobalController::success_cb, this));
         voiceui_session_loopback_id_ = PA_INVALID_INDEX;
+        pa_threaded_mainloop_unlock(mainloop_);
     }
 }
 
@@ -782,7 +791,6 @@ void GlobalController::subscribe_callback(pa_context *c,
 
     unsigned facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
     unsigned evt_type = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
-    pa_operation *o = NULL;
     switch (facility) {
         case PA_SUBSCRIPTION_EVENT_SINK:
             switch (evt_type) {
@@ -815,8 +823,6 @@ void GlobalController::subscribe_callback(pa_context *c,
             assert(0);
             break;
     }
-    if (o)
-        pa_operation_unref(o);
 }
 
 void GlobalController::server_info_callback(pa_context *c,
@@ -858,6 +864,8 @@ void GlobalController::pa_module_info_cb(pa_context *c, const pa_module_info *i,
 }
 
 void GlobalController::SetUpPADefaults() {
+    pa_threaded_mainloop_lock(mainloop_);
+
     // Wait till server info gets updated.
     for (auto i = 0; i < RECOVERY_ITERATION; i++) {
         ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
@@ -868,7 +876,6 @@ void GlobalController::SetUpPADefaults() {
 
     // Get list of all root sinks
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, GlobalController::get_sink_info_list_cb, this));
-    UpdateVolumeMuteToRootSinks();
 
     pa_context_set_subscribe_callback(context_, subscribe_callback, this);
     pa_operation_unref(pa_context_subscribe(context_, PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
@@ -899,8 +906,12 @@ void GlobalController::SetUpPADefaults() {
     WaitForPAOperationComplete(pa_context_load_module(context_, "module-null-sink", "sink_name=dsp_null_sink format=u8 channels=1 rate=4000", GlobalController::load_module_cb, this));
 
     // Set previous default source and sink.
-    WaitForPAOperationComplete(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));
-    WaitForPAOperationComplete(pa_context_set_default_source(context_, default_source_.c_str(), GlobalController::simple_callback, this));
+    pa_operation_unref(pa_context_set_default_sink(context_, default_sink_.c_str(), GlobalController::simple_callback, this));
+    pa_operation_unref(pa_context_set_default_source(context_, default_source_.c_str(), GlobalController::simple_callback, this));
+
+    pa_threaded_mainloop_unlock(mainloop_);
+
+    UpdateVolumeMuteToRootSinks();
 }
 
 void GlobalController::context_state_callback(pa_context *c, void *userdata) {
