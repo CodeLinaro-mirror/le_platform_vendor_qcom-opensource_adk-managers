@@ -48,6 +48,7 @@ ARMLoopback::~ARMLoopback() {
     sd_bus_unref(bus_);
 }
 
+/*NOTE: While calling this API need to take mainloop lock and release it later*/
 void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
     int r = 0;
     sd_bus_error error = SD_BUS_ERROR_NULL;
@@ -142,6 +143,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         sd_bus_message_unref(m);
 }
 
+/*NOTE: While calling this API need to take mainloop lock and release it later*/
 void ARMLoopback::TeardownLoopback() {
     int r = 0;
     sd_bus_error error = SD_BUS_ERROR_NULL;
@@ -152,7 +154,7 @@ void ARMLoopback::TeardownLoopback() {
         ADK_LOG_INFO("unloading module %u\n", loopback_id_);
         pa_context *context = device_controller_.GetPAContext();
         if (context)
-            pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL);
+            pa_operation_unref(pa_context_unload_module(device_controller_.GetPAContext(), loopback_id_, simple_cb, NULL));
         loopback_id_ = PA_INVALID_INDEX;
     }
     std::string src = device_controller_.GetSelectedSource();
@@ -210,20 +212,21 @@ void ARMLoopback::TeardownLoopback() {
 
 void ARMLoopback::OnStateChange(adk::MediaPlayer::State new_state) {
     ADK_LOG_INFO("On state change\n");
-    pa_operation *o;
+    pa_threaded_mainloop_lock(device_controller_.GetPAMainloop());
     if (new_state == adk::MediaPlayer::State::Paused) {
         ADK_LOG_INFO("Play to Pause\n");
-        o = pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 1, simple_cb, NULL);
+        pa_operation_unref(pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 1, simple_cb, NULL));
         if (player_arm_) {
             player_arm_->Pause();
         }
     } else if (new_state == adk::MediaPlayer::State::Playing) {
         ADK_LOG_INFO("Pause to play\n");
-        o = pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 0, simple_cb, NULL);
+        pa_operation_unref(pa_context_set_sink_input_mute(device_controller_.GetPAContext(), sink_input_index_, 0, simple_cb, NULL));
         if (player_arm_) {
             player_arm_->Pause();
         }
     }
+    pa_threaded_mainloop_unlock(device_controller_.GetPAMainloop());
 }
 
 void ARMLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata) {

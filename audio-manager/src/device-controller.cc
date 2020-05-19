@@ -462,7 +462,9 @@ void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(bt_output_control_event_key);
     // Unload PA's Bluetooth module that is loaded incase of Non-Split mode
     if (bt_discover_id_ != PA_INVALID_INDEX) {
-        pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
+        pa_threaded_mainloop_lock(mainloop_);
+        pa_operation_unref(pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL));
+        pa_threaded_mainloop_unlock(mainloop_);
     }
     PAQuit();
     snk_graph_.Deinit();
@@ -619,9 +621,11 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
     switch (mode) {
         case LoopbackMode::ARM: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, src_name.c_str());
+            pa_threaded_mainloop_lock(mainloop_);
             if (active_mode_ == LoopbackMode::DSP)
                 dsp_loopback_.TeardownLoopback();
             arm_loopback_.TeardownLoopback();
+            pa_threaded_mainloop_unlock(mainloop_);
             active_mode_ = mode;
             selected_source_ = src_name;
             if (IsClockSwitchRequired(src_name, clock_type, clock_frequency) ) {
@@ -632,7 +636,9 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
                 }
                 UpdateClockParams(clock_type, clock_frequency);
             }else {
+                pa_threaded_mainloop_lock(mainloop_);
                 arm_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+                pa_threaded_mainloop_unlock(mainloop_);
                 io_event_handler_.SourceUpdated();
                 if(is_ext_mclock_available_ && (src_name == "hdmi-in")) {
                     //even if clock switch is not required, signal MCU that set source was sucessful
@@ -645,9 +651,11 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
 
         case LoopbackMode::DSP: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on DSP for %s", __func__, src_name.c_str());
+            pa_threaded_mainloop_lock(mainloop_);
             if (active_mode_ == LoopbackMode::ARM)
                 arm_loopback_.TeardownLoopback();
             dsp_loopback_.TeardownLoopback();
+            pa_threaded_mainloop_unlock(mainloop_);
             active_mode_ = mode;
             selected_source_ = src_name;
             if (IsClockSwitchRequired(src_name, clock_type, clock_frequency) ) {
@@ -658,7 +666,9 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
                 }
                 UpdateClockParams(clock_type, clock_frequency);
             } else {
+                pa_threaded_mainloop_lock(mainloop_);
                 dsp_loopback_.CreateLoopback(src_name, GetSelectedSinks());
+                pa_threaded_mainloop_unlock(mainloop_);
                 io_event_handler_.SourceUpdated();
             }
         } break;
@@ -680,6 +690,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     // Set the Sink Hierarchy to cater other system application
     // UpdateSinkHierarchy();
 
+    pa_threaded_mainloop_lock(mainloop_);
     switch (mode) {
         case LoopbackMode::ARM: {
             //dsp_loopback_.TeardownLoopback();
@@ -693,6 +704,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
             //dsp_loopback_.CreateLoopback(src_name);
         } break;
     }
+    pa_threaded_mainloop_unlock(mainloop_);
     active_mode_ = mode;
     SetHDMISinkPort();
     io_event_handler_.SinksUpdated();
@@ -750,10 +762,8 @@ void DeviceController::HandleBtSourcePlayResumedEvent(
     if (PA_INVALID_INDEX != bt_src_sink_input_id_ && bt_src_sink_input_muted) {
         ADK_LOG_INFO(LOGTAG "%s sink-input:%" PRIu32, __func__, bt_src_sink_input_id_);
         pa_threaded_mainloop_lock(mainloop_);
-        pa_operation *o = pa_context_set_sink_input_mute(context_, bt_src_sink_input_id_,
-            0, simple_callback, NULL);
-        if (o)
-            pa_operation_unref(o);
+        pa_operation_unref(pa_context_set_sink_input_mute(context_, bt_src_sink_input_id_,
+            0, simple_callback, NULL));
         pa_threaded_mainloop_unlock(mainloop_);
     } else {
         ADK_LOG_INFO(LOGTAG "%s sink input not available or not in mute", __func__);
@@ -766,16 +776,18 @@ void DeviceController::HandleSplitModeStatusEvent(
 
     bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
     if (context_) {
+        pa_threaded_mainloop_lock(mainloop_);
         if ((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
             std::string modarg;
             modarg += "timestamp_mode=";
             modarg += (audio_manager_.IsTimestampModeEnabled() ? "true" : "false");
-            pa_context_load_module(context_, "module-bluetooth-discover", modarg.c_str(), load_module_cb, this);
+            pa_operation_unref(pa_context_load_module(context_, "module-bluetooth-discover", modarg.c_str(), load_module_cb, this));
         }
         if ((bt_discover_id_ != PA_INVALID_INDEX) && (bt_mode_ == BtMode::SPLIT)) {
-            pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL);
+            pa_operation_unref(pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL));
             bt_discover_id_ = PA_INVALID_INDEX;
         }
+        pa_threaded_mainloop_unlock(mainloop_);
     }
 }
 
@@ -859,6 +871,7 @@ void DeviceController::LoadSinkGraph() {
         "sink_name=offload0_remap remix=no master=offload0 channels=2 "
         "master_channel_map=front-left,front-right "
         "channel_map=front-left,front-right";
+    pa_threaded_mainloop_lock(mainloop_);
     WaitForPAOperationComplete(
         pa_context_load_module(context_, "module-remap-sink", modarg.c_str(),
             load_module_cb2, this));
@@ -877,8 +890,9 @@ void DeviceController::LoadSinkGraph() {
     WaitForPAOperationComplete(
         pa_context_load_module(context_, "module-combine-sink", modarg.c_str(),
             load_module_cb2, this));
-    pa_context_set_default_sink(
-        context_, "module-combine-sink", NULL, this);
+    pa_operation_unref(pa_context_set_default_sink(
+        context_, "module-combine-sink", NULL, this));
+    pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void DeviceController::BluetoothSinkDeviceRemoved(std::string bt_snk_name,
@@ -1106,9 +1120,11 @@ void DeviceController::get_src_info_by_name_cb(pa_context *c, const pa_source_in
 void DeviceController::ReloadBTRemapModule(std::string sink_name) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (bt_remap_owner_id_ != PA_INVALID_INDEX) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_unload_module(context_, bt_remap_owner_id_, unload_module_bt_proxy_remap_cb, this));
         std::string modarg = "sink_name=bt_proxy_remap remix=no master=" + sink_name + " channels=2 master_channel_map=front-left,front-right channel_map=front-left,front-right";
         WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_bt_proxy_remap_cb, this));
+        pa_threaded_mainloop_unlock(mainloop_);
     }
 }
 
@@ -1126,6 +1142,7 @@ void DeviceController::ReloadHDMIRemapModule(std::string sink_name) {
 
     ADK_LOG_INFO(LOGTAG "%s :: sink name :%s && hdmi_remap_owner_id_ :%" PRIu32, __func__,
             sink_name.c_str(), hdmi_remap_owner_id_);
+    pa_threaded_mainloop_lock(mainloop_);
     /* Unload only if there is any such instance */
     if (hdmi_remap_owner_id_ != PA_INVALID_INDEX) {
         WaitForPAOperationComplete(pa_context_unload_module(context_,
@@ -1142,14 +1159,13 @@ void DeviceController::ReloadHDMIRemapModule(std::string sink_name) {
             pa_context_load_module(context_, "module-remap-sink",
                 modarg.c_str(), load_module_hdmi_proxy_remap_cb, this));
     }
+    pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void DeviceController::WaitForPAOperationComplete(pa_operation *o) {
-    pa_threaded_mainloop_lock(mainloop_);
     while (pa_operation_get_state(o) == PA_OPERATION_RUNNING)
         pa_threaded_mainloop_wait(mainloop_);
     pa_operation_unref(o);
-    pa_threaded_mainloop_unlock(mainloop_);
     return;
 }
 
@@ -1157,7 +1173,6 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     assert(c && userdata);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
-    pa_operation *o;
 
     switch (pa_context_get_state(c)) {
         case PA_CONTEXT_CONNECTING:
@@ -1167,16 +1182,16 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
         case PA_CONTEXT_READY: {
             ADK_LOG_INFO(LOGTAG "PulseAudio connection established\n");
             dc->bPAReady_ = true;
-            pa_operation_unref(pa_context_subscribe(
-                dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
             pa_context_set_subscribe_callback(dc->context_, pa_subscribe_cb,
                 userdata);
+            pa_operation_unref(pa_context_subscribe(
+                dc->context_, PA_SUBSCRIPTION_MASK_ALL, pa_simple_cb, userdata));
 
             if (dc->bt_mode_ == BtMode::NON_SPLIT) {
                 std::string modarg;
                 modarg += "timestamp_mode=";
                 modarg += (dc->audio_manager_.IsTimestampModeEnabled() ? "true" : "false");
-                pa_context_load_module(c, "module-bluetooth-discover", modarg.c_str(), load_module_cb, dc);
+                pa_operation_unref(pa_context_load_module(c, "module-bluetooth-discover", modarg.c_str(), load_module_cb, dc));
             }
 
             std::thread th(&DeviceController::OnPAConnection, dc);
@@ -1198,6 +1213,7 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
 void DeviceController::OnPAConnection() {
     /*LoadSinkGraph();*/
     ADK_LOG_INFO(LOGTAG "%s", __func__);
+    pa_threaded_mainloop_lock(mainloop_);
     for (auto i = 0; i < RECOVERY_ITERATION; i++) {
         ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
         WaitForPAOperationComplete(pa_context_get_server_info(context_, get_server_info_cb, this));
@@ -1209,6 +1225,7 @@ void DeviceController::OnPAConnection() {
     snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));
     WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
+    pa_threaded_mainloop_unlock(mainloop_);
 
     updatesrc_on_startup_ = true;
     UpdateSource(selected_source_);
@@ -1428,10 +1445,8 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
 
             //Update the card profile to off
             ADK_LOG_INFO(LOGTAG "Bt Source Suspended, set card profile to off");
-            pa_operation *o = pa_context_set_card_profile_by_index(dc->context_,
-                si->card, "off", simple_callback, NULL);
-            if (o)
-                pa_operation_unref(o);
+            pa_operation_unref(pa_context_set_card_profile_by_index(dc->context_,
+                si->card, "off", simple_callback, NULL));
         }
     } else {
         //Source not of interest
@@ -1459,8 +1474,8 @@ void DeviceController::pa_module_new_cb(pa_context *c, const pa_module_info *si,
             dc->bt_src_module_id_ = si->index;
             ADK_LOG_INFO(LOGTAG "%s bt src module loopback found! Fetch all SI",
                 __func__);
-            pa_context_get_sink_input_info_list(dc->context_,
-                pa_sink_input_new_cb, userdata);
+            pa_operation_unref(pa_context_get_sink_input_info_list(dc->context_,
+                pa_sink_input_new_cb, userdata));
         } else {
             //module not of interest
         }
@@ -1752,11 +1767,9 @@ void DeviceController::pa_card_change_cb(pa_context *c, const pa_card_info *si,
                         ADK_LOG_INFO(
                             LOGTAG "%s bt card profile is available, set the profile to a2dp_source",
                             __func__);
-                        pa_operation *o = pa_context_set_card_profile_by_index(
+                        pa_operation_unref(pa_context_set_card_profile_by_index(
                             dc->context_, si->index, "a2dp_source",
-                            simple_callback, NULL);
-                        if (o)
-                            pa_operation_unref(o);
+                            simple_callback, NULL));
                         break;
                     }
                 }
@@ -1784,10 +1797,8 @@ void DeviceController::pa_src_output_new_cb(pa_context *c, const pa_source_outpu
 
             if (card.first == dc->bt_src_card_id_) {
                 ADK_LOG_INFO(LOGTAG "%s bt card found update the profile to a2dp_source", __func__);
-                pa_operation *o = pa_context_set_card_profile_by_index(
-                    dc->context_, card.first, "a2dp_source", simple_callback, NULL);
-                if (o)
-                    pa_operation_unref(o);
+                pa_operation_unref(pa_context_set_card_profile_by_index(
+                    dc->context_, card.first, "a2dp_source", simple_callback, NULL));
                 break;
             }
         }
@@ -1967,12 +1978,9 @@ void DeviceController::HandleBtOutputControlEvent(std::shared_ptr<adk::audiomana
         uint32_t si_index = snk_graph_.GetSinkInputIndex(bt_snk_name_);
 
         if (si_index != PA_INVALID_INDEX) {
-            pa_operation *o = NULL;
             pa_threaded_mainloop_lock(mainloop_);
-            o = pa_context_set_sink_input_mute(context_,
-                si_index, bt_snk_audio_disabled, simple_callback, this);
-            if (o)
-                pa_operation_unref(o);
+            pa_operation_unref(pa_context_set_sink_input_mute(context_,
+                si_index, bt_snk_audio_disabled, simple_callback, this));
             pa_threaded_mainloop_unlock(mainloop_);
         }
     } else {
@@ -1983,15 +1991,12 @@ void DeviceController::HandleBtOutputControlEvent(std::shared_ptr<adk::audiomana
 void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (!bt_snk_name_.empty()) {
-        pa_operation *o = NULL;
 
         bool mute = msg->data.update_bt_sink_mute_status.mute;
 
         pa_threaded_mainloop_lock(mainloop_);
-        o = pa_context_set_sink_mute_by_name(context_,
-            bt_snk_name_.c_str(), mute, simple_callback, this);
-        if (o)
-            pa_operation_unref(o);
+        pa_operation_unref(pa_context_set_sink_mute_by_name(context_,
+            bt_snk_name_.c_str(), mute, simple_callback, this));
         pa_threaded_mainloop_unlock(mainloop_);
     } else {
         ADK_LOG_INFO(LOGTAG "BT sink not available\n");
@@ -2128,6 +2133,7 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
         return;
     }
 
+    pa_threaded_mainloop_lock(mainloop_);
     //Unload user config remap module
     WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
 
@@ -2155,6 +2161,7 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
 
     ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
     WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_user_config_remap, this));
+    pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void DeviceController::UpdateIntraI2SChannelConfig(uint16_t zone_id) {
@@ -2162,6 +2169,7 @@ void DeviceController::UpdateIntraI2SChannelConfig(uint16_t zone_id) {
     ADK_LOG_INFO(LOGTAG "%s IntraZone Channel Count:%" PRIu16 " downmix_remap_module_id %d", __func__, i2s_channel_count, downmix_remap_module_id);
 
     if ((i2s_channel_count) && (downmix_remap_module_id != PA_INVALID_INDEX)) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_unload_module(context_, downmix_remap_module_id, unload_module_downmix_remap, this));
 
         std::string snk_name = (io_event_handler_.IsIntraI2SEnabled(zone_id)) ? ((audio_manager_.IsTimestampModeEnabled()) ? "offload0-downmix-ttp" : "offload0-downmix") : "downmix_proxy";
@@ -2180,6 +2188,7 @@ void DeviceController::UpdateIntraI2SChannelConfig(uint16_t zone_id) {
         modarg = modarg + master_channel_map;
         ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
         WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_downmix_remap, this));
+        pa_threaded_mainloop_unlock(mainloop_);
     }
 }
 
@@ -2191,7 +2200,9 @@ std::map<std::string, uint32_t> DeviceController::GetPASourcesList() {
 void DeviceController::GetPASourceDeviceInfo(std::string name, std::shared_ptr<PASourceDeviceInfo> pa_si) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (context_) {
+        pa_threaded_mainloop_lock(mainloop_);
         WaitForPAOperationComplete(pa_context_get_source_info_by_name(context_, name.c_str(), get_src_info_by_name_cb, &pa_si));
+        pa_threaded_mainloop_unlock(mainloop_);
     } else
         ADK_LOG_INFO(LOGTAG "%s pa context is NULL", __func__);
 }
@@ -2456,11 +2467,15 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
                 }
             }
 
+            pa_threaded_mainloop_lock(mainloop_);
             arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+            pa_threaded_mainloop_unlock(mainloop_);
         } break;
         case LoopbackMode::DSP: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on DSP for %s", __func__, selected_source_.c_str());
+            pa_threaded_mainloop_lock(mainloop_);
             dsp_loopback_.CreateLoopback(selected_source_, selected_sinks_);
+            pa_threaded_mainloop_unlock(mainloop_);
         } break;
     }
     io_event_handler_.SourceUpdated();
