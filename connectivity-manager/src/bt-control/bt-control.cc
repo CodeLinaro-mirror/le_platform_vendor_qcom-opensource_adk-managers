@@ -1281,33 +1281,27 @@ void BTControl::Private::BTControlRXThread() {
         std::string connected_a2dp_uuid = interface_added->connected_a2dp_uuid;
 
         ADK_LOG_DEBUG("BTControl::InterfaceAdded ind address: %s path: %s ", address.c_str(), object_path.as_string().c_str());
-
         DeviceParameters *device_params = GetDeviceData(address);
-        if (device_params != nullptr) {
-          // Since this is a new interface we should delete the old parameters
-          // Since the device_interface is a shared pointer we must delete the
-          // device_params to remove the old interface
-
-          delete device_params;
-          // Delete the entry in the device_data_
-          device_data_.erase(address);
+        // If the device_params already exists then don't recreate it
+        if (device_params == nullptr) {
+          // Create a new device_params for the new device interface
+          ADK_LOG_DEBUG("BTControl::BTControlRXThread():++ entry at the end");
+          device_params = new DeviceParameters;
+          device_data_.insert(std::pair<std::string, DeviceParameters *>(address, device_params));
+          //  Do not overwrite fields which are not provided by BT Daemon since we could
+          //  already be connecting a device (but not yet connected), or actively reconnecting
+          //  as part of the link loss recovery mechanism
+          device_params->connecting = false;
+          device_params->reconnect_attempt_count = 0;
         }
-        // Create a new device_params for the new device interface
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread():++ entry at the end");
-
-        device_params = new DeviceParameters;
-
-        // Insert the new device data
-        device_data_.insert(std::pair<std::string, DeviceParameters *>(address, device_params));
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread():update device params");
-
         device_params->connected = connected;
-        device_params->connecting = false;
         device_params->paired = paired;
         device_params->object_path = object_path;
         device_params->name = name;
-        device_params->reconnect_attempt_count = 0;
         device_params->uuids = interface_added->uuids;
+        // Insert the new device data
+        device_data_.insert(std::pair<std::string, DeviceParameters *>(address, device_params));
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():update device params");
 
         //  Create the device interface as the peer side also
         //  can initiate a connection. The BT-control can then get
@@ -1316,12 +1310,6 @@ void BTControl::Private::BTControlRXThread() {
         //  output connect/pair/disconnect initiated from a peer BT device
         //  on the ADK-IPC bus.
         CreateDeviceInterfaceAndRegisterCb(address, device_params);
-
-        //  Attempt to Auto connect with a paired device
-        if (auto_connect_) {
-          AttemptProfileConnect(address, true);
-        }
-
         //  Send the interface added as scan result if asked to discover the
         //  peer devices and the device isn't paired or connected (i.e. it's a
         //  genuine scan result rather than an update of an existing device)
@@ -1332,9 +1320,13 @@ void BTControl::Private::BTControlRXThread() {
               !device_params->connected) {
             SendBTScanStatus(address, name);
           }
-       } else {
+        } else {
           ADK_LOG_ERROR("BTControl::GetDiscovering call failed, %s", err.c_str());
           SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezGetDiscoveringCallFailed + std::string(":") + err, "");
+        }
+        //  Attempt to Auto connect with a paired device
+        if (auto_connect_) {
+          AttemptProfileConnect(address, true);
         }
         break;
       }
@@ -2435,6 +2427,7 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
 
   // Initiate re-connection with the last connected device if it's not already done
   if (auto_connect_) {
+    ADK_LOG_DEBUG("auto_connect to %s", last_connected_device_.connected_addr.c_str());
     AttemptProfileConnect(last_connected_device_.connected_addr, true);
   }
 
