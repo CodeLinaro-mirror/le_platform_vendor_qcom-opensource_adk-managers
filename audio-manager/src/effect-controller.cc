@@ -320,7 +320,7 @@ bool EffectsController::PAInit() {
     pa_context_set_state_callback(context_, context_state_callback, this);
     if (pa_context_connect(context_, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) {
         ADK_LOG_ERROR("EffectsController::%s pa_context_connect() failed: %s\n",
-            pa_strerror(pa_context_errno(context_)));
+            __func__, pa_strerror(pa_context_errno(context_)));
         return false;
     }
     ADK_LOG_DEBUG("EffectsController::%s success\n ", __func__);
