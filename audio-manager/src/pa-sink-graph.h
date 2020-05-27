@@ -107,6 +107,10 @@ class SinkGraph {
     uint64_t GetSinkGraphDelay();
     /** Get sink's sink-input index by sink's name */
     uint32_t GetSinkInputIndex(std::string snk_name);
+    /** Get sink module index by its name */
+    uint32_t GetSinkModuleIndex(std::string snk_name);
+    /** Get sink index by its name */
+    uint32_t GetSinkIndex(std::string snk_name);
 
  private:
     /** Instance to communicate delay to parent */

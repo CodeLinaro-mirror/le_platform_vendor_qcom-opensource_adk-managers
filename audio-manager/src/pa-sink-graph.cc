@@ -158,6 +158,24 @@ std::shared_ptr<SinkNode> SinkGraph::GetSinkNodeByName(std::string snk_name) {
     return NULL;
 }
 
+uint32_t SinkGraph::GetSinkModuleIndex(std::string snk_name) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+    auto it = sink_nodes_.find(snk_name);
+    if (it != sink_nodes_.end()) {
+        return (it->second)->module_index_;
+    }
+    return PA_INVALID_INDEX;
+}
+
+uint32_t SinkGraph::GetSinkIndex(std::string snk_name) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+    auto it = sink_nodes_.find(snk_name);
+    if (it != sink_nodes_.end()) {
+        return (it->second)->index_;
+    }
+    return PA_INVALID_INDEX;
+}
+
 std::shared_ptr<SinkNode> SinkGraph::GetSinkNodeByIndex(uint32_t snk_index) {
     ADK_LOG_INFO(LOGTAG "%s %" PRIu32, __func__, snk_index);
     for (auto it = sink_nodes_.begin(); it != sink_nodes_.end(); it++) {

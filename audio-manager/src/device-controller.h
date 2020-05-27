@@ -71,8 +71,6 @@ static constexpr const char kSinkList[] = "audio.manager.sinks_list";
 static constexpr const char kSinkName[] = "sink_name";
 static constexpr const char kSinkValue[] = "sink_value";
 static constexpr const char kSelectedSinksCount[] = "audio.manager.selected_sinks.count";
-static constexpr const char kSelectedSinks[] = "audio.manager.selected_sinks";
-static constexpr const char kSelectedSinkName[] = "selected_sink_name";
 static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
 static constexpr const char kBtProxySinkName[] = "bt_proxy";
@@ -85,6 +83,21 @@ static constexpr const char kSetSourceFailed[] = "Failed";
 static constexpr const char kSetSourceSuccessful[] = "Successful";
 static constexpr const char kClockExternal[] = "external";
 static constexpr const char kClockInternal[] = "internal";
+
+static constexpr const char kOffloadSpdifOptical[] = "offload-spdif-out-optical-ttp";
+static constexpr const char kRemapSpdifOptical[] = "spdif_optical_remap";
+static constexpr const char kOffloadSpdifCoaxial[] = "offload-spdif-out-coaxial-ttp";
+static constexpr const char kRemapSpdifCoaxial[] = "spdif_coaxial_remap";
+
+static constexpr const char kSinkSpeaker[] = "audio.manager.sink.0.speaker";
+static constexpr const char kSinkHdmiOut[] = "audio.manager.sink.0.hdmi_out";
+static constexpr const char kSinkSpdifOptical[] = "audio.manager.sink.0.spdif_optical";
+static constexpr const char kSinkSpdifCoaxial[] = "audio.manager.sink.0.spdif_coaxial";
+static constexpr const char kSinkBT[] = "audio.manager.sink.0.bt";
+static constexpr const char kSinkMuteSpeaker[] = "audio.manager.sink_mute.0.speaker";
+static constexpr const char kSinkMuteHdmiOut[] = "audio.manager.sink_mute.0.hdmi_out";
+static constexpr const char kSinkMuteOptical[] = "audio.manager.sink_mute.0.spdif_optical";
+static constexpr const char kSinkMuteCoaxial[] = "audio.manager.sink_mute.0.spdif_coaxial";
 
 static constexpr const char kPulseAudioConnectionName[] = "org.pulseaudio.Server";
 static constexpr const char kPulseAudioCoreObjectPath[] = "/org/pulseaudio/core1";
@@ -103,6 +116,21 @@ static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=
 
 static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 static constexpr const char kIsLiveSourceService[] = "audio.manager.livesource_service";
+
+// user friendly sink names
+static const std::string kSpeaker = "speaker";
+static const std::string kHdmiOut = "hdmi-out";
+static const std::string kSpdifOptical = "spdif-optical";
+static const std::string kSpdifCoaxial = "spdif-coaxial";
+static const std::string kBluetooth = "bluetooth";
+
+static const std::string kUnsupported = "UNSUPPORTED";
+static const std::string kEnabled = "Enabled";
+static const std::string kDisabled = "Disabled";
+static const std::string kLineout = "lineout";
+static const std::string kEnable = "Enable";
+static const std::string kPort = "Port";
+static const std::string kMute1 = "Mute";
 
 enum class BtMode {
     UNKNOWN,
@@ -124,6 +152,23 @@ class DeviceController : public adk::audiomanager::IController {
  public:
     DeviceController(adk::audiomanager::IAudioManager &audio_manager);
     ~DeviceController();
+    // NOTE: Do note change order in enum SinkID
+    // add new sink ids just above ID_CNT
+    enum SinkID {
+        ID_SPEAKER = 0,
+        ID_HDMI,
+        ID_OPTICAL,
+        ID_COAXIAL,
+        ID_BT,
+        ID_CNT // size of enum
+    };
+
+    typedef struct SinkInfo_ {
+        const std::string name;
+        bool enabled;
+        bool muted;
+        std::string port;
+    } SinkInfo;
 
     virtual void AddListeners();
     virtual void AddSender();
@@ -142,14 +187,14 @@ class DeviceController : public adk::audiomanager::IController {
     bool IsSourceAlreadySet(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
     bool IsClockSwitchRequired(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
     void UpdateSource(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0, bool src_from_mcu = false);
-    void UpdateSinks(std::list<std::string> &snk_names);
+    void UpdateLoopbackMode();
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void SetHDMISinkPort();
+    void SetHDMISinkPort(bool enabled);
     void UpdateQahwConfiguration();
     void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
     void UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
@@ -177,9 +222,48 @@ class DeviceController : public adk::audiomanager::IController {
     std::string GetActiveClockType();
     bool IsSourceSupported(std::string source);
 
+    void LoadUserConfig();
+    void UnloadUserConfig();
+
+    void LoadSpdifOptical();
+    void UnloadSpdifOptical();
+    void LoadSpdifCoaxial();
+    void UnloadSpdifCoaxial();
+
+    std::vector<SinkInfo> GetSinksInfo();
+    SinkInfo GetSinkInfoByName(std::string sink_name);
+    // optinal parameter flag to be use by InitializeSinks to bypass certain check
+    void SetSinkEnable(std::string sink_name, bool value, bool flag = false);
+    void SetSinkMute(std::string sink_name, bool value, bool flag = false);
+    void SetSinkPort(std::string sink_name, std::string value, bool flag = false);
+    // use IsSinkSupported before performing any operation on sink.
+    bool IsSinkSupported(std::string sink_name);
+    // GetSinkID should called after IsSinkSupported to avoid dereferencing
+    // vector with -1.
+    int GetSinkID(std::string sink_name);
+    // Note: We never want to update Unsupported sink set by OEM, since it might
+    // lead to loss of OEM configuration of Unsupported sink.
+    void SaveSinkInfo(std::string sink_name, std::string flag);
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
+
+    // user_config_remap settings
+    std::string modarg_;
+
+    // NOTE: Maintain order of enum SinkID in sinks_info_
+    // These default values are in sync with pulse-graph initialization for supported sinks
+    std::vector<SinkInfo> sinks_info_{
+    //   sink_name,       enabled, muted, port
+        {kSpeaker,        true,    false, "speaker"},
+        {kHdmiOut,        true,    false, "NA"},
+        {kSpdifOptical,   true,    false, "NA"},
+        {kSpdifCoaxial,   true,    false, "NA"},
+        {kBluetooth,      true,    false, "NA"}
+    };
+    // stores input values to make available in callback functions
+    bool input_mute_;
 
     uint32_t sources_cnt_;
     uint32_t sinks_cnt_;
@@ -254,8 +338,6 @@ class DeviceController : public adk::audiomanager::IController {
     DSPLoopback dsp_loopback_;
     ARMLoopback arm_loopback_;
 
-    uint32_t hdmi_snk_id_ = PA_INVALID_INDEX;  // actual hdmi sink index
-
     bool hdmi_out_pref_ = false;
     uint32_t hdmi_remap_owner_id_ = PA_INVALID_INDEX;
 
@@ -304,8 +386,15 @@ class DeviceController : public adk::audiomanager::IController {
     void BluetoothSourceDeviceAdded(std::string bt_src_name, uint32_t index, uint32_t card);
     void BluetoothSourceDeviceRemoved(std::string bt_src_name, uint32_t index);
 
-    void HdmiSinkDeviceAdded(std::string hdmi_snk_name, uint32_t index);
-    void HdmiSinkDeviceRemoved(uint32_t index);
+    void HdmiSinkDeviceAdded(std::string hdmi_snk_name);
+    void HdmiSinkDeviceRemoved();
+
+    void InitializeSinks();
+    void SetMuteSpdifOptical(bool value);
+    void SetMuteSpdifCoaxial(bool value);
+    void SetMuteSpeaker(bool value);
+    void SetMuteHdmi(bool value);
+    bool SetPortHdmi(std::string value);
 
     // These members are to handle signals from pulse audio
     int StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path, const char *sig_name);
@@ -348,6 +437,18 @@ class DeviceController : public adk::audiomanager::IController {
     static int on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
     //Callback method to handle async call to QAHW to switch the clock
     static int update_clock_params_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+
+    static void load_module_spdif_optical_remap_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void unload_module_spdif_optical_remap_cb(pa_context *c, int success, void *userdata);
+    static void load_module_spdif_coaxial_remap_cb(pa_context *c, uint32_t idx, void *userdata);
+    static void unload_module_spdif_coaxial_remap_cb(pa_context *c, int success, void *userdata);
+
+    static void speaker_sink_mute_cb(pa_context *c, int success, void *userdata);
+    static void hdmi_sink_mute_cb(pa_context *c, int success, void *userdata);
+    static void spdif_coaxial_mute_cb(pa_context *c, int success, void *userdata);
+    static void spdif_optical_mute_cb(pa_context *c, int success, void *userdata);
+    static void speaker_sink_port_speaker_cb(pa_context *c, int success, void *userdata);
+    static void speaker_sink_port_lineout_cb(pa_context *c, int success, void *userdata);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_
