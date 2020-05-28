@@ -1462,6 +1462,12 @@ void BTControl::Private::BTControlRXThread() {
         if (paired) {
           UpdateBTPairedState(address, true);
           SendBTPairStatus(address, name, true);
+          // This covers scenarios when a device is paired and the UUIDs are already present
+          // in the device object. If no UUIDs are present yet the connection will be made
+          // in the CONNECTIVITY_BT_DEVICE_UUIDS_CHANGED_IND case
+          if (!device_params->uuids.empty()) {
+            AttemptProfileConnect(address, false);
+          }
         } else {
           UpdateBTPairedState(address, false);
           SendBTPairStatus(address, name, false);
