@@ -39,7 +39,7 @@
 
 #include <climits>
 #ifdef HAVE_SYSTEMD
-#    include <systemd/sd-bus.h>
+#    include <systemdq/sd-bus.h>
 #endif
 #include "audio-manager.h"
 

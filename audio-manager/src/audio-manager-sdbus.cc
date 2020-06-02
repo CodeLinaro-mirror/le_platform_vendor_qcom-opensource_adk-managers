@@ -37,7 +37,7 @@
 
 #include <poll.h>
 #include <sys/eventfd.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 #include <thread>
 #include "adk/log.h"
 #include "audio-manager.h"
