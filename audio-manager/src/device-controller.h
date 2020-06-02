@@ -93,10 +93,13 @@ static constexpr const char kPulseAudioCoreInterfaceName[] = "org.PulseAudio.Cor
 static constexpr const char kPulseAudioQAHWModuleInterfaceName[] = "org.PulseAudio.Ext.Qahw.Module";
 static constexpr const char kPulseAudioQAHWSourceInterfaceName[] = "org.PulseAudio.Ext.Qahw.Source";
 
+//Object path is provided via <kPulseAudioQAHWPrimaryObjectPath>
+//Interface name is provided via <kPulseAudioQAHWModuleInterfaceName>
+static constexpr const char kClockSetParamsAsyncDoneSignal[] = "SetParamsAsyncEventDone";
+static constexpr const char kClockSetParamsAsyncDoneSignalName[] = "org.PulseAudio.Ext.Qahw.Module.SetParamsAsyncEventDone";
+
 static constexpr const char kLoopBackAppHdmiArgumentsFilePath[] = "/tmp/loop_back_app-hdmi_args";
 static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=offload-low-latency";
-
-static constexpr const char kClockSetParamsAsyncDoneEvent[] = "type='signal',sender='org.pulseaudio.Server',path='/org/pulseaudio/ext/qahw/primary',interface='org.PulseAudio.Ext.Qahw.Module',member='SetParamsAsyncEventDone'";
 
 static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 static constexpr const char kIsLiveSourceService[] = "audio.manager.livesource_service";
@@ -303,6 +306,12 @@ class DeviceController : public adk::audiomanager::IController {
 
     void HdmiSinkDeviceAdded(std::string hdmi_snk_name, uint32_t index);
     void HdmiSinkDeviceRemoved(uint32_t index);
+
+    // These members are to handle signals from pulse audio
+    int StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path, const char *sig_name);
+    int StopListenForPASignal(sd_bus *dbus_conn, const char *sig_name);
+    void InitListeningForPASignals();
+    void DeInitListeningForPASignals();
 
     // These are members so they have access to private members
     static void context_state_callback(pa_context *c, void *userdata);
