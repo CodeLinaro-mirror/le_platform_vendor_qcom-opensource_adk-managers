@@ -198,5 +198,10 @@ void WifiBleOnboarding::HandleWifiConnected(const adk::msg::AdkMessage& adk_mess
   ADK_LOG_INFO(LOGTAG " %s", __func__);
   wbo::AdkWifiConnectedEvent *event = new wbo::AdkWifiConnectedEvent(adk_message.connectivity_wifi_connected().status());
   wboServer_.QueueBleCb(event);
+  AdkMessage message;
+  message.mutable_connectivity_wifi_completeonboarding();
+  if (!adk_message_service_.Send(message)) {
+    ADK_LOG_ERROR(LOGTAG "Failed to send connectivity_wifi_completeonboarding message");
+  }
 }
 }  // namespace wbo
