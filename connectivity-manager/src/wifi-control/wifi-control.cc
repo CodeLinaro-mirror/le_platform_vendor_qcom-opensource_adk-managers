@@ -1252,6 +1252,9 @@ void WiFiControl::StartMlanSlave() {
   std::string ssid;
   std::string passphrase;
 
+  // Restore default LAN configuration before starting MLAN slave
+  data_->RestoreDefaultLANConfiguration();
+
   // Extract the MLAN ssid and password from the input ADK IPC message
   if (data_->adk_message_.connectivity_wifi_mlanstartslave().has_ssid()) {
     ssid = data_->adk_message_.connectivity_wifi_mlanstartslave().ssid();
@@ -1661,8 +1664,18 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio, bool en
     return false;
   }
 
-  // Restore the default bridge interface LAN configuration
-  RestoreDefaultLANConfiguration();
+  if (enable_wps) {
+    // WPS is enabled during onboarding of unconfigured-surrounds
+    // Avoid IP address clash between soundbar and unconfigured-surround devices
+    // by setting a different IP address on the surround side (Onboard-AP enabled in WPS mode)
+    if (!UpdateOnboardAPLANConfiguration()) {
+      ADK_LOG_ERROR("Wi-Fi-Control::Onboard AP LAN configuration failed");
+      return false;
+    }
+  } else {
+    // Set the default bridge interface LAN configuration
+    RestoreDefaultLANConfiguration();
+  }
 
   // Customers might configure not to enable Onboard Soft-AP during onboarding
   // if they're planning use some other out of band (BT/BLE) link to send wifi scan/connect req
@@ -1835,7 +1848,7 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode(const WlanRadio wlan_radi
   }
 
   //  Set LAN configuration for the MLAN AP
-  if (!UpdateAPLANConfiguration()) {
+  if (!UpdateMlanAPLANConfiguration()) {
     ADK_LOG_ERROR("Wi-Fi-Control::AP LAN configuration failed");
     return false;
   }
@@ -1933,7 +1946,7 @@ bool WiFiControl::Private::PerformSetMlanApMode(const WlanRadio wlan_radio) {
   }
 
   //  Set LAN configuration for the MLAN AP
-  if (!UpdateAPLANConfiguration()) {
+  if (!UpdateMlanAPLANConfiguration()) {
     ADK_LOG_ERROR("Wi-Fi-Control::AP LAN configuration failed");
     return false;
   }
@@ -2306,6 +2319,62 @@ bool WiFiControl::Private::GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time) {
   }
   return true;
 }
+
+//  Get Wi-Fi Onboard AP gateway IP address from connectivity.wifi db file
+bool WiFiControl::Private::GetOnboardAPGatewayIPAddr(std::string *ap_gateway_addr) {
+  assert(ap_gateway_addr != nullptr);
+
+  if (!wifi_config_->Read(ap_gateway_addr, adk::Connectivity::keys::wifi::kWiFiOnboardAPGatewayAddr)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi get Onboard AP gateway address read failed");
+    return false;
+  }
+  return true;
+}
+
+//  Get Wi-Fi Onboard AP netmask from connectivity.wifi db file
+bool WiFiControl::Private::GetOnboardAPNetmask(std::string *ap_netmask) {
+  assert(ap_netmask != nullptr);
+
+  if (!wifi_config_->Read(ap_netmask, adk::Connectivity::keys::wifi::kWiFiOnboardAPNetmask)) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::Wi-Fi get Onboard AP gateway netmask read failed");
+    return false;
+  }
+  return true;
+}
+
+//  Get Wi-Fi Onboard AP DHCP start address from connectivity.wifi db file
+bool WiFiControl::Private::GetOnboardDHCPStartAddr(std::string *ap_dhcp_start_addr) {
+  assert(ap_dhcp_start_addr != nullptr);
+
+  if (!wifi_config_->Read(ap_dhcp_start_addr, adk::Connectivity::keys::wifi::kWiFiOnboardAPDHCPStartAddress)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi get Onboard AP DHCP start address read failed");
+    return false;
+  }
+  return true;
+}
+
+//  Get Wi-Fi Onboard AP DHCP end address from connectivity.wifi db file
+bool WiFiControl::Private::GetOnboardDHCPEndAddr(std::string *ap_dhcp_end_addr) {
+  assert(ap_dhcp_end_addr != nullptr);
+
+  if (!wifi_config_->Read(ap_dhcp_end_addr, adk::Connectivity::keys::wifi::kWiFiOnboardAPDHCPEndAddress)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi get Onboard AP DHCP end address read failed");
+    return false;
+  }
+  return true;
+}
+
+//  Get Wi-Fi Onboard AP DHCP lease time from connectivity.wifi db file
+bool WiFiControl::Private::GetOnboardDHCPLeaseTime(int *ap_dhcp_lease_time) {
+  assert(ap_dhcp_lease_time != nullptr);
+
+  if (!wifi_config_->Read(ap_dhcp_lease_time, adk::Connectivity::keys::wifi::kWiFiOnboardAPDHCPLeaseTime)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi get Onboard AP DHCP lease time read failed");
+    return false;
+  }
+  return true;
+}
+
 
 //  Get Wi-Fi Onboard AP enable key value
 bool WiFiControl::Private::IsOnboardAPEnabled() {
@@ -4396,12 +4465,12 @@ bool WiFiControl::Private::RestoreDefaultLANConfiguration() {
 }
 
 //  Update LAN by reading the MLAN AP configuration
-bool WiFiControl::Private::UpdateAPLANConfiguration() {
+bool WiFiControl::Private::UpdateMlanAPLANConfiguration() {
   qcmap_msgr_lan_config_v01 lan_config;
   in_addr addr;
   std::string input_string;
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateAPLANConfiguration()");
+  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateMlanAPLANConfiguration()");
 
   memset(&lan_config,0,sizeof(qcmap_msgr_lan_config_v01));
 
@@ -4486,6 +4555,99 @@ bool WiFiControl::Private::UpdateAPLANConfiguration() {
 
   return true;
 }
+
+//  Update LAN by reading the Onboard AP configuration
+bool WiFiControl::Private::UpdateOnboardAPLANConfiguration() {
+  qcmap_msgr_lan_config_v01 lan_config;
+  in_addr addr;
+  std::string input_string;
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::UpdateOnboardAPLANConfiguration()");
+
+  memset(&lan_config,0,sizeof(qcmap_msgr_lan_config_v01));
+
+  // Gateway IP address
+  memset(&addr,0,sizeof(in_addr));
+  if (!GetOnboardAPGatewayIPAddr(&input_string)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::Gateway IP address read failed");
+    return false;
+  }
+
+  if (inet_aton(input_string.c_str(), &addr)) {
+    lan_config.gw_ip = ntohl(addr.s_addr);
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::Gateway IP address set failed");
+    return false;
+  }
+
+  //  Netmask
+  memset(&addr,0,sizeof(in_addr));
+  if (!GetOnboardAPNetmask(&input_string)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::netmask read failed");
+    return false;
+  }
+
+  if (inet_aton(input_string.c_str(), &addr)) {
+    lan_config.netmask = ntohl(addr.s_addr);
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::net mask set failed");
+    return false;
+  }
+
+  // We only support DHCP LAN configuration
+  lan_config.enable_dhcp = 1;
+
+  //  DHCP start address
+  memset(&addr,0,sizeof(in_addr));
+  if (!GetOnboardDHCPStartAddr(&input_string)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::DHCP start addr read failed");
+    return false;
+  }
+
+  if (inet_aton(input_string.c_str(), &addr)) {
+    lan_config.dhcp_config.dhcp_start_ip = ntohl(addr.s_addr);
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::DHCP start address read failed");
+    return false;
+  }
+
+  //  DHCP end address
+  memset(&addr,0,sizeof(in_addr));
+  if (!GetOnboardDHCPEndAddr(&input_string)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::DHCP end addr read failed");
+    return false;
+  }
+
+  if (inet_aton(input_string.c_str(), &addr)) {
+    lan_config.dhcp_config.dhcp_end_ip = ntohl(addr.s_addr);
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::DHCP end address read failed");
+    return false;
+  }
+
+  int lease_time;
+  if (!GetOnboardDHCPLeaseTime(&lease_time)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::DHCP lease time read failed");
+    return false;
+  }
+
+  //  DHCP lease time
+  lan_config.dhcp_config.lease_time = lease_time;
+
+  if (!qcmap_control_->setLANConfig(lan_config)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::setLANConfig() failed");
+    return false;
+  }
+
+  //  activate LAN with the new DHCP configuration
+  if (!qcmap_control_->activateLAN()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::activateLAN() failed");
+    return false;
+  }
+
+  return true;
+}
+
 
 //  Escape the special\escape\non printable characters for system cmd execution
 void WiFiControl::Private::EscapeForShell(std::string &user_input) {
