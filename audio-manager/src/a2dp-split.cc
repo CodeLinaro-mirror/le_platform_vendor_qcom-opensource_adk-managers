@@ -40,6 +40,7 @@ const char *const UUID_A2DP[2] = {
 #define A2DP_CODEC_SBC 0x00     // SBC
 #define A2DP_CODEC_MP3 0x01     // MP3
 #define A2DP_CODEC_AAC 0x02     // AAC
+#define A2DP_UNKNOWN_CODEC 0xFE  // unknown codec
 #define A2DP_CODEC_VENDOR 0xFF  // Vendor specific codec
 
 const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
@@ -484,7 +485,7 @@ static int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transpor
     char type;
     const uint8_t *config = NULL;
     std::size_t config_size = 0;
-    uint8_t codec;
+    uint8_t codec = A2DP_UNKNOWN_CODEC;
 
     r = sd_bus_message_read(m, "o", &contents);
 
