@@ -161,6 +161,8 @@ const char* kWiFiBridgeDefaultDHCPLeaseTime = "connectivity.states.wifi_bridge_d
 
 /** @brief Configure Always ON WLAN */
 const char* kWiFiDriverAlwaysON = "connectivity.wifi.driver_always_on";
+/** @brief Default Key Mgmt when input key_mgmt is empty */
+const char *kWiFiStaKeyMgmt = "connectivity.wifi.sta_key_mgmt";
 
 /** @brief Ethernet up timeout */
 // Wait for the timeout (in seconds) to detect the Ethernet connection status

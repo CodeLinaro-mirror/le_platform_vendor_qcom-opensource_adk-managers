@@ -56,6 +56,18 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define IEEE80211_CAP_IBSS 0x0002
 #define IEEE80211_CAP_PRIVACY 0x0010
 
+constexpr const uint32_t RSN_AKM_EAP = 0x01ac0f00;
+constexpr const uint32_t RSN_AKM_PSK = 0x02ac0f00;
+constexpr const uint32_t RSN_AKM_FT_EAP = 0x03ac0f00;
+constexpr const uint32_t RSN_AKM_FT_PSK = 0x04ac0f00;
+constexpr const uint32_t RSN_AKM_EAP_SHA256 = 0x05ac0f00;
+constexpr const uint32_t RSN_AKM_PSK_SHA256 = 0x06ac0f00;
+constexpr const uint32_t RSN_AKM_SAE = 0x08ac0f00;
+constexpr const uint32_t RSN_AKM_FT_SAE = 0x09ac0f00;
+constexpr const uint32_t WPA2_AKM_FILS_SHA256 = 0x0eac0f00;
+constexpr const uint32_t WPA2_AKM_FILS_SHA384 = 0x0fac0f00;
+constexpr const uint32_t WPA2_AKM_DPP = 0x029a6f50;
+
 // IE types
 static const uint8_t IE_TYPE_RSN = 48;
 static const uint8_t IE_TYPE_VENDOR = 221;
@@ -118,26 +130,68 @@ static int triggerScanCallback(struct nl_msg *msg, void *data) {
 static void parseIE(const uint8_t *ieData, size_t ieLength,
     ScanInfo *scanInfo) {
   scanInfo->wpa = 0;
-  while (ieLength >= 2) {
+
+  auto skip = [&ieData, &ieLength](size_t length) {
+    ieData += length;
+    ieLength -= length;
+  };
+
+  for (size_t length = 0; ieLength >=2; skip(length)) {
     uint8_t type = ieData[0];
-    size_t length = (size_t) ieData[1];
+    length = ieData[1];
+
     if (ieLength < length) {
-      break;
+      continue;
     }
-    SKIP_BYTESTREAM(ieData, ieLength, 2);
+    skip(2);
     if (type == 0) {
       for (size_t i = 0; i < length; i++) {
         scanInfo->ssid += static_cast<char> (ieData[i]);
       }
     } else if (type == IE_TYPE_RSN) {
-      scanInfo->wpa |= 2;  // WPA2
+      if (length < 8) {
+        LogError("Invalid RSN Packet");
+        continue;
+      }
+      // skip Version and Group Data Cipher Suite
+      skip(6);
+      length -= 6;
+      size_t pcsCount = (ieData[1]<<8) | ieData[0];
+      if (length < (4 + pcsCount*4)) {
+        LogError("Invalid RSN Packet");
+        continue;
+      }
+      skip(2 + pcsCount*4);
+      length -= 2 + pcsCount*4;
+      size_t akmCount = (ieData[1]<<8) | ieData[0];
+      if (length < (2 + akmCount*4)) {
+        LogError("Invalid RSN Packet");
+        continue;
+      }
+      skip(2);
+      length -= 2;
+      for (size_t i = 0; i < akmCount; i++) {
+        uint32_t akm = (ieData[3]<<24) | (ieData[2]<<16) | (ieData[1]<<8) | (ieData[0]);
+        skip(4);
+        length -= 4;
+        switch (akm) {
+          case RSN_AKM_PSK:
+            scanInfo->wpa |= kWPA2_PSK;
+            break;
+          case RSN_AKM_SAE:
+            scanInfo->wpa |= kWPA3;
+            break;
+          default:
+            // do nothing
+            break;
+        }
+      }
     } else if ((type == IE_TYPE_VENDOR)) {
       size_t ouiLen = sizeof(WPA_IE_OUI_EX);
       if ((length >= ouiLen) && (memcmp(ieData, WPA_IE_OUI_EX, ouiLen) == 0)) {
-        scanInfo->wpa |= 1;  // WPA
+        scanInfo->wpa |= kWPA_PSK;  // WPA
       }
     }
-    SKIP_BYTESTREAM(ieData, ieLength, length);
   }
 }
 
