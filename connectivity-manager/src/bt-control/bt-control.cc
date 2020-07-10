@@ -586,6 +586,23 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
     }
     return;
   }
+
+  // Check if the remote device has both source and sink profiles
+  for (std::vector<std::string>::iterator it = device_params->uuids.begin();
+                     it != device_params->uuids.end(); ++it) {
+     if (*it == kA2dpSrcUUID) {
+       src_found = true;
+     } else if (*it == kA2dpSinkUUID) {
+       sink_found = true;
+     }
+   }
+  ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Remote device support, SINK? %d SOURCE? %d\n", sink_found, src_found);
+
+   if ((sink_found == false) && (src_found == false)) {
+     SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNoRemoteA2dpRoles, "", "connect");
+     ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Remote has no A2DP role profiles");
+     return;
+   }
   // If the desired address == last_connected_address then we use the last_connected_uuid
   if (auto_connect && address == last_connected_device_.connected_addr) {
     if (last_connected_device_.connected_a2dp_uuid.empty()) {
@@ -610,24 +627,7 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
       return;
     }
   } else {
-    // Check if the remote device has both source and sink profiles
-    for (std::vector<std::string>::iterator it = device_params->uuids.begin();
-                      it != device_params->uuids.end(); ++it) {
-      if (*it == kA2dpSrcUUID) {
-        src_found = true;
-      } else if (*it == kA2dpSinkUUID) {
-        sink_found = true;
-      }
-    }
-    ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Remote device support, SINK? %d SOURCE? %d\n", sink_found, src_found);
-
-    if ((sink_found == false) && (src_found == false)) {
-      SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNoRemoteA2dpRoles, "", "connect");
-      ADK_LOG_DEBUG("BTControl::ConnectPreferredA2dp():Remote has no A2DP role profiles");
-      return;
-    }
-
-    // If the remote supports both profiles we need to choose one
+     // If the remote supports both profiles we need to choose one
     if (sink_found && src_found) {
       std::string tmp;
       // If we are already connected to a source or sink, then we can
