@@ -48,6 +48,7 @@ enum NetworkStateEventID {
   kNSMWiFiScanEventID,
   kNSMWiFiConnectEventID,
   kNSMWiFiOnboardEventID,
+  kNSMWiFiOnboardAbortEventID,
   kNSMWiFiConnectionTimedoutEventID,
   kNSMWiFiCompleteOnboardingEventID,
   kNSMWiFiMlanLeadEnabledEventID,
