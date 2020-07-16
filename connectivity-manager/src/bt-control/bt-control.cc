@@ -375,6 +375,10 @@ bool BTControl::Init() {
     ADK_LOG_DEBUG("BTControl a2dp pref Key %s not found", adk::Connectivity::keys::bt::kBTPreferA2DPSink);
   }
 
+  if (!data_->bt_config_->Read(&data_->auto_reconnect_, adk::Connectivity::keys::bt::kBTLinkLossReconnect)) {
+    ADK_LOG_DEBUG("BTControl::Init: auto_reconnect not present in db");
+  }
+
   if (data_->auto_reconnect_) {
     if (!data_->bt_config_->Read(&data_->reconnect_attempts_, adk::Connectivity::keys::bt::kBTLinkLossReconnectRetryAttempts)) {
       ADK_LOG_ERROR("BTControl::Init: reconnect_attempts not present in db");
