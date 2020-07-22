@@ -574,13 +574,13 @@ int IOEventsHandler::GetSinkInfo(
     // TO-DO: form this dynamically so that scalable for any new ones
     if (sink_info.port != "NA") {
         return sd_bus_reply_method_return(m, "sa{sv}", sink_name,
-        3, "enabled", "b", sink_info.enabled,
-        "muted", "b", sink_info.muted,
-        "port", "s", (sink_info.port).c_str());
+        3, kEnable.c_str(), "b", sink_info.enabled,
+        kMute1.c_str(), "b", sink_info.muted,
+        kPort.c_str(), "s", (sink_info.port).c_str());
     }
     return sd_bus_reply_method_return(m, "sa{sv}", sink_name,
-        2, "enabled", "b", sink_info.enabled,
-        "muted", "b", sink_info.muted);
+        2, kEnable.c_str(), "b", sink_info.enabled,
+        kMute1.c_str(), "b", sink_info.muted);
 }
 
 int IOEventsHandler::SetSinkMute(
