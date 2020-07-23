@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -68,6 +68,8 @@ void BtAudio::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
             strerror(-r));
     }
 
+    hfphf_ = new HfpHf(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
+
     InitSplitMode(true);
 }
 
@@ -77,10 +79,12 @@ void BtAudio::Deinit() {
         delete a2dp_data_;
         a2dp_data_ = NULL;
     }
-
+    delete hfphf_;
+    hfphf_ = NULL;
     if (sys_bus_mtx_)
         sys_bus_mtx_ = NULL;
 }
+
 void BtAudio::InitSplitMode(bool startup) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
@@ -139,17 +143,21 @@ void BtAudio::SetAsyncSystemd(bool status) {
     sd_async_ = status;
     if (a2dp_data_)
         a2dp_data_->SetAsyncSystemd(sd_async_);
+    hfphf_->SetAsyncSystemd(sd_async_);
 }
 
 void BtAudio::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     if (a2dp_data_)
         a2dp_data_->HandlePowerOn();
+    hfphf_->RegisterProfile();
 }
+
 void BtAudio::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     if (a2dp_data_)
         a2dp_data_->HandlePowerOff();
+    hfphf_->UnregisterProfile();
 }
 
 void BtAudio::OnSplitModeUpdate(int mode) {

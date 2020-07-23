@@ -140,6 +140,9 @@ class BtControl {
     void OnPlaybackRateUpdateRequest(double rate);
     void OnTransportVolumeChange(const char *path, uint16_t volume);
     void OnTransportMuteStatusChange(const char *path, bool status);
+    void OnHfpMicMuteStatusChange(const char *path, bool status);
+    void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
+
     //void PrintTransportDetails();
     void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
