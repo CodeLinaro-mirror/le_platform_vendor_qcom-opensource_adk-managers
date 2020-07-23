@@ -310,6 +310,11 @@ void DeviceController::SetPropertiesFromDB() {
         sources_.push_back("bluetooth");
     }
 
+    // Check whether source csi update is required or not
+    is_csi_signal_needed_ = IsSourceSupported("spdif-in");
+    ADK_LOG_INFO(LOGTAG "Source CSI update is %s",
+            ((is_csi_signal_needed_) ? "enabled" : "disabled"));
+
     // Check whether external mclock is enabled/disabled.
     if (audio_manager_.Load(kExtMClock, &is_ext_mclock_available_)) {
         ADK_LOG_INFO(LOGTAG "External mclock: %d", is_ext_mclock_available_);
@@ -2981,12 +2986,31 @@ int DeviceController::on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_b
     return r;
 }
 
+int DeviceController::on_spdif_in_csi_update_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *err) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    const uint8_t *value_array = NULL;
+    size_t array_size;
+
+    int r = sd_bus_message_read_array(m, 'y' /*SD_BUS_TYPE_BYTE*/,
+            reinterpret_cast<const void **>(&value_array), &array_size);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to parse signal message %d-%s",
+                __func__, r, strerror(-r));
+    } else {
+        dc->io_event_handler_.PASourceChannelStatusUpdate("spdif-in", value_array, array_size);
+    }
+
+    return r;
+}
+
 int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path,
     const char *sig_name) {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
     if ( (!dbus_conn) || (!sig_name) || (!obj_path)) {
         ADK_LOG_ERROR(LOGTAG "%s :: Empty dbus connection, empty signal name or "
-                "empty object path is currently not supported\n", __func__);
+                "empty object path is currently not supported", __func__);
         return -1;
     }
 
@@ -2995,21 +3019,21 @@ int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_
     int r = 0;
 
     do {
-        ADK_LOG_INFO(LOGTAG "%s :: Send ListenForSignal for %s from %s\n", __func__,
+        ADK_LOG_INFO(LOGTAG "%s :: Send ListenForSignal for %s from %s", __func__,
                 sig_name, obj_path);
         r = sd_bus_message_new_method_call(dbus_conn, &msg,
                 kPulseAudioConnectionName,
                 kPulseAudioCoreObjectPath,
                 kPulseAudioCoreInterfaceName, "ListenForSignal");
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "%s :: Create method call for ListenForSignal failed %d - %s\n",
+            ADK_LOG_ERROR(LOGTAG "%s :: Create method call for ListenForSignal failed %d - %s",
                      __func__, r, strerror(-r));
             break;
         }
 
         r = sd_bus_message_append_basic(msg, 's', sig_name);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append signal %s\n", __func__, sig_name);
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append signal %s", __func__, sig_name);
             break;
         }
 
@@ -3020,18 +3044,17 @@ int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_
             break;
         }
 
-        r = sd_bus_call(dbus_conn, msg, 0, &error, NULL);
+        r = sd_bus_call(dbus_conn, msg, 0, &error, nullptr);
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for ListenForSignal failed %d - %s"
-                    " : %s\n", __func__, r, strerror(-r), error.message);
+            ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for ListenForSignal failed %d - %s",
+                    __func__, r, strerror(-r));
             break;
         }
-        ADK_LOG_INFO(LOGTAG "%s :: ListenForSignal successful\n", __func__);
+
+        ADK_LOG_INFO(LOGTAG "%s :: ListenForSignal successful", __func__);
     } while(0);
 
-    if (msg != nullptr) {
-        sd_bus_message_unref(msg);
-    }
+    sd_bus_message_unref(msg);
     sd_bus_error_free(&error);
 
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
@@ -3041,7 +3064,7 @@ int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_
 int DeviceController::StopListenForPASignal(sd_bus *dbus_conn, const char *sig_name) {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
     if (!dbus_conn) {
-        ADK_LOG_ERROR(LOGTAG "%s :: Empty dbus connection, not supported\n", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s :: Empty dbus connection, not supported", __func__);
         return -1;
     }
 
@@ -3056,35 +3079,30 @@ int DeviceController::StopListenForPASignal(sd_bus *dbus_conn, const char *sig_n
                 kPulseAudioCoreInterfaceName, "StopListeningForSignal");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: Create method call for StopListeningForSignal "
-                    "failed %d - %s\n", __func__, r, strerror(-r));
+                    "failed %d - %s", __func__, r, strerror(-r));
             break;
         }
 
-        if (sig_name) {
-            ADK_LOG_INFO(LOGTAG "%s :: Send StopListeningForSignal for %s\n", __func__, sig_name);
-            r = sd_bus_message_append_basic(msg, 's', sig_name);
-        } else {
-            ADK_LOG_INFO(LOGTAG "%s :: Send StopListeningForSignal for all signals\n", __func__);
-            r = sd_bus_message_append_basic(msg, 's', NULL);
-        }
+        ADK_LOG_INFO(LOGTAG "%s :: Send StopListeningForSignal for %s", __func__,
+                (sig_name ? sig_name : "all signals"));
+        r = sd_bus_message_append_basic(msg, 's', sig_name);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: Failed to append signal for StopListeningForSignal "
-                    "%d - %s\n", __func__, r, strerror(-r));
+                    "%d - %s", __func__, r, strerror(-r));
             break;
         }
 
-        r = sd_bus_call(dbus_conn, msg, 0, &error, NULL);
+        r = sd_bus_call(dbus_conn, msg, 0, &error, nullptr);
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for StopListeningForSignal failed "
-                     "%d - %s : %s\n", __func__, r, strerror(-r), error.message);
+                     "%d - %s", __func__, r, strerror(-r));
             break;
         }
-        ADK_LOG_INFO(LOGTAG "%s :: StopListeningForSignal successful\n", __func__);
+
+        ADK_LOG_INFO(LOGTAG "%s :: StopListeningForSignal successful", __func__);
     } while(0);
 
-    if (msg != nullptr) {
-        sd_bus_message_unref(msg);
-    }
+    sd_bus_message_unref(msg);
     sd_bus_error_free(&error);
 
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
@@ -3092,7 +3110,7 @@ int DeviceController::StopListenForPASignal(sd_bus *dbus_conn, const char *sig_n
 }
 
 void DeviceController::InitListeningForPASignals() {
-    if (!is_ext_mclock_available_) {
+    if ((!is_ext_mclock_available_) && (!is_csi_signal_needed_)) {
         ADK_LOG_ERROR(LOGTAG "%s :: Not listening for any pulseaudio signals\n", __func__);
         return;
     }
@@ -3109,15 +3127,37 @@ void DeviceController::InitListeningForPASignals() {
             return;
         }
 
-        // add callback for pa signal
+        // add callback for external clock set params done signal
         ret = sd_bus_match_signal(pa_bus, NULL, NULL, kPulseAudioQAHWPrimaryObjectPath,
-                  kPulseAudioQAHWModuleInterfaceName, kClockSetParamsAsyncDoneSignal,
-                  DeviceController::on_clock_switch_cb, this);
+                kPulseAudioQAHWModuleInterfaceName, kClockSetParamsAsyncDoneSignal,
+                DeviceController::on_clock_switch_cb, this);
         if (ret < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: Failed to register callback for SetParamsAsyncEventDone"
                     "signal %d - %s\n", __func__, ret, strerror(-ret));
         } else {
             ADK_LOG_INFO(LOGTAG "%s :: registered for SetParamsAsyncEventDone signal\n", __func__);
+        }
+    }
+
+    if (is_csi_signal_needed_) {
+        int ret = StartListenForPASignal(pa_bus, kSPDIFRXObjectPath,
+                kSPDIFRXChannelStatusUpdateSignalName);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to register for SPDIF RX ChannelStatusUpdate"
+                    " signal %d - %s", __func__, ret, strerror(-ret));
+            return;
+        }
+
+        // add callback for source csi update signal
+        ret = sd_bus_match_signal(pa_bus, NULL, NULL, kSPDIFRXObjectPath,
+                kPulseAudioQAHWModuleInterfaceName, kSPDIFRXChannelStatusUpdateSignal,
+                DeviceController::on_spdif_in_csi_update_cb, this);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to register callback for SPDIF RX"
+                    " ChannelStatusUpdate signal %d - %s", __func__, ret, strerror(-ret));
+        } else {
+            ADK_LOG_INFO(LOGTAG "%s :: registered for SPDIF RX ChannelStatusUpdate signal",
+                    __func__);
         }
     }
 
@@ -3140,8 +3180,75 @@ void DeviceController::DeInitListeningForPASignals() {
         }
     }
 
+    if (is_csi_signal_needed_) {
+        int ret = StopListenForPASignal(pa_bus, kSPDIFRXChannelStatusUpdateSignalName);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to unregister for SPDIF RX "
+                    "ChannelStatusUpdate signal %d - %s", __func__, ret, strerror(-ret));
+        } else {
+            ADK_LOG_INFO(LOGTAG "%s :: unregistered for SPDIF RX ChannelStatusUpdate signal",
+                    __func__);
+        }
+    }
+
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
     return;
+}
+
+int DeviceController::SetPAMethodCallForBytesArray(const char *obj_path, const char *iface_path,
+    const char *method_name, const uint8_t *value, size_t length) {
+    if ((!obj_path) || (!iface_path) || (!method_name)) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Empty input variable is currently not supported", __func__);
+        return -1;
+    }
+    ADK_LOG_INFO(LOGTAG "%s :: Enter obj_path : %s, interface : %s, method : %s",
+            __func__, obj_path, iface_path, method_name);
+
+    sd_bus_message *msg = nullptr;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    int r = 0;
+    auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    auto pa_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+
+    do {
+        r = sd_bus_message_new_method_call(pa_bus, &msg,
+                kPulseAudioConnectionName,
+                obj_path, iface_path, method_name);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Create method call for %s failed %d - %s",
+                    __func__, method_name, r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_append_array(msg, SD_BUS_TYPE_BYTE, value, length);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append data for %s", __func__, method_name);
+            break;
+        }
+
+        std::lock_guard<std::mutex> bus_lock(*pa_mutex);
+        r = sd_bus_call(pa_bus, msg, 0, &error, nullptr);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for %s failed %d - %s",
+                    __func__, method_name, r, strerror(-r), error.message);
+            break;
+        }
+
+        ADK_LOG_INFO(LOGTAG "%s :: sd_bus_call_method for %s successful", __func__, method_name);
+    } while(0);
+
+    sd_bus_message_unref(msg);
+    sd_bus_error_free(&error);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return r;
+}
+
+uint32_t DeviceController::GetSinkIndex(std::string snk_name) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+    return snk_graph_.GetSinkIndex(snk_name);
 }
 
 DeviceController::~DeviceController() = default;

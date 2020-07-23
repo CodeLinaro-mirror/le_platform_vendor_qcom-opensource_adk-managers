@@ -105,11 +105,22 @@ static constexpr const char kPulseAudioQAHWPrimaryObjectPath[] = "/org/pulseaudi
 static constexpr const char kPulseAudioCoreInterfaceName[] = "org.PulseAudio.Core1";
 static constexpr const char kPulseAudioQAHWModuleInterfaceName[] = "org.PulseAudio.Ext.Qahw.Module";
 static constexpr const char kPulseAudioQAHWSourceInterfaceName[] = "org.PulseAudio.Ext.Qahw.Source";
+static constexpr const char kPulseAudioQAHWSinkInterfaceName[] = "org.PulseAudio.Ext.Qahw.Sink";
 
 //Object path is provided via <kPulseAudioQAHWPrimaryObjectPath>
 //Interface name is provided via <kPulseAudioQAHWModuleInterfaceName>
 static constexpr const char kClockSetParamsAsyncDoneSignal[] = "SetParamsAsyncEventDone";
 static constexpr const char kClockSetParamsAsyncDoneSignalName[] = "org.PulseAudio.Ext.Qahw.Module.SetParamsAsyncEventDone";
+
+static constexpr const char kSPDIFRXObjectPath[] = "/org/pulseaudio/ext/qahw/port/spdif_in";
+//Interface name is provided via <kPulseAudioQAHWModuleInterfaceName>
+static constexpr const char kSPDIFRXChannelStatusUpdateSignal[] = "ChannelStatusUpdate";
+static constexpr const char kSPDIFRXChannelStatusUpdateSignalName[] = "org.PulseAudio.Ext.Qahw.Module.ChannelStatusUpdate";
+static constexpr const char kSPDIFRXSetChBitMaskMethod[] = "SetChBitMask";
+
+static constexpr const char kPulseAudioQAHWSinkObjectPathPrefix[] = "/org/pulseaudio/ext/qahw/sink";
+//Interface name is provided via <kPulseAudioQAHWSinkInterfaceName>
+static constexpr const char kSPDIFTXSetChStatusInfoMethod[] = "SetChStatusInfo";
 
 static constexpr const char kLoopBackAppHdmiArgumentsFilePath[] = "/tmp/loop_back_app-hdmi_args";
 static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=offload-low-latency";
@@ -221,6 +232,10 @@ class DeviceController : public adk::audiomanager::IController {
     void OnClockSwitchDone(void* user_data);
     std::string GetActiveClockType();
     bool IsSourceSupported(std::string source);
+    // Get sink index by its name
+    uint32_t GetSinkIndex(std::string snk_name);
+    int SetPAMethodCallForBytesArray(const char *obj_path, const char *iface_path,
+            const char *method_name, const uint8_t *value, size_t length);
 
     void LoadUserConfig();
     void UnloadUserConfig();
@@ -364,6 +379,9 @@ class DeviceController : public adk::audiomanager::IController {
         {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS},
         {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS}};
 
+    // CSI signal required?
+    bool is_csi_signal_needed_ = false;
+
     bool is_server_info_available_ = false;
 
     bool PAInit();
@@ -401,6 +419,7 @@ class DeviceController : public adk::audiomanager::IController {
     int StopListenForPASignal(sd_bus *dbus_conn, const char *sig_name);
     void InitListeningForPASignals();
     void DeInitListeningForPASignals();
+    static int on_spdif_in_csi_update_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
 
     // These are members so they have access to private members
     static void context_state_callback(pa_context *c, void *userdata);
