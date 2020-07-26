@@ -175,6 +175,9 @@ static void read_pa_device_info(const pa_source_info *si, std::shared_ptr<PASour
         else
             src_info->buffer_size_ = UINT64_MAX;
     }
+
+    src_info->state_ = si->state;
+    src_info->card_ = si->card;
 }
 
 static int playback_on_root_sink(bool enable) {
@@ -210,36 +213,6 @@ void DeviceController::Init() {
         this, std::placeholders::_1);
     player_changed_event_key = audio_manager_.RegisterEvent(
         adk::audiomanager::IAudioManager::Event::PlayerChanged, player_changed_event_handler);
-
-    auto bt_source_unmute_event_handler = std::bind(
-        std::mem_fn(&DeviceController::HandleBtSourcePlayResumedEvent), this,
-        std::placeholders::_1);
-    bt_src_unmuted_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::BtSourcePlayResumed,
-        bt_source_unmute_event_handler);
-
-    auto split_mode_event_handler = std::bind(
-        std::mem_fn(&DeviceController::HandleSplitModeStatusEvent), this,
-        std::placeholders::_1);
-    split_mode_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::SplitModeStatus,
-        split_mode_event_handler);
-
-    auto bt_output_control_event_handler = std::bind(
-        std::mem_fn(&DeviceController::HandleBtOutputControlEvent), this,
-        std::placeholders::_1);
-    bt_output_control_event_key = audio_manager_.RegisterEvent(
-        adk::audiomanager::IAudioManager::Event::BtOutputControl,
-        bt_output_control_event_handler);
-
-    auto update_bt_sink_volume_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkVolume), this, std::placeholders::_1);
-    update_bt_sink_volume_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkVolume, update_bt_sink_volume_event_handler);
-
-    auto update_bt_sink_mute_status_event_handler = std::bind(std::mem_fn(&DeviceController::SetBtSinkMuteStatus), this, std::placeholders::_1);
-    update_bt_sink_mute_status_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateBtSinkMuteStatus, update_bt_sink_mute_status_event_handler);
-
-    auto bt_sink_delay_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnBTSinkDelayUdpate), this, std::placeholders::_1);
-    bt_sink_delay_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayFromRemoteSink, bt_sink_delay_update_event_handler);
 
     //Currently pipeline delay is only applicable for live sources and
     //media player do not support pipeline delay calculations for livesources
@@ -473,13 +446,8 @@ void DeviceController::SetPropertiesFromDB() {
 
 void DeviceController::Deinit() {
     audio_manager_.UnRegisterEvent(player_changed_event_key);
-    audio_manager_.UnRegisterEvent(bt_src_unmuted_event_key);
-    audio_manager_.UnRegisterEvent(split_mode_event_key);
-    audio_manager_.UnRegisterEvent(update_bt_sink_volume_event_key);
-    audio_manager_.UnRegisterEvent(update_bt_sink_mute_status_event_key);
-    audio_manager_.UnRegisterEvent(bt_sink_delay_update_event_key);
     audio_manager_.UnRegisterEvent(gst_delay_update_event_key);
-    audio_manager_.UnRegisterEvent(bt_output_control_event_key);
+
     // Unload PA's Bluetooth module that is loaded incase of Non-Split mode
     if (bt_discover_id_ != PA_INVALID_INDEX) {
         pa_threaded_mainloop_lock(mainloop_);
@@ -932,12 +900,6 @@ void DeviceController::SetSinkPort(std::string sink_name, std::string value, boo
     io_event_handler_.SinkInfoUpdated(sink_name, kPort);
 }
 
-std::string DeviceController::GetBluetoothSourceDevice() {
-    if (bt_src_id_ != PA_INVALID_INDEX)
-        return bt_src_name_;
-    return "";
-}
-
 inline bool DeviceController::IsSourceAlreadySet(std::string src_name, std::string clock_type, uint64_t clock_frequency) {
     // Check if Setsource was called on boot or pa_connection
     // In such case, proceed with creation of loopback
@@ -1094,7 +1056,7 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(
     /** TODO: The source needs to be updated to none on
     * if it is not a player created for the live source.*/
     ADK_LOG_INFO("Player name is %s\n", player_info_.player_name);
-    if ((IsSourceSupported(player_info_.player_name)) || (strcmp(player_info_.player_name, "am_a2dp_sink") == 0)
+    if ((IsSourceSupported(player_info_.player_name)) || (strcmp(player_info_.player_name, "bluetooth") == 0)
         || (strcmp(player_info_.player_name, "LSSGlobalPlayerName") == 0)
         || (strcmp(player_info_.player_name, "")== 0)) {
         ADK_LOG_INFO("Player changed for Live Source\n");
@@ -1123,8 +1085,7 @@ void DeviceController::ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player) {
         ADK_LOG_INFO("player released\n");
 }
 
-void DeviceController::HandleBtSourcePlayResumedEvent(
-    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+void DeviceController::HandleBtSourcePlayResumedEvent() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     //Change device sink input mute state to unmuted(1)
     if (PA_INVALID_INDEX != bt_src_sink_input_id_ && bt_src_sink_input_muted) {
@@ -1138,11 +1099,10 @@ void DeviceController::HandleBtSourcePlayResumedEvent(
     }
 }
 
-void DeviceController::HandleSplitModeStatusEvent(
-    std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_INFO(LOGTAG "%s splitmode: %d", __func__, msg->data.split_mode);
+void DeviceController::HandleSplitModeStatusEvent(int32_t split_mode) {
+    ADK_LOG_INFO(LOGTAG "%s splitmode: %d", __func__, split_mode);
 
-    bt_mode_ = msg->data.split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
+    bt_mode_ = split_mode ? BtMode::SPLIT : BtMode::NON_SPLIT;
     if (context_) {
         pa_threaded_mainloop_lock(mainloop_);
         if ((bt_discover_id_ == PA_INVALID_INDEX) && (bt_mode_ == BtMode::NON_SPLIT)) {
@@ -1301,7 +1261,6 @@ void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
             if (is_ext_mclock_available_ && (active_clock_type_.compare(kClockExternal) == 0)) {
                 UpdateClockParams(kClockInternal, 0);
             } else {
-                arm_loopback_.CreateLoopback("bluetooth", GetSelectedSinks());
                 io_event_handler_.SourceUpdated();
             }
         } else {
@@ -1334,7 +1293,7 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     // teardown the loopback for the removed Device
     if (selected_source_ == "bluetooth") {
         if (active_mode_ == LoopbackMode::ARM) {
-            arm_loopback_.TeardownLoopback();
+            ADK_LOG_INFO(LOGTAG "No need to teardown ARM loopback for bluetooth");
         } else {
             dsp_loopback_.TeardownLoopback();
         }
@@ -1805,22 +1764,6 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
             up_th.detach();
         }
     }
-
-    if ((dc->bt_mode_ == BtMode::NON_SPLIT) && (0 == src_name.compare(dc->bt_src_name_))) {
-        if (PA_SOURCE_SUSPENDED == si->state) {
-            std::shared_ptr<adk::audiomanager::EventMsg> msg(
-                new adk::audiomanager::EventMsg());
-            dc->audio_manager_.PostEvent(
-                adk::audiomanager::IAudioManager::Event::BtSourceSuspended, msg);
-
-            //Update the card profile to off
-            ADK_LOG_INFO(LOGTAG "Bt Source Suspended, set card profile to off");
-            pa_operation_unref(pa_context_set_card_profile_by_index(dc->context_,
-                si->card, "off", simple_callback, NULL));
-        }
-    } else {
-        //Source not of interest
-    }
 }
 
 void DeviceController::pa_module_new_cb(pa_context *c, const pa_module_info *si,
@@ -1886,13 +1829,6 @@ void DeviceController::pa_sink_input_new_cb(pa_context *c, const pa_sink_input_i
         //Track this Sink Input
         dc->bt_src_sink_input_id_ = si->index;
         dc->bt_src_sink_input_muted = si->mute;
-        //Send the mute status update to btcontrol
-        if (si->mute) {
-            std::shared_ptr<adk::audiomanager::EventMsg> msg(
-                new adk::audiomanager::EventMsg());
-            dc->audio_manager_.PostEvent(
-                adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
-        }
     }
 
     dc->snk_graph_.UpdateSinkNodeOnSinkInputNew(si->index, si->sink);
@@ -1916,15 +1852,8 @@ void DeviceController::pa_sink_input_change_cb(pa_context *c, const pa_sink_inpu
     }
 
     if (si->owner_module == dc->bt_src_module_id_) {
-        //Send the mute status update to btcontrol
         if (dc->bt_src_sink_input_muted != si->mute) {
             dc->bt_src_sink_input_muted = si->mute;
-            if (si->mute) {
-                std::shared_ptr<adk::audiomanager::EventMsg> msg(
-                    new adk::audiomanager::EventMsg());
-                dc->audio_manager_.PostEvent(
-                    adk::audiomanager::IAudioManager::Event::BtSourceMuted, msg);
-            }
         }
     }
     dc->snk_graph_.UpdateSinkNodeOnSinkInputChange(si->index, si->sink);
@@ -2409,15 +2338,14 @@ void DeviceController::unload_module_downmix_remap(pa_context *c, int success, v
     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
 }
 
-void DeviceController::SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_INFO(LOGTAG "%s", __func__);
+void DeviceController::SetBtSinkVolume(double volume) {
+    ADK_LOG_INFO(LOGTAG "%s, volume : %lf", __func__, volume);
     if (!bt_snk_name_.empty()) {
         pa_operation *o = NULL;
         SinkVolumeInfo sink_info;
         pa_cvolume cv;
 
         sink_info.mainloop_ = mainloop_;
-        double volume = msg->data.update_bt_sink_volume.volume;
 
         pa_threaded_mainloop_lock(mainloop_);
 
@@ -2451,10 +2379,8 @@ void DeviceController::get_sink_volume_callback(pa_context *c, const pa_sink_inf
     pa_threaded_mainloop_signal(sink_info->mainloop_, 0);
 }
 
-void DeviceController::HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_INFO(LOGTAG "%s", __func__);
-
-    bt_snk_audio_disabled = msg->data.bt_output_control.disable_audio;
+void DeviceController::HandleBtOutputControlEvent(bool bt_snk_audio_disabled) {
+    ADK_LOG_INFO(LOGTAG "%s, mute value is : %d", __func__, bt_snk_audio_disabled);
 
     if (!bt_snk_name_.empty()) {
         uint32_t si_index = snk_graph_.GetSinkInputIndex(bt_snk_name_);
@@ -2470,12 +2396,9 @@ void DeviceController::HandleBtOutputControlEvent(std::shared_ptr<adk::audiomana
     }
 }
 
-void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_INFO(LOGTAG "%s", __func__);
+void DeviceController::SetBtSinkMuteStatus(bool mute) {
+    ADK_LOG_INFO(LOGTAG "%s, mute is : %d", __func__, mute);
     if (!bt_snk_name_.empty()) {
-
-        bool mute = msg->data.update_bt_sink_mute_status.mute;
-
         pa_threaded_mainloop_lock(mainloop_);
         pa_operation_unref(pa_context_set_sink_mute_by_name(context_,
             bt_snk_name_.c_str(), mute, simple_callback, this));
@@ -2483,6 +2406,15 @@ void DeviceController::SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::Ev
     } else {
         ADK_LOG_INFO(LOGTAG "BT sink not available\n");
     }
+}
+
+void DeviceController::SetCardProfileByIndex(uint32_t card, const char *profile) {
+    ADK_LOG_INFO(LOGTAG "%s, card index is : %u, profile is : %s",
+        __func__, card, profile);
+    pa_threaded_mainloop_lock(mainloop_);
+    pa_operation_unref(pa_context_set_card_profile_by_index(context_,
+        card, profile, simple_callback, NULL));
+    pa_threaded_mainloop_unlock(mainloop_);
 }
 
 void DeviceController::UpdateQahwConfiguration() {
@@ -2712,13 +2644,6 @@ void DeviceController::GetPASourceDeviceInfo(std::string name, std::shared_ptr<P
         ADK_LOG_INFO(LOGTAG "%s pa context is NULL", __func__);
 }
 
-void DeviceController::OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    uint64_t delay = (uint64_t)msg->data.bt_delay_update.delay;
-    delay = delay * 1000; //convert to microsec
-    UpdateSinkDelay(bt_snk_name_, delay);
-}
-
 void DeviceController::OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 #if 0
@@ -2771,7 +2696,11 @@ void DeviceController::UserLatencyUpdate(uint64_t user_latency) {
 
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
-    snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
+    if (snk_name == kBluetooth) {
+        snk_graph_.UpdateSinkNodeDelay(bt_snk_name_, delay);
+    } else {
+        snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
+    }
 }
 
 

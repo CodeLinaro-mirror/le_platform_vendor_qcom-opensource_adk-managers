@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -784,9 +784,9 @@ static uint32_t aptx_get_rate(uint8_t freq) {
     return 48000;
 }
 
-A2dpSplit::A2dpSplit(adk::audiomanager::IAudioManager &audio_manager,
+A2dpSplit::A2dpSplit(adk::btmanager::BluetoothHandler &bt_handler,
     std::pair<sd_bus *, std::mutex *> sys_bus)
-    : audio_manager_(audio_manager), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
+    : bt_handler_(bt_handler), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 }
 
@@ -1126,13 +1126,13 @@ int A2dpSplit::CreatePABtSplitDevice(bool isSource, const char *encoding, uint32
         dev_path += "bta2dp_out";
     }
 
-    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    pa_add_bus =  static_cast<sd_bus *>(bt_handler_.GetDBusConnection(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     if (!pa_add_bus) {
          ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
          return -1;
     }
 
-    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(bt_handler_.GetDBusProcessThreadMutex(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
@@ -1188,13 +1188,13 @@ int A2dpSplit::RemovePABtSplitDevice(bool isSource) {
         dev_path += "bta2dp_out";
     }
 
-    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    pa_add_bus =  static_cast<sd_bus *>(bt_handler_.GetDBusConnection(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     if (!pa_add_bus) {
          ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
          return -1;
     }
 
-    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(bt_handler_.GetDBusProcessThreadMutex(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
         std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call_method(pa_add_bus, NULL,

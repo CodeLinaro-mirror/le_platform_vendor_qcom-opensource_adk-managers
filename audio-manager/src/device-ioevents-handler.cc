@@ -78,6 +78,31 @@ using namespace std::placeholders;
 #define LIVESOURCE_PROP_AVAILABLE_SOURCES "AvailableSources"
 #define LIVESOURCE_PROP_GET_CURRENT_SOURCE "GetCurrentSource"
 
+#define DBUS_METHOD_SET_SINK_VOLUME "SetSinkVolume"
+#define DBUS_METHOD_SET_SINK_INPUT_MUTE "SetSinkInputMute"
+#define DBUS_METHOD_UPDATE_SPLIT_MODE "UpdateSplitMode"
+#define DBUS_METHOD_SET_CARD_PROFILE_BY_INDEX "SetCardProfileByIndex"
+
+static int32_t get_pa_source_state(pa_source_state_t state) {
+    int32_t ret;
+    switch (state) {
+        case PA_SOURCE_RUNNING:
+            ret = 0;
+            break;
+        case PA_SOURCE_IDLE:
+            ret = 1;
+            break;
+        case PA_SOURCE_SUSPENDED:
+            ret = 2;
+            break;
+        case PA_SOURCE_INVALID_STATE:
+        default:
+            ret = -1;
+            break;
+    }
+    return ret;
+}
+
 const char *const LIVESOURCE_INTERFACE_ADDED_MATCH =
      "type='signal',"
      "sender='com.qualcomm.qti.adk.livesourceservice',"
@@ -293,6 +318,17 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
     r = append_property<uint64_t>(m, "BufferSize", "t", pa_si->buffer_size_);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to append BufferSize to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    int32_t state = get_pa_source_state(pa_si->state_);
+    r = append_property<int16_t>(m, "State", "n", state);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append State to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint32_t>(m, "Card", "u", pa_si->card_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append Card to msg: %s", __func__, strerror(-r));
         return r;
     }
     r = sd_bus_message_close_container(m);
@@ -680,6 +716,105 @@ int IOEventsHandler::GetSinkInfo(
         kMute1.c_str(), "b", sink_info.muted);
 }
 
+int IOEventsHandler::SetSinkVolume(
+    sd_bus_message *reply, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+
+    int r = sd_bus_message_enter_container(reply, SD_BUS_TYPE_ARRAY, "{sd}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read failed", __func__);
+        return r;
+    }
+
+    std::vector<std::pair<std::string, double>> vsink;
+    for (;;) {
+        const char *sink_name;
+        double sink_volume;
+        r = sd_bus_message_enter_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sd");
+        if (r <= 0)
+            break;
+        r = sd_bus_message_read(reply, "s", &sink_name);
+        if (r < 0)
+            break;
+        r = sd_bus_message_read(reply, "d", &sink_volume);
+        if (r < 0)
+            break;
+        vsink.push_back(std::make_pair(std::string(sink_name), sink_volume));
+        r = sd_bus_message_exit_container(reply);
+    }
+    if (r < 0) {
+        ADK_LOG_DEBUG(LOGTAG "%s error %d", __func__, r);
+    }
+
+    std::string  error_msg = "";
+    for (int j = 0; j < vsink.size(); j++) {
+        // bluetooth is only supported through "SetSinkVolume" as of now
+        if (vsink[j].first == kBluetooth) {
+            //volume value received should be between 0 and 1.
+            //if it is less than 0, send 0. if it is greater than 1, send 1.
+            //this is due to PulseAudio threshold limit for volume values.
+            vsink[j].second = std::min(std::max(vsink[j].second, 0.0), 1.0);
+            ADK_LOG_INFO("volume received %lf", vsink[j].second);
+            io_evt->device_controller_.SetBtSinkVolume(vsink[j].second);
+        } else {
+            ADK_LOG_ERROR(LOGTAG "%s, sink %s is not supported", __func__, (vsink[j].first).c_str());
+            error_msg = error_msg + " " + vsink[j].first;
+        }
+    }
+    if (!error_msg.empty()) {
+        error_msg = "These given sink are not supported : " + error_msg;
+        sd_bus_error_set(ret_error, SD_BUS_ERROR_NOT_SUPPORTED, error_msg.c_str());
+    }
+    return sd_bus_reply_method_return(reply, NULL);
+}
+
+int IOEventsHandler::SetSinkInputMute(
+    sd_bus_message *reply, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+
+    int r = sd_bus_message_enter_container(reply, SD_BUS_TYPE_ARRAY, "{sb}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read failed", __func__);
+        return r;
+    }
+
+    std::vector<std::pair<std::string, bool>> vsink;
+    for (;;) {
+        const char *sink_name;
+        int sink_input_muted;
+        r = sd_bus_message_enter_container(reply, SD_BUS_TYPE_DICT_ENTRY, "sb");
+        if (r <= 0)
+            break;
+        r = sd_bus_message_read(reply, "s", &sink_name);
+        if (r < 0)
+            break;
+        r = sd_bus_message_read(reply, "b", &sink_input_muted);
+        if (r < 0)
+            break;
+        vsink.push_back(std::make_pair(std::string(sink_name), static_cast<bool>(sink_input_muted)));
+        r = sd_bus_message_exit_container(reply);
+    }
+    if (r < 0)
+        ADK_LOG_DEBUG(LOGTAG "%s error %d", __func__, r);
+    std::string  error_msg = "";
+    for (int j = 0; j < vsink.size(); j++) {
+        // bluetooth is only supported through "SetSinkInputMute" as of now
+        if (vsink[j].first == kBluetooth) {
+            io_evt->device_controller_.HandleBtOutputControlEvent(vsink[j].second);
+        } else {
+            ADK_LOG_ERROR(LOGTAG "%s sink %s not supported", __func__, (vsink[j].first).c_str());
+            error_msg = error_msg + " " + vsink[j].first;
+        }
+    }
+    if (!error_msg.empty()) {
+        error_msg = "These given sink are not supported" + error_msg;
+        sd_bus_error_set(ret_error, SD_BUS_ERROR_NOT_SUPPORTED, error_msg.c_str());
+    }
+    return sd_bus_reply_method_return(reply, NULL);
+}
+
 int IOEventsHandler::SetSinkMute(
     sd_bus_message *reply, void *userdata, sd_bus_error *ret_error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
@@ -711,11 +846,14 @@ int IOEventsHandler::SetSinkMute(
         ADK_LOG_DEBUG(LOGTAG "%s error %d", __func__, r);
     std::string  error_msg = "";
     for (int j = 0; j < vsink.size(); j++) {
-        // bluetooth is not supported through "SetSinkMute" as of now
-        if (io_evt->device_controller_.IsSinkSupported(vsink[j].first) && (vsink[j].first != kBluetooth)) {
-            io_evt->device_controller_.SetSinkMute(vsink[j].first, vsink[j].second);
+        if (io_evt->device_controller_.IsSinkSupported(vsink[j].first)) {
+            if (vsink[j].first == kBluetooth) {
+                io_evt->device_controller_.SetBtSinkMuteStatus(vsink[j].second);
+            } else {
+                io_evt->device_controller_.SetSinkMute(vsink[j].first, vsink[j].second);
+            }
         } else {
-            ADK_LOG_ERROR(LOGTAG "%s sink %s not supported %s", __func__, (vsink[j].first).c_str());
+            ADK_LOG_ERROR(LOGTAG "%s sink %s not supported", __func__, (vsink[j].first).c_str());
             error_msg = error_msg + " " + vsink[j].first;
         }
     }
@@ -1089,25 +1227,14 @@ void IOEventsHandler::SinkInfoUpdated(std::string sink_name, std::string value) 
 void IOEventsHandler::SinksUpdated() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (dbus_conn_) {
-        sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_CURRENT_SINK, NULL);
-    }
-
-    //Post the sink updated event with updated sink list
-    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-    std::list<std::string> &sinks = device_controller_.GetSelectedSinks();
-    std::string sinks_list = "";
-    for (auto it = sinks.begin(); it != sinks.end(); it++) {
-        sinks_list.append(*it);
-        sinks_list.append(",");
-    }
-
-    if (sinks_list.length() < sizeof(msg->data.sink_list_updated.sinks_list)) {
-        std::size_t length = sinks_list.copy(msg->data.sink_list_updated.sinks_list, sinks_list.length());
-        msg->data.sink_list_updated.sinks_list[length] = '\0';
-        ADK_LOG_DEBUG("Sinks list: %s", msg->data.sink_list_updated.sinks_list);
-        audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::SinkListUpdated, msg);
-    } else {
-        ADK_LOG_ERROR("Size of destination string is less than source string");
+      int r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH,
+                                             DBUS_IF_NAME,
+                                             DBUS_PROP_CURRENT_SINK, NULL);
+      if (r < 0)
+        ADK_LOG_ERROR(LOGTAG
+                      "Failed to emit Property Changed signal for "
+                      "CurrentSinks on session bus: %s",
+                      strerror(-r));
     }
 }
 
@@ -1370,6 +1497,8 @@ void IOEventsHandler::Init() {
         SD_BUS_METHOD(DBUS_METHOD_PA_SOURCE_DEVICE_INFO, "s", "sa{sv}", IOEventsHandler::method_pa_src_device_info, 0),
         SD_BUS_METHOD(DBUS_METHOD_SET_SOURCE, "sst", NULL, IOEventsHandler::method_set_source, 0),
         SD_BUS_METHOD(DBUS_METHOD_SET_PA_SOURCE_CSI_MASK, "say", NULL, IOEventsHandler::method_set_pa_src_csi_mask, 0),
+        SD_BUS_METHOD(DBUS_METHOD_UPDATE_SPLIT_MODE, "i", NULL, IOEventsHandler::method_update_split_mode, 0),
+        SD_BUS_METHOD(DBUS_METHOD_SET_CARD_PROFILE_BY_INDEX, "us", NULL, IOEventsHandler::method_set_card_profile_by_index, 0),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_selected_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_ADDED, "sa{sv}", 0),
@@ -1381,6 +1510,8 @@ void IOEventsHandler::Init() {
         // Sink Related
         SD_BUS_METHOD(DBUS_METHOD_SET_SINK_DELAY, "sut", NULL, IOEventsHandler::method_set_sink_delay, 0),
         SD_BUS_METHOD(DBUS_METHOD_SINK_INFO, "s", "sa{sv}", IOEventsHandler::GetSinkInfo, 0),
+        SD_BUS_METHOD(DBUS_METHOD_SET_SINK_VOLUME, "a{sd}", NULL, IOEventsHandler::SetSinkVolume, SD_BUS_VTABLE_METHOD_NO_REPLY),
+        SD_BUS_METHOD(DBUS_METHOD_SET_SINK_INPUT_MUTE, "a{sb}", NULL, IOEventsHandler::SetSinkInputMute, SD_BUS_VTABLE_METHOD_NO_REPLY),
         SD_BUS_METHOD(DBUS_METHOD_SET_SINK_MUTE, "a{sb}", NULL, IOEventsHandler::SetSinkMute, SD_BUS_VTABLE_METHOD_NO_REPLY),
         SD_BUS_METHOD(DBUS_METHOD_SET_SINK_PORT, "a{ss}", NULL, IOEventsHandler::SetSinkPort, SD_BUS_VTABLE_METHOD_NO_REPLY),
         SD_BUS_METHOD(DBUS_METHOD_SET_PA_SINK_CSI, "say", NULL, IOEventsHandler::method_set_pa_sink_csi, 0),
@@ -1954,6 +2085,60 @@ int IOEventsHandler::method_set_pa_src_csi_mask(sd_bus_message *m, void *userdat
 
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
     return sd_bus_reply_method_return(m, NULL);
+}
+
+int IOEventsHandler::method_update_split_mode(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    do {
+        int32_t split_mode;
+
+        //Get split mode
+        int r = sd_bus_message_read(m, "i"/*SD_BUS_TYPE_INT32*/, &split_mode);
+        if (r < 0){
+            ADK_LOG_ERROR(LOGTAG "%s Failed to read split mode : %d - %s",
+                    __func__, r, strerror(-r));
+            break;
+        }
+
+        io_evt->device_controller_.HandleSplitModeStatusEvent(split_mode);
+    } while(0);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return sd_bus_reply_method_return(m, NULL);
+
+}
+
+int IOEventsHandler::method_set_card_profile_by_index(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    do {
+        uint32_t card;
+        const char *profile;
+
+        int r = sd_bus_message_read(m, "u"/*SD_BUS_TYPE_UINT32*/, &card);
+        if (r < 0){
+            ADK_LOG_ERROR(LOGTAG "%s Failed to card index : %d - %s",
+                    __func__, r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_read(m, "s"/*SD_BUS_TYPE_UINT32*/, &profile);
+        if (r < 0){
+            ADK_LOG_ERROR(LOGTAG "%s Failed to card profile : %d - %s",
+                    __func__, r, strerror(-r));
+            break;
+        }
+        io_evt->device_controller_.SetCardProfileByIndex(card, profile);
+    } while(0);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return sd_bus_reply_method_return(m, NULL);
+
 }
 
 int IOEventsHandler::method_set_pa_sink_csi(sd_bus_message *m, void *userdata,

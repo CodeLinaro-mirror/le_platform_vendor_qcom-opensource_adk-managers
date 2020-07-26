@@ -33,7 +33,6 @@
 #include "prompt-controller.h"
 
 #ifdef BASEMACHINE_qcs40x
-#    include "device-bluetooth-handler.h"
 #    include "device-controller.h"
 #    include "effect-controller.h"
 #    include "ringtone-controller.h"
@@ -63,7 +62,6 @@ struct AudioManager::Private {
 #ifdef BASEMACHINE_qcs40x
         , device_controller_(impl)
         , effect_controller_(impl)
-        , device_bluetooth_handler_(impl)
         , ringtone_controller_(impl)
         , pp_config_(impl)
 #endif
@@ -85,7 +83,6 @@ struct AudioManager::Private {
 #ifdef BASEMACHINE_qcs40x
     DeviceController device_controller_;
     EffectsController effect_controller_;
-    BluetoothHandler device_bluetooth_handler_;
     RingtoneController ringtone_controller_;
     PPConfig pp_config_;
 #endif
@@ -111,10 +108,6 @@ void* AudioManager::GetPromptControllerObject() {
 void* AudioManager::GetPlayerControllerObject() {
     return &(priv_->player_controller_);
 }
-
-void* AudioManager::GetBluetoothHandlerObject() {
-    return &(priv_->device_bluetooth_handler_);
-}
 #endif
 
 void AudioManager::Stop() {
@@ -123,7 +116,6 @@ void AudioManager::Stop() {
     priv_->global_controller_.Deinit();
 
 #ifdef BASEMACHINE_qcs40x
-    priv_->device_bluetooth_handler_.Deinit();
     priv_->effect_controller_.Deinit();
     priv_->device_controller_.Deinit();
     priv_->ringtone_controller_.Deinit();
@@ -155,7 +147,6 @@ void AudioManager::Start() {
 #ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.Init();
     priv_->effect_controller_.Init();
-    priv_->device_bluetooth_handler_.Init();
     priv_->ringtone_controller_.Init();
     priv_->pp_config_.Init();
 #endif
@@ -304,7 +295,6 @@ bool AudioManager::RunReceiver() {
 #ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.AddListeners();
     priv_->effect_controller_.AddListeners();
-    priv_->device_bluetooth_handler_.AddListeners();
     priv_->ringtone_controller_.AddListeners();
 #endif
     return true;
@@ -318,7 +308,6 @@ void AudioManager::RunSender() {
 #ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.AddSender();
     priv_->effect_controller_.AddSender();
-    priv_->device_bluetooth_handler_.AddSender();
     priv_->ringtone_controller_.AddSender();
 #endif
 }

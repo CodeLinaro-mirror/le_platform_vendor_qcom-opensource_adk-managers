@@ -95,7 +95,6 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
     }
 
     // Set the Source Device port to selected src incase of linein/hdmi/spdif
-    // if the source is BT, it has to be setup upon availability of the bt source device
 
     /*if (src_name == "linein") {
         // Set the qahw source device active port to the selected port
@@ -107,21 +106,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
         }
         pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
     } else*/
-    if (src_name == "bluetooth") {
-        // Get the Bluetooth Source Device and create a loopback
-        std::string pa_bt_dev_name = device_controller_.GetBluetoothSourceDevice();
-        if (!pa_bt_dev_name.empty()) {
-            std::string modarg = "source=" + pa_bt_dev_name + " source_dont_move=true sink_input_properties=media.role=music latency_msec=375";
-            if (audio_manager_.IsTimestampModeEnabled()) {
-                modarg += " adjust_time=0";
-            }
-            pa_operation_unref(pa_context_load_module(device_controller_.GetPAContext(), "module-loopback", modarg.c_str(), load_module_cb, this));
-            //Post the delay update event
-            std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-            msg->data.bt_delay_update.delay = 200;
-            audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayToRemoteSource, msg);
-        }
-    } else if (src_name == "hdmi-in") {
+    if (src_name == "hdmi-in") {
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",

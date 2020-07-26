@@ -94,22 +94,6 @@ struct PlayerChanged {
     char player_name[256];
 };
 
-struct UpdateBtSinkVolume {
-    double volume;
-};
-
-struct UpdateBtSinkMuteStatus {
-    bool mute;
-};
-
-struct SinkListUpdated {
-    char sinks_list[256];
-};
-
-struct BtDelayInfo {
-    uint16_t delay;  // delay value in millisecs for bluetooth
-};
-
 struct SourceGstPipelineDelayInfo {
     char src_name[256];
     uint64_t src_delay;  // delay value in millisecs
@@ -128,18 +112,6 @@ struct LatencyLevelInfo {
     LatencyLevel level;
 };
 
-struct BtOutputControl {
-    bool disable_audio;
-};
-
-struct UpdateHfpMicMutedStatus {
-    bool muted;
-};
-
-struct UpdateHfpSpeakerVolume {
-    uint8_t volume;
-};
-
 struct TTPOffset {
     char player_unique_name[256];
     uint64_t ttp_offset;
@@ -150,17 +122,9 @@ class EventMsg {
  public:
     union EventMsgData {
         struct PlayerChanged player_changed;
-        struct UpdateBtSinkVolume update_bt_sink_volume;
-        struct UpdateBtSinkMuteStatus update_bt_sink_mute_status;
-        struct SinkListUpdated sink_list_updated;
-        struct BtDelayInfo bt_delay_update;
         struct LatencyLevelInfo latency_level;
         struct SourceGstPipelineDelayInfo src_pipeline_delay_update;
-        struct BtOutputControl bt_output_control;
-        struct UpdateHfpMicMutedStatus update_bt_hfp_mic_muted_status;
-        struct UpdateHfpSpeakerVolume update_bt_hfp_speaker_volume;
         struct TTPOffset ttp_offset_data;
-        bool split_mode;
 
         EventMsgData() {}
         ~EventMsgData() {}
@@ -178,20 +142,8 @@ class IAudioManager {
     enum class Event {
         None = 0,
         PlayerChanged,
-        BtSourceMuted,
-        BtSourceSuspended,
-        BtSourcePlayResumed,
-        SplitModeStatus,
-        UpdateBtSinkVolume,
-        SinkListUpdated,
-        UpdateBtSinkMuteStatus,
-        UpdateDelayToRemoteSource,  // Communicate sink delay to source for A2dp sink case
         LatencyLevelChanged,
-        UpdateDelayFromRemoteSink,  // Communicate sink delay to source for A2dp source case
         GSTPipelineDelayUpdate,
-        BtOutputControl,
-        UpdateHfpMicMutedStatus,
-        UpdateHfpSpeakerVolume,
         TTPOffsetUpdate
     };
 
@@ -281,7 +233,6 @@ class AudioManager : public IAudioManager {
 #if defined UNIT_TESTS && defined HAVE_SYSTEMD
     void* GetPromptControllerObject();
     void* GetPlayerControllerObject();
-    void* GetBluetoothHandlerObject();
 #endif
 
     friend class AudioManagerDBus;

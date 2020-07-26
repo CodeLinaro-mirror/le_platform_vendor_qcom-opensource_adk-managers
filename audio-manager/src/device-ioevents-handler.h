@@ -157,6 +157,8 @@ typedef struct PASourceDeviceInfo_ {
     uint8_t channels_;
     std::vector<std::string> channel_map_;
     uint64_t buffer_size_ = UINT64_MAX;
+    pa_source_state_t state_;
+    uint32_t card_;
 } PASourceDeviceInfo;
 
 class IOEventsHandler {
@@ -249,6 +251,9 @@ class IOEventsHandler {
     void UpdateSupportedSources();
     void SupportedSourcesUpdated();
     void UpdateSupportedSourcesInfo(sd_bus_message *msg);
+    static int method_update_split_mode(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_set_card_profile_by_index(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
@@ -261,6 +266,8 @@ class IOEventsHandler {
 
     static int GetSinkInfo(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
+    static int SetSinkVolume(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int SetSinkInputMute(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int SetSinkMute(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int SetSinkPort(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 };

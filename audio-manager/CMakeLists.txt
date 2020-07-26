@@ -80,12 +80,6 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/pa-sink-graph.cc
       src/device-arm-loopback.cc
       src/device-dsp-loopback.cc
-      src/a2dp-nonsplit.cc
-      src/a2dp-split.cc
-      src/hfp-hf.cc
-      src/bt-audio.cc
-      src/bt-control.cc
-      src/device-bluetooth-handler.cc
       src/pp-config.cc
     )
   endif()

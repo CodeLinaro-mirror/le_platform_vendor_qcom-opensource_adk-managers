@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -34,21 +34,20 @@
  *  DESCRIPTION
  *    description
  ***************************************************************/
-#ifndef AUDIOMANAGER_SRC_A2DP_NONSPLIT_H_
-#define AUDIOMANAGER_SRC_A2DP_NONSPLIT_H_
+#ifndef BTMANAGER_SRC_A2DP_NONSPLIT_H_
+#define BTMANAGER_SRC_A2DP_NONSPLIT_H_
 
-#include <pulse/pulseaudio.h>
 #include <systemdq/sd-bus.h>
 #include <mutex>
 #include <utility>
 
 #include "adk/log.h"
-#include "audio-manager.h"
+#include "device-bluetooth-handler.h"
 #include "ia2dpdata.h"
 
 class A2dpNonsplit : public IA2dpData {
  public:
-    A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager, std::pair<sd_bus *, std::mutex *> sys_bus);
+    A2dpNonsplit(adk::btmanager::BluetoothHandler &bt_handler, std::pair<sd_bus *, std::mutex *> sys_bus);
     ~A2dpNonsplit();
 
     virtual void HandlePowerOn();
@@ -60,7 +59,7 @@ class A2dpNonsplit : public IA2dpData {
  private:
     sd_bus *sys_bus_;
     std::mutex *sys_bus_mtx_ = NULL;
-    adk::audiomanager::IAudioManager &audio_manager_;
+    adk::btmanager::BluetoothHandler &bt_handler_;
 };
 
-#endif /* AUDIOMANAGER_SRC_A2DP_NONSPLIT_H_ */
+#endif /* BTMANAGER_SRC_A2DP_NONSPLIT_H_ */
