@@ -184,6 +184,7 @@ class IOEventsHandler {
     void PADelayUpdated();
     void StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name);
     void EmitPropertyChangedSignalOnSessionBus(std::string property);
+    void SinkInfoUpdated(std::string sink_name, std::string value_changed);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -204,10 +205,12 @@ class IOEventsHandler {
     static int property_get_selected_source(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_selected_source(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_selected_sinks(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_sinks(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_userconfig(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_pa_delay(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
@@ -228,5 +231,10 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_latency_level(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+
+    static int GetSinkInfo(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+
+    static int SetSinkMute(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int SetSinkPort(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 };
 #endif  //AUDIOMANAGER_SRC_DEVICE_IOEVENTS_HANDLER_H_

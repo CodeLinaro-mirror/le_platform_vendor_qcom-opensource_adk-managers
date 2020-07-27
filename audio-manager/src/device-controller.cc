@@ -108,23 +108,18 @@ static void simple_callback(pa_context *c, int success,
         ADK_LOG_INFO(LOGTAG "Success simple_callback");
 }
 
-void DeviceController::SetHDMISinkPort() {
-    auto it =
-        std::find(selected_sinks_.begin(), selected_sinks_.end(), "hdmi-out");
-    if (it != selected_sinks_.end() && !hdmi_out_pref_) {
+// TO-DO: Refactor HDMI-OUT code to follow design consideration like SPDIF-OUT
+void DeviceController::SetHDMISinkPort(bool enabled) {
+    if ( enabled && !hdmi_out_pref_ ) {
         hdmi_out_pref_ = true;
-        if (hdmi_snk_id_ != PA_INVALID_INDEX) {
-            std::thread hdmi_th(
-                &DeviceController::ReloadHDMIRemapModule, this, kOffloadHdmiSinkName);
-            hdmi_th.detach();
+        if (snk_graph_.GetSinkIndex(kOffloadHdmiSinkName) != PA_INVALID_INDEX) {
+            ReloadHDMIRemapModule(kOffloadHdmiSinkName);
         }
-    } else if (it == selected_sinks_.end() && hdmi_out_pref_) {
+    } else if ( !enabled && hdmi_out_pref_) {
         hdmi_out_pref_ = false;
-        std::thread hdmi_th(&DeviceController::ReloadHDMIRemapModule, this,
-            kHdmiTxProxySinkName);
-        hdmi_th.detach();
+        ReloadHDMIRemapModule(kHdmiTxProxySinkName);
     }
-    ADK_LOG_DEBUG(LOGTAG "%s hdmi_out_pref_ = %d", __func__, hdmi_out_pref_);
+    ADK_LOG_INFO(LOGTAG "%s hdmi_out_pref_ = %d", __func__, hdmi_out_pref_);
 }
 
 static std::vector<std::string> get_pa_device_encoding_formats(pa_format_info **formats) {
@@ -254,66 +249,20 @@ void DeviceController::Init() {
                 gst_delay_update_event_handler);
     }
 
-    //To avoid spurious signals from QAHW even if clock params are not set
-    if(is_ext_mclock_available_){
-
-        sd_bus *pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
-        // add match for status done
-        auto r = sd_bus_add_filter(pa_add_bus, NULL, DeviceController::on_clock_switch_cb, this);
-        if(r < 0)
-            ADK_LOG_ERROR(LOGTAG "Add match for ClockSetParamsAsyncDoneEvent failed");
-
-        sd_bus_message *msg = NULL;
-        sd_bus_error error = SD_BUS_ERROR_NULL;
-
-        do {
-            ADK_LOG_INFO(LOGTAG "Send ListenForSignal to PA to allow signals getting reported to clients");
-
-            auto r = sd_bus_message_new_method_call(pa_add_bus, &msg,
-                kPulseAudioConnectionName,
-                kPulseAudioCoreObjectPath,
-                kPulseAudioCoreInterfaceName, "ListenForSignal");
-
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG
-                    "Failed to create method call message object for ListenForSignal "
-                    "error %d - %s\n",
-                    r, strerror(-r));
-                break;
-            }
-
-            r = sd_bus_message_append_basic(msg, 's',
-                "org.PulseAudio.Ext.Qahw.Module.SetParamsAsyncEventDone");
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "Failed to append signal");
-                break;
-            }
-            //Receive signal from any object thats sending this
-            r = sd_bus_message_append(msg, "ao",1,
-                "/org/pulseaudio/ext/qahw/primary");
-            if (r < 0) {
-                ADK_LOG_ERROR(LOGTAG "Failed to append qahw object path ");
-                break;
-            }
-
-            r = sd_bus_call(pa_add_bus, msg, 0, &error, NULL);
-
-            if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG
-                "Device-Controller ::%s sd_bus_call_method failed error %d - %s:%s\n",
-                __func__, r, strerror(-r), error.message);
-            break;
-            }
-        }while(0);
-
-        if (NULL != msg)
-            sd_bus_message_unref(msg);
-        sd_bus_error_free(&error);
-    }
+    //Start listening for PA signals
+    InitListeningForPASignals();
 
     if (!PAInit())
         PAQuit();
     PARun();
+}
+
+void DeviceController::InitializeSinks() {
+    for (uint32_t i = 0; i < sinks_info_.size(); i++) {
+        SetSinkEnable(sinks_info_[i].name, sinks_info_[i].enabled, true);
+        SetSinkMute(sinks_info_[i].name, sinks_info_[i].muted, true);
+        SetSinkPort(sinks_info_[i].name, sinks_info_[i].port, true);
+    }
 }
 
 void DeviceController::SetPropertiesFromDB() {
@@ -362,54 +311,110 @@ void DeviceController::SetPropertiesFromDB() {
     }
 
     // Check whether external mclock is enabled/disabled.
-    if (audio_manager_.Load(kExtMClock, &is_ext_mclock_available_))
+    if (audio_manager_.Load(kExtMClock, &is_ext_mclock_available_)) {
         ADK_LOG_INFO(LOGTAG "External mclock: %d", is_ext_mclock_available_);
-    else {
+    } else {
         ADK_LOG_INFO(LOGTAG "Unable to load external mclock from db");
         is_ext_mclock_available_ = false;
     }
     active_clock_type_ = kClockInternal;
     active_clock_frequency_ = 0;
 
-    if (audio_manager_.Load(kSelectedSource, &selected_source_))
+    if (audio_manager_.Load(kSelectedSource, &selected_source_)) {
         ADK_LOG_INFO(LOGTAG "Current Selected Source Name: %s\n",
             selected_source_.c_str());
-    else {
+    } else {
         ADK_LOG_INFO(LOGTAG "Unable to load Current Selected Source Name from database selected_source_:none\n");
         selected_source_ = "none";
     }
 
     /// Get the Supported Sinks from the DB as per OEM configuration
-    if (audio_manager_.Load(kSinkListCount, &tmp)) {
-        sinks_cnt_ = tmp;
-        ADK_LOG_INFO(LOGTAG "Number of sinks in list: %d\n", sinks_cnt_);
+    std::string str;
 
-        for (int i = 0; i < sinks_cnt_; i++) {
-            audio_manager_.Load(kSinkList, i, kSinkName, &sink_name);
-            sinks_.push_back(sink_name);
+    /// Get the sinks list from the DB as per OEM configuration
+    if(audio_manager_.Load(kSinkSpeaker, &str)){
+        if (str != kUnsupported) {
+            sinks_.push_back(kSpeaker);
+            if (str == kSpeaker) {
+                sinks_info_[ID_SPEAKER].enabled = true;
+                sinks_info_[ID_SPEAKER].port = kSpeaker;
+            } else if (str == kLineout) {
+                sinks_info_[ID_SPEAKER].enabled = true;
+                sinks_info_[ID_SPEAKER].port = kLineout;
+            } else if (str == kDisabled) {
+                sinks_info_[ID_SPEAKER].enabled = false;
+            }
         }
-    } else {
-        ADK_LOG_INFO(LOGTAG "Unable to load Number of sinks in list from database\n");
-        sinks_cnt_ = 2;
-        sinks_.push_back("speaker");
-        sinks_.push_back("bluetooth");
     }
 
-    /// Get the Current Selected selected sinks list.
-    if (audio_manager_.Load(kSelectedSinksCount, &tmp)) {
-        selected_sinks_cnt_ = tmp;
-        ADK_LOG_INFO(LOGTAG "Number of selected sinks: %d\n", selected_sinks_cnt_);
-
-        for (int i = 0; i < selected_sinks_cnt_; i++) {
-            audio_manager_.Load(kSelectedSinks, i, kSelectedSinkName,
-                &selected_sink_name);
-            selected_sinks_.push_back(selected_sink_name);
+    if(audio_manager_.Load(kSinkHdmiOut, &str)){
+        if(str != kUnsupported) {
+            sinks_.push_back(kHdmiOut);
+            if (str == kEnabled) {
+                sinks_info_[ID_HDMI].enabled = true;
+            } else if (str == kDisabled) {
+                sinks_info_[ID_HDMI].enabled = false;
+            }
         }
-    } else {
-        ADK_LOG_INFO(LOGTAG "Unable to load Number of selected sinks from database\n");
-        selected_sinks_cnt_ = 1;
-        selected_sinks_.push_back("speaker");
     }
+
+    if(audio_manager_.Load(kSinkSpdifOptical, &str)){
+        if (str != kUnsupported) {
+            sinks_.push_back(kSpdifOptical);
+            if (str == kEnabled) {
+                sinks_info_[ID_OPTICAL].enabled = true;
+            } else if (str == kDisabled) {
+                sinks_info_[ID_OPTICAL].enabled = false;
+            }
+        }
+    }
+
+    if(audio_manager_.Load(kSinkSpdifCoaxial, &str)){
+        if (str != kUnsupported) {
+            sinks_.push_back(kSpdifCoaxial);
+            if (str == kEnabled) {
+                sinks_info_[ID_COAXIAL].enabled = true;
+            } else if (str == kDisabled) {
+                sinks_info_[ID_COAXIAL].enabled = false;
+            }
+        }
+    }
+
+    if(audio_manager_.Load(kSinkBT, &str)){
+        if (str != kUnsupported) {
+            sinks_.push_back(kBluetooth);
+            if (str == kEnabled)
+                sinks_info_[ID_BT].enabled = true;
+            else if (str == kDisabled)
+                sinks_info_[ID_BT].enabled = false;
+        }
+    }
+
+    sinks_cnt_ = sinks_.size();
+
+    bool boolean;
+    if (audio_manager_.Load(kSinkMuteOptical, &boolean)) {
+        sinks_info_[ID_OPTICAL].muted = boolean;
+    }
+
+    if (audio_manager_.Load(kSinkMuteCoaxial, &boolean)) {
+        sinks_info_[ID_COAXIAL].muted = boolean;
+    }
+
+    if (audio_manager_.Load(kSinkMuteSpeaker, &boolean)) {
+        sinks_info_[ID_SPEAKER].muted = boolean;
+    }
+
+    if (audio_manager_.Load(kSinkMuteHdmiOut, &boolean)) {
+        sinks_info_[ID_HDMI].muted = boolean;
+    }
+
+    for(uint32_t i = 0; i < sinks_info_.size(); i++){
+        if(sinks_info_[i].enabled && !IsSinkSupported(sinks_info_[i].name)) {
+            selected_sinks_.push_back(sinks_info_[i].name);
+        }
+    }
+    selected_sinks_cnt_ = selected_sinks_.size();
 
     /// Bt as switch is enabled or disabled.
     if (audio_manager_.Load(kAutoBtSwitch, &is_auto_switch_))
@@ -426,9 +431,6 @@ void DeviceController::SetPropertiesFromDB() {
         ADK_LOG_INFO("Unable to load dolby dts value from database\n");
         isDtsDolby_ = true;
     }
-
-    // to initialize hdmi_out_perf_ value from selected_sink_
-    SetHDMISinkPort();
 
     // Get loopback mode from DB
     int mode;
@@ -466,6 +468,10 @@ void DeviceController::Deinit() {
         pa_operation_unref(pa_context_unload_module(context_, bt_discover_id_, pa_simple_cb, NULL));
         pa_threaded_mainloop_unlock(mainloop_);
     }
+
+    //Stop listening for PA signals
+    DeInitListeningForPASignals();
+
     PAQuit();
     snk_graph_.Deinit();
 }
@@ -558,6 +564,340 @@ std::string DeviceController::GetSelectedSource() {
 
 std::list<std::string> &DeviceController::GetSelectedSinks() {
     return selected_sinks_;
+}
+
+std::vector<DeviceController::SinkInfo> DeviceController::GetSinksInfo() {
+    return sinks_info_;
+}
+
+
+DeviceController::SinkInfo DeviceController::GetSinkInfoByName(std::string sink_name) {
+    int id = GetSinkID(sink_name);
+    if (id != -1) {
+        return sinks_info_[id];
+    }
+    DeviceController::SinkInfo empty{"NA", false, false, "NA"};
+    return empty;
+}
+
+bool DeviceController::IsSinkSupported(std::string sink_name) {
+    if (std::find(sinks_.begin(), sinks_.end(), sink_name) != sinks_.end()) {
+        return true;
+    }
+    return false;
+}
+
+int DeviceController::GetSinkID(std::string sink_name) {
+    for (int i = 0; i < ID_CNT; i++) {
+        if (sink_name == sinks_info_[i].name)
+            return i;
+    }
+    ADK_LOG_ERROR(LOGTAG "%s sink name \"%s\" not found", __func__, sink_name);
+    return -1;
+}
+
+void DeviceController::LoadSpdifOptical() {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t module_index = snk_graph_.GetSinkModuleIndex(kRemapSpdifOptical);
+    ADK_LOG_INFO(LOGTAG "%s module_index %d", __func__, module_index);
+    if (module_index == PA_INVALID_INDEX) {
+        std::string modarg = "sink_name=" + std::string(kRemapSpdifOptical) +
+        " master=" + std::string(kOffloadSpdifOptical) +
+        " remix=no channels=2 channel_map=front-left,front-right";
+
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink",
+            modarg.c_str(), load_module_spdif_optical_remap_cb, this));
+    } else {
+        ADK_LOG_DEBUG(LOGTAG "%s %s already loaded", __func__, kRemapSpdifOptical);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::UnloadSpdifOptical() {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t module_index = snk_graph_.GetSinkModuleIndex(kRemapSpdifOptical);
+    ADK_LOG_INFO(LOGTAG "%s module_index_ %d", __func__, module_index);
+    if (module_index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_unload_module(
+                context_, module_index, unload_module_spdif_optical_remap_cb, this));
+    } else {
+        ADK_LOG_DEBUG(LOGTAG "%s %s already unloaded", __func__, kRemapSpdifOptical);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::LoadSpdifCoaxial() {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t module_index = snk_graph_.GetSinkModuleIndex(kRemapSpdifCoaxial);
+    ADK_LOG_INFO(LOGTAG "%s module_index %d", __func__, module_index);
+    if (module_index == PA_INVALID_INDEX) {
+        std::string modarg = "sink_name=" + std::string(kRemapSpdifCoaxial) +
+         " master=" + std::string(kOffloadSpdifCoaxial) +
+         " remix=no channels=2 channel_map=front-left,front-right";
+
+        WaitForPAOperationComplete(
+            pa_context_load_module(context_, "module-remap-sink",
+            modarg.c_str(), load_module_spdif_coaxial_remap_cb, this));
+    } else {
+        ADK_LOG_DEBUG(LOGTAG "%s %s already loaded", __func__, kRemapSpdifCoaxial);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::UnloadSpdifCoaxial() {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t module_index = snk_graph_.GetSinkModuleIndex(kRemapSpdifCoaxial);
+    ADK_LOG_INFO(LOGTAG "%s module_index_ %d", __func__, module_index);
+    if (module_index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_unload_module(
+                context_, module_index, unload_module_spdif_coaxial_remap_cb, this));
+    } else {
+        ADK_LOG_DEBUG(LOGTAG "%s %s already unloaded", __func__, kRemapSpdifCoaxial);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::SaveSinkInfo(std::string sink_name, std::string flag) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    // Do Not removed below check
+    // Only Update DB values for Supported Sinks, we do not want to overright UNSUPPORTED value
+    if (!IsSinkSupported(sink_name)) {
+        ADK_LOG_ERROR(LOGTAG "%s , %s is not supported\n", __func__, sink_name.c_str());
+        return;
+    }
+    if (sink_name == kSpeaker) {
+        if (flag == kEnable || flag == kPort) {
+            if (sinks_info_[ID_SPEAKER].enabled)
+                audio_manager_.Save(kSinkSpeaker, sinks_info_[ID_SPEAKER].port);
+            else
+                audio_manager_.Save(kSinkSpeaker, kDisabled);
+        } else if (flag == kMute1) {
+            audio_manager_.Save(kSinkMuteSpeaker, sinks_info_[ID_SPEAKER].muted);
+        }
+    }
+
+    if (sink_name == kHdmiOut) {
+        if (flag == kEnable) {
+            if (sinks_info_[ID_HDMI].enabled)
+                audio_manager_.Save(kSinkHdmiOut, kEnabled);
+            else
+                audio_manager_.Save(kSinkHdmiOut, kDisabled);
+        } else if (flag == kMute1) {
+            audio_manager_.Save(kSinkMuteHdmiOut, sinks_info_[ID_HDMI].muted);
+        }
+    }
+
+    if (sink_name == kSpdifOptical) {
+        if (flag == kEnable) {
+            if (sinks_info_[ID_OPTICAL].enabled)
+                audio_manager_.Save(kSinkSpdifOptical, kEnabled);
+            else
+                audio_manager_.Save(kSinkSpdifOptical, kDisabled);
+        } else if (flag == kMute1) {
+            audio_manager_.Save(kSinkMuteOptical, sinks_info_[ID_OPTICAL].muted);
+        }
+    }
+
+    if (sink_name == kSpdifCoaxial) {
+        if (flag == kEnable) {
+            if (sinks_info_[ID_COAXIAL].enabled)
+                audio_manager_.Save(kSinkSpdifCoaxial, kEnabled);
+            else
+                audio_manager_.Save(kSinkSpdifCoaxial, kDisabled);
+        } else if (flag == kMute1) {
+            audio_manager_.Save(kSinkMuteCoaxial, sinks_info_[ID_COAXIAL].muted);
+        }
+    }
+
+    if (sink_name == kBluetooth) {
+        if (flag == kEnable) {
+            if (sinks_info_[ID_BT].enabled)
+                audio_manager_.Save(kSinkBT, kEnabled);
+            else
+                audio_manager_.Save(kSinkBT, kDisabled);
+        }
+    }
+}
+
+void DeviceController::SetSinkEnable(std::string sink_name, bool value, bool flag) {
+    ADK_LOG_INFO(LOGTAG "DeviceController::%s", __func__);
+    if (!IsSinkSupported(sink_name)) {
+        ADK_LOG_ERROR(LOGTAG "%s , %s is not supported\n", __func__, sink_name.c_str());
+        return;
+    }
+    if ((value == sinks_info_[GetSinkID(sink_name)].enabled) && !flag) {
+        ADK_LOG_INFO(LOGTAG "%s , %s is already %s\n",
+         __func__, sink_name.c_str(), value ? "enabled" : "disabled");
+        return;
+    }
+    if (sink_name == kSpdifCoaxial) {
+        if (value) {
+            LoadSpdifCoaxial();
+        } else {
+            UnloadSpdifCoaxial();
+        }
+    } else if (sink_name == kSpdifOptical) {
+        if (value) {
+            LoadSpdifOptical();
+        } else {
+            UnloadSpdifOptical();
+        }
+    } else if (sink_name == kSpeaker) {
+        if (value) {
+            LoadUserConfig();
+        } else {
+            UnloadUserConfig();
+        }
+    } else if (sink_name == kHdmiOut) {
+        SetHDMISinkPort(value);
+        // Since hdmi load/unload callbacks doesn't give 1-1 mapping for enable/disable
+        // unlike others, sinks_info_ is being updated here
+        sinks_info_[ID_HDMI].enabled = value;
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s not supported for sink %s\n", __func__, sink_name.c_str());
+        return;
+    }
+
+    std::list<std::string> snk_names;
+    for (int i = 0; i < ID_CNT; i++) {
+        if (sinks_info_[i].enabled && IsSinkSupported(sinks_info_[i].name)) {
+            snk_names.push_back(sinks_info_[i].name);
+        }
+    }
+
+    selected_sinks_ = snk_names;
+    selected_sinks_cnt_ = selected_sinks_.size();
+    SaveSinkInfo(sink_name, kEnable);
+    io_event_handler_.SinkInfoUpdated(sink_name, kEnable);
+}
+
+void DeviceController::SetMuteSpdifOptical(bool value) {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t index = snk_graph_.GetSinkIndex(kOffloadSpdifOptical);
+    if (index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_set_sink_mute_by_index(
+                context_, index, static_cast<int>(value), spdif_optical_mute_cb, this));
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s %s is not loaded can't update mute",
+         __func__, kOffloadSpdifOptical);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::SetMuteSpdifCoaxial(bool value) {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t index = snk_graph_.GetSinkIndex(kOffloadSpdifCoaxial);
+    if (index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_set_sink_mute_by_index(
+                context_, index, static_cast<int>(value), spdif_coaxial_mute_cb, this));
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s %s is not loaded can't update mute",
+         __func__, kOffloadSpdifCoaxial);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::SetMuteSpeaker(bool value) {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t index = snk_graph_.GetSinkIndex(GetQahwSinkName(GetLatencyLevel()));
+    if (index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_set_sink_mute_by_name(
+                context_, GetQahwSinkName(GetLatencyLevel()).c_str(),
+                 static_cast<int>(value), speaker_sink_mute_cb, this));
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s %s is not loaded can't update mute", __func__, kOffloadSpdifCoaxial);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::SetMuteHdmi(bool value) {
+    pa_threaded_mainloop_lock(mainloop_);
+    uint32_t index = snk_graph_.GetSinkIndex(kOffloadHdmiSinkName);
+    if (index != PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(
+            pa_context_set_sink_mute_by_name(
+                context_, kOffloadHdmiSinkName, static_cast<int>(value), hdmi_sink_mute_cb, this));
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s %s is not loaded can't update mute", __func__, kOffloadHdmiSinkName);
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
+void DeviceController::SetSinkMute(std::string sink_name, bool value, bool flag) {
+    ADK_LOG_INFO(LOGTAG "DeviceController::%s", __func__);
+    if (!IsSinkSupported(sink_name)) {
+        ADK_LOG_ERROR(LOGTAG "%s , %s is not supported\n",
+         __func__, sink_name.c_str());
+        return;
+    }
+    if ((value == sinks_info_[GetSinkID(sink_name)].muted) && !flag) {
+        ADK_LOG_INFO(LOGTAG "%s , %s is already %s\n",
+         __func__, sink_name.c_str(), value ? "muted" : "unmuted");
+        return;
+    }
+
+    input_mute_ = value;
+    if (sink_name == kSpdifOptical) {
+        SetMuteSpdifOptical(value);
+    } else if (sink_name == kSpdifCoaxial) {
+        SetMuteSpdifCoaxial(value);
+    } else if (sink_name == kSpeaker) {
+        SetMuteSpeaker(value);
+    } else if (sink_name == kHdmiOut) {
+        SetMuteHdmi(value);
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s not supported for sink %s\n", __func__, sink_name.c_str());
+        return;
+    }
+    SaveSinkInfo(sink_name, kMute1);
+    io_event_handler_.SinkInfoUpdated(sink_name, kMute1);
+}
+
+bool DeviceController::SetPortHdmi(std::string value) {
+    if (value == kLineout) {
+        pa_threaded_mainloop_lock(mainloop_);
+        WaitForPAOperationComplete(
+            pa_context_set_sink_port_by_name(context_, GetQahwSinkName(GetLatencyLevel()).c_str(),
+                value.c_str(), speaker_sink_port_lineout_cb, this));
+        pa_threaded_mainloop_unlock(mainloop_);
+    } else if (value == kSpeaker) {
+        pa_threaded_mainloop_lock(mainloop_);
+        WaitForPAOperationComplete(
+            pa_context_set_sink_port_by_name(context_, GetQahwSinkName(GetLatencyLevel()).c_str(),
+                value.c_str(), speaker_sink_port_speaker_cb, this));
+        pa_threaded_mainloop_unlock(mainloop_);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void DeviceController::SetSinkPort(std::string sink_name, std::string value, bool flag) {
+    ADK_LOG_INFO(LOGTAG "DeviceController::%s", __func__);
+    if (!IsSinkSupported(sink_name)) {
+        ADK_LOG_ERROR(LOGTAG "%s , %s is not supported\n", __func__, sink_name.c_str());
+        return;
+    }
+    if ((value == sinks_info_[GetSinkID(sink_name)].port) && !flag) {
+        ADK_LOG_INFO(LOGTAG "%s , %s already set to port %s\n", __func__, sink_name.c_str(), value.c_str());
+        return;
+    }
+    if (sink_name == kSpeaker) {
+        if (!SetPortHdmi(value)) {
+            ADK_LOG_ERROR(LOGTAG "%s %s not supported\n", __func__, value.c_str());
+            return;
+        }
+    } else {
+        ADK_LOG_ERROR(LOGTAG "%s not supported for sink %s\n", __func__, sink_name.c_str());
+        return;
+    }
+    SaveSinkInfo(sink_name, kPort);
+    io_event_handler_.SinkInfoUpdated(sink_name, kPort);
 }
 
 std::string DeviceController::GetBluetoothSourceDevice() {
@@ -677,15 +1017,12 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
     ADK_LOG_INFO(LOGTAG "%s selected_source: %s active mode: %d\n", __func__, selected_source_.c_str(), active_mode_);
 }
 
-void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
+void DeviceController::UpdateLoopbackMode() {
     LoopbackMode mode = LoopbackMode::DSP;
     // Predict the Mode for current Sink configuration + selected source
-    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(snk_names))) {
+    if ((LoopbackMode::ARM == PredictForSource(selected_source_)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
         mode = LoopbackMode::ARM;
     }
-
-    selected_sinks_ = snk_names;
-    selected_sinks_cnt_ = selected_sinks_.size();
 
     // Set the Sink Hierarchy to cater other system application
     // UpdateSinkHierarchy();
@@ -696,7 +1033,7 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
             //dsp_loopback_.TeardownLoopback();
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback for %s", __func__, GetSelectedSource().c_str());
             arm_loopback_.TeardownLoopback();
-            arm_loopback_.CreateLoopback(GetSelectedSource(), snk_names);
+            arm_loopback_.CreateLoopback(GetSelectedSource(), selected_sinks_);
         } break;
         case LoopbackMode::DSP: {
             ADK_LOG_INFO(LOGTAG "%s TeardownLoopback for %s", __func__, GetSelectedSource().c_str());
@@ -706,8 +1043,6 @@ void DeviceController::UpdateSinks(std::list<std::string> &snk_names) {
     }
     pa_threaded_mainloop_unlock(mainloop_);
     active_mode_ = mode;
-    SetHDMISinkPort();
-    io_event_handler_.SinksUpdated();
 }
 
 void DeviceController::UpdateSourceOnPlayerChangedEvt(
@@ -825,7 +1160,7 @@ LoopbackMode DeviceController::PredictForSinks(
         return LoopbackMode::ARM;
     auto it = snk_names.begin();
     if (snk_names.size() == 1) {
-        if (*it == "speaker") {
+        if (*it == kSpeaker) {
             return LoopbackMode::DSP;
         }
     }
@@ -975,23 +1310,16 @@ void DeviceController::BluetoothSourceDeviceRemoved(std::string bt_src_name,
     }
 }
 
-void DeviceController::HdmiSinkDeviceAdded(
-    std::string hdmi_snk_name, uint32_t index) {
-    ADK_LOG_INFO(
-        LOGTAG "%s : %s id:%" PRIu32, __func__, hdmi_snk_name.c_str(), index);
-    hdmi_snk_id_ = index;
-    std::thread hdmi_th(
-        &DeviceController::ReloadHDMIRemapModule, this, hdmi_snk_name);
+void DeviceController::HdmiSinkDeviceAdded(std::string hdmi_snk_name) {
+    ADK_LOG_INFO(LOGTAG "%s : %s ", __func__, hdmi_snk_name.c_str());
+    std::thread hdmi_th(&DeviceController::ReloadHDMIRemapModule, this, hdmi_snk_name);
     hdmi_th.detach();
 }
 
-void DeviceController::HdmiSinkDeviceRemoved(uint32_t index) {
-    ADK_LOG_INFO(
-        LOGTAG "%s id:%" PRIu32, __func__, index);
+void DeviceController::HdmiSinkDeviceRemoved() {
+    ADK_LOG_INFO(LOGTAG "%s ", __func__);
 
-    hdmi_snk_id_ = PA_INVALID_INDEX;
-    std::thread hdmi_th(
-        &DeviceController::ReloadHDMIRemapModule, this, kHdmiTxProxySinkName);
+    std::thread hdmi_th(&DeviceController::ReloadHDMIRemapModule, this, kHdmiTxProxySinkName);
     hdmi_th.detach();
 }
 
@@ -1041,7 +1369,6 @@ void DeviceController::get_sink_info_cb(pa_context *c, const pa_sink_info *i, in
 
         else if (snk_name.compare(kOffloadHdmiSinkName) == 0) {
             ADK_LOG_INFO(LOGTAG "%s id %d\n", snk_name, i->index);
-            dc->HdmiSinkDeviceAdded(snk_name, i->index);
         }
 
         else if (snk_name.compare("user_config_remap") == 0) {
@@ -1061,6 +1388,7 @@ void DeviceController::get_sink_info_cb(pa_context *c, const pa_sink_info *i, in
             p_list = pa_proplist_to_string_sep(i->proplist, "/");
         }
         dc->snk_graph_.CreateSinkNode(i->name, i->index, i->driver, i->owner_module, parse_pa_sink_slaves(p_list, "/"));
+
     }
 
     if (eol) {
@@ -1241,6 +1569,8 @@ void DeviceController::OnPAConnection() {
 
     //update listeners about latency level
     io_event_handler_.LatencyLevelUpdated(GetLatencyLevel());
+    // For Persistance, setting sinks to previously stored state
+    InitializeSinks();
 }
 
 bool DeviceController::PAInit() {
@@ -1324,8 +1654,8 @@ void DeviceController::pa_sink_new_cb(pa_context *c, const pa_sink_info *si,
         dc->BluetoothSinkDeviceAdded(sink_name, si->index, si->card);
     }
     // HDMI added
-    if (sink_name.compare(kOffloadHdmiSinkName)  == 0) {
-        dc->HdmiSinkDeviceAdded(sink_name, si->index);
+    if (sink_name.compare(kOffloadHdmiSinkName) == 0) {
+        dc->HdmiSinkDeviceAdded(kOffloadHdmiSinkName);
     }
 }
 
@@ -1337,6 +1667,8 @@ void DeviceController::pa_sink_change_cb(pa_context *c, const pa_sink_info *si,
     if (eol) {
         return;
     }
+
+    ADK_LOG_INFO(LOGTAG "%s sinks_name %s, mute %d, port ", __func__, si->name, si->mute);
 
     if (si->state == PA_SINK_RUNNING && dc->sink_wake_locks_.find(si->name) == dc->sink_wake_locks_.end()) {
         dc->sink_wake_locks_.insert(si->name);
@@ -1584,12 +1916,12 @@ void DeviceController::pa_subscribe_cb(pa_context *c,
                     if (dc->bt_snk_id_ == idx) {
                         ADK_LOG_INFO(LOGTAG "pa bt sink :%s removed, id:%" PRIu32, dc->bt_snk_name_.c_str(), idx);
                         dc->BluetoothSinkDeviceRemoved(dc->bt_snk_name_, idx);
-                    } else if (dc->hdmi_snk_id_ == idx) {
+                    } else if (dc->snk_graph_.GetSinkIndex(kOffloadHdmiSinkName) == idx) {
                         ADK_LOG_INFO(LOGTAG
                             "pa hdmi sink removed,"
                             " id:%" PRIu32,
                             idx);
-                        dc->HdmiSinkDeviceRemoved(idx);
+                        dc->HdmiSinkDeviceRemoved();
                     }
                     dc->snk_graph_.RemoveSinkNode(idx);
                     break;
@@ -1890,6 +2222,117 @@ void DeviceController::load_module_user_config_remap(pa_context *c, uint32_t idx
     }
     ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
     dc->user_config_remap_module_id = idx;
+    dc->sinks_info_[ID_SPEAKER].enabled = true;
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::load_module_spdif_optical_remap_cb(pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "%s %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
+        dc->sinks_info_[ID_OPTICAL].enabled = true;
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::unload_module_spdif_optical_remap_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_OPTICAL].enabled = false;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::load_module_spdif_coaxial_remap_cb(pa_context *c, uint32_t idx, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (idx == PA_INVALID_INDEX) {
+        ADK_LOG_INFO(LOGTAG "%s %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Success id %d", __func__, idx);
+        dc->sinks_info_[ID_COAXIAL].enabled = true;
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::unload_module_spdif_coaxial_remap_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_COAXIAL].enabled = false;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::spdif_optical_mute_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_OPTICAL].muted = dc->input_mute_;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::spdif_coaxial_mute_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_COAXIAL].muted = dc->input_mute_;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::speaker_sink_mute_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_SPEAKER].muted = dc->input_mute_;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::hdmi_sink_mute_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_HDMI].muted = dc->input_mute_;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::speaker_sink_port_speaker_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_SPEAKER].port = kSpeaker;
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
+    pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
+}
+
+void DeviceController::speaker_sink_port_lineout_cb(pa_context *c, int success, void *userdata) {
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    if (success) {
+        ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
+        dc->sinks_info_[ID_SPEAKER].port = "lineout";
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s Failure %s\n", __func__, pa_strerror(pa_context_errno(c)));
+    }
     pa_threaded_mainloop_signal(dc->GetPAMainloop(), false);
 }
 
@@ -1908,6 +2351,7 @@ void DeviceController::load_module_downmix_remap(pa_context *c, uint32_t idx, vo
 void DeviceController::unload_module_user_config_remap(pa_context *c, int success, void *userdata) {
     DeviceController *dc = static_cast<DeviceController *>(userdata);
     if (success) {
+        dc->sinks_info_[ID_SPEAKER].enabled = false;
         ADK_LOG_INFO(LOGTAG "%s Success\n", __func__);
     } else {
         ADK_LOG_INFO(LOGTAG "%s Failure\n", __func__);
@@ -2125,6 +2569,29 @@ void DeviceController::UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t
     sd_bus_error_free(&error);
 }
 
+void DeviceController::UnloadUserConfig() {
+    if (user_config_remap_module_id == PA_INVALID_INDEX) {
+        ADK_LOG_ERROR(LOGTAG "%s invalid user_config_remap_module_id %d\n", __func__, user_config_remap_module_id);
+        return;
+    }
+    pa_threaded_mainloop_lock(mainloop_);
+    //Unload user config remap module
+    WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
+    pa_threaded_mainloop_unlock(mainloop_);
+    return;
+}
+
+void DeviceController::LoadUserConfig() {
+    std::string snk_name = GetQahwSinkName(GetLatencyLevel());
+    modarg_ = "sink_name=user_config_remap master=" + snk_name + " remix=no channels=2 channel_map=front-left,front-right";
+    ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg_.c_str());
+    pa_threaded_mainloop_lock(mainloop_);
+    if (user_config_remap_module_id == PA_INVALID_INDEX) {
+        WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg_.c_str(), load_module_user_config_remap, this));
+    }
+    pa_threaded_mainloop_unlock(mainloop_);
+}
+
 void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16_t zone_id) {
     ADK_LOG_INFO(LOGTAG "%s user_config_remap_module_id %d\n", __func__, user_config_remap_module_id);
 
@@ -2138,7 +2605,7 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
     WaitForPAOperationComplete(pa_context_unload_module(context_, user_config_remap_module_id, unload_module_user_config_remap, this));
 
     std::string snk_name = GetQahwSinkName(GetLatencyLevel());
-    std::string modarg = "sink_name=user_config_remap master=" + snk_name;
+    modarg_ = "sink_name=user_config_remap master=" + snk_name;
 
     if ((config) && (config->count)) {
         std::string channels = " remix=no channels=" + std::to_string(config->count) + " ";
@@ -2156,11 +2623,11 @@ void DeviceController::UpdateUserChannelConfig(ChannelConfigInfo *config, uint16
             channel_map.append(",");
         }
 
-        modarg = modarg + channels + master_channel_map + " " + channel_map;
+        modarg_ = modarg_ + channels + master_channel_map + " " + channel_map;
     }
 
-    ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg.c_str());
-    WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg.c_str(), load_module_user_config_remap, this));
+    ADK_LOG_INFO(LOGTAG "Remap sink configuration for %s: %s", snk_name.c_str(), modarg_.c_str());
+    WaitForPAOperationComplete(pa_context_load_module(context_, "module-remap-sink", modarg_.c_str(), load_module_user_config_remap, this));
     pa_threaded_mainloop_unlock(mainloop_);
 }
 
@@ -2512,6 +2979,169 @@ int DeviceController::on_clock_switch_cb(sd_bus_message *m, void *userdata, sd_b
         dc->UpdateSource("none");
     }
     return r;
+}
+
+int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path,
+    const char *sig_name) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    if ( (!dbus_conn) || (!sig_name) || (!obj_path)) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Empty dbus connection, empty signal name or "
+                "empty object path is currently not supported\n", __func__);
+        return -1;
+    }
+
+    sd_bus_message *msg = nullptr;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    int r = 0;
+
+    do {
+        ADK_LOG_INFO(LOGTAG "%s :: Send ListenForSignal for %s from %s\n", __func__,
+                sig_name, obj_path);
+        r = sd_bus_message_new_method_call(dbus_conn, &msg,
+                kPulseAudioConnectionName,
+                kPulseAudioCoreObjectPath,
+                kPulseAudioCoreInterfaceName, "ListenForSignal");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Create method call for ListenForSignal failed %d - %s\n",
+                     __func__, r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_message_append_basic(msg, 's', sig_name);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append signal %s\n", __func__, sig_name);
+            break;
+        }
+
+        //Receive signal from object thats sending this
+        r = sd_bus_message_append(msg, "ao", 1, obj_path);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append object path %s", __func__, obj_path);
+            break;
+        }
+
+        r = sd_bus_call(dbus_conn, msg, 0, &error, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for ListenForSignal failed %d - %s"
+                    " : %s\n", __func__, r, strerror(-r), error.message);
+            break;
+        }
+        ADK_LOG_INFO(LOGTAG "%s :: ListenForSignal successful\n", __func__);
+    } while(0);
+
+    if (msg != nullptr) {
+        sd_bus_message_unref(msg);
+    }
+    sd_bus_error_free(&error);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return r;
+}
+
+int DeviceController::StopListenForPASignal(sd_bus *dbus_conn, const char *sig_name) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    if (!dbus_conn) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Empty dbus connection, not supported\n", __func__);
+        return -1;
+    }
+
+    sd_bus_message *msg = nullptr;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    int r = 0;
+
+    do {
+        r = sd_bus_message_new_method_call(dbus_conn, &msg,
+                kPulseAudioConnectionName,
+                kPulseAudioCoreObjectPath,
+                kPulseAudioCoreInterfaceName, "StopListeningForSignal");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Create method call for StopListeningForSignal "
+                    "failed %d - %s\n", __func__, r, strerror(-r));
+            break;
+        }
+
+        if (sig_name) {
+            ADK_LOG_INFO(LOGTAG "%s :: Send StopListeningForSignal for %s\n", __func__, sig_name);
+            r = sd_bus_message_append_basic(msg, 's', sig_name);
+        } else {
+            ADK_LOG_INFO(LOGTAG "%s :: Send StopListeningForSignal for all signals\n", __func__);
+            r = sd_bus_message_append_basic(msg, 's', NULL);
+        }
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to append signal for StopListeningForSignal "
+                    "%d - %s\n", __func__, r, strerror(-r));
+            break;
+        }
+
+        r = sd_bus_call(dbus_conn, msg, 0, &error, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for StopListeningForSignal failed "
+                     "%d - %s : %s\n", __func__, r, strerror(-r), error.message);
+            break;
+        }
+        ADK_LOG_INFO(LOGTAG "%s :: StopListeningForSignal successful\n", __func__);
+    } while(0);
+
+    if (msg != nullptr) {
+        sd_bus_message_unref(msg);
+    }
+    sd_bus_error_free(&error);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return r;
+}
+
+void DeviceController::InitListeningForPASignals() {
+    if (!is_ext_mclock_available_) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Not listening for any pulseaudio signals\n", __func__);
+        return;
+    }
+
+    auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+
+    if (is_ext_mclock_available_) {
+        int ret = StartListenForPASignal(pa_bus, kPulseAudioQAHWPrimaryObjectPath,
+                kClockSetParamsAsyncDoneSignalName);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to register for SetParamsAsyncEventDone signal"
+                    "%d - %s\n", __func__, ret, strerror(-ret));
+            return;
+        }
+
+        // add callback for pa signal
+        ret = sd_bus_match_signal(pa_bus, NULL, NULL, kPulseAudioQAHWPrimaryObjectPath,
+                  kPulseAudioQAHWModuleInterfaceName, kClockSetParamsAsyncDoneSignal,
+                  DeviceController::on_clock_switch_cb, this);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to register callback for SetParamsAsyncEventDone"
+                    "signal %d - %s\n", __func__, ret, strerror(-ret));
+        } else {
+            ADK_LOG_INFO(LOGTAG "%s :: registered for SetParamsAsyncEventDone signal\n", __func__);
+        }
+    }
+
+    return;
+}
+
+void DeviceController::DeInitListeningForPASignals() {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+
+    if(is_ext_mclock_available_) {
+        int ret = StopListenForPASignal(pa_bus, kClockSetParamsAsyncDoneSignalName);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s :: Failed to unregister for SetParamsAsyncEventDone "
+                    "signal %d - %s\n", __func__, ret, strerror(-ret));
+        } else {
+            ADK_LOG_INFO(LOGTAG "%s :: unregistered for SetParamsAsyncEventDone signal\n",
+                    __func__);
+        }
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return;
 }
 
 DeviceController::~DeviceController() = default;
