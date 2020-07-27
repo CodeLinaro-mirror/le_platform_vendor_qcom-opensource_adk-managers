@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -108,8 +108,7 @@ void PresetReverb::SetPropertiesFromDB() {
 
   if (effect_controller_->GetAudioManger().Load(kpr_cur_preset, &preset)) {
     ADK_LOG_INFO("Initial preset : %d\n", preset);
-    if (preset > 0)
-      SetCurPreset(preset);
+    SetCurPreset(preset);
   } else {
     ADK_LOG_INFO("Unable to load initial cur_preset from database\n");
   }
