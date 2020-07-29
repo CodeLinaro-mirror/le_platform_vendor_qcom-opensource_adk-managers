@@ -50,6 +50,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "adk/messages/messages.h"
 #include "utils/timer.h"
 
+#include "voicecallclient.h"
+
 using adk::config::Config;
 
 #include "adk/log.h"
@@ -89,6 +91,22 @@ typedef struct DeviceParameters {
   adk::connectivity::bluetooth::BluezDeviceClient::Ptr device_interface;
 } DeviceParameters;
 
+struct VoiceCall{
+  std::string state;
+  std::string phone_number;
+  adk::connectivity::bluetooth::VoiceCallClient::Ptr voicecall_interface;
+  core::dbus::types::ObjectPath object_path;
+  struct State{
+    const std::string dialling = "Dialling";
+    const std::string alerting = "Alerting";
+    const std::string active = "Active";
+    // const std::string held = "Held"; // Not yet supported
+    const std::string incoming = "Incoming";
+    // const std::string waiting = "Waiting"; // Not yet supported
+    const std::string disconnected = "Disconnected";
+  } call_state;
+};
+
 // Device data map - key: address, value: parameters
 typedef std::map<std::string, DeviceParameters *> DeviceData;
 
@@ -98,6 +116,10 @@ const char* kBTInvalidDeviceAddr = "00:00:00:00:00:00";
 // UUIDs for A2DP profiles
 const char* kA2dpSrcUUID  = "0000110a-0000-1000-8000-00805f9b34fb";
 const char* kA2dpSinkUUID = "0000110b-0000-1000-8000-00805f9b34fb";
+
+// UUID for HFP profile
+const char* kHfpRemoteUUID = "0000111f-0000-1000-8000-00805f9b34fb";  // AG
+const char* kHfpLocalUUID = "0000111e-0000-1000-8000-00805f9b34fb";   // HF
 
 // org.bluez service (btdaemon)
 const char *kBlueZService = "org.bluez";
@@ -138,6 +160,9 @@ class BTControl::Private {
   //  Current list of BT devices objects
   DeviceData device_data_;
 
+  // TODO: This could be a ptr owned by DeviceData for the specific device addr
+  VoiceCall voice_call_;
+
   //  Auto-connect devices
   bool auto_connect_;
 
@@ -152,7 +177,7 @@ class BTControl::Private {
   // Prefer A2DP Sink
   bool prefer_a2dp_sink_;
 
-  // Keep track of the last device and its A2DP UUID
+  // Keep track of the last a2dp connected device and its A2DP UUID
   LastConnectedDevice last_connected_device_;
 
   // BT error message
@@ -160,6 +185,9 @@ class BTControl::Private {
 
   // Track the device we're trying to pair with
   std::string requested_pairing_address_;
+
+  // Keep HFP connected device address
+  std::string hfp_connected_device_address_;
 
   //  BT Control receiver thread
   void BTControlRXThread();
@@ -191,6 +219,24 @@ class BTControl::Private {
   //  Send BT disconnect status in ADK-IPC
   void SendBTDisconnectStatus(const std::string &btaddress);
 
+  //  Send BT HFP connected status in ADK-IPC
+  void SendBTHfpConnectedStatus(const std::string &btaddress);
+
+  // Sen BT HFP disconnected status
+  void SendBTHfpDisconnectedStatus(const std::string &address);
+
+  // Send Voicecall state
+  void SendBTHfpVoicecallState(const std::string &state);
+
+  // Send Voicecall EndedNotification status
+  void SendBTHfpCallEndedNotification(const std::string &phone_number);
+
+  // Send Voicecall RingTone request
+  void SendBTHfpRingToneRequest(const std::string &ringtone_mode);
+
+  // Send Voicecall RingTone request
+  void SendBTHfpCLI(const std::string &cli_number);
+
   //  Send BT scan status in ADK-IPC
   void SendBTScanStatus(const std::string &btaddress, const std::string &name);
 
@@ -220,7 +266,7 @@ class BTControl::Private {
   // Update the last connected peer device address and UUID in config file
   bool BTUpdateLastConnectedPeerDeviceAndUUID(const std::string &peer_address, const std::string &uuid);
 
-  //Update the BT name
+  // Update the BT name
   bool UpdateBTName(const std::string &name, std::string &error_message);
 
   //  Register for device interface callbacks
@@ -269,6 +315,9 @@ class BTControl::Private {
   // Connect to the preferred A2DP profile
   void  AttemptProfileConnect(const std::string &address, bool auto_connect = false);
 
+  // Connect to the preferred HFP profile
+  void  AttemptHfpProfileConnect(const std::string &address);
+
   // Check if we already have an A2DP profile connected
   bool CheckForExistingA2dpConnection(std::string &uuid);
 
@@ -277,6 +326,9 @@ class BTControl::Private {
 
   // Helper function to look up connected UUID
   std::string GetConnectedUUIDFromAddress(std::string &address);
+
+  // Dial number
+  void DialNumber(const std::string &number);
 };
 
 // BTControl service
@@ -323,7 +375,6 @@ bool BTControl::Init() {
       {
         AdkMessage::kConnectivityBtEnable,
         AdkMessage::kConnectivityBtDisable,
-
         AdkMessage::kConnectivityBtScanstart,
         AdkMessage::kConnectivityBtScanstop,
         AdkMessage::kConnectivityBtPair,
@@ -336,7 +387,12 @@ bool BTControl::Init() {
         AdkMessage::kConnectivityBtExitdiscoverable,
         AdkMessage::kConnectivityBtGetstate,
         AdkMessage::kConnectivityBtGetname,
-        AdkMessage::kConnectivityBtSetname
+        AdkMessage::kConnectivityBtSetname,
+        AdkMessage::kConnectivityBtHfpConnect,
+        AdkMessage::kConnectivityBtHfpDisconnect,
+        AdkMessage::kConnectivityBtHfpDialNumber,
+        AdkMessage::kConnectivityBtHfpAnswerVoiceCall,
+        AdkMessage::kConnectivityBtHfpEndVoiceCall
       };
 
     for (auto const& bt_message_handler : BTMessageSubscriptionTable) {
@@ -664,6 +720,63 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
     }
   });
 }
+
+void BTControl::Private::AttemptHfpProfileConnect(const std::string &address) {
+  ADK_LOG_DEBUG("BTControl::AttemptHfpProfileConnect() with: %s", address.c_str());
+  // Confirm the BT Adapter Powered status before invoking Device HFP Connect Method()
+  bool powered;
+  std::string err;
+  if (!adapter_interface_->GetPowered(&powered, &err)) {
+    ADK_LOG_ERROR("BTControl::Getpowered call failed, %s", err.c_str());
+    SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezGetPoweredCallFailed + std::string(":") + err, "hfp_connect");
+    return;
+  }
+  if (!powered) {
+    SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNotEnabled, "hfp_connect");
+    return;
+  }
+
+  DeviceParameters *device_params = GetDeviceData(address);
+  if (device_params == nullptr) {
+    ADK_LOG_ERROR("BTControl::AttemptProfileConnect():No valid remote device");
+    return;
+  }
+
+  if (!device_params->paired) {
+    ADK_LOG_ERROR("BTControl::ConnectPreferredHfp():Device not yet paired");
+    SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezDeviceNotPaired, "", "hfp_connect" );
+    return;
+  }
+
+  if (device_params->uuids.empty()) {
+    ADK_LOG_ERROR("BTControl::AttemptHfpProfileConnect():Remote has no profiles");
+    SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNoRemoteProfile, "", "hfp_connect" );
+    return;
+  }
+
+  bool ag_found = false;
+  for (std::vector<std::string>::iterator it = device_params->uuids.begin();
+                       it != device_params->uuids.end(); ++it) {
+    if (*it == kHfpRemoteUUID) {
+      ag_found = true;
+    }
+  }
+
+  if (!ag_found) {
+    ADK_LOG_ERROR("BTControl::AttempthfpProfileConnect():Remote has missing AG profiles");
+    SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNoRemoteProfile, "", "hfp_connect" );
+    return;
+  }
+
+  device_params->device_interface->ConnectProfile(kHfpRemoteUUID,
+                                                  [this, address](const core::dbus::Result<void>& ConnectResult) {
+    if (ConnectResult.is_error()) {
+      std::string err = bt_error_messasge_.kErrorBtBluezConnectionFailed + std::string(":") + ConnectResult.error().message();
+      SendBTErrorResponse(err, address, "hfp_connect");
+    }
+  });
+}
+
  // Check if we already have an A2DP profile connected
 bool BTControl::Private::CheckForExistingA2dpConnection(std::string &uuid)
 {
@@ -1163,6 +1276,111 @@ void BTControl::Private::BTControlRXThread() {
             break;
           }
 
+          case AdkMessage::kConnectivityBtHfpConnect: {
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT HFP connect command");
+            // Check if the input message contains peer bt address or not.
+            std::string address;
+            if (adk_message.connectivity_bt_hfp_connect().has_address()){
+              address = adk_message.connectivity_bt_hfp_connect().address();
+              ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
+            } else {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezLastConnectedPeerDeviceEntryMissing, "", "hfp_connect");
+            }
+            AttemptHfpProfileConnect(address);
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread():HFP Connect initiated");
+            // The ADK response is sent when BT-daemon changes the "HFP Connected" state.
+            break;
+          }
+
+
+          //  Disconnect BT HFP
+          case AdkMessage::kConnectivityBtHfpDisconnect: {
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread():BT HFP disconnect command");
+
+            //  Check if BT is enabled or not
+            if (!BTEnabledInConfig()) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread():BTHfpDisconnect:BT not enabled");
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezNotEnabled, "", "connect");
+              break;
+            }
+            // Check if the input message contains peer bt address or not.
+            std::string address;
+            if (!adk_message.connectivity_bt_hfp_disconnect().has_address()){
+                ADK_LOG_ERROR("BTControl::BTControlRXThread(): no BT address");
+            } else {
+              address = adk_message.connectivity_bt_hfp_disconnect().address();
+              ADK_LOG_DEBUG("BTControl::address: %s", address.c_str());
+            }
+
+            DeviceParameters *device_params = GetDeviceData(address);
+            if (device_params == nullptr) {
+              ADK_LOG_DEBUG("BTControl::address: %s device not available", address.c_str());
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezDeviceNotInInterfaceList, address, "disconnect");
+              break;
+            }
+
+            if (device_params->device_interface == nullptr) {
+              ADK_LOG_DEBUG("BTControl::%s device object not created", address.c_str());
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezDeviceObjectNotCreated, address, "disconnect");
+              break;
+            }
+
+            // Disconnect the BT device (TODO:: just to disconnnect HFP profile)
+			// device_params->device_interface->DisconnectProfile(kHfpRemoteUUID,
+                                                  // [this, address](const core::dbus::Result<void>& DisconnectResult) {
+              // if (DisconnectResult.is_error()) {
+                // std::string err = bt_error_messasge_.kErrorBtBluezDisconnectionFailed + std::string(":") + DisconnectResult.error().message();
+                // SendBTErrorResponse(err, address, "hfp_disconnect");
+              // }
+            // });
+
+            // Disconnect the BT device
+            device_params->device_interface->Disconnect();
+
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread():HFP Disconnect invoked");
+
+            break;
+          }
+
+          case AdkMessage::kConnectivityBtHfpDialNumber: {
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread()::BtHfpDialNumber");
+            if(!adk_message.connectivity_bt_hfp_dial_number().has_phone_number()) {
+              ADK_LOG_ERROR("BTControl::BTControlRXThread(): no number included in BtHfpDialNumber message");
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtOfonoNoNumberInMessage, "", "dial_number");
+              break;
+            }
+            voice_call_.phone_number = adk_message.connectivity_bt_hfp_dial_number().phone_number();
+            DialNumber(adk_message.connectivity_bt_hfp_dial_number().phone_number());
+            break;
+          }
+
+          case AdkMessage::kConnectivityBtHfpAnswerVoiceCall: {
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread()::Accept");
+            if (voice_call_.voicecall_interface != nullptr){
+              voice_call_.voicecall_interface->Answer([this](const core::dbus::Result<void>& result) {
+                if (result.is_error()) {
+                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result.error().message();
+                  SendBTErrorResponse(err, "Answer voice call");
+                }
+              });
+            }
+            break;
+          }
+          case AdkMessage::kConnectivityBtHfpEndVoiceCall: {
+            ADK_LOG_DEBUG("BTControl::BTControlRXThread()::kConnectivityBtHfpEndVoiceCall::Hangup");
+            if (voice_call_.voicecall_interface != nullptr){
+              voice_call_.voicecall_interface->Hangup([this](const core::dbus::Result<void>& result) {
+                if (result.is_error()) {
+                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result.error().message();
+                  SendBTErrorResponse(err, "Hangup voice call");
+                }
+              });
+            } else {
+              SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezDeviceObjectNotCreated, "", "end_voice_call");
+            }
+            break;
+          }
           default: {
             ADK_LOG_ERROR("BT-Control::ADK-IPC not yet supported: %d", adk_message.adk_msg_case());
             break;
@@ -1521,6 +1739,87 @@ void BTControl::Private::BTControlRXThread() {
         break;
       }
 
+      case ConnectivityMessage::ConnectivityMessageID::CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND: {
+        // get device info.
+        std::string address = (dynamic_cast<BlueZDeviceConnectedUUIDExtInd*>(received_message))->address;
+
+        hfp_connected_device_address_ = address;
+        // update UUIDs
+        std::vector<std::string> uuids_vector;
+        bool hfp_connect_status = false;
+        DeviceParameters *device_params = GetDeviceData(address);
+        std::string uuids_str = "";
+        if (device_params->device_interface->GetConnectedUUIDs(&uuids_vector)) {
+          for (std::string str:uuids_vector) {
+            ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
+            if (std::strcmp(str.c_str(), kHfpLocalUUID) == 0) {
+              hfp_connect_status = true;
+            }
+            uuids_str += str.substr(4,4) + ';';
+          }
+        }else{
+          uuids_str = "";
+          ADK_LOG_ERROR("GetConnectedUUIDs() failed");
+        }
+        ADK_LOG_DEBUG("BTControl::all uuid:%s", uuids_str.c_str());
+        if (hfp_connect_status) {
+          SendBTHfpConnectedStatus(address);
+        } else {
+          SendBTHfpDisconnectedStatus(address);
+        }
+        break;
+      }
+
+      case ConnectivityMessage::ConnectivityMessageID::VOICECALL_INTERFACE_ADDED_IND: {
+        ADK_LOG_DEBUG("BTControl::Voicecall VOICECALL_INTERFACE_ADDED_IND");
+        VoicecallRegisteredChangeInd *vc_interface_added = dynamic_cast<VoicecallRegisteredChangeInd*>(received_message);
+        voice_call_.state = vc_interface_added->State;
+        voice_call_.object_path = vc_interface_added->object_path;
+        voice_call_.voicecall_interface = std::make_shared<adk::connectivity::bluetooth::VoiceCallClient>(
+            adapter_interface_->GetObjectPtr(),  // NO LINT
+            vc_interface_added->object_path);
+
+        voice_call_.voicecall_interface->State()->changed().connect(
+          [this](std::string state) {  // NO LINT
+            ADK_LOG_DEBUG("VoiceCall State changed to: %s", state.c_str());
+            SendBTHfpVoicecallState(state);
+          });
+        voice_call_.voicecall_interface->LineIdentification()->changed().connect(
+          [this](std::string lineId) {  // NO LINT
+            ADK_LOG_DEBUG("VoiceCall Line Identification number: %s", lineId.c_str());
+            SendBTHfpCLI(lineId);
+          });
+        voice_call_.voicecall_interface->RingTone()->changed().connect(
+          [this](std::string ringTone) {  // NO LINT
+            ADK_LOG_DEBUG("VoiceCall RingTone");
+            SendBTHfpRingToneRequest(ringTone);
+          });
+
+        std::string state;
+        voice_call_.voicecall_interface->GetState(&state);
+        ADK_LOG_DEBUG( " --->  VoiceCall state is: %s", state.c_str());
+        SendBTHfpVoicecallState(state);
+
+        std::string lineId;
+        voice_call_.voicecall_interface->GetLineIdentification(&lineId);
+        ADK_LOG_DEBUG( " --->  VoiceCall LineIdentification is: %s", lineId.c_str());
+
+        std::string ringTone;
+        voice_call_.voicecall_interface->GetRingTone(&ringTone);
+        ADK_LOG_DEBUG( " --->  VoiceCall RingTone mode is: %s", ringTone.c_str());
+        if (state.compare("Incoming") == 0) {
+          SendBTHfpCLI(lineId);
+          SendBTHfpRingToneRequest(ringTone);
+        }
+
+        break;
+      }
+      case ConnectivityMessage::ConnectivityMessageID::VOICECALL_INTERFACE_REMOVED_IND: {
+        ADK_LOG_DEBUG("BTControl::Voicecall VOICECALL_INTERFACE_REMOVED_IND");
+        voice_call_.voicecall_interface = {};
+        SendBTHfpCallEndedNotification(voice_call_.phone_number);
+        break;
+      }
       default: {
         ADK_LOG_ERROR("BTControl::Unhandled notification from btdaemon: %d",received_message->message_id);
         break;
@@ -1736,7 +2035,6 @@ bool BTControl::Private::UpdateBTName(const std::string &name,
   return true;
 }
 
-
 //  Set BT as discoverable/pairable
 void BTControl::Private::SetBTDiscoverable() {
   int discoverable_timeout = 60;
@@ -1870,36 +2168,44 @@ void BTControl::Private::RegisterAdapterCallbacks() {
 
     ADK_LOG_DEBUG("BTControl::InterfaceAdded():object path: %s ",object_path.as_string().c_str());
 
-    auto device_map = payload_map.find("org.bluez.Device1");
-
-    if (device_map == payload_map.end()) {
-      ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
-    } else {
-      auto item_map = payload_map.find("org.bluez.Device1")->second;
-
-      std::string address = item_map.find("Address")->second.as<std::string>();
-
-      std::string name = item_map.find("Name")->second.as<std::string>();
-      bool paired = item_map.find("Paired")->second.as<bool>();
-      bool connected  = item_map.find("Connected")->second.as<bool>();
-
-      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s", address.c_str());
-      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s", name.c_str());
-      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
-      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d", connected);
-
-      std::vector<std::string> uuids;
-      if ( item_map.find("UUIDs") != item_map.end()) {
-        uuids =  item_map.find("UUIDs")->second.as<std::vector<std::string>>();
-      }
-
-      std::string connectedA2dpUuid;
-      if (item_map.find("ConnectedA2DPUUID") != item_map.end()) {
-        connectedA2dpUuid  = item_map.find("ConnectedA2DPUUID")->second.as<std::string>();
-      }
-
-      BlueZInterfaceAddedInd *event = new BlueZInterfaceAddedInd(address, name, connected, paired, object_path, uuids, connectedA2dpUuid);
+    if (strstr(object_path.as_string().c_str(),"VoiceCall")) {
+      auto item_map = payload_map.find("org.ofono.VoiceCall")->second;
+      std::string State = item_map.find("State")->second.as<std::string>();
+      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): State: %s", State.c_str());
+      VoicecallRegisteredChangeInd *event = new VoicecallRegisteredChangeInd(object_path, State);
       bt_queue_.add(event);
+    } else {
+      auto device_map = payload_map.find("org.bluez.Device1");
+
+      if (device_map == payload_map.end()) {
+        ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
+      } else {
+        auto item_map = payload_map.find("org.bluez.Device1")->second;
+
+        std::string address = item_map.find("Address")->second.as<std::string>();
+
+        std::string name = item_map.find("Name")->second.as<std::string>();
+        bool paired = item_map.find("Paired")->second.as<bool>();
+        bool connected  = item_map.find("Connected")->second.as<bool>();
+
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s", address.c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s", name.c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d", connected);
+
+        std::vector<std::string> uuids;
+        if ( item_map.find("UUIDs") != item_map.end()) {
+          uuids =  item_map.find("UUIDs")->second.as<std::vector<std::string>>();
+        }
+
+        std::string connectedA2dpUuid;
+        if (item_map.find("ConnectedA2DPUUID") != item_map.end()) {
+          connectedA2dpUuid  = item_map.find("ConnectedA2DPUUID")->second.as<std::string>();
+        }
+
+        BlueZInterfaceAddedInd *event = new BlueZInterfaceAddedInd(address, name, connected, paired, object_path, uuids, connectedA2dpUuid);
+        bt_queue_.add(event);
+      }
     }
   });
 
@@ -1912,10 +2218,14 @@ void BTControl::Private::RegisterAdapterCallbacks() {
     ADK_LOG_DEBUG("BTControl::InterfacesRemoved():object path: %s",
                   object_path.as_string().c_str());
 
-    BlueZInterfaceRemovedInd *event = new BlueZInterfaceRemovedInd(object_path);
-    bt_queue_.add(event);
+    if (strstr(object_path.as_string().c_str(),"VoiceCall")) {
+      VoicecallUnregisteredChangeInd *event = new VoicecallUnregisteredChangeInd(object_path);
+      bt_queue_.add(event);
+    } else {
+      BlueZInterfaceRemovedInd *event = new BlueZInterfaceRemovedInd(object_path);
+      bt_queue_.add(event);
+    }
   });
-
 }
 
 //  Callbacks for the Device objects clients
@@ -1976,13 +2286,20 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(
     }
   });
 
-
   //  A2DP connected UUID change property change
   device_interface->ConnectedA2DPUUID()->changed().connect(
      [this, address](std::string connected_a2dp_uuid) {
     ADK_LOG_DEBUG("BTControl::BT-daemon connected A2DP UUID change %s", connected_a2dp_uuid.c_str());
 
     BlueZDeviceConnectedA2dpUUIDChangedInd *event = new BlueZDeviceConnectedA2dpUUIDChangedInd(connected_a2dp_uuid, address);
+    bt_queue_.add(event);
+  });
+
+  // ConnectedUUID change property change
+  device_interface->ConnectedUUIDs()->changed().connect(
+    [this, address](std::vector<std::string> connectedUUIDs) {  // NO LINT
+    ADK_LOG_DEBUG("BTControl::BT-daemon connected UUIDs indication change");
+    BlueZDeviceConnectedUUIDExtInd *event = new BlueZDeviceConnectedUUIDExtInd(connectedUUIDs, address);
     bt_queue_.add(event);
   });
 }
@@ -2105,6 +2422,7 @@ void BTControl::Private::UpdateBTConnectedState(const std::string &address,
     device_params->connected_uuid.clear(); 
   }
 }
+
 
 //  Update the BT paired state
 void BTControl::Private::UpdateBTPairedState(const std::string &address,
@@ -2284,6 +2602,145 @@ void BTControl::Private::SendBTDisconnectStatus(const std::string &address) {
     }
   } else {
     ADK_LOG_ERROR("BTControl::connectivity_bt_disconnected() message not Initialised");
+  }
+}
+
+//  Send BT HFP connect status
+void BTControl::Private::SendBTHfpConnectedStatus(const std::string &address) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_hfp_connected();
+  ADK_LOG_DEBUG("BTControl::SendBTHfpConnectedStatus():address: %s",
+                address.c_str());
+  connected_msg->set_address(address);
+
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:connectivity_bt_hfp_connected()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: connectivity_bt_hfp_connected message not Initialised");
+  }
+}
+
+//  Send BT HFP connect status
+void BTControl::Private::SendBTHfpDisconnectedStatus(const std::string &address) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_hfp_disconnected();
+  ADK_LOG_DEBUG("BTControl::SendBTHfpDisconnectStatus():address: %s",
+                address.c_str());
+  connected_msg->set_address(address);
+
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:connectivity_bt_hfp_disconnected()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: connectivity_bt_hfp_disconnected() message not Initialised");
+  }
+}
+
+//  Send BT HFP voicecall state
+void BTControl::Private::SendBTHfpVoicecallState(const std::string &state) {
+  AdkMessage send_message;
+
+  ADK_LOG_DEBUG("BTControl:: SendBTHfpVoicecallState():State: %s", state.c_str());
+  if (state.compare(voice_call_.call_state.alerting) == 0) {
+    auto status_msg = send_message.mutable_connectivity_bt_hfp_voice_call_alerting();
+    ADK_LOG_DEBUG("BTControl::Sending BT HFP Alerting Status");
+    if(!voice_call_.phone_number.empty()){
+      status_msg->set_phone_number(voice_call_.phone_number);
+    }
+  } else if (state.compare(voice_call_.call_state.dialling) == 0) {
+    auto status_msg = send_message.mutable_connectivity_bt_hfp_voice_call_dialling();
+    ADK_LOG_DEBUG("BTControl::Sending BT HFP Dialling Status");
+    if(!voice_call_.phone_number.empty()){
+      status_msg->set_phone_number(voice_call_.phone_number);
+    }
+  } else if (state.compare(voice_call_.call_state.active) == 0) {
+    auto status_msg = send_message.mutable_connectivity_bt_hfp_voice_call_active();
+    ADK_LOG_DEBUG("BTControl::Sending BT HFP Active Status");
+    if(!voice_call_.phone_number.empty()){
+      status_msg->set_phone_number(voice_call_.phone_number);
+    }
+  } else if (state.compare(voice_call_.call_state.incoming) == 0) {
+    auto status_msg = send_message.mutable_connectivity_bt_hfp_voice_call_incoming();
+    ADK_LOG_DEBUG("BTControl::Sending BT HFP Incoming Status");
+    if(!voice_call_.phone_number.empty()){
+      status_msg->set_phone_number(voice_call_.phone_number);
+    }
+  } else if (state.compare(voice_call_.call_state.disconnected) == 0) {
+    auto status_msg = send_message.mutable_connectivity_bt_hfp_voice_call_disconnected();
+    ADK_LOG_DEBUG("BTControl::Sending BT HFP Disconnected Status");
+    if(!voice_call_.phone_number.empty()){
+      status_msg->set_phone_number(voice_call_.phone_number);
+    }
+  }
+
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:BT HFP VoiceCall State");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: BT HFP state message not Initialised");
+  }
+}
+
+//  Send BT HFP connect status
+void BTControl::Private::SendBTHfpCallEndedNotification(const std::string &phone_number) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_bt_hfp_voice_call_ended();
+  ADK_LOG_DEBUG("BTControl::SendBTHfpCallEndedNotification():phone_number: %s",
+                phone_number.c_str());
+
+  connected_msg->set_phone_number(phone_number);
+  ADK_LOG_DEBUG("BTControl::Sending BT connect response");
+
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:connectivity_bt_hfp_voice_call_ended(()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl:: ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl:: connectivity_bt_hfp_voice_call_ended(() message not Initialised");
+  }
+}
+
+//  Send BT HFP Incoming VoiceCall RingTone request
+void BTControl::Private::SendBTHfpRingToneRequest(const std::string &ringTone) {
+  AdkMessage send_message;
+  if (ringTone.compare("ON") == 0) {
+    auto connected_msg = send_message.mutable_audio_ringtone_play();
+    ADK_LOG_DEBUG("BTControl - send ringtone play");
+  } else if (ringTone.compare("OFF") == 0) {
+    auto connected_msg = send_message.mutable_audio_ringtone_stop();
+    ADK_LOG_DEBUG("BTControl - send ringtone stop");
+  }
+
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl:: SENDING MESSAGE:BT VoiceCall RingTone Mode");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND audio_ringtone MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl::Ringtone message not Initialised");
+  }
+}
+
+//  Send BT HFP CLI number
+void BTControl::Private::SendBTHfpCLI(const std::string &cliNumber) {
+  AdkMessage send_message;
+  auto cli_msg = send_message.mutable_connectivity_bt_hfp_cli_number();
+  cli_msg->set_phone_number(cliNumber);
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("BTControl::SENDING MESSAGE:connectivity_bt_hfp_cli_number()");
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("BTControl::ERROR: FAILED TO SEND MESSAGE");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl::BTHfpCli message not Initialised");
   }
 }
 
@@ -2608,6 +3065,15 @@ void BTControl::Private::ClearData() {
   requested_pairing_address_ = "";
 }
 
+// Place an outgoing Voice Call.
+void BTControl::Private::DialNumber(const std::string &number) {
+  adapter_interface_->Dial(number, [this, number](const core::dbus::Result<void>& dialResult) {
+    if (dialResult.is_error()) {
+      std::string err = bt_error_messasge_.kErrorBtOfonoDialVoiceCallFailed + std::string(":") + dialResult.error().message();
+      SendBTErrorResponse(err, number);
+    }
+  });
+}
 }  //  namespace bluetooth
 }  //  namespace connectivity
 }  //  namespace adk

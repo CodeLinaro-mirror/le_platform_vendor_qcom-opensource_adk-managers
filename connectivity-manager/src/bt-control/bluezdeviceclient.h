@@ -105,6 +105,8 @@ class BluezDeviceClient {
         object_->get_property<DeviceInterfaces::Device1::Properties::DisconnectReason>();
     properties.connectedA2DPUUID =
         object_->get_property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>();
+    properties.ConnectedUUIDs =
+           object_->get_property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>();
   }
 
   ~BluezDeviceClient() {
@@ -169,6 +171,16 @@ class BluezDeviceClient {
       core::dbus::Property<DeviceInterfaces::Device1::Properties::UUIDs>>
   UUIDs() {
     return properties.UUIDs;
+  }
+
+  /** @fn ConnectedUUIDs
+   *  @brief Get pointer for BT remote device UUID property.
+   *  @returns BT device ConnectedUUID pointer.
+   */
+  std::shared_ptr<
+      core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>>
+  ConnectedUUIDs() {
+    return properties.ConnectedUUIDs;
   }
 
   /** @fn ConnectedA2DPUUID
@@ -238,6 +250,20 @@ class BluezDeviceClient {
       DeviceInterfaces::Device1::Methods::ConnectProfile, void, std::string>(Callback, uuid);
     } catch (const std::runtime_error& e) {
       ADK_LOG_ERROR("BluezDeviceClient::ConnectProfile: %s", e.what());
+    }
+  }
+
+   /** @fn DisconnectProfile
+   *  @brief Invoke BlueZ DisconnectProfile method with a callback that handles dbus return
+   *  @returns None
+   */
+  inline void DisconnectProfile(std::string uuid, std::function<void(const core::dbus::Result<void>&)> Callback) {
+    ADK_LOG_DEBUG("BluezDeviceClient::DisconnectProfile %s -->", uuid.c_str());
+    try {
+      object_->invoke_method_asynchronously_with_callback<
+      DeviceInterfaces::Device1::Methods::DisconnectProfile, void, std::string>(Callback, uuid);
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("BluezDeviceClient::DisconnectProfile: %s", e.what());
     }
   }
 
@@ -401,6 +427,29 @@ class BluezDeviceClient {
         }
     }
 
+    /** @fn GetConnectedUUIDs
+     *  @brief Get Connected UUID list
+     *  @param connected Pointer to return the UUIDs
+     *  @returns true if ConnectedUUIDs property is retrieved successfully,
+     *           else returns false.
+     */
+    inline bool GetConnectedUUIDs(std::vector<std::string>* uuids, std::string *err = nullptr) {
+        ADK_LOG_DEBUG("BluezDeviceClient::GetConnectedUUIDs -->");
+
+        assert(uuids != nullptr);
+
+        try {
+            *uuids = properties.ConnectedUUIDs->get();
+            return true;
+        } catch (const std::runtime_error& e) {
+          if (err != nullptr) {
+            filter_org_bluez_errors(e, err);
+          }
+          ADK_LOG_ERROR("BluezDeviceClient::GetUUIDs: %s", e.what());
+          return false;
+        }
+    }
+
  private:
   struct {
     std::shared_ptr<
@@ -427,6 +476,9 @@ class BluezDeviceClient {
     std::shared_ptr<
        core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID>>
        connectedA2DPUUID;
+    std::shared_ptr<
+        core::dbus::Property<DeviceInterfaces::Device1::Properties::ConnectedUUIDs>>
+        ConnectedUUIDs;
   } properties;
 
   core::dbus::Object::Ptr object_;

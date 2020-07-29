@@ -613,6 +613,20 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     }
   }
 
+  /** @fn Dial
+   *  @brief Invoke Ofono Dial method with a callback that handles dbus return
+   *  @returns None
+   */
+  inline void Dial(std::string number, std::function<void(const core::dbus::Result<void>&)> Callback) {
+    ADK_LOG_DEBUG("VoiceCallManager::Dial %s", number.c_str());
+    try {
+      adapter_->invoke_method_asynchronously_with_callback<
+          Interfaces::VoiceCallManager::Methods::Dial, void, std::string>(Callback, number);
+    } catch (const std::runtime_error& e) {
+      ADK_LOG_ERROR("VoiceCallManager::Dial: %s", e.what());
+    }
+  }
+
   /** @fn GetManagedObjects
    *  @brief Get current dbus object tree from object manager.
    *  @param objects Reference to a map to populate with returned dbus objects,
