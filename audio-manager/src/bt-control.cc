@@ -48,6 +48,7 @@
 
 #define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
 #define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
+#define APTX_CODEC_ID_HD 0x0024        // Aptx HD Vendor Codec ID
 
 #define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
@@ -2973,6 +2974,8 @@ void BtControl::SendCodecInfoOfTransport(std::string path) {
                 uint16_t *codec_id = (uint16_t *)&(it->second.config[4]);
                 if (APTX_CODEC_ID_ADAPTIVE == *codec_id) {
                     bt_connected_codec_info->set_codec("aptX Adaptive");
+                } else if (APTX_CODEC_ID_HD == *codec_id) {
+                    bt_connected_codec_info->set_codec("aptX HD");
                 } else {
                     ADK_LOG_ERROR(LOGTAG " Unknown Codec Type of aptX");
                 }

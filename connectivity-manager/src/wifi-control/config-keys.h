@@ -68,6 +68,16 @@ const char* kWiFiOnboardAPHTCapability = "connectivity.wifi.onboard_ap_ht_capab"
 const char* kWiFiOnboardAPIgnoreBroadcastSSID = "connectivity.wifi.onboard_ap_ignore_broadcast_ssid";
 /** @brief Onboard AP enable*/
 const char* kWiFiOnboardAPEnable = "connectivity.wifi.onboard_ap_enable";
+/** @brief Onboard AP gateway address*/
+const char* kWiFiOnboardAPGatewayAddr = "connectivity.wifi.onboard_ap_gateway_address";
+/** @brief Onboard AP netmask*/
+const char* kWiFiOnboardAPNetmask = "connectivity.wifi.onboard_ap_netmask";
+/** @brief Onboard AP DHCP start address*/
+const char* kWiFiOnboardAPDHCPStartAddress = "connectivity.wifi.onboard_ap_dhcp_start_address";
+/** @brief Onboard AP DHCP end address*/
+const char* kWiFiOnboardAPDHCPEndAddress = "connectivity.wifi.onboard_ap_dhcp_end_address";
+/** @brief Onboard AP DHCP lease time (in seconds)*/
+const char* kWiFiOnboardAPDHCPLeaseTime = "connectivity.wifi.onboard_ap_dhcp_lease_time";
 
 /** @brief MLAN AP SSID Prefix*/
 const char* kWiFiMlanAPSSIDPrefix = "connectivity.wifi.mlan_ap_ssid_prefix";
@@ -129,7 +139,7 @@ const char* kWiFiMlanAPNetmask = "connectivity.wifi.mlan_ap_netmask";
 const char* kWiFiMlanAPDHCPStartAddress = "connectivity.wifi.mlan_ap_dhcp_start_address";
 /** @brief MLAN AP DHCP end address*/
 const char* kWiFiMlanAPDHCPEndAddress = "connectivity.wifi.mlan_ap_dhcp_end_address";
-/** @brief MLAN AP DHCP lease time*/
+/** @brief MLAN AP DHCP lease time (in seconds) */
 const char* kWiFiMlanAPDHCPLeaseTime = "connectivity.wifi.mlan_ap_dhcp_lease_time";
 /** @brief Wi-Fi Onboarded internal status*/
 const char* kWiFiOnboarded = "connectivity.states.wifi_onboarded";

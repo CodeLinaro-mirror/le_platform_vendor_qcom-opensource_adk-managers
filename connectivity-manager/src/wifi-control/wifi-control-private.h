@@ -603,14 +603,14 @@ class WiFiControl::Private {
    * @fn GetStaConnectionSSID
    * @brief Get the STA mode connection SSID (of remote-AP) from wpa_supplicant file
    * @param ssid_ptr Pointer to return the SSID
-   * @returns if SSID is read successfully from wpa_supplicant conf file
+   * @returns true if SSID is read successfully from wpa_supplicant conf file
    */
   bool GetStaConnectionSSID(std::string *ssid_ptr);
 
   /**
    * @fn Activate
    * @brief Activate Wi-Fi after changing modes
-   * @returns if activate is successful, else returns false
+   * @returns true if activate is successful, else returns false
    */
   bool Activate(void);
 
@@ -618,7 +618,7 @@ class WiFiControl::Private {
    * @fn SetMlanState
    * @brief Set MLAN state in ADK configuration file
    * @param state MLAN state value to be written
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetMlanState(const MlanState state);
 
@@ -626,7 +626,7 @@ class WiFiControl::Private {
    * @fn SetOnboardAPSSIDPrefix
    * @brief Set Onboard AP SSID prefix in ADK configuration file
    * @param ssid Onboard AP SSID prefix
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetOnboardAPSSIDPrefix(const std::string &ssid);
 
@@ -634,7 +634,7 @@ class WiFiControl::Private {
    * @fn SetMlanAPSSIDPrefix
    * @brief Set MLAN AP SSID prefix in ADK configuration file
    * @param ssid MLAN AP SSID prefix
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetMlanAPSSIDPrefix(const std::string &ssid);
 
@@ -642,7 +642,7 @@ class WiFiControl::Private {
    * @fn SetMlanAPACSEnable
    * @brief Set MLAN AP ACS enable flag ADK configuration file
    * @param enable_acs MLAN AP ACS enable flag
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetMlanAPACSEnable(const bool enable_acs);
 
@@ -650,7 +650,7 @@ class WiFiControl::Private {
    * @fn SetMlanAPExcludeDFS
    * @brief Set MLAN AP exclude DFS channels flag ADK configuration file
    * @param exclude_dfs_channels MLAN AP exclude DFS channels flag
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetMlanAPExcludeDFS(const bool exclude_dfs_channels);
 
@@ -658,7 +658,7 @@ class WiFiControl::Private {
    * @fn SetMlanAPChannelBandwidth
    * @brief Set MLAN AP VHT channel bandwidth ADK configuration file
    * @param channel_bandwidth MLAN AP VHT channel bandwidth flag
-   * @returns if updating config file is successful, else returns false
+   * @returns true if updating config file is successful, else returns false
    */
   bool SetMlanAPChannelBandwidth(const int channel_bandwidth);
 
@@ -666,36 +666,36 @@ class WiFiControl::Private {
    * @fn GetMlanState
    * @brief Get MLAN state from ADK configuration file
    * @param state Ponter to return the MLAN state
-   * @returns if reading config file is successful, else returns false
+   * @returns true if reading config file is successful, else returns false
    */
   bool GetMlanState(MlanState *state);
 
   /**
    * @fn BackupDefaultLANConfiguration
    * @brief Backup the default bridge interface network configuration
-   * @returns if backup is successful, else returns false
+   * @returns true if backup is successful, else returns false
    */
   bool BackupDefaultLANConfiguration();
 
   /**
    * @fn RestoreDefaultLANConfiguration
    * @brief Restore the default bridge interface network configuration
-   * @returns if restore is successful, else returns false
+   * @returns true if restore is successful, else returns false
    */
   bool RestoreDefaultLANConfiguration();
 
   /**
-   * @fn UpdateAPLANConfiguration
-   * @brief Update Wi-Fi network configuration by invoking QCMAP API
-   * @returns if updating network config is successful, else returns false
+   * @fn UpdateMlanAPLANConfiguration
+   * @brief Update MLAN AP LAN configuration by invoking QCMAP API
+   * @returns true if updating network config is successful, else returns false
    */
-  bool UpdateAPLANConfiguration();
+  bool UpdateMlanAPLANConfiguration();
 
   /**
    * @fn GetMlanAPGatewayIPAddr
    * @brief Get MLAN AP gateway IP address from ADK config file
    * @ap_gateway_addr Pointer to return the IP address
-   * @returns if reading config is successful, else returns false
+   * @returns true if reading config is successful, else returns false
    */
   bool GetMlanAPGatewayIPAddr(std::string *ap_gateway_addr);
 
@@ -703,7 +703,7 @@ class WiFiControl::Private {
    * @fn GetMlanAPNetmask
    * @brief Get MLAN AP netmask address from ADK config file
    * @ap_netmask Pointer to return the netmask
-   * @returns if reading config is successful, else returns false
+   * @returns true if reading config is successful, else returns false
    */
   bool GetMlanAPNetmask(std::string *ap_netmask);
 
@@ -711,7 +711,7 @@ class WiFiControl::Private {
    * @fn GetMlanDHCPStartAddr
    * @brief Get MLAN DHCP start address from ADK config file
    * @ap_dhcp_start_addr Pointer to return the DHCP start address
-   * @returns if reading config is successful, else returns false
+   * @returns true if reading config is successful, else returns false
    */
   bool GetMlanDHCPStartAddr(std::string *ap_dhcp_start_addr);
 
@@ -719,7 +719,7 @@ class WiFiControl::Private {
    * @fn GetMlanDHCPEndAddr
    * @brief Get MLAN DHCP start address from ADK config file
    * @ap_dhcp_end_addr Pointer to return the DHCP end address
-   * @returns if reading config is successful, else returns false
+   * @returns true if reading config is successful, else returns false
    */
   bool GetMlanDHCPEndAddr(std::string *ap_dhcp_end_addr);
 
@@ -727,9 +727,56 @@ class WiFiControl::Private {
    * @fn GetMlanDHCPLeaseTime
    * @brief Get MLAN DHCP lease time from ADK config file
    * @ap_dhcp_lease_time Pointer to return the DHCP lease time
-   * @returns if reading config is successful, else returns false
+   * @returns true if reading config is successful, else returns false
    */
   bool GetMlanDHCPLeaseTime(int *ap_dhcp_lease_time);
+
+    /**
+   * @fn UpdateOnboardAPLANConfiguration
+   * @brief Update Onboard AP LAN configuration by invoking QCMAP API
+   * @returns true if updating network config is successful, else returns false
+   */
+  bool UpdateOnboardAPLANConfiguration();
+
+  /**
+   * @fn GetOnboardAPGatewayIPAddr
+   * @brief Get Onboard AP gateway IP address from ADK config file
+   * @ap_gateway_addr Pointer to return the IP address
+   * @returns true if reading config is successful, else returns false
+   */
+  bool GetOnboardAPGatewayIPAddr(std::string *ap_gateway_addr);
+
+  /**
+   * @fn GetOnboardAPNetmask
+   * @brief Get Onboard AP netmask address from ADK config file
+   * @ap_netmask Pointer to return the netmask
+   * @returns true if reading config is successful, else returns false
+   */
+  bool GetOnboardAPNetmask(std::string *ap_netmask);
+
+  /**
+   * @fn GetOnboardDHCPStartAddr
+   * @brief Get Onboard DHCP start address from ADK config file
+   * @ap_dhcp_start_addr Pointer to return the DHCP start address
+   * @returns true if reading config is successful, else returns false
+   */
+  bool GetOnboardDHCPStartAddr(std::string *ap_dhcp_start_addr);
+
+  /**
+   * @fn GetOnboardDHCPEndAddr
+   * @brief Get Onboard DHCP start address from ADK config file
+   * @ap_dhcp_end_addr Pointer to return the DHCP end address
+   * @returns true if reading config is successful, else returns false
+   */
+  bool GetOnboardDHCPEndAddr(std::string *ap_dhcp_end_addr);
+
+  /**
+   * @fn GetOnboardDHCPLeaseTime
+   * @brief Get Onboard DHCP lease time from ADK config file
+   * @ap_dhcp_lease_time Pointer to return the DHCP lease time
+   * @returns true if reading config is successful, else returns false
+   */
+  bool GetOnboardDHCPLeaseTime(int *ap_dhcp_lease_time);
 
   /**
    * @fn IsOnboardAPEnabled
@@ -744,7 +791,7 @@ class WiFiControl::Private {
    * @ssid SSID (of remote-AP) value to be written into wpa_supplicant_conf file
    * @password Password (of remote-AP) value to be written into wpa_supplicant_conf file
    * @wlan_radio WLAN radio for applying the wpa_supplicant conf file
-   * @returns if updating is successful, else returns false
+   * @returns true if updating is successful, else returns false
    */
   bool UpdateWPASupplicantConfFile(const std::string &ssid,
                                    const std::string &password,

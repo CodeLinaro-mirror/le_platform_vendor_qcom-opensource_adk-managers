@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -316,31 +316,6 @@ const sd_bus_vtable Dap::dap_dbus_vtable[] = {
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("RegulatorTimbrePreservationRange", "a{sv}",
         Dap::property_get_regulatortimbrepreservationrange, 0,
-        SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("LoudnessManagement", "b",
-        Dap::property_get_loudnessmanagement,
-        Dap::property_set_loudnessmanagement, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("DrcEnable", "y",
-        Dap::property_get_drcenable,
-        Dap::property_set_drcenable, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("DRCEnableRange", "a{sv}",
-        Dap::property_get_drcenablerange, 0,
-        SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("DrcCut", "d",
-        Dap::property_get_drccut,
-        Dap::property_set_drccut, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("DrcCutRange", "a{sv}",
-        Dap::property_get_drccutrange, 0,
-        SD_BUS_VTABLE_PROPERTY_CONST),
-    SD_BUS_WRITABLE_PROPERTY("DrcBoost", "d",
-        Dap::property_get_drcboost,
-        Dap::property_set_drcboost, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("DrcBoostRange", "a{sv}",
-        Dap::property_get_drcboostrange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_VTABLE_END};
 
@@ -728,30 +703,6 @@ int Dap::SetPropertiesFromDB() {
         regulatortimbrepreservationrange_.max = static_cast<uint8_t>(value_int);
     }
 
-    if (LoadFromDB(kdp_drcenablerange_min, value_int)) {
-        drcenablerange_.min = static_cast<uint8_t>(value_int);
-    }
-
-    if (LoadFromDB(kdp_drcenablerange_max, value_int)) {
-        drcenablerange_.max = static_cast<uint8_t>(value_int);
-    }
-
-    if (LoadFromDB(kdp_drccutrange_min, value_double)) {
-        drccutrange_.min = value_double;
-    }
-
-    if (LoadFromDB(kdp_drccutrange_max, value_double)) {
-        drccutrange_.max = value_double;
-    }
-
-    if (LoadFromDB(kdp_drcboostrange_min, value_double)) {
-        drcboostrange_.min = value_double;
-    }
-
-    if (LoadFromDB(kdp_drcboostrange_max, value_double)) {
-        drcboostrange_.max = value_double;
-    }
-
     if (LoadFromDB(kdp_mode, value_int)) {
         if (InRange(moderange_, static_cast<uint8_t>(value_int), r)) {
             SetProperty("mode", "y",
@@ -1038,32 +989,6 @@ int Dap::SetPropertiesFromDB() {
         if (InRange(regulatortimbrepreservationrange_, static_cast<uint8_t>(value_int), r)) {
             SetProperty("regulatortimbrepreservation", "y",
                 static_cast<uint8_t>(value_int), nullptr, r);
-        }
-    }
-
-    if (LoadFromDB(kdp_loudnessmanagement, value_int)) {
-        SetProperty("loudnessmanagement", "b",
-            value_int, nullptr, r);
-    }
-
-    if (LoadFromDB(kdp_drcenable, value_int)) {
-        if (InRange(drcenablerange_, static_cast<uint8_t>(value_int), r)) {
-            SetProperty("drcenable", "y",
-                static_cast<uint8_t>(value_int), nullptr, r);
-        }
-    }
-
-    if (LoadFromDB(kdp_drccut, value_double)) {
-        if (InRange(drccutrange_, value_double, r)) {
-            SetProperty("drccut", "d",
-                value_double, nullptr, r);
-        }
-    }
-
-    if (LoadFromDB(kdp_drcboost, value_double)) {
-        if (InRange(drcboostrange_, value_double, r)) {
-            SetProperty("drcboost", "d",
-                value_double, nullptr, r);
         }
     }
 
@@ -3273,202 +3198,4 @@ int Dap::property_get_regulatortimbrepreservationrange(
     return sd_bus_message_append(reply, "a{sv}", 2,
         "Min", "y", dp->regulatortimbrepreservationrange_.min,
         "Max", "y", dp->regulatortimbrepreservationrange_.max);
-}
-
-int Dap::property_set_loudnessmanagement(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    int loudnessmanagement;
-    if (dp->ReadMsg(reply, "b", loudnessmanagement, r)) {
-        if (dp->SetProperty(kbus_LoudnessManagement, "b", loudnessmanagement, error, r)) {
-            dp->EmitChange("LoudnessManagement", r);
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_loudnessmanagement(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    int loudnessmanagement;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_LoudnessManagement, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "b", loudnessmanagement, r)) {
-            dp->SaveToDB(kdp_loudnessmanagement, loudnessmanagement);
-            r = sd_bus_message_append(reply, "b", loudnessmanagement);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int Dap::property_set_drcenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    uint8_t drcenable;
-    int r;
-    if (dp->ReadMsg(reply, "y", drcenable, r)) {
-        if (dp->InRange(dp->drcenablerange_, drcenable, r)) {
-            if (dp->SetProperty(kbus_DrcEnable, "y", drcenable, error, r)) {
-                dp->EmitChange("DrcEnable", r);
-            }
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_drcenable(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    uint8_t drcenable;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_DrcEnable, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "y", drcenable, r)) {
-            dp->SaveToDB(kdp_drcenable, static_cast<int>(drcenable));
-            r = sd_bus_message_append(reply, "y", drcenable);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int Dap::property_get_drcenablerange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    Dap *dp = static_cast<Dap *>(userdata);
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "y", dp->drcenablerange_.min,
-        "Max", "y", dp->drcenablerange_.max);
-}
-
-int Dap::property_set_drccut(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    double drccut;
-    if (dp->ReadMsg(reply, "d", drccut, r)) {
-        if (dp->InRange(dp->drccutrange_, drccut, r)) {
-            if (dp->SetProperty(kbus_DrcCut, "d", drccut, error, r)) {
-                dp->EmitChange("DrcCut", r);
-            }
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_drccut(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    double drccut;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_DrcCut, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "d", drccut, r)) {
-            dp->SaveToDB(kdp_drccut, drccut);
-            r = sd_bus_message_append(reply, "d", drccut);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int Dap::property_get_drccutrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    Dap *dp = static_cast<Dap *>(userdata);
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", dp->drccutrange_.min,
-        "Max", "d", dp->drccutrange_.max);
-}
-
-int Dap::property_set_drcboost(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-    int r;
-    double drcboost;
-    if (dp->ReadMsg(reply, "d", drcboost, r)) {
-        if (dp->InRange(dp->drcboostrange_, drcboost, r)) {
-            if (dp->SetProperty(kbus_DrcBoost, "d", drcboost, error, r)) {
-                dp->EmitChange("DrcBoost", r);
-            }
-        }
-    }
-    return r;
-}
-
-int Dap::property_get_drcboost(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    Dap *dp = static_cast<Dap *>(userdata);
-
-    double drcboost;
-    bool success = false;
-    int r;
-    sd_bus_message *m = nullptr;
-    if (dp->GetProperty(kbus_DrcBoost, &m, error, r)) {
-        if (dp->ReadMsg(m, "v", "d", drcboost, r)) {
-            dp->SaveToDB(kdp_drcboost, drcboost);
-            r = sd_bus_message_append(reply, "d", drcboost);
-        }
-    }
-    sd_bus_message_unref(m);
-    return r;
-}
-
-int Dap::property_get_drcboostrange(
-    sd_bus *UNUSED(bus), const char *UNUSED(path),
-    const char *UNUSED(interface), const char *UNUSED(property),
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *UNUSED(error)) {
-    Dap *dp = static_cast<Dap *>(userdata);
-    ADK_LOG_DEBUG("Dap::%s\n", __func__);
-    return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "d", dp->drcboostrange_.min,
-        "Max", "d", dp->drcboostrange_.max);
 }

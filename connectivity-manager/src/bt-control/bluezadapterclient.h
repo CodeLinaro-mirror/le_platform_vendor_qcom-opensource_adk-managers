@@ -322,7 +322,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     ADK_LOG_DEBUG("BluezAdapterClient::GetAlias");
 
     try {
-      alias = properties.alias->get();
+      alias = get_property<Interfaces::Adapter1::Properties::Alias>();
       return true;
     } catch (const std::runtime_error& e) {
       if (err != nullptr) {
@@ -365,7 +365,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     assert(powered != nullptr);
 
     try {
-      *powered = properties.powered->get();
+      *powered = get_property<Interfaces::Adapter1::Properties::Powered>();
       return true;
     } catch (const std::runtime_error& e) {
       if (err != nullptr) {
@@ -531,7 +531,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     assert(discoverable != nullptr);
 
     try {
-      *discoverable =  properties.discoverable->get();
+      *discoverable = get_property<Interfaces::Adapter1::Properties::Discoverable>();
       return true;
     } catch (const std::runtime_error& e) {
       if (err != nullptr) {
@@ -555,7 +555,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
     assert(discovering != nullptr);
 
     try {
-      *discovering = properties.discovering->get();
+      *discovering = get_property<Interfaces::Adapter1::Properties::Discovering>();
       return true;
     } catch (const std::runtime_error& e) {
       if (err != nullptr) {
@@ -641,12 +641,6 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
    */
   template <typename PropertyType>
   void inline set_property(const typename PropertyType::ValueType& value) {
-    // Do not use the convenience method "core::dbus::Property::set()", as there
-    // is a bug in dbus-cpp, whereby doing so for a client/stub will immediately
-    // trigger the core::Property::changed() signal internally (client side),
-    // without waiting for the actual PropertiesChanged response from the
-    // server (over DBus). Invoke the org.freedesktop.DBus.Properties.Set()
-    // method call directly, instead.
     if (!PropertyType::writable) {
         throw std::runtime_error("Property is not writable");
     }
@@ -654,6 +648,24 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
         core::dbus::interfaces::Properties::Set, void>(
         PropertyType::Interface::name(), PropertyType::name(),
         core::dbus::types::TypedVariant<typename PropertyType::ValueType>(value));
+  }
+
+  /** @fn get_property
+   *  @brief Call org.freedesktop.DBus.Properties.Set() on a remote DBus object
+   *  @param Property Type of property to get the value of (template parameter)
+   *  @param value New value to set the property to
+   *  @returns Type of Property
+   */
+  template <typename PropertyType>
+  inline typename PropertyType::ValueType get_property() {
+    if (!PropertyType::readable) {
+      throw std::runtime_error("Property is not readable");
+    }
+
+    return adapter_->invoke_method_synchronously<
+        core::dbus::interfaces::Properties::Get,
+        core::dbus::types::TypedVariant<typename PropertyType::ValueType>>(
+        PropertyType::Interface::name(), PropertyType::name()).value().get();
   }
 
   struct {

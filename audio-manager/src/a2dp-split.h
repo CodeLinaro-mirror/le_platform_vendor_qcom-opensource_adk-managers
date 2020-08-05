@@ -51,6 +51,7 @@ enum A2dpCodec {
     AAC,
     APTX_AD,
     APTX,
+    APTX_HD,
     CODEC_COUNT
 };
 
@@ -105,12 +106,21 @@ typedef struct {
     uint8_t params[10];
 } __attribute__((packed)) a2dp_aptx_t;
 
+typedef struct {
+    uint32_t vendor_id;
+    uint16_t codec_id;
+    uint8_t channel_mode : 4;
+    uint8_t samp_freq : 4;
+    uint8_t params[4];
+} __attribute__((packed)) a2dp_aptx_hd_t;
+
 typedef union {
     a2dp_sbc_t sbc;
     a2dp_mp3_t mp3;
     a2dp_aac_t aac;
     a2dp_aptx_ad_t aptx_ad;
     a2dp_aptx_t aptx;
+    a2dp_aptx_hd_t aptx_hd;
 } a2dp_config_t;
 
 typedef enum bt_transport_state {
@@ -173,6 +183,7 @@ class A2dpSplit : public IA2dpData {
     bool check_aac_configuration(a2dp_aac_t *config);
     bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
     bool check_aptx_configuration(a2dp_aptx_t *config);
+    bool check_aptx_hd_configuration(a2dp_aptx_hd_t *config);
 
  public:
     // Static members for enpoint vtable
@@ -192,6 +203,8 @@ class A2dpSplit : public IA2dpData {
     static int aptx_ad_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int aptx_release(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int aptx_hd_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
 };
 

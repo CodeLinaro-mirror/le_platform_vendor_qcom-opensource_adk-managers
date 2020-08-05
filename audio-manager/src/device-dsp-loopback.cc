@@ -50,6 +50,7 @@ DSPLoopback::DSPLoopback(
 DSPLoopback::~DSPLoopback() {
 }
 
+/*NOTE: While calling this API need to take mainloop lock and release it later*/
 void DSPLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
     ADK_LOG_INFO("Creating DSP loopback\n");
     int status, num_srcs, num_sinks, i, r;
@@ -279,6 +280,7 @@ void DSPLoopback::sink_input_info_cb(pa_context *c, const pa_sink_input_info *i,
     }
 }
 
+/*NOTE: While calling this API need to take mainloop lock and release it later*/
 void DSPLoopback::TeardownLoopback() {
     ADK_LOG_INFO("Tearing down loopback\n");
     // destroy silence stream
@@ -295,6 +297,6 @@ void DSPLoopback::TeardownLoopback() {
     }
     if (mirror_loopback_id_ != PA_INVALID_INDEX) {
         ADK_LOG_INFO("loopback module exist");
-        pa_context_unload_module(device_controller_.GetPAContext(), mirror_loopback_id_, pa_loopback_unload_module_cb, this);
+        pa_operation_unref(pa_context_unload_module(device_controller_.GetPAContext(), mirror_loopback_id_, pa_loopback_unload_module_cb, this));
     }
 }
