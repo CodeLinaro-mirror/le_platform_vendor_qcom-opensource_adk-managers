@@ -142,6 +142,7 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
         AdkMessage::kConnectivityWifiDisable,
 
         AdkMessage::kConnectivityWifiOnboard,
+        AdkMessage::kConnectivityWifiOnboardAbort,
         AdkMessage::kConnectivityWifiScan,
         AdkMessage::kConnectivityWifiConnect,
         AdkMessage::kConnectivityWifiCompleteonboarding,
@@ -449,6 +450,14 @@ void WiFiControl::Private::ControlRXThread() {
 
             // Send the current network info
             SendNetworkInfo();
+            break;
+          }
+
+          //  Wi-Fi onboard
+          case AdkMessage::kConnectivityWifiOnboardAbort: {
+            ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboard abort command");
+            state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiOnboardAbortEventID);
+
             break;
           }
 
@@ -934,9 +943,6 @@ void WiFiControl::EnableInOnboardMode() {
       return;
     }
   }
-
-  //  Update the "onboarded" state
-  data_->SetOnboardState(false);
 
   //  Send success response - Onboard AP should be enable in WPS mode if "enable_wps" is true
   data_->SendOnboardingStatus(true, enable_wps);
