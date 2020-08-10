@@ -142,6 +142,7 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
         AdkMessage::kConnectivityWifiDisable,
 
         AdkMessage::kConnectivityWifiOnboard,
+        AdkMessage::kConnectivityWifiOnboardAbort,
         AdkMessage::kConnectivityWifiScan,
         AdkMessage::kConnectivityWifiConnect,
         AdkMessage::kConnectivityWifiCompleteonboarding,
@@ -336,6 +337,33 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
     data_->mlan_sta_radio_ = kWlanRadio1;
   }
 
+  // Avoid re-loading of Wi-Fi driver when Wi-Fi is re-enabled by invoking QCMAP SetAlwaysOnWLAN API
+  bool always_on_wlan;
+  if (!data_->wifi_config_->Read(
+    &always_on_wlan, adk::Connectivity::keys::wifi::kWiFiDriverAlwaysON)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::kWiFiDriverAlwaysON config key read failed");
+  } else if (!always_on_wlan) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::WiFi driver always ON feature is disabled");
+  } else {
+    // Enable always ON feature
+    ADK_LOG_DEBUG("Wi-Fi-Control::Enable WiFi driver always ON feature");
+    if (data_->dual_radio_enabled_) {
+      // Dual radio enabled, so set always ON for the radio 2 first
+      if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio2)) {
+        ADK_LOG_ERROR("Wi-Fi-Control::setWLANRadioPref on radio 2 failed");
+      } else if (!data_->qcmap_control_->setAlwaysOnWLAN(true)) {
+        ADK_LOG_ERROR("Wi-Fi-Control::setAlwaysOnWLAN on radio 2 failed");
+      }
+    }
+
+    // Now configure always ON for the radio 1
+    if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::setWLANRadioPref on radio 1 failed");
+    } else if (!data_->qcmap_control_->setAlwaysOnWLAN(true)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::setAlwaysOnWLAN on radio 1 failed");
+    }
+  }
+
   // Wait for few seconds to check if Ethernet cable is plugged-in or not
   int ethernet_check_timeout_sec = 0;
 
@@ -449,6 +477,14 @@ void WiFiControl::Private::ControlRXThread() {
 
             // Send the current network info
             SendNetworkInfo();
+            break;
+          }
+
+          //  Wi-Fi onboard
+          case AdkMessage::kConnectivityWifiOnboardAbort: {
+            ADK_LOG_DEBUG("Wi-Fi-Control::ControlRXThread():Wi-Fi onboard abort command");
+            state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiOnboardAbortEventID);
+
             break;
           }
 
@@ -934,9 +970,6 @@ void WiFiControl::EnableInOnboardMode() {
       return;
     }
   }
-
-  //  Update the "onboarded" state
-  data_->SetOnboardState(false);
 
   //  Send success response - Onboard AP should be enable in WPS mode if "enable_wps" is true
   data_->SendOnboardingStatus(true, enable_wps);

@@ -252,7 +252,7 @@ class BTControl::Private {
   bool ValidDisconnect(DeviceParameters *device_params);
 
   // Reconnect to device
-  void Reconnect(DeviceParameters *device_params);
+  void Reconnect(const std::string &address);
 
   //  Send paired device list message
   bool SendBTPairedDeviceList(void);
@@ -1494,7 +1494,7 @@ void BTControl::Private::BTControlRXThread() {
           if (device_params) {
             device_params->reconnect_attempt_count = 0;
             if(auto_reconnect_ && !ValidDisconnect(device_params)) {
-              Reconnect(device_params);
+              Reconnect(address);
             }
           }
         }
@@ -2550,19 +2550,34 @@ bool BTControl::Private::ValidDisconnect(DeviceParameters *device_params) {
   return ValidDisconnect;
 }
 
-void BTControl::Private::Reconnect(DeviceParameters *device_params) {
+void BTControl::Private::Reconnect(const std::string &address) {
   ADK_LOG_DEBUG("BTControl::Reconnect()");
 
+  DeviceParameters *device_params = GetDeviceData(address);
+
   if (device_params) {
-    if (!device_params->connected && (static_cast<int32_t>(device_params->reconnect_attempt_count) < reconnect_attempts_)) {
-      ADK_LOG_DEBUG("BTControl::Reconnect() No connection - retry");
-      ADK_LOG_DEBUG("device_params->reconnect_attempt_count %d\n", device_params->reconnect_attempt_count);
-      device_params->device_interface->Connect();
-      timer_task_ = Timer::create()->createTask([this, device_params]() { Reconnect(device_params); },
-                                           reconnect_attempt_period_);
-      device_params->reconnect_attempt_count++;
-    } else {
-      ADK_LOG_DEBUG("BTControl::Reconnect() No retry connected:%d reconnect_attempt_count %d", device_params->connected, device_params->reconnect_attempt_count);
+    if (!device_params->connected &&  device_params->paired && !device_params->connecting ) {
+      ADK_LOG_DEBUG("No connection - retry reconnect attempt count %d\n", device_params->reconnect_attempt_count);
+
+      UpdateBTConnectingState(address, true);
+      device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
+                                              [this, address](const core::dbus::Result<void>& ConnectResult) {
+
+        DeviceParameters *device_params = GetDeviceData(address);
+        if (ConnectResult.is_error()) {
+          UpdateBTConnectingState(address, false);
+          device_params->reconnect_attempt_count++;
+
+          if((static_cast<int32_t>(device_params->reconnect_attempt_count) < reconnect_attempts_)) {
+            timer_task_ = Timer::create()->createTask([this, address]() { Reconnect(address); },
+                                              reconnect_attempt_period_);
+          }
+        }
+      });
+    }
+    else {
+      ADK_LOG_DEBUG("BTControl::Reconnect() No retry connected:%d reconnect_attempt_count %d",
+                                              device_params->connected, device_params->reconnect_attempt_count);
     }
   }
 }
