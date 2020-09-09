@@ -186,6 +186,9 @@ class IOEventsHandler {
     void EmitPropertyChangedSignalOnSessionBus(std::string property);
     void SinkInfoUpdated(std::string sink_name, std::string value_changed);
 
+    void PASourceChannelStatusUpdate(const char *src_name, const uint8_t *value_array,
+        size_t array_size);
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     DeviceController &device_controller_;
@@ -222,6 +225,9 @@ class IOEventsHandler {
         sd_bus_error *ret_error);
     static int method_set_sink_delay(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int method_set_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_set_pa_src_csi_mask(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int method_set_pa_sink_csi(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);

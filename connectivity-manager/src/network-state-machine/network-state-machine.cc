@@ -37,7 +37,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <boost/preprocessor/iterate.hpp>
 namespace boost { namespace mpl {
 #   define BOOST_PP_ITERATION_PARAMS_1 \
-    (3,(51, 100, <boost/mpl/vector/aux_/numbered.hpp>))
+    (3,(51, 120, <boost/mpl/vector/aux_/numbered.hpp>))
 #   include BOOST_PP_ITERATE()
 }}
 
@@ -101,6 +101,14 @@ struct WiFiConnectedEvent: public BaseEvent {
  */
 struct WiFiOnboardEvent: public BaseEvent {
   WiFiOnboardEvent() : BaseEvent(kNSMWiFiOnboardEventID) {};
+};
+
+/**
+ * @struct WiFiOnboardAbortEvent
+ * @brief Wi-Fi onboard abort event for the network state machine.
+ */
+struct WiFiOnboardAbortEvent: public BaseEvent {
+  WiFiOnboardAbortEvent() : BaseEvent(kNSMWiFiOnboardAbortEventID) {};
 };
 
 /**
@@ -921,7 +929,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector94<
+  struct transition_table : mpl::vector101<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -1055,6 +1063,36 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
      msmf::Row<WiFiOnboarding, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
                msmf::none >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, WiFiMlanSta,
+               actionWiFiEnableInMlanSlaveMode,
+               IsWiFiMlanSlave >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, WiFiHomeSta,
+               actionWiFiEnableInHomeStaMode,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, euml::Not_<IsWiFiMlanEnabled>> >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, WiFiHomeSta_WiFiMlanAp,
+               actionWiFiEnableInHomeStaMlanApMode,
+               euml::And_<euml::And_<euml::Not_<IsEthernetUp>, IsWiFiOnboarded>, IsWiFiMlanLead> >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, EthernetHome,
+               actionWiFiStop,
+               euml::And_<IsEthernetUp, euml::Not_<IsWiFiMlanEnabled>> >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, EthernetHome_WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               euml::And_<IsEthernetUp, IsWiFiMlanLead> >,
+
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, WiFiMlanAp,
+               actionWiFiEnableInMlanApMode,
+               euml::And_<euml::Not_<IsEthernetUp>, euml::And_<euml::Not_<IsWiFiOnboarded>, IsWiFiMlanLead> > >,
+
+     // The device will be re-configured in onboarding mode again as it's not yet onboarded
+     // and didn't transition to any other stable state
+     msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, msmf::none,
+               actionWiFiEnableInOnboardingMode,
+               euml::And_<euml::Not_<IsWiFiMlanEnabled>, euml::And_<euml::Not_<IsEthernetUp>, euml::Not_<IsWiFiOnboarded>>> >,
 
      // WIFI_HOME_STA state
      msmf::Row<WiFiHomeSta, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
@@ -1322,8 +1360,8 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiSendMlanLeadStatus,
                msmf::none >,
 
-     msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiDisabled,
-               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiDisable>>,
+     msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInOnboardingMode>>,
                msmf::none >,
 
      // Send the current Wi-Fi enabled state if a new enable event is received
@@ -1410,6 +1448,10 @@ void NetworkStateMachine::ProcessEvent(NetworkStateEventID nsm_event) {
     }
     case kNSMWiFiOnboardEventID: {
       nsm_front_->process_event(adk::connectivity::nsm::WiFiOnboardEvent());
+      break;
+    }
+    case kNSMWiFiOnboardAbortEventID: {
+      nsm_front_->process_event(adk::connectivity::nsm::WiFiOnboardAbortEvent());
       break;
     }
     case kNSMWiFiConnectionTimedoutEventID: {

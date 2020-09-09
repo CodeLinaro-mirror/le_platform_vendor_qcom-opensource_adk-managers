@@ -203,6 +203,13 @@ class QCMAPControl final {
      */
     bool getRadioCount(int &radio_count);
 
+    /**
+     * @brief setAlwaysOnWLAN
+     * @param always_on Always ON enable/disable
+     * @returns true if invoking the API is successful
+     */
+    bool setAlwaysOnWLAN(bool always_on);
+
  private:
     /**
      * @brief Registers for WLAN Indications from QCMAP control layers

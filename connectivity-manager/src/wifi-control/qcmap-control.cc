@@ -585,3 +585,15 @@ bool adk::QCMAPControl::getRadioCount(int &radio_count) {
   return true;
 }
 
+bool adk::QCMAPControl::setAlwaysOnWLAN(bool always_on) {
+  qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
+
+  ADK_LOG_DEBUG("QCMAPControl::setAlwaysOnWLAN always_on:%d", always_on);
+
+  bool result = data_->qcmap_client->SetAlwaysOnWLAN(always_on, &qmiErrNum);
+  if (!result) {
+    ADK_LOG_ERROR("QCMAPControl::Failed to SetAlwaysOnWLAN : %x", qmiErrNum);
+  }
+  return result;
+}
+
