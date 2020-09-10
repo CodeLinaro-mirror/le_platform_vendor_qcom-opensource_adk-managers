@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -264,7 +264,8 @@ int Bassboost::SetStrength(uint16_t strength) {
   values->psize = sizeof(int32_t);
   values->vsize = sizeof(int32_t);
   *(int32_t *)values->data = BASSBOOST_PARAM_STRENGTH;
-  memcpy((values->data + values->psize), &strength, values->vsize);
+  int32_t tmp = (static_cast<int32_t> (strength));
+  memcpy((values->data + values->psize), &tmp, values->vsize);
   pa2.lock();
   r = pa_qti_effect_command(sink_effect_handle_, PA_QTI_EFFECT_CMD_SET_PARAM,
                             array_size, static_cast<void *>(values), reply_size,

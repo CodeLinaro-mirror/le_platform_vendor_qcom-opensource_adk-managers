@@ -1537,9 +1537,9 @@ int MeloD::PropertyGetGEQCenterFreq(
     MeloD *md = static_cast<MeloD *>(userdata);
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
 
-    int r;
+    int r = -1;
     if (md->geq_center_freq_.size() == static_cast<size_t>(md->num_bands_)) {
-        int r = sd_bus_message_open_container(reply, 'a', "n");
+        r = sd_bus_message_open_container(reply, 'a', "n");
         if (r < 0) {
             ADK_LOG_ERROR("Line %d MeloD::%s ", __LINE__, __func__);
             ADK_LOG_ERROR("Failed to Open Container, error %d - %s\n ", r,
@@ -1607,7 +1607,7 @@ int MeloD::PropertyGetGEQBandLevels(
     MeloD *md = static_cast<MeloD *>(userdata);
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
 
-    int r;
+    int r = -1;
     if (md->geq_band_levels_.size() == static_cast<size_t>(md->num_bands_)) {
         r = sd_bus_message_open_container(reply, 'a', "n");
         if (r < 0) {
