@@ -30,6 +30,12 @@
 #include "a2dp-split.h"
 #include "adk/log.h"
 #include "device-bluetooth-handler.h"
+#include <dlfcn.h>
+
+static constexpr unsigned int KAptxFeatureId = 910;
+static constexpr const char kLibAlm[] = "libalm.so";
+static constexpr auto kLicenseRetryDelay = std::chrono::seconds{1};
+static constexpr int kMaxLicenseRetry = 10;
 
 #define LOGTAG "A2DP_SPLIT "
 
@@ -793,11 +799,6 @@ A2dpSplit::~A2dpSplit() {
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
-    RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
-    //RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
@@ -805,16 +806,36 @@ void A2dpSplit::HandlePowerOn() {
     // TODO: Currently MP3 source Endpoint registration fails
     /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
+
+    int tries = 0;
+
+    while ((aptx_haven_licence_ != 0) && (aptx_haven_licence_ != 1) && (tries < kMaxLicenseRetry)) {
+        aptx_haven_licence_ = check_haven_license();
+
+        if((aptx_haven_licence_ != 0) && (aptx_haven_licence_ != 1)) {
+            tries++;
+            ADK_LOG_DEBUG(LOGTAG "Check haven_license returned error = %d retry no. %d", aptx_haven_licence_, tries);
+            std::this_thread::sleep_for(kLicenseRetryDelay);
+            aptx_haven_licence_ = check_haven_license();
+        }
+    }
+
+    if(aptx_haven_licence_ == 0) {
+        ADK_LOG_DEBUG(LOGTAG "%s HAVEN licence Passed Registering Aptx codec ", __func__);
+        RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+        RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+        RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
+        //RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);
+        RegisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
+    }
+    else {
+        ADK_LOG_DEBUG(LOGTAG "%s HAVEN licence Failed Registering Aptx codec ", __func__);
+    }
 }
 
 void A2dpSplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
-    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
-    UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
-    //UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);
-    UnregisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
@@ -822,6 +843,14 @@ void A2dpSplit::HandlePowerOff() {
     //TODO: Uncomment Endpoint unregistration for registered Endpoints
     /*UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
+
+    if(aptx_haven_licence_ == 0) {
+        UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+        UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
+        UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
+        //UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);
+        UnregisterEndpoint(A2dpCodec::APTX, A2dpType::SINK);
+    }
 }
 
 void A2dpSplit::SetAsyncSystemd(bool status) {
@@ -1668,4 +1697,29 @@ bool A2dpSplit::check_aptx_hd_configuration(a2dp_aptx_hd_t *c) {
     }
     ADK_LOG_DEBUG(LOGTAG "APTX HD : channels: %d" PRIu16 "freq: %" PRIu8 "\n", c->channel_mode, c->samp_freq);
     return true;
+}
+
+int A2dpSplit::check_haven_license() {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+
+    typedef int (*alm_check_license_t)( uint32_t feature_id);
+    alm_check_license_t verify_haven_license = nullptr;
+    void *alm_handle = dlopen(kLibAlm, RTLD_NOW);
+
+    if (alm_handle == nullptr) {
+        ADK_LOG_ERROR(LOGTAG "Could not find: %s\n", kLibAlm);
+        return 1;
+    }
+
+    verify_haven_license = reinterpret_cast<alm_check_license_t>(dlsym(alm_handle, "alm_check_license"));
+    if (verify_haven_license == nullptr) {
+        ADK_LOG_ERROR(LOGTAG " %s Could not find the symbol alm_check_license from %s", __func__, kLibAlm);
+        dlclose(alm_handle);
+        return 1;
+    }
+
+    int ret = verify_haven_license(KAptxFeatureId);
+
+    dlclose(alm_handle);
+    return ret;
 }
