@@ -67,6 +67,12 @@ enum WlanRadio {
   kWlanRadio2 = 2
 };
 
+// Key Managment NONE
+constexpr const char *kKeyMgmtNone = "NONE";
+
+// Key Managment WPA-PSK
+constexpr const char *kKeyMgmtWpaPsk = "WPA-PSK";
+
 //  Private data structure for Wi-Fi Control
 class WiFiControl::Private {
  public:
@@ -129,6 +135,15 @@ class WiFiControl::Private {
 
   // MLAN AP vendor IE
   std::unordered_set<std::string> mlan_ap_vendor_ie_;
+
+  // Supported Key Managments
+  std::unordered_set<std::string> supported_key_mgmts_ {
+    kKeyMgmtNone,
+    "WEP",
+    kKeyMgmtWpaPsk,
+    "WPA2-PSK",
+    "WPA3"
+  };
 
    /**
    * @fn IsLowLatencyRequested
@@ -477,11 +492,12 @@ class WiFiControl::Private {
    * @param input_data Input ADK-IPC message
    * @param ssid Pointer to return the SSID from the ADK-IPC message
    * @param passphrase Pointer to return the password in the ADK-IPC message
+   * @param key_mgmt Pointer to return the key_mgmt in the ADK-IPC message
    * @returns true if mandatory parameters are found, else returns false
    */
   bool StaConnectGetCommonParams(
       adk::msg::AdkMessage input_data, std::string *ssid,
-      std::string *passphrase);
+      std::string *passphrase, std::string *key_mgmt);
 
 
   /**
@@ -499,12 +515,14 @@ class WiFiControl::Private {
    * @param password Password of the remote-AP
    * @param connect_with_wps_router Flag for establishing a WPS connection
    * @param wlan_radio WLAN radio for STA connection
+   * @param key_mgmt Encryption for STA connection
    * @returns true if connection is initiated successfully, else false
    */
   bool StaConnect(const std::string &ssid,
                   const std::string &password,
                   bool  connect_with_wps_router,
-                  const WlanRadio wlan_radio);
+                  const WlanRadio wlan_radio,
+                  const std::string &key_mgmt);
 
   /**
    * @fn SendMlanStartOnboardingStatus
@@ -791,11 +809,13 @@ class WiFiControl::Private {
    * @ssid SSID (of remote-AP) value to be written into wpa_supplicant_conf file
    * @password Password (of remote-AP) value to be written into wpa_supplicant_conf file
    * @wlan_radio WLAN radio for applying the wpa_supplicant conf file
+   * @key_mgmt to be written into the wpa_supplicant conf file
    * @returns true if updating is successful, else returns false
    */
   bool UpdateWPASupplicantConfFile(const std::string &ssid,
                                    const std::string &password,
-                                   const WlanRadio wlan_radio);
+                                   const WlanRadio wlan_radio,
+                                   const std::string &key_mgmt);
 
   /**
    * @fn EscapeForShell

@@ -441,7 +441,7 @@ void MeloD::GetGEQBandLevels() {
     if (geq_band_levels.size() == num_bands_) {
         geq_band_levels_.clear();
         for (auto &i : geq_band_levels) {
-            geq_band_levels.emplace_back(static_cast<int16_t>(i));
+            geq_band_levels_.emplace_back(static_cast<int16_t>(i));
         }
     }
 }

@@ -793,7 +793,7 @@ A2dpSplit::~A2dpSplit() {
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    //RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
     RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
     RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
     //RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);
@@ -810,7 +810,7 @@ void A2dpSplit::HandlePowerOn() {
 void A2dpSplit::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    //UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
+    UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
     UnregisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
     UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
     //UnregisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SOURCE);

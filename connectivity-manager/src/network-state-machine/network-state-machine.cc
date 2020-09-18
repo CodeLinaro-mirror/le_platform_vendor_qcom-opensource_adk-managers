@@ -1360,8 +1360,8 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
                actionWiFiSendMlanLeadStatus,
                msmf::none >,
 
-     msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiDisabled,
-               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiDisable>>,
+     msmf::Row<WiFiMlanAp, WiFiMlanStopEvent, WiFiOnboarding,
+               msmf::ActionSequence_<mpl::vector<actionWiFiMlanStop, actionWiFiEnableInOnboardingMode>>,
                msmf::none >,
 
      // Send the current Wi-Fi enabled state if a new enable event is received

@@ -37,6 +37,16 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 
 /**
+ * @Enum wpa
+ * @brief enum for updating wpa info in SacnInfo struct.
+ */
+enum wpa {
+  kWPA_PSK = 1,
+  kWPA2_PSK = 2,
+  kWPA3 = 4
+};
+
+/**
  * @Struct ScanInfo
  * @brief Structure for returning the Wi-Fi scan information.
  */

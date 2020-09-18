@@ -979,6 +979,7 @@ void WiFiControl::EnableInOnboardMode() {
 void WiFiControl::Connect() {
   std::string ssid="";
   std::string passphrase="";
+  std::string key_mgmt;
   bool wps = false;
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Connect()");
@@ -992,7 +993,7 @@ void WiFiControl::Connect() {
   }
 
   // Check if there's input SSID or password
-  if (data_->StaConnectGetCommonParams(data_->adk_message_, &ssid, &passphrase)) {
+  if (data_->StaConnectGetCommonParams(data_->adk_message_, &ssid, &passphrase, &key_mgmt)) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Using SSID and password in ADK-IPC Wi-Fi connect command");
   } else if (wps) {
     ADK_LOG_DEBUG("Wi-Fi-Control::Using WPS connect");
@@ -1005,7 +1006,7 @@ void WiFiControl::Connect() {
   // Wi-Fi connect is always over radio 1 for the home-AP connection
   WlanRadio wlan_radio = kWlanRadio1;
 
-  if (!data_->StaConnect(ssid, passphrase, wps, wlan_radio)) {
+  if (!data_->StaConnect(ssid, passphrase, wps, wlan_radio, key_mgmt)) {
     //  New connection failed, initiate a connection to homeAP
     //  if it was connected before
     ADK_LOG_ERROR("Wi-Fi-Control::STA connect attempt failed");
@@ -1242,7 +1243,7 @@ void WiFiControl::StartMlanOnboarding() {
   }
 
   //  MLAN Onboarding is always over radio 1
-  if (data_->StaConnect(ssid, passphrase, wps, kWlanRadio1)) {
+  if (data_->StaConnect(ssid, passphrase, wps, kWlanRadio1, "")) {
     data_->SendMlanStartOnboardingStatus(true, ssid);
   } else {
     data_->SendMlanStartOnboardingStatus(false, ssid);
@@ -1310,7 +1311,7 @@ void WiFiControl::StartMlanSlave() {
   }
 
   // Update the WPA supplicant conf file with the MLAN AP SSID/password
-  data_->UpdateWPASupplicantConfFile(ssid, passphrase, data_->mlan_sta_radio_);
+  data_->UpdateWPASupplicantConfFile(ssid, passphrase, data_->mlan_sta_radio_, "");
 
   // Take a back-up of the wpa_supplicant conf file for the MLAN connection
   data_->BackupMlanWPASupplicantConf(data_->mlan_sta_radio_);
@@ -1742,7 +1743,7 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio, bool en
 
   //  Remove wpa_supplicant entries so that STA mode will not get
   //  connected when the device is going to be onboarded with another AP
-  if (!UpdateWPASupplicantConfFile("", "", wlan_radio)) {
+  if (!UpdateWPASupplicantConfFile("", "", wlan_radio, "")) {
     ADK_LOG_ERROR("Wi-Fi-Control::Update wpa_supplicant conf failed for radio: %d", wlan_radio);
     return false;
   }
@@ -4000,11 +4001,13 @@ bool WiFiControl::Private::RestoreMlanWPASupplicantConf(const WlanRadio wlan_rad
 bool WiFiControl::Private::StaConnect(const std::string &ssid,
                                       const std::string &password,
                                       bool  connect_with_wps_router,
-                                      const WlanRadio wlan_radio) {
-  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s, wps: %d",
-                 ssid.c_str(), password.c_str(), connect_with_wps_router);
+                                      const WlanRadio wlan_radio,
+                                      const std::string &key_mgmt) {
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, wps: %d, key_mgmt: %s",
+                 ssid.c_str(), connect_with_wps_router, key_mgmt.c_str());
 
   bool all_fine = true;
+  std::string mutable_key_mgmt = key_mgmt;
 
   if (wlan_radio > kWlanRadio2) {
     ADK_LOG_ERROR("Wi-Fi-Control::StaConnect():unexpected wlan_radio: %d ", wlan_radio);
@@ -4017,8 +4020,18 @@ bool WiFiControl::Private::StaConnect(const std::string &ssid,
     return false;
   }
 
+  if (password.empty()) {
+    if (mutable_key_mgmt.empty()) {
+      mutable_key_mgmt = kKeyMgmtNone;
+    } else if (mutable_key_mgmt != kKeyMgmtNone) {
+      ADK_LOG_ERROR("Wi-Fi-Control::StaConnect() Failed empty password given for key_mgmt %s ",
+        mutable_key_mgmt.c_str());
+      return false;
+    }
+  }
+
   // Update the wpa_supplicant conf file with the input ssid and password
-  if (!UpdateWPASupplicantConfFile(ssid, password, wlan_radio)) {
+  if (!UpdateWPASupplicantConfFile(ssid, password, wlan_radio, mutable_key_mgmt)) {
     ADK_LOG_ERROR("Wi-Fi-Control::StaConnect():Update wpa_supplicant conf failed");
     all_fine = false;
   }
@@ -4140,7 +4153,8 @@ void WiFiControl::Private::StaConnecting() {
 //  Extract STA connect common parameters from input string
 bool WiFiControl::Private::StaConnectGetCommonParams(AdkMessage input_data,
                                                      std::string *ssid,
-                                                     std::string *passphrase) {
+                                                     std::string *passphrase,
+                                                     std::string *key_mgmt) {
   if (!input_data.connectivity_wifi_connect().has_ssid()) {
     ADK_LOG_ERROR("Wi-Fi-Control::Wi-Fi connect invalid para: no SSID");
     return false;
@@ -4157,6 +4171,9 @@ bool WiFiControl::Private::StaConnectGetCommonParams(AdkMessage input_data,
   if (input_data.connectivity_wifi_connect().has_password()) {
     *passphrase = input_data.connectivity_wifi_connect().password();
   }
+
+  *key_mgmt = input_data.connectivity_wifi_connect().key_mgmt();
+
   return true;
 }
 
@@ -4269,10 +4286,11 @@ bool WiFiControl::Private::Activate() {
 //  Update wpa_supplicant.conf file
 bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
                                                        const std::string &password,
-                                                       const WlanRadio wlan_radio) {
+                                                       const WlanRadio wlan_radio,
+                                                       const std::string &key_mgmt) {
 
-  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, password: %s over radio: %d",
-                   ssid.c_str(), password.c_str(), wlan_radio);
+  ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: %s, over radio: %d key mgmt %s",
+                   ssid.c_str(), wlan_radio, key_mgmt.c_str());
 
   std::string cmd;
   std::string wpa_file;
@@ -4286,6 +4304,20 @@ bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
 
   std::string escaped_ssid = ssid;
   std::string escaped_password = password;
+  std::string mutable_key_mgmt = key_mgmt;
+
+  if (mutable_key_mgmt.empty()) {
+    if (!wifi_config_->Read(&mutable_key_mgmt, adk::Connectivity::keys::wifi::kWiFiStaKeyMgmt)){
+      mutable_key_mgmt = kKeyMgmtWpaPsk;
+      ADK_LOG_DEBUG("Wi-Fi-Control::STA connect AP: failed to read key_mgmt from DB."
+        "setting key_mgmt to %s", mutable_key_mgmt.c_str());
+    }
+  }
+
+  if ((supported_key_mgmts_.find(mutable_key_mgmt) == supported_key_mgmts_.end()) && !ssid.empty()) {
+    ADK_LOG_ERROR("Wi-Fi-Control::STA connect AP: invalid key_mgmt %s", mutable_key_mgmt.c_str());
+    return false;
+  }
 
   if(!escaped_ssid.empty()) {
       // Escape special characters (')
@@ -4309,6 +4341,9 @@ bool WiFiControl::Private::UpdateWPASupplicantConfFile(const std::string &ssid,
 
   cmd.append(" ").append("-f");
   cmd.append(" ").append(wpa_file);
+
+  cmd.append(" ").append("-k");
+  cmd.append(" ").append(mutable_key_mgmt);
 
   if (!ExecuteSystem(cmd.c_str())) {
     ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );

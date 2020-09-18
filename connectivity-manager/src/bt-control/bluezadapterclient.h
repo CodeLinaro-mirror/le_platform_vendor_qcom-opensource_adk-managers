@@ -390,7 +390,7 @@ class BluezAdapterClient final : public dbus::Stub<Interfaces> {
 
       // set the split source codecs in the audio HAL
       // format is: <codec1>-<codec2>-<codec3>... e.g. "sbc-aptx-aptxtws-aptxhd-aac-ldac"
-      const char *codec_list = "sbc-aac";
+      const char *codec_list = "sbc-aac-aptx-aptxadaptive";
       if (value) {
         ADK_LOG_DEBUG("BluezAdapterClient::SetSplitMode: Setting audio HAL source split to %s", codec_list );
         if ( property_set("persist.bt.a2dp_offload_cap", codec_list ) < 0) {

@@ -35,28 +35,58 @@ convPassphraseToPsk() {
         wpa_passphrase "$ssid" "$passphrase" | grep '^\s*psk=' | sed 's/^\s*psk=//'
 }
 
-while getopts "s:p:f:" opt
+while getopts "s:p:f:k:" opt
 do
   case ${opt} in
     s ) ssid=$OPTARG;;
     p ) key=$OPTARG;;
     f ) file=$OPTARG;;
-    ? ) echo "Enter: update_wpa_supplicant_conf -s ssid -p password -f file"
+    k ) key_mgmt=$OPTARG;;
+    ? ) echo "Enter: update_wpa_supplicant_conf -s ssid -p password -f file -k key_mgmt"
   esac
 done
 
 #hexSsid="$(echo -n "$ssid" | hexdump -v -n 32 -e '/1 "%02x"')"
 
-if [ -z "$key" ]; then
-	key_mgmt="NONE"
-else
-	key_mgmt="WPA-PSK"
-	psk="$(convPassphraseToPsk "$ssid" "$key")"
+#"psk" should not be set if the input "key_mgmt" is "NONE" or "WEP",
+# "psk" is required for all the other security modes.
+if [ "$key_mgmt" == "WEP" ]; then
+    key_mgmt="NONE"
+    wep_key0=$key
+    wep_tx_keyidx=0
+elif [ "$key_mgmt" == "WPA-PSK" ]; then
+    # if WPA2-PSK is supported by router then WPA2-PSK will be used instead.
+    psk="$(convPassphraseToPsk "$ssid" "$key")"
+elif [ "$key_mgmt" == "WPA2-PSK" ]; then
+    key_mgmt="WPA-PSK"
+    proto=RSN
+    psk="$(convPassphraseToPsk "$ssid" "$key")"
+elif [ "$key_mgmt" == "WPA3" ]; then
+    # SAE is for WPA3
+    key_mgmt="SAE"
+    proto=RSN
 fi
 
 # Update wpa_supplicant conf file in the temp location
 # Add the input SSID and password
-if [ "$ssid" != "" ]; then
+if [ "$ssid" != "" ] && [ "$key_mgmt" == "SAE" ]; then
+cat > /tmp/wpa_supplicant.conf.tmp <<-EOF
+	ctrl_interface=/var/run/wpa_supplicant
+	p2p_disabled=1
+	wowlan_triggers=any
+	update_config=1
+	eapol_version=1
+	fast_reauth=1
+	pmf=1
+	p2p_add_cli_chan=1
+	network={
+		scan_ssid=1
+		key_mgmt=$key_mgmt
+		ssid="$ssid"
+		psk="$key"
+	}
+	EOF
+elif [ "$ssid" != "" ] && [ "$key_mgmt" != "SAE" ]; then
 cat > /tmp/wpa_supplicant.conf.tmp <<-EOF
 	ctrl_interface=/var/run/wpa_supplicant
 	p2p_disabled=1
@@ -66,7 +96,10 @@ cat > /tmp/wpa_supplicant.conf.tmp <<-EOF
 		scan_ssid=1
 		key_mgmt=$key_mgmt
 		ssid="$ssid"
+		${proto:+proto=$proto}
 		${psk:+psk=$psk}
+		${wep_key0:+wep_key0=$wep_key0}
+		${wep_tx_keyidx:+wep_tx_keyidx=$wep_tx_keyidx}
 	}
 	EOF
 else
