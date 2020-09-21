@@ -11,10 +11,16 @@ pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
 pkg_check_modules(ADK_MESSAGES adk-messages REQUIRED)
 
 option(WITH_CONNECTIVITY_MANAGER_BT_CONTROL "Enable BT-control in Connectivity Manager" OFF)
+option(WITH_CONNECTIVITY_MANAGER_WIFI_CONTROL "Enable wifi-control in Connectivity Manager" OFF)
 option(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL "Enable Zigbee-control in Connectivity Manager" OFF)
+option(WITH_DUAL_RADIO_SUPPORT "Confirm if underlying platform support dual radio" OFF)
 
 if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
   add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL)
+endif()
+
+if(WITH_CONNECTIVITY_MANAGER_WIFI_CONTROL)
+  add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_WIFI_CONTROL)
 endif()
 
 if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
@@ -24,6 +30,10 @@ endif()
 
 if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
   add_definitions(-DCONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL)
+endif()
+
+if(WITH_DUAL_RADIO_SUPPORT)
+   add_definitions(-DDUAL_RADIO_SUPPORT)
 endif()
 
 set(CONFIG_DEVICE_DB "adk.device.db" CACHE STRING "")
@@ -57,10 +67,6 @@ add_executable (
   
   main.cc
   connectivity-manager.cc
-  network-state-machine/network-state-machine.cc
-  wifi-control/wifi-control.cc
-  wifi-control/qcmap-control.cc
-  wifi-control/wifi-scan.cc
   utils/timer.cc
   utils/utils.cc
 )
@@ -69,6 +75,14 @@ if(WITH_CONNECTIVITY_MANAGER_BT_CONTROL)
   target_sources(${PROJECT_NAME} PUBLIC
     bt-control/bt-control.cc
     coex-control/coex-control.cc)
+endif()
+
+if(WITH_CONNECTIVITY_MANAGER_WIFI_CONTROL)
+  target_sources(${PROJECT_NAME} PUBLIC
+    network-state-machine/network-state-machine.cc
+    wifi-control/wifi-control.cc
+    wifi-control/qcmap-control.cc
+    wifi-control/wifi-scan.cc)
 endif()
 
 if(WITH_CONNECTIVITY_MANAGER_ZIGBEE_CONTROL)
