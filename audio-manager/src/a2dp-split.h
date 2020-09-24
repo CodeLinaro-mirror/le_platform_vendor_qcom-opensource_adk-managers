@@ -164,6 +164,7 @@ class A2dpSplit : public IA2dpData {
     std::map<std::string, a2dp_transport_t> transports_;
 
     bool sd_async_;
+    int aptx_haven_licence_ = -1;
     adk::audiomanager::IAudioManager &audio_manager_;
 
     void RegisterEndpoint(A2dpCodec codec, A2dpType type);
@@ -184,6 +185,10 @@ class A2dpSplit : public IA2dpData {
     bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
     bool check_aptx_configuration(a2dp_aptx_t *config);
     bool check_aptx_hd_configuration(a2dp_aptx_hd_t *config);
+
+    // check aptx  Haven licence
+    int check_haven_license();
+
 
  public:
     // Static members for enpoint vtable

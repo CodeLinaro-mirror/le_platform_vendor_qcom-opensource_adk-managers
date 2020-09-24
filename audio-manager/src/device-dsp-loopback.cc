@@ -68,6 +68,7 @@ void DSPLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
 
         /* Initialize with default port configs */
         num_sinks = std::min(MAX_SUPPORTED_SINK, (int)snk_names.size());
+        num_srcs = 1;
         loopback_init_port_config(num_srcs, &src_cfg, num_sinks, sink_cfg);
 
         // Set the Source and Sink port that is selected
