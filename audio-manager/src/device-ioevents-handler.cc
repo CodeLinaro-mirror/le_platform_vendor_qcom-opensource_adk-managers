@@ -81,6 +81,61 @@ const char *const LIVESOURCE_INTERFACE_ADDED_MATCH =
      "interface='org.freedesktop.DBus.ObjectManager',"
      "member='InterfacesAdded'";
 
+template <char... Args>
+struct dbus_type_to_str {
+    static constexpr const char value[] = {Args..., '\0'};
+};
+
+template <char... Args>
+constexpr const char dbus_type_to_str<Args...>::value[];
+
+std::string sdbusGetObjPath(sd_bus_message *msg) {
+    const char *s;
+    if (sd_bus_message_read(msg, dbus_type_to_str<SD_BUS_TYPE_OBJECT_PATH>::value, &s) < 0) {
+        return {};
+    }
+    return std::string{s};
+}
+
+std::string sdbusGetString(sd_bus_message *msg) {
+    char *s;
+    if (sd_bus_message_read_basic(msg, SD_BUS_TYPE_STRING, &s) < 0) {
+        return {};
+    }
+    return std::string{s};
+}
+
+std::vector<std::string> sdbusGetVectorOfStringsFromVariant(sd_bus_message *msg) {
+    int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_VARIANT,
+        dbus_type_to_str<SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_STRING>::value);
+    if (r < 0) {
+        return {};
+    }
+
+    r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
+        dbus_type_to_str<SD_BUS_TYPE_STRING>::value);
+    if (r < 0) {
+        sd_bus_message_exit_container(msg);  // Variant
+        return {};
+    }
+
+    std::vector<std::string> list;
+    for (;;) {
+        const char *s;
+        r = sd_bus_message_read(msg, dbus_type_to_str<SD_BUS_TYPE_STRING>::value, &s);
+        if (r < 0) {
+            break;
+        }
+        if (r == 0) {
+            break;
+        }
+        list.emplace_back(std::move(std::string(s)));
+    }
+    sd_bus_message_exit_container(msg);  // Array
+    sd_bus_message_exit_container(msg);  // Variant
+    return list;
+}
+
 static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r;

@@ -81,6 +81,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/bt-audio.cc
       src/bt-control.cc
       src/device-bluetooth-handler.cc
+      src/pp-config.cc
     )
   endif()
 
