@@ -36,6 +36,7 @@
 #    include "device-bluetooth-handler.h"
 #    include "device-controller.h"
 #    include "effect-controller.h"
+#    include "ringtone-controller.h"
 #endif
 
 #include <adk/config/config.h>
@@ -61,6 +62,7 @@ struct AudioManager::Private {
         , device_controller_(impl)
         , effect_controller_(impl)
         , device_bluetooth_handler_(impl)
+        , ringtone_controller_(impl)
 #endif
     {
         config_ = adk::config::Config::Create(CONFIG_FILENAME);
@@ -81,6 +83,7 @@ struct AudioManager::Private {
     DeviceController device_controller_;
     EffectsController effect_controller_;
     BluetoothHandler device_bluetooth_handler_;
+    RingtoneController ringtone_controller_;
 #endif
 };
 
@@ -119,6 +122,7 @@ void AudioManager::Stop() {
     priv_->device_bluetooth_handler_.Deinit();
     priv_->effect_controller_.Deinit();
     priv_->device_controller_.Deinit();
+    priv_->ringtone_controller_.Deinit();
 #endif
     priv_->am_dbus_ctx_.AudioManagerDBusDeInit();
 }
@@ -147,6 +151,7 @@ void AudioManager::Start() {
     priv_->device_controller_.Init();
     priv_->effect_controller_.Init();
     priv_->device_bluetooth_handler_.Init();
+    priv_->ringtone_controller_.Init();
 #endif
 
     priv_->am_dbus_ctx_.ProcessDBusRequest();
@@ -294,6 +299,7 @@ bool AudioManager::RunReceiver() {
     priv_->device_controller_.AddListeners();
     priv_->effect_controller_.AddListeners();
     priv_->device_bluetooth_handler_.AddListeners();
+    priv_->ringtone_controller_.AddListeners();
 #endif
     return true;
 }
@@ -307,6 +313,7 @@ void AudioManager::RunSender() {
     priv_->device_controller_.AddSender();
     priv_->effect_controller_.AddSender();
     priv_->device_bluetooth_handler_.AddSender();
+    priv_->ringtone_controller_.AddSender();
 #endif
 }
 

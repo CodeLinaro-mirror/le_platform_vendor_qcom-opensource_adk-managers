@@ -69,6 +69,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/player-controller.cc
       src/player-controller-sdbus.cc
       src/prompt-controller.cc
+      src/ringtone-controller.cc
       src/device-controller.cc
       src/device-ioevents-handler.cc
       src/pa-sink-graph.cc
@@ -76,6 +77,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/device-dsp-loopback.cc
       src/a2dp-nonsplit.cc
       src/a2dp-split.cc
+      src/hfp-hf.cc
       src/bt-audio.cc
       src/bt-control.cc
       src/device-bluetooth-handler.cc

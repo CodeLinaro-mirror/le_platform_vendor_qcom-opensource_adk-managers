@@ -547,7 +547,8 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
     if ((strcmp(interface, BLUEZ_MEDIAPLAYER1_INTF) == 0)
         || (strcmp(interface, BLUEZ_MEDIACONTROL1_INTF) == 0)
         || (strcmp(interface, BLUEZ_DEVICE1_INTF) == 0)
-        || (strcmp(interface, BLUEZ_MEDIATRANSPORT1_INTF) == 0)) {
+        || (strcmp(interface, BLUEZ_MEDIATRANSPORT1_INTF) == 0)
+        || (strcmp(interface, OFONO_CALLVOLUME_INTF) == 0)) {
         const char *contents = NULL;
         char type;
 
@@ -796,7 +797,43 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                             }
                         }
                     }
+
+                } else if (0 == strcmp(interface, OFONO_CALLVOLUME_INTF)) {
+                    if (name.compare("Muted") == 0) {
+                        int isMuted = 0;
+                        r = parse_property_internal<int>(m, "b", &isMuted);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing %s Mute property, err: %s",
+                                OFONO_CALLVOLUME_INTF,
+                                strerror(-r));
+                            break;
+                        }
+
+                        ADK_LOG_INFO(LOGTAG "%s Muted: %d", OFONO_CALLVOLUME_INTF, isMuted);
+                        const char *path = sd_bus_message_get_path(m);
+                        btctrl->OnHfpMicMuteStatusChange(path, (bool)isMuted);
+
+                    } else if (name.compare("SpeakerVolume") == 0) {
+                        uint8_t volume = 0;
+                        r = parse_property_internal<uint8_t>(m, "y", &volume);
+                        if (r < 0) {
+                            ADK_LOG_ERROR(LOGTAG
+                                "error parsing %s SpeakerVolume property, err: %s",
+                                OFONO_CALLVOLUME_INTF,
+                                strerror(-r));
+                            break;
+                        }
+                        ADK_LOG_INFO(LOGTAG "org.ofono.CallVolume SpeakerVolume: %" PRIu8, volume);
+                        const uint8_t maxOfonoVolume = 100;
+                        const uint8_t maxDeviceVolume = 15;
+                        uint8_t mappedSpeakerVolume = ((static_cast<double>(volume)/maxOfonoVolume)) * maxDeviceVolume;
+                        ADK_LOG_INFO(LOGTAG "org.ofono.CallVolume mappedSpeakerVolume: %" PRIu8, volume);
+                        const char *path = sd_bus_message_get_path(m);
+                        btctrl->OnHfpSpeakerVolumeChange(path, mappedSpeakerVolume);
+                    }
                 }
+
                 // Skip Processing of the rest of the containers
                 // data of variant type
                 r = sd_bus_message_skip(m, "v");
@@ -3160,6 +3197,20 @@ void BtControl::OnTransportMuteStatusChange(const char *path, bool status) {
             }
         } break;
     }
+}
+
+void BtControl::OnHfpMicMuteStatusChange(const char *path, bool muted) {
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    // Consider posting the path also
+    msg->data.update_bt_hfp_mic_muted_status.muted = muted;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateHfpMicMutedStatus, msg);
+}
+
+void BtControl::OnHfpSpeakerVolumeChange(const char *path, uint8_t vol) {
+    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
+    // Consider posting the path also
+    msg->data.update_bt_hfp_speaker_volume.volume = vol;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateHfpSpeakerVolume, msg);
 }
 
 void BtControl::UpdateBtSinkMuteStatus(bool status) {

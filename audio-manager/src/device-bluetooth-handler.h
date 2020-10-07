@@ -50,11 +50,15 @@
 using adk::msg::AdkMessage;
 
 const char *const BLUEZ_SERVICE = "org.bluez";
+const char *const BLUEZ_SERVICE_PATH = "/org/bluez";
 const char *const BLUEZ_SERVICE_HCI_PATH = "/org/bluez/hci0";
 const char *const BLUEZ_MEDIA1_INTF = "org.bluez.Media1";
 const char *const BLUEZ_MEDIAENDPOINT1_INTF = "org.bluez.MediaEndpoint1";
 const char *const BLUEZ_MEDIATRANSPORT1_INTF = "org.bluez.MediaTransport1";
 const char *const BLUEZ_ADAPTER1_INTF = "org.bluez.Adapter1";
+const char *const BLUEZ_PROFILE1_INTF = "org.bluez.Profile1";
+const char *const BLUEZ_PROFILEMANAGER1_INTF = "org.bluez.ProfileManager1";
+const char *const OFONO_CALLVOLUME_INTF = "org.ofono.CallVolume";
 
 class BluetoothHandler : public adk::audiomanager::IController {
  public:
