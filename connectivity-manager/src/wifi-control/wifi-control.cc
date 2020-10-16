@@ -51,6 +51,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <random>
 #include <vector>
 #include <algorithm>
+#include <regex>
 
 #include <boost/assign/list_of.hpp>
 #include <boost/property_tree/json_parser.hpp>
@@ -104,6 +105,14 @@ constexpr const char *kRadio2WpaSupplicant = "/etc/misc/wifi/wpa_supplicant_sr.c
 
 // Beacon frame vendor IE identifier
 constexpr const char *kVendorIEIdentifier = "dd";
+
+namespace WpsStatus {
+  static constexpr const char *kDisabled = "Disabled";
+  static constexpr const char *kActive = "Active";
+  static constexpr const char *kTimedOut = "Timed out";
+  static constexpr const char *kOverlap = "Overlap";
+  static constexpr const char *kUnknown = "Unknown";
+};
 
 //  Wi-Fi Control service
 WiFiControl::WiFiControl(
@@ -904,7 +913,7 @@ void WiFiControl::Scan() {
 
 // Enable Wi-Fi in onboarding mode
 void WiFiControl::EnableInOnboardMode() {
-  ADK_LOG_DEBUG("Wi-Fi-Control::EnableInOnboardMode()");
+  ADK_LOG_DEBUG("Wi-Fi-Control::%s ", __func__);
 
   // Extract the Onboard AP ssid prefix (if present) from the input ADK IPC message
   if (data_->adk_message_.connectivity_wifi_onboard().has_ssid_prefix()) {
@@ -943,36 +952,101 @@ void WiFiControl::EnableInOnboardMode() {
   // It's expected that the peer device shall connect with the Onboard Soft-AP
   // before the WPS gets disabled after 2mins (default timeout value)
   if (enable_wps) {
+    std::string wps_timeout, wps_status;
+
+    if (data_->adk_message_.connectivity_wifi_onboard().has_wps_timeout_sec()) {
+      wps_timeout = std::to_string(
+          data_->adk_message_.connectivity_wifi_onboard().wps_timeout_sec());
+    } else {
+      // Set 2mins as the default timeout
+      wps_timeout = "120";
+    }
+    data_->wps_timeout_ = stoi(wps_timeout);
+    if (data_->wps_timeout_ > 120) {
+      data_->wps_timeout_ = 120;
+    }
+
     std::string cmd = "hostapd_cli wps_pbc";
 
     if (!ExecuteWiFiDriverCmd(cmd)) {
-      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
-      data_->SendOnboardingStatus(false);
+      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+      data_->SendOnboardingStatus(true, data_->GetWpsStatus());
       return;
     }
 
-    // Confirm if WPS mode is actually started by the Wi-Fi driver
-    cmd = "hostapd_cli wps_get_status";
+    wps_status = data_->GetWpsStatus();
+    // cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'),
+    // cmd_return.end());
+    ADK_LOG_DEBUG("Wi-Fi-Control::hostapd wps status:%s", wps_status.c_str());
 
-    std::string cmd_return;
-    if (!ExecuteWiFiDriverCmd(cmd, cmd_return)) {
-      ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str() );
-      data_->SendOnboardingStatus(false);
+    if (wps_status != WpsStatus::kActive) {
+      ADK_LOG_ERROR("Wi-Fi-Control::EnableInOnboardMode() WPS failed wps_status = %s", wps_status.c_str());
+      data_->SendOnboardingStatus(true, wps_status);
       return;
     }
-    cmd_return.erase(std::remove(cmd_return.begin(),cmd_return.end(),'\n'), cmd_return.end());
-    ADK_LOG_DEBUG("Wi-Fi-Control::hostapd wps status:%s", cmd_return.c_str() );
 
-    // Check for "Push Button Config" status to confirm if WPS is enabled
-    if (cmd_return.find("PBC Status: Active") == std::string::npos) {
-      ADK_LOG_ERROR("Wi-Fi-Control::EnableInOnboardMode() WPS failed");
-      data_->SendOnboardingStatus(false);
-      return;
+    data_->timer_task_ = Timer::create()->createTask([this]() { data_->WpsOnboardStatusUpdate(); },
+        std::chrono::seconds{1}, std::chrono::seconds{1});
+  }
+  //  Send success response - Onboard AP should be enable in WPS mode if "enable_wps" is true
+  data_->SendOnboardingStatus(true, data_->GetWpsStatus());
+}
+
+// WPS Onboard Status update
+void WiFiControl::Private::WpsOnboardStatusUpdate() {
+  std::string cmd, cmd_return, wps_status;
+  wps_status = GetWpsStatus();
+
+  if (this->wps_timeout_ > 0) {
+    if (wps_status == WpsStatus::kActive) {
+      this->wps_timeout_--;
+    } else {
+      ResetControlTimer();
+      SendOnboardingStatus(true, wps_status);
+    }
+  } else {
+    ResetControlTimer();
+    if (wps_status == WpsStatus::kActive) {
+      cmd = "hostapd_cli wps_cancel";
+      if (!ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+        ADK_LOG_ERROR("Wi-Fi-Control::%s executing command: %s  failed", __func__, cmd.c_str());
+      }
+    }
+    SendOnboardingStatus(true, GetWpsStatus());
+  }
+}
+
+// Get WPS status
+std::string WiFiControl::Private::GetWpsStatus() {
+  std::string cmd, cmd_return, wps_status;
+
+  cmd = "hostapd_cli wps_get_status";
+  if (!ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+    ADK_LOG_ERROR("Wi-Fi-Control::executing command: %s  failed", cmd.c_str());
+    SendOnboardingStatus(false);
+    return WpsStatus::kUnknown;
+  }
+
+  std::regex re{"(?:^|\n)PBC Status: (.*)(?:$|\n)"};
+  std::smatch re_match;
+  if (std::regex_search(cmd_return, re_match, re)) {
+    std::string temp_status;
+    temp_status = re_match[1];
+
+    if (temp_status == "Disabled") {
+      wps_status = WpsStatus::kDisabled;
+    } else if (temp_status == "Active") {
+      wps_status = WpsStatus::kActive;
+    } else if (temp_status == "Timed-out") {
+      wps_status = WpsStatus::kTimedOut;
+    } else if (temp_status == "Overlap") {
+      wps_status = WpsStatus::kOverlap;
+    } else {
+      wps_status = WpsStatus::kUnknown;
     }
   }
 
-  //  Send success response - Onboard AP should be enable in WPS mode if "enable_wps" is true
-  data_->SendOnboardingStatus(true, enable_wps);
+  return wps_status;
 }
 
 // Wi-Fi connect
@@ -1833,6 +1907,7 @@ void WiFiControl::Private::ResetControlTimer() {
   ADK_LOG_ERROR("Wi-Fi-Control::ResetControlTimer()");
   if (timer_task_) {
     timer_task_->cancel(true);
+    wps_timeout_ = 0;
     timer_task_.reset();
   }
 }
@@ -3443,19 +3518,17 @@ void WiFiControl::Private::SendMlanStartSlaveStatus(
 }
 
 //  Send Wi-Fi onboarding status
-void WiFiControl::Private::SendOnboardingStatus(const bool status, const bool wps_enabled) {
+void WiFiControl::Private::SendOnboardingStatus(const bool status, const std::string &wps_status) {
   AdkMessage send_message;
   auto connected_msg = send_message.mutable_connectivity_wifi_onboarding();
 
   if (status) {
     connected_msg->set_status("success");
-    connected_msg->set_wps_enabled(wps_enabled);
   } else {
     connected_msg->set_status("fail");
-
-    // WPS mode will not be active if Onboard-AP enable failed
-    connected_msg->set_wps_enabled(false);
   }
+  connected_msg->set_wps_enabled(wps_status == WpsStatus::kActive);
+  connected_msg->set_wps_status(wps_status);
 
   ADK_LOG_DEBUG("Wi-Fi-Control::Sending Wi-Fi onboarding status: %d", status);
 

@@ -118,6 +118,9 @@ class WiFiControl::Private {
   // Timer task handler for Wi-Fi control
   std::shared_ptr<Timer::Task> timer_task_;
 
+  // WPS timeout
+  int wps_timeout_ = 0;
+
   // Sources (clients) requested for low latency mode
   std::unordered_set<std::string> low_latency_sources_;
 
@@ -378,10 +381,10 @@ class WiFiControl::Private {
    * @fn SendOnboardingStatus
    * @brief Send Wi-Fi onboarding status message in ADK-IPC bus
    * @param status status in the message
-   * @param wps_enabled WPS enabled status
+   * @param wps_status WPS status
    * @returns None
    */
-  void SendOnboardingStatus(const bool status, const bool wps_enabled = false);
+  void SendOnboardingStatus(const bool status, const std::string &wps_status = "Unknown");
 
   /**
    * @fn SendOnboardStatus
@@ -998,6 +1001,21 @@ class WiFiControl::Private {
    * @returns None
    */
   void SetTSFModeFileAccess();
+
+  /**
+   * @fn WpsOnboardStatusUpdate
+   * @brief WPS Onboard Status check
+   * @returns None
+   */
+  void WpsOnboardStatusUpdate();
+
+  /**
+   * @fn GetWpsStatus
+   * @brief Get WPS Status
+   * @returns status
+   */
+  std::string GetWpsStatus();
+
 };
 
 }  // wifi
