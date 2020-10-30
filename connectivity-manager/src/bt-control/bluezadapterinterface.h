@@ -195,6 +195,25 @@ struct Interfaces {
     virtual ~Media1() = default;
   };
 
+  struct VoiceCallManager {
+    static const std::string& name() {
+      static const std::string s{"org.ofono.VoiceCallManager"};
+        return s;
+    }
+    struct Methods {
+      struct Dial {
+        typedef VoiceCallManager Interface;
+        inline static const std::string& name() {
+          static const std::string s{"Dial"};
+          return s;
+        }
+        inline static const std::chrono::milliseconds default_timeout() {
+          return std::chrono::seconds{10};
+        }
+      };
+    };
+  };
+
   struct ObjectManager {
     static const std::string& name() {
       static const std::string s{"org.freedesktop.DBus.ObjectManager"};

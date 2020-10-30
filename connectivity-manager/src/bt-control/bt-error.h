@@ -67,6 +67,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     const char* kErrorBtBluezLastA2DPConnectedUUIDNotReady = "bt_bluez_last_connected_a2dp_uuid_not_available";
     const char* kErrorBtBluzConnectionTimeout = "bt_bluez_connection_timeout";
     const char* kErrorBtBluezConnectionFailed = "bt_bluez_connection_failed";
+    const char* kErrorBtOfonoDialVoiceCallFailed = "bt_ofono_dial_voice_call_failed";
+    const char* kErrorBtOfonoNoNumberInMessage  = "bt_ofono_no_number_in_message";
+    const char* kErrorBtOfonoVoiceCallHandlingFailed  = "bt_ofono_voicecall_handling_failed";
    } BtErrorMessasge;
 
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BT_ERROR_H_

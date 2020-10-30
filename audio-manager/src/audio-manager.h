@@ -132,6 +132,14 @@ struct BtOutputControl {
     bool disable_audio;
 };
 
+struct UpdateHfpMicMutedStatus {
+    bool muted;
+};
+
+struct UpdateHfpSpeakerVolume {
+    uint8_t volume;
+};
+
 class EventMsg {
  public:
     union EventMsgData {
@@ -143,6 +151,8 @@ class EventMsg {
         struct LatencyLevelInfo latency_level;
         struct SourceGstPipelineDelayInfo src_pipeline_delay_update;
         struct BtOutputControl bt_output_control;
+        struct UpdateHfpMicMutedStatus update_bt_hfp_mic_muted_status;
+        struct UpdateHfpSpeakerVolume update_bt_hfp_speaker_volume;
         bool split_mode;
 
         EventMsgData() {}
@@ -172,7 +182,9 @@ class IAudioManager {
         LatencyLevelChanged,
         UpdateDelayFromRemoteSink,  // Communicate sink delay to source for A2dp source case
         GSTPipelineDelayUpdate,
-        BtOutputControl
+        BtOutputControl,
+        UpdateHfpMicMutedStatus,
+        UpdateHfpSpeakerVolume
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
