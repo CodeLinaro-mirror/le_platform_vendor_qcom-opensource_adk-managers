@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -615,7 +615,7 @@ int Equalizer::GetProperty() {
     reply_data->psize = sizeof(int32_t);
     reply_data->vsize = sizeof(int32_t);
     for (uint16_t band_idx = 0; band_idx < num_bands_; ++band_idx) {
-      uint16_t temp = band_idx;
+      int32_t temp = (static_cast<int32_t> (band_idx));
       memcpy(cmd_data->data + 1, &temp, sizeof(int32_t));
       pa3.lock();
       r = pa_qti_effect_command(sink_effect_handle_,

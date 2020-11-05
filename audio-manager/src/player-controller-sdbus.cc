@@ -378,16 +378,15 @@ void PlayerControllerDBus::PlayerControllerDBusInit() {
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
     const char *contents = NULL;
-    int ret;
 
     do {
         if (priv_->sdbus_connection_ == NULL) {
-            ADK_LOG_ERROR(LOGTAG "Failed to get user bus: %s\n", strerror(-ret));
+            ADK_LOG_ERROR(LOGTAG "Failed to get user bus: \n");
             break;
         }
 
         // Get already available player services on the session bus
-        ret = sd_bus_call_method(priv_->sdbus_connection_, "org.freedesktop.DBus",
+        int ret = sd_bus_call_method(priv_->sdbus_connection_, "org.freedesktop.DBus",
             "/org/freedesktop/DBus", "org.freedesktop.DBus",
             "ListNames", &error, &m, NULL);
         if (ret < 0) {
@@ -475,7 +474,7 @@ void PlayerControllerDBus::SetRateMPRIS(double rate) {
 }
 
 int PlayerControllerDBus::AddPlayerToList(std::string player_name, bool async) {
-    int ret;
+    int ret = -1;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
 

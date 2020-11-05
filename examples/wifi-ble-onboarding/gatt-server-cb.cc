@@ -153,7 +153,7 @@ void GattServerCb::onExecuteWrite(string deviceAddress, int requestId, bool exec
       bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_INVALID_ATTRIBUTE_LENGTH, 0, mValue);
     }
     // mValue is copied into memory so we can delete it.
-    delete mValue;
+    delete[] mValue;
   }
   // Reset the prepared variables
   executeWriteCharacteristic_ = nullptr;

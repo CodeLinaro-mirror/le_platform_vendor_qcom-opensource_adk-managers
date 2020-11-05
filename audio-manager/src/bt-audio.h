@@ -45,6 +45,7 @@
 #include "adk/log.h"
 #include "audio-manager.h"
 #include "ia2dpdata.h"
+#include "hfp-hf.h"
 
 class BtAudio {
  public:
@@ -61,6 +62,7 @@ class BtAudio {
 
  private:
     IA2dpData *a2dp_data_;
+    HfpHf *hfphf_;
     sd_bus *sys_bus_;
     std::mutex *sys_bus_mtx_ = NULL;
     adk::audiomanager::IAudioManager &audio_manager_;

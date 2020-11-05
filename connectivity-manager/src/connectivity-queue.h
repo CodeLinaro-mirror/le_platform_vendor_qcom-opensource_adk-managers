@@ -63,6 +63,12 @@ struct ConnectivityMessage {
     BLUEZ_INTERFACE_ADDED_IND,
     BLUEZ_INTERFACE_REMOVED_IND,
 
+    // Voicecall Interface notifications
+    VOICECALL_INTERFACE_ADDED_IND,
+    VOICECALL_INTERFACE_REMOVED_IND,
+
+    CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND,
+
     // Bluez Device notifications
     BLUEZ_DEVICE_PAIRED_IND,
     BLUEZ_DEVICE_CONNECTED_IND,
@@ -183,6 +189,25 @@ struct BlueZInterfaceRemovedInd : public ConnectivityMessage {
    core::dbus::types::ObjectPath object_path;
 };
 
+
+// Voicecall change indications
+struct VoicecallRegisteredChangeInd : public ConnectivityMessage {
+	VoicecallRegisteredChangeInd(core::dbus::types::ObjectPath object_path_in, std::string state_in)
+	       : ConnectivityMessage(VOICECALL_INTERFACE_ADDED_IND),
+             object_path(object_path_in),
+			 State(state_in) {}
+  ~VoicecallRegisteredChangeInd() override = default;
+   core::dbus::types::ObjectPath object_path;
+   std::string State;
+};
+struct VoicecallUnregisteredChangeInd : public ConnectivityMessage {
+  VoicecallUnregisteredChangeInd(core::dbus::types::ObjectPath object_path_in)
+         : ConnectivityMessage(VOICECALL_INTERFACE_REMOVED_IND),
+             object_path(object_path_in) {}
+  ~VoicecallUnregisteredChangeInd() override = default;
+   core::dbus::types::ObjectPath object_path;
+};
+
 // BlueZ device paired indication
 struct BlueZDevicePairedInd : public ConnectivityMessage {
   BlueZDevicePairedInd(bool paired_in, std::string address_in) :
@@ -222,6 +247,16 @@ struct BlueZDeviceConnectedA2dpUUIDChangedInd : public ConnectivityMessage {
                           connected_a2dp_uuid(uuid_in), address(address_in) {}
   ~BlueZDeviceConnectedA2dpUUIDChangedInd() override = default;
   std::string connected_a2dp_uuid;
+  std::string address;
+};
+
+// ConnectedUUID change property change
+struct BlueZDeviceConnectedUUIDExtInd : public ConnectivityMessage {
+  BlueZDeviceConnectedUUIDExtInd(std::vector<std::string> uuid_in, std::string address_in) :
+                          ConnectivityMessage(CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND),
+                          ConnectedUUIDs(uuid_in), address(address_in) {}
+  ~BlueZDeviceConnectedUUIDExtInd() override = default;
+  std::vector<std::string> ConnectedUUIDs;
   std::string address;
 };
 
