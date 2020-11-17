@@ -125,6 +125,11 @@ enum DBusConnectionType {
     TYPE_COUNT
 };
 
+enum AptxADMode {
+    High_Quality = 0,
+    Low_Latency = 1,
+    MODE_COUNT
+};
 
 typedef struct InputSourceInfo_ {
     TrackedSourceType type_;
@@ -274,9 +279,18 @@ class BluetoothHandler {
     int parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error);
     void PlayResumeEvent();
 
+    // take input value in milliseconds
+    void UpdateRemoteBtLatencyRangeMS(uint32_t sink_delay_ms);
+    void UpdateRemoteBtAptxADMode(std::string source_name);
+
     void UpdateDelayToRemoteSource(uint16_t delay);
     void HandleBtSourceMuteEvent();
     void RemoveDeviceOnMPLRequest();
+
+    uint64_t GetPADelayfromAM();
+    std::string GetCurrentSource();
+    void PropagateRemoteBtSinkDelay(uint16_t delay);
+    int getSplitA2dpSinkCodec();
 
 #ifdef UNIT_TESTS
     BtControl *GetBtControlObject() {

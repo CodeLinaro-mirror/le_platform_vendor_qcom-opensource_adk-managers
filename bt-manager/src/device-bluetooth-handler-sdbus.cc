@@ -44,6 +44,8 @@
 #include "adk/log.h"
 #include "sd-bus-utility.h"
 
+#define LOGTAG "DEVICE_BLUETOOTH_HANDLER_SDBUS "
+
 const char kAMServiceName[] = "com.qualcomm.qti.adk.audiomanager";
 const char kDeviceControllerObjectPath[] =
     "/com/qualcomm/qti/adk/audiomanager/device_controller";
@@ -940,6 +942,7 @@ static int device_controller_properties_changed_cb(sd_bus_message *msg,
             } else {
               bhbus->priv_->bt_handler_->SetCurrentSourceType("none");
             }
+            bhbus->priv_->bt_handler_->UpdateRemoteBtAptxADMode(contents);
 
             r = sd_bus_message_exit_container(msg);
           }

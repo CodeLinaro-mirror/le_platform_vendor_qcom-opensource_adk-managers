@@ -28,9 +28,11 @@
  */
 
 #include "a2dp-split.h"
+
+#include <dlfcn.h>
+
 #include "adk/log.h"
 #include "device-bluetooth-handler.h"
-#include <dlfcn.h>
 
 static constexpr unsigned int KAptxFeatureId = 910;
 static constexpr const char kLibAlm[] = "libalm.so";
@@ -151,6 +153,9 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 
 #define APTX_HD_CHANNELS_STEREO (1 << 1)
 
+#define DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS 250
+#define MAX_E2E_DELAY_IN_MS DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS + 300
+
 const char *const A2DP_ENDPOINTS_PATH[A2dpCodec::CODEC_COUNT][2] = {
     {"/MediaEndpoint/A2DPSource/SBC", "/MediaEndpoint/A2DPSink/SBC"},
     {"/MediaEndpoint/A2DPSource/MP3", "/MediaEndpoint/A2DPSink/MP3"},
@@ -189,6 +194,10 @@ static const sd_bus_vtable aptx_ad_endpoint_vtable[] = {
     SD_BUS_METHOD("SelectConfiguration", "ay", "ay", &A2dpSplit::select_configuration, 0),
     SD_BUS_METHOD("ClearConfiguration", "o", NULL, &A2dpSplit::clear_configuration, 0),
     SD_BUS_METHOD("Release", NULL, NULL, &A2dpSplit::aptx_ad_release, 0),
+    SD_BUS_WRITABLE_PROPERTY("LatencyRange", "a{sv}", &A2dpSplit::get_latency_range,
+        &A2dpSplit::set_latency_range, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("AptxADMode", "y", &A2dpSplit::get_aptx_ad_mode,
+        &A2dpSplit::set_aptx_ad_mode, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 static const sd_bus_vtable aptx_endpoint_vtable[] = {
@@ -239,8 +248,6 @@ static bool is_transport_acquired(bt_transport_state_t curr_state) {
 template <typename T>
 static int append_property(sd_bus_message *msg, const char *name, const char *type,
     T value) {
-    ADK_LOG_DEBUG(LOGTAG "%s name: %s type: %s", __func__, name, type);
-
     int r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
     if (r < 0)
         return r;
@@ -265,8 +272,37 @@ static int append_property(sd_bus_message *msg, const char *name, const char *ty
     return r;
 }
 
+template <typename T>
+int append_range_property(sd_bus_message *msg,
+    const char *name, const char *type, T min, T max) {
+    int r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
+    if (r < 0)
+        return r;
+
+    r = sd_bus_message_append(msg, "s", name);
+    if (r < 0)
+        return r;
+
+    r = sd_bus_message_open_container(msg, SD_BUS_TYPE_VARIANT, "a{sv}");
+    if (r < 0)
+        return r;
+
+    r = sd_bus_message_append(msg, "a{sv}", 2,
+        "Min", type, min,
+        "Max", type, max);
+    if (r < 0)
+        return r;
+
+    r = sd_bus_message_close_container(msg);
+    if (r < 0)
+        return r;
+
+    r = sd_bus_message_close_container(msg);
+    return r;
+}
+
 static int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
-    A2dpType type) {
+    A2dpType type, latency_range_t lr = {0,0}, AptxADMode mode = AptxADMode::MODE_COUNT) {
     ADK_LOG_DEBUG(LOGTAG "%s name: codec:%d type: %d", __func__,
         static_cast<int>(codec), static_cast<int>(type));
 
@@ -277,6 +313,26 @@ static int append_endpoint_properties(sd_bus_message *msg, A2dpCodec codec,
     }
 
     append_property<const char *>(msg, "UUID", "s", UUID_A2DP[type]);
+
+    if (codec == APTX_AD) {
+        if (type == A2dpType::SINK) {
+            r = append_range_property<uint32_t>(msg, "LatencyRange", "u",
+                lr.min, lr.max);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to append LatencyRange %s",
+                    strerror(-r));
+                return r;
+            }
+        } else if (type == A2dpType::SOURCE) {
+            r = append_property<uint8_t>(msg, "AptxADMode", "y", mode);
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "Failed to append AptxADMode %s",
+                    strerror(-r));
+                return r;
+            }
+        }
+    }
+
     append_property<uint8_t>(msg, "Codec", "y", a2dp_codec_id[codec]);
 
     r = sd_bus_message_open_container(msg, SD_BUS_TYPE_DICT_ENTRY, "sv");
@@ -482,6 +538,32 @@ static int parse_array_property(sd_bus_message *m, T *value, std::size_t *size,
     } while (false);
 
     return r;
+}
+
+A2dpCodec A2dpSplit::GetCurrentA2dpSourceCodec() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  for (auto itr = transports_.begin(); itr != transports_.end(); itr++) {
+    if (itr->second.profile == A2dpType::SOURCE) {
+      ADK_LOG_DEBUG(LOGTAG "profile %d codec %d", itr->second.profile,
+                    itr->second.codec_id);
+      return itr->second.codec_id;
+    }
+  }
+  // default codec
+  return A2dpCodec::SBC;
+}
+
+A2dpCodec A2dpSplit::GetCurrentA2dpSinkCodec() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  for (auto itr = transports_.begin(); itr != transports_.end(); itr++) {
+    if (itr->second.profile == A2dpType::SINK) {
+      ADK_LOG_DEBUG(LOGTAG "profile %d codec %d", itr->second.profile,
+                    itr->second.codec_id);
+      return itr->second.codec_id;
+    }
+  }
+  // default codec
+  return A2dpCodec::SBC;
 }
 
 static int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
@@ -796,6 +878,190 @@ A2dpSplit::~A2dpSplit() {
         sys_bus_mtx_ = NULL;
 }
 
+void A2dpSplit::UpdateAptxAdModeFromCurrentSource() {
+  ADK_LOG_DEBUG(LOGTAG "%s ENTER", __func__);
+  std::string current_source = bt_handler_.GetCurrentSource();
+  ADK_LOG_DEBUG(LOGTAG "Current Source %s", current_source.c_str());
+  if (current_source == "hdmi-in")
+    mode_a2dp_src_ = AptxADMode::Low_Latency;
+  else
+    mode_a2dp_src_ = AptxADMode::High_Quality;
+  return;
+}
+
+void A2dpSplit::update_latency_range_a2dp_sink(uint32_t sink_delay_ms) {
+  ADK_LOG_DEBUG(LOGTAG "%s called", __func__);
+  latency_range_t value;
+  uint32_t current_latency_ms = DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS + sink_delay_ms;
+
+  ADK_LOG_DEBUG(LOGTAG "A2dp_Sink Latency Range Min %dms Max %dms", current_latency_ms,
+                MAX_E2E_DELAY_IN_MS);
+  latency_range_a2dp_sink_ = {current_latency_ms, MAX_E2E_DELAY_IN_MS};
+  return;
+}
+
+void A2dpSplit::UpdateAptxAdLatencyRangeFromDelayFramwork() {
+  ADK_LOG_DEBUG(LOGTAG "%s ENTER", __func__);
+  uint64_t snk_graph_delay = bt_handler_.GetPADelayfromAM();
+  update_latency_range_a2dp_sink(snk_graph_delay / 1000);
+  return;
+}
+
+int A2dpSplit::get_latency_range(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error) {
+  ADK_LOG_DEBUG(LOGTAG "%s called with path %s", __func__, path);
+  A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+  if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE]) == 0) {
+    return sd_bus_message_append(
+        reply, "a{sv}", 4, "LL_Min", "u", a2dp_split->latency_range_btd_.ll.min,
+        "LL_Max", "u", a2dp_split->latency_range_btd_.ll.max, "HQ_Min", "u",
+        a2dp_split->latency_range_btd_.hq.min, "HQ_Max", "u",
+        a2dp_split->latency_range_btd_.hq.max);
+  } else if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK]) == 0) {
+    return sd_bus_message_append(reply, "a{sv}", 2, "Min", "u",
+                                 a2dp_split->latency_range_a2dp_sink_.min, "Max", "u",
+                                 a2dp_split->latency_range_a2dp_sink_.max);
+  }
+  return sd_bus_message_append(reply, NULL);
+}
+
+int A2dpSplit::set_latency_range(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error) {
+  ADK_LOG_DEBUG(LOGTAG "%s called with path %s", __func__, path);
+
+  int r = 0;
+  A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+  if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE]) == 0) {
+    uint32_t ll_min, ll_max, hq_min, hq_max;
+    char *str1, *str2, *str3, *str4;
+    r = sd_bus_message_read(reply, "a{sv}", 4, &str1, "u", &ll_min, &str2, "u",
+                            &ll_max, &str3, "u", &hq_min, &str4, "u", &hq_max);
+    if (r < 0) {
+      ADK_LOG_ERROR(LOGTAG "%s SD_BUS message reading failed\n", __func__);
+      sd_bus_error_set(ret_error, SD_BUS_ERROR_FAILED, "message read failed");
+      return r;
+    }
+
+    ADK_LOG_DEBUG(LOGTAG "%s %dms %s %dms", str1, ll_min, str2, ll_max);
+    ADK_LOG_DEBUG(LOGTAG "%s %dms %s %dms", str3, hq_min, str4, hq_max);
+
+    a2dp_split->latency_range_btd_ = {{ll_min, ll_max}, {hq_min, hq_max}};
+
+    // max bt sink latency in micro second to update in delay framework
+    // in case of Aptx
+    uint16_t max_ms;
+    if (a2dp_split->mode_a2dp_src_ == AptxADMode::Low_Latency)
+      max_ms = ll_max * 10;
+    else
+      max_ms = hq_max * 10;
+    // pass latency to delay framework
+    ADK_LOG_DEBUG(LOGTAG "%s, delay : %d 1/10ms", __func__, max_ms);
+    if(a2dp_split->GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD){
+      a2dp_split->bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+    }
+  } else {
+    char *str1;
+    uint32_t ttp_offset = 0;
+    r = sd_bus_message_read(reply, "a{sv}", 1, &str1, "u", &ttp_offset);
+    if (r < 0) {
+      ADK_LOG_ERROR(LOGTAG "%s SD_BUS message reading failed\n", __func__);
+      sd_bus_error_set(ret_error, SD_BUS_ERROR_FAILED, "message read failed");
+      return r;
+    }
+
+    a2dp_split->update_latency_range_a2dp_sink(ttp_offset);
+  }
+
+  r = sd_bus_emit_properties_changed(a2dp_split->sys_bus_, path,
+                                     BLUEZ_MEDIAENDPOINT1_INTF, "LatencyRange",
+                                     NULL);
+  if (r < 0) {
+    ADK_LOG_DEBUG(LOGTAG
+                  "%s Failed to emit signal \"LatencyRange\" errror %s\n",
+                  __func__, strerror(-r));
+  }
+  return r;
+}
+
+int A2dpSplit::get_aptx_ad_mode(sd_bus *bus, const char *path,
+                                const char *interface, const char *property,
+                                sd_bus_message *reply, void *userdata,
+                                sd_bus_error *ret_error) {
+  ADK_LOG_DEBUG(LOGTAG "%s with path %s", __func__, path);
+  A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+
+  if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE]) == 0) {
+    return sd_bus_message_append(reply, "y", (uint8_t)a2dp_split->mode_a2dp_src_);
+  } else if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK]) == 0) {
+    return sd_bus_message_append(reply, "y", (uint8_t)a2dp_split->mode_btd_);
+  }
+  return sd_bus_message_append(reply, NULL);
+}
+
+void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
+  ADK_LOG_DEBUG(LOGTAG "%s with mode %d", __func__, mode);
+  mode_a2dp_src_ = (AptxADMode)mode;
+  if (GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD) {
+    uint16_t max_ms;
+    if (mode_a2dp_src_ == AptxADMode::Low_Latency)
+      max_ms = latency_range_btd_.ll.max * 10;
+    else
+      max_ms = latency_range_btd_.hq.max * 10;
+    bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+    int r = sd_bus_emit_properties_changed(sys_bus_,
+                                    A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
+                                    BLUEZ_MEDIAENDPOINT1_INTF, "AptxADMode",
+                                    NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal \"AptxADMode\" error %s\n",
+                    __func__, strerror(-r));
+    }
+  }
+  return;
+}
+
+int A2dpSplit::set_aptx_ad_mode(sd_bus *bus, const char *path,
+                                const char *interface, const char *property,
+                                sd_bus_message *reply, void *userdata,
+                                sd_bus_error *ret_error) {
+  ADK_LOG_DEBUG(LOGTAG "%s with path %s", __func__, path);
+  A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
+  uint8_t mode;
+  int r = sd_bus_message_read(reply, "y", &mode);
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "%s SD_BUS message reading failed\n", __func__);
+    sd_bus_error_set(ret_error, SD_BUS_ERROR_FAILED, "message read failed");
+    return r;
+  }
+
+  if (mode >= AptxADMode::MODE_COUNT) {
+    ADK_LOG_ERROR(LOGTAG "%s Invalid input mode \n", __func__, mode);
+    return -1;
+  }
+
+  if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE]) == 0) {
+    a2dp_split->update_aptx_ad_mode_a2dp_src(mode);
+  } else if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK]) == 0) {
+    a2dp_split->mode_btd_ = (AptxADMode)mode;
+  }
+
+  if (a2dp_split->GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD) {
+    r = sd_bus_emit_properties_changed(a2dp_split->sys_bus_, path,
+                                        BLUEZ_MEDIAENDPOINT1_INTF, "AptxADMode",
+                                        NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal \"AptxADMode\" error %s\n",
+                    __func__, strerror(-r));
+    }
+  }
+
+  return r;
+}
+
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
@@ -822,6 +1088,10 @@ void A2dpSplit::HandlePowerOn() {
 
     if(aptx_haven_licence_ == 0) {
         ADK_LOG_DEBUG(LOGTAG "%s HAVEN licence Passed Registering Aptx codec ", __func__);
+        // to get updated sink latency value for aptx_ad
+        UpdateAptxAdLatencyRangeFromDelayFramwork();
+        // to get updated mode value for aptx_ad
+        UpdateAptxAdModeFromCurrentSource();
         RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SOURCE);
         RegisterEndpoint(A2dpCodec::APTX_AD, A2dpType::SINK);
         RegisterEndpoint(A2dpCodec::APTX_HD, A2dpType::SINK);
@@ -1244,7 +1514,8 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
             codec_table[codec], this);
 
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to create vtable object");
+            ADK_LOG_ERROR(LOGTAG "Failed to create vtable object for"
+                " codec %d type %d", codec, type);
         } else {
             // RegisterEndpoint:objpath,properties
             r = sd_bus_message_new_method_call(sys_bus_, &msg, BLUEZ_SERVICE,
@@ -1263,7 +1534,12 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
                 break;
             }
 
-            r = append_endpoint_properties(msg, codec, type);
+            if (codec == APTX_AD) {
+                r = append_endpoint_properties(msg, codec, type, latency_range_a2dp_sink_, mode_a2dp_src_);
+            } else {
+                r = append_endpoint_properties(msg, codec, type);
+            }
+
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append endpoint properties\n");
                 break;
@@ -1278,8 +1554,8 @@ void A2dpSplit::RegisterEndpoint(A2dpCodec codec, A2dpType type) {
 
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG
-                    "Failed to issue RegisterEndpoint method call: %s\n",
-                    error.message);
+                    "Failed to issue RegisterEndpoint method call: %s %s\n",
+                    error.message, strerror(-r));
                 break;
             }
         }
@@ -1349,7 +1625,34 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
     sd_bus_error_free(&error);
 }
 
-int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+void A2dpSplit::EmitAptxADSignals(A2dpType profile) {
+  if (profile == A2dpType::SINK) {
+    int r = sd_bus_emit_properties_changed(
+        sys_bus_, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK],
+        BLUEZ_MEDIAENDPOINT1_INTF,
+        "LatencyRange", NULL);
+    if (r < 0) {
+        ADK_LOG_DEBUG(LOGTAG
+                    "%s Failed to emit signal \"LatencyRange\" errror %s\n",
+                    __func__, strerror(-r));
+    }
+  } else {
+    int r = sd_bus_emit_properties_changed(
+        sys_bus_, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
+        BLUEZ_MEDIAENDPOINT1_INTF,
+        "AptxADMode", NULL);
+    if (r < 0) {
+        ADK_LOG_DEBUG(LOGTAG
+                    "%s Failed to emit signal \"AptxADMode\" errror %s\n",
+                    __func__, strerror(-r));
+    }
+  }
+  return;
+}
+
+int A2dpSplit::set_configuration(sd_bus_message *m,
+                                                     void *userdata,
+                                                     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(userdata);
@@ -1378,6 +1681,7 @@ int A2dpSplit::set_configuration(sd_bus_message *m, void *userdata, sd_bus_error
             case A2dpCodec::APTX_AD:
                 accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
                 transport.sampling_rate = aptx_ad_get_rate(transport.config.aptx_ad.samp_freq);
+                a2dp_split->EmitAptxADSignals(transport.profile);
                 break;
             case A2dpCodec::APTX_HD:
                 accept_config = a2dp_split->check_aptx_hd_configuration(&transport.config.aptx_hd);
