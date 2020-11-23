@@ -36,8 +36,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
-#include <core/dbus/types/struct.h>
-#include <core/dbus/object.h>
 #include "adk/message-service/adk-message-service.h"
 #include "utils/message-queue.h"
 

@@ -47,6 +47,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <future>
 #include "adk/log.h"
 #include "adk/message-service/adk-message-service.h"
 

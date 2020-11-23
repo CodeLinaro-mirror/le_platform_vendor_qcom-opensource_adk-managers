@@ -60,6 +60,8 @@
 #define CONTEXT "EffectsController"
 #include <systemdq/sd-bus.h>
 
+#define TRUE 1
+
 // effects controller dbus constants
 const char kEffectsDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects";
 const char kEffectsDbusIface[] = "com.qualcomm.qti.adk.audiomanager.effects";

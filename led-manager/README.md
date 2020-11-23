@@ -17,7 +17,7 @@ Dependencies
 
 * adk-config
 * adk-ipc
-* dbus-cpp
+* sdbus-cpp
 * dbus-1
 
 How to build

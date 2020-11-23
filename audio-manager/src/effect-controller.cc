@@ -32,7 +32,6 @@
 #include <mutex>
 #include <tuple>
 #include <utility>
-#include "adk/ipc/servicefactory.h"
 
 #define UUID_NODE_ARRAY_SIZE 6
 using namespace std::placeholders;

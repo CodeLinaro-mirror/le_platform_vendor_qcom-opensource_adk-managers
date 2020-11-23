@@ -31,7 +31,6 @@
 #include <mutex>
 #include <tuple>
 
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 #include "effect-controller.h"
 

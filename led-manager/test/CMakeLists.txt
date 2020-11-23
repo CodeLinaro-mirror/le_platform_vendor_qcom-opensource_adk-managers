@@ -28,7 +28,7 @@ if (GTEST_FOUND)
 		${ADK_CONFIG_INCLUDE_DIRS}
         ${CMAKE_SOURCE_DIR}
         ${ADK_IPC_INCLUDE_DIRS}
-        ${DBUSCPP_INCLUDE_DIRS}
+        ${SDBUSCPP_INCLUDE_DIRS}
     )
                 
     add_executable(

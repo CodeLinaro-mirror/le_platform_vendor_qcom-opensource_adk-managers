@@ -49,7 +49,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <core/posix/signal.h>
 
 #include <adk/config/config.h>
-#include "adk/ipc/servicefactory.h"
 #include "adk/message-service/adk-message-service.h"
 
 using adk::config::Config;

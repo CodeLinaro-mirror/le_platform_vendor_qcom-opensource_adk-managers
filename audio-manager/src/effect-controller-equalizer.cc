@@ -30,7 +30,7 @@
 #include <iostream>
 #include <mutex>
 #include <tuple>
-#include "adk/ipc/servicefactory.h"
+#include <sstream>
 #include "adk/log.h"
 #include "effect-controller.h"
 
