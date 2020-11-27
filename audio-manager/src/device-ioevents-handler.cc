@@ -68,6 +68,7 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_PA_SOURCE_CSI_MASK "SetChBitMask"
 #define DBUS_METHOD_SET_PA_SINK_CSI "SetChStatusInfo"
 #define DBUS_SIG_PA_SOURCE_CSI "ChannelStatusUpdate"
+#define DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET "ComputeTTPOffset"
 
 #define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
 #define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
@@ -984,6 +985,38 @@ error_label:
     return r;
 }
 
+int IOEventsHandler::method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    sd_bus_message *reply = NULL;
+
+    uint64_t pipeline_latency = 0;
+    int r = sd_bus_message_read_basic(m, SD_BUS_TYPE_UINT64, &pipeline_latency);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to read msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    ADK_LOG_INFO(LOGTAG "%s Pipeline latency: %lu", __func__, pipeline_latency);
+    auto offset = io_evt->device_controller_.ComputeTTPOffset(pipeline_latency);
+
+    r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to create new method return: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    sd_bus_message_append_basic(reply, SD_BUS_TYPE_UINT64, &offset);
+    r = sd_bus_send(io_evt->dbus_conn_, reply, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+    }
+
+    if (reply)
+        sd_bus_message_unref(reply);
+
+    return r;
+}
+
 void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level) {
     if (dbus_conn_) {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_LATENCY_LEVEL, NULL);
@@ -1342,6 +1375,9 @@ void IOEventsHandler::Init() {
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_PA_DELAY, "t", IOEventsHandler::property_get_pa_delay, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_CLOCK, "s", IOEventsHandler::property_get_active_clock, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+
+        //Delay framework
+        SD_BUS_METHOD(DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET, "t", "t", IOEventsHandler::method_compute_ttp_offset, 0),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {

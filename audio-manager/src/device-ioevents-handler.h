@@ -228,6 +228,7 @@ class IOEventsHandler {
     static int method_set_pa_src_csi_mask(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_set_pa_sink_csi(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     /* live source service related */
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,
