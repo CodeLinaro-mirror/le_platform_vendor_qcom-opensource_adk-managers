@@ -27,6 +27,8 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <string>
+#include <sstream>
 #include "pa-sink-graph.h"
 #include "adk/log.h"
 #include "device-controller.h"
@@ -53,22 +55,36 @@ enum PASinkModule {
     MOD_COUNT
 };
 
+static constexpr char kUserLatency[] = "audio.manager.ttp.delayfwk.user.latency";
+
+static constexpr char kRoleCount[] = "audio.manager.ttp.delayfwk.role.count";
+static constexpr char kRoleMappingPrefix[] = "audio.manager.ttp.delayfwk.role";
+static constexpr char kRoleName[] = "name";
+static constexpr char kRoleSinkList[] = "sinklist";
+static constexpr char kRoleFlag[] = "flag";
+
+static constexpr char kNetworkSinkCount[] = "audio.manager.ttp.delayfwk.network.sink.count";
+static constexpr char kNetworkSinkPrefix[] = "audio.manager.ttp.delayfwk.network.sink";
+static constexpr char kNetworkSinkName[] = "name";
+static constexpr char kNetworkSinkLatency[] = "latency";
+
+
 static const uint64_t pa_sink_module_delay[PASinkModule::MOD_COUNT] = {
-    [PASinkModule::OFFLOAD0] = 20,
-    [PASinkModule::OFFLOAD0_DOWNMIX] = 20,
-    [PASinkModule::OFFLOAD0_DOWNMIX_TTP] = 20,
-    [PASinkModule::OFFLOAD1] = 20,
-    [PASinkModule::OFFLOAD_LOW_LATENCY] = 10,
-    [PASinkModule::OFFLOAD_LOW_LATENCY_TTP] = 10,
-    [PASinkModule::LOW_LATENCY0] = 10,
-    [PASinkModule::ULTRA_LOW_LATENCY0] = 5,
+    [PASinkModule::OFFLOAD0] = 20000,
+    [PASinkModule::OFFLOAD0_DOWNMIX] = 20000,
+    [PASinkModule::OFFLOAD0_DOWNMIX_TTP] = 20000,
+    [PASinkModule::OFFLOAD1] = 20000,
+    [PASinkModule::OFFLOAD_LOW_LATENCY] = 10000,
+    [PASinkModule::OFFLOAD_LOW_LATENCY_TTP] = 10000,
+    [PASinkModule::LOW_LATENCY0] = 10000,
+    [PASinkModule::ULTRA_LOW_LATENCY0] = 5000,
     [PASinkModule::REMAP_SINK] = 0,
-    [PASinkModule::COMBINE_SINK] = 5,
+    [PASinkModule::COMBINE_SINK] = 5000,
     [PASinkModule::NULL_SINK] = 0,
     [PASinkModule::BT_SINK] = 0,
     [PASinkModule::ALLPLAY_GROUP_MANAGER] = 0,
     [PASinkModule::ALLPLAY_TS_RENDERER] = 0,
-    [PASinkModule::ALLPLAY_MULTICHANNEL] = 75,
+    [PASinkModule::ALLPLAY_MULTICHANNEL] = 75000,
     [PASinkModule::ALLPLAY_MULTIROOM] = 0};
 
 static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) {
@@ -116,14 +132,17 @@ static uint64_t GetPAModuleFixedDelay(std::string m_name, std::string snk_name) 
         return 5;  // Sink exists but doesn't match any of above type than default delay is 5ms
 }
 
-SinkGraph::SinkGraph(DeviceController *dc)
-    : device_controller_(dc) {
+SinkGraph::SinkGraph(DeviceController *dc, adk::audiomanager::IAudioManager &audio_manager)
+    : device_controller_(dc)
+    , audio_manager_(audio_manager) {
 }
 
 void SinkGraph::Init(std::mutex *mtx) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     latency_mtx_ = mtx;
+    LoadDBSettings();
 }
+
 void SinkGraph::Deinit() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if (device_controller_)
@@ -136,10 +155,56 @@ void SinkGraph::Deinit() {
     sink_nodes_.clear();
 }
 
+void SinkGraph::LoadDBSettings() {
+    ADK_LOG_INFO(LOGTAG "SinkGraph::LoadDBSettings");
+    int tmp;
+    std::string role_name, role_sinks;
+    bool role_flag;
+
+    if (audio_manager_.Load(kUserLatency, &tmp)) {
+        user_latency_ = tmp*1000;
+        ADK_LOG_INFO(LOGTAG "User latency : %d\n", user_latency_);
+    }
+
+    if (audio_manager_.Load(kRoleCount, &tmp)) {
+        role_count_ = tmp;
+        ADK_LOG_INFO(LOGTAG "Number of roles : %d\n", role_count_);
+
+        for (int i = 0; i < role_count_; i++) {
+            audio_manager_.Load(kRoleMappingPrefix, i, kRoleName, &role_name);
+            audio_manager_.Load(kRoleMappingPrefix, i, kRoleSinkList, &role_sinks);
+            audio_manager_.Load(kRoleMappingPrefix, i, kRoleFlag, &role_flag);
+
+            std::string sink_name;
+            std::istringstream sink_list(role_sinks);
+            while(std::getline(sink_list, sink_name, ',')) {
+                role_mapping_[sink_name] = role_name;
+            }
+            role_flags_[role_name] = role_flag;
+            ADK_LOG_INFO(LOGTAG "Role Info : %s %s %d\n", role_name.c_str(), role_sinks.c_str(), role_flag);
+        }
+    }
+
+    std::string network_sink_name;
+    int latency;
+    if (audio_manager_.Load(kNetworkSinkCount, &tmp)) {
+        network_sink_count_ = tmp;
+        ADK_LOG_INFO(LOGTAG "Number of network sinks : %d\n", network_sink_count_);
+        for (int i = 0; i < network_sink_count_; i++) {
+            audio_manager_.Load(kNetworkSinkPrefix, i, kNetworkSinkName, &network_sink_name);
+            audio_manager_.Load(kNetworkSinkPrefix, i, kNetworkSinkLatency, &latency);
+            latency = latency * 1000;
+            network_sink_latency_[network_sink_name] = latency;
+            ADK_LOG_INFO(LOGTAG "Network sinks Info : %s %d\n", network_sink_name.c_str(), latency);
+        }
+    }
+}
+
 std::shared_ptr<SinkNode> SinkGraph::FindParentSinkNode(std::string snk_name) {
     ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
     for (auto i = sink_nodes_.begin(); i != sink_nodes_.end(); i++) {
         if (i->second) {
+            ADK_LOG_INFO(LOGTAG "%s check slaves of %s", __func__,i->second->name_.c_str() );
             auto j = std::find(i->second->slaves_.begin(), i->second->slaves_.end(), snk_name);
             if (j != i->second->slaves_.end()) {
                 return i->second;
@@ -200,31 +265,6 @@ std::shared_ptr<SinkNode> SinkGraph::GetSinkNodeBySinkInputIndex(uint32_t si_ind
     return NULL;
 }
 
-void SinkGraph::ComputeDownstreamDelay(std::string snk_name) {
-    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
-
-    if (snk_name.empty())
-        return;
-
-    uint64_t max_delay = 0;
-    auto i = sink_nodes_.find(snk_name);
-
-    if (i != sink_nodes_.end()) {
-        if (i->second) {
-            i->second->Ddelay_ = i->second->delay_;
-            auto p = i->second->slaves_;
-            for (auto j = p.begin(); j != p.end(); j++) {
-                auto q = GetSinkNodeByName(*j);
-                if (q) {
-                    max_delay = std::max(max_delay, q->Ddelay_);
-                }
-            }
-            i->second->Ddelay_ += max_delay;
-            ComputeDownstreamDelay(i->second->parent_);
-        }
-    }
-}
-
 /*void SinkGraph::PrintSinkInputList() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     for (auto it = sink_nodes_.begin(); it != sink_nodes_.end(); it++) {
@@ -233,6 +273,33 @@ void SinkGraph::ComputeDownstreamDelay(std::string snk_name) {
         }
     }
 }*/
+
+bool SinkGraph::IsSinkInAnyRole(std::string sink_name) {
+    auto it = role_mapping_.find(sink_name);
+    if (it == role_mapping_.end()) {
+        return false;
+    }
+
+    return true;
+}
+
+bool SinkGraph::IsNetworkSink(std::string sink_name) {
+    auto it = network_sink_latency_.find(sink_name);
+    if (it == network_sink_latency_.end()) {
+        return false;
+    }
+
+    return true;
+}
+
+bool SinkGraph::IsSinkPraticipating(std::string sink_name) {
+    auto it = role_mapping_.find(sink_name);
+    if (it == role_mapping_.end()) {
+        return false;
+    }
+
+    return role_flags_[it->second];
+}
 
 void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_name, uint32_t m_index, std::list<std::string> slaves) {
     ADK_LOG_INFO(LOGTAG "%s %s %d %s %d", __func__, name.c_str(), index, m_name.c_str(), m_index);
@@ -246,35 +313,48 @@ void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_n
     pa_snode->module_name_ = m_name;
     pa_snode->module_index_ = m_index;
     pa_snode->si_index_ = PA_INVALID_INDEX;
-    pa_snode->delay_ = pa_snode->Ddelay_ = GetPAModuleFixedDelay(pa_snode->module_name_, pa_snode->name_);
-    ADK_LOG_INFO(LOGTAG "%s delay: %" PRIu64, __func__, pa_snode->Ddelay_);
-    for (auto it = slaves.begin(); it != slaves.end(); it++) {
-        ADK_LOG_INFO(LOGTAG "%s %s", __func__, (*it).c_str());
+    pa_snode->dynamic_min_delay_ = 0;
+    pa_snode->path_delay_ = 0;
+    pa_snode->allocated_latency_ = 0;
+    pa_snode->root_node_ = false;
+    pa_snode->slaves_ = slaves;
 
-        if (sink_nodes_.find(*it) == sink_nodes_.end()) {
-            continue;
+    pa_snode->delay_ = GetPAModuleFixedDelay(pa_snode->module_name_, pa_snode->name_);
+    // TODO: memleak??, if we are tyring adding the same sink multiple times
+    // what happens to old allocation
+    sink_nodes_.emplace(pa_snode->name_, pa_snode);
+
+    if(slaves.empty()) {
+        pa_snode->root_node_ = true;
+        pa_snode->participating_ = IsSinkPraticipating(name);
+
+        if (IsNetworkSink(name)) {
+            DBusSetNetworkLatency(index, network_sink_latency_[name]);
         }
 
-        auto p = sink_nodes_[*it];
-        if (p) {
-            ADK_LOG_INFO(LOGTAG "%s Slave %s", __func__, (*it).c_str());
-            p->parent_ = pa_snode->name_;
-            max_delay = std::max(max_delay, p->Ddelay_);
+        if(IsSinkInAnyRole(name)) {
+            root_nodes_.push_back(pa_snode);
+            device_controller_->StartListenforMinimumLatenyUpdateSignal(index);
+            auto min_delay = DBusGetMinimumLatency(name, index);
+            if (min_delay != (uint64_t)-1) {
+                pa_snode->delay_ = min_delay;
+            }
+        }
+    } else {
+        for (auto it = slaves.begin(); it != slaves.end(); it++) {
+            if (sink_nodes_.find(*it) == sink_nodes_.end()) {
+                continue;
+            }
+
+            auto p = sink_nodes_[*it];
+            if (p) {
+                p->parent_ = pa_snode->name_;
+            }
         }
     }
 
-    pa_snode->Ddelay_ += max_delay;
-    pa_snode->slaves_ = slaves;
-
-    ADK_LOG_INFO(LOGTAG "%s Ddelay: %" PRIu64, __func__, pa_snode->Ddelay_);
-    sink_nodes_.emplace(pa_snode->name_, pa_snode);
-
-    auto q = FindParentSinkNode(pa_snode->name_);
-    if (q) {
-        ADK_LOG_INFO(LOGTAG "%s Parent %s", __func__, (q->name_).c_str());
-        pa_snode->parent_ = q->name_;
-        ComputeDownstreamDelay(pa_snode->parent_);
-        device_controller_->SinkGraphDelayUpdate(GetSinkGraphDelay());
+    if (fwk_running_) {
+        RecomputeDelays();
     }
 }
 
@@ -303,11 +383,20 @@ void SinkGraph::RemoveSinkNode(uint32_t id) {
     }
 
     ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+    auto node = GetSinkNodeByName(snk_name);
+    if (node && node->root_node_) {
+        root_nodes_.erase(std::remove_if(root_nodes_.begin(), root_nodes_.end(),
+                [node](std::shared_ptr<SinkNode> rnode) -> bool {
+                    return rnode->index_ == node->index_;
+                }
+            ),root_nodes_.end());
+    }
     sink_nodes_.erase(snk_name);
-
+    if(IsSinkInAnyRole(snk_name)) {
+        device_controller_->StopListenforMinimumLatenyUpdateSignal(id);
+    }
     if (!parent_name.empty()) {
-        ComputeDownstreamDelay(parent_name);
-        device_controller_->SinkGraphDelayUpdate(GetSinkGraphDelay());
+        RecomputeDelays();
     }
 }
 
@@ -317,10 +406,9 @@ void SinkGraph::UpdateSinkNodeDelay(std::string snk_name, uint64_t delay) {
     auto p = GetSinkNodeByName(snk_name);
     if (p) {
         p->delay_ = delay;
-        p->Ddelay_ = delay;
+        //p->Ddelay_ = delay;
         if ((!p->parent_.empty()) || (!p->slaves_.empty())) {
-            ComputeDownstreamDelay(snk_name);
-            device_controller_->SinkGraphDelayUpdate(GetSinkGraphDelay());
+            RecomputeDelays();
         }
     }
 }
@@ -378,8 +466,7 @@ void SinkGraph::UpdateSinkNodeOnSinkInputChange(uint32_t si_index, uint32_t snk_
             r->slaves_.erase(i);
         }
         r->slaves_.push_back(new_child);
-        ComputeDownstreamDelay(new_child);
-        device_controller_->SinkGraphDelayUpdate(GetSinkGraphDelay());
+        RecomputeDelays();
     }
     //    PrintSinkInputList();
 }
@@ -408,23 +495,66 @@ uint64_t SinkGraph::GetSinkNodeDelay(std::string snk_name) {
     return 0;
 }
 
-uint64_t SinkGraph::GetSinkNodeDownstreamDelay(std::string snk_name) {
-    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
-    auto p = GetSinkNodeByName(snk_name);
-    if (p) {
-        return p->Ddelay_;
+void SinkGraph::RecomputeDelays() {
+    graph_latency_ = ComputeSinkGraphLatency(default_sink_);
+    UpdateAllocatedLatency();
+    device_controller_->SinkGraphDelayUpdate(graph_latency_);
+}
+
+uint64_t SinkGraph::ComputeSinkGraphLatency(std::string s_name) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, s_name.c_str());
+
+    auto node = GetSinkNodeByName(s_name);
+    auto parent = GetSinkNodeByName(node->parent_);
+    if(parent) {
+        node->path_delay_ = parent->path_delay_ + parent->delay_;
     }
-    return 0;
+
+    node->dynamic_min_delay_ = node->delay_;
+
+    /** Root node */
+    if (node->slaves_.empty()) {
+        if (!node->participating_) {
+            node->dynamic_min_delay_ = 0;
+        }
+        ADK_LOG_INFO(LOGTAG "%s %s root node info %lu %lu",
+            __func__, s_name.c_str(), node->dynamic_min_delay_, node->path_delay_);
+        return node->dynamic_min_delay_;
+    }
+
+    uint64_t max_delay = 0;
+    for (auto it = node->slaves_.begin(); it != node->slaves_.end(); it++) {
+        if (sink_nodes_.find(*it) == sink_nodes_.end()) {
+            continue;
+        }
+
+        auto r = sink_nodes_[*it];
+        if (r) {
+            ComputeSinkGraphLatency(r->name_);
+            max_delay = std::max(max_delay, r->dynamic_min_delay_);
+        }
+    }
+    node->dynamic_min_delay_ += max_delay;
+    ADK_LOG_INFO(LOGTAG "%s %s Node info %lu %lu",
+            __func__, s_name.c_str(), node->dynamic_min_delay_, node->path_delay_);
+    return node->dynamic_min_delay_;
+}
+
+void SinkGraph::UpdateAllocatedLatency() {
+    for(auto node : root_nodes_) {
+        ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %"PRIu64,
+        __func__, node->name_.c_str(), graph_latency_ - node->path_delay_);
+        DBusSetAllocatedLatency(node->index_, graph_latency_ - node->path_delay_);
+    }
+    auto d = GetSinkNodeByName(default_sink_);
+    DBusSetAllocatedLatency(GetSinkIndex(default_sink_), graph_latency_ - d->path_delay_);
 }
 
 uint64_t SinkGraph::GetSinkGraphDelay() {
     ADK_LOG_INFO(LOGTAG "%s %s", __func__, default_sink_.c_str());
-    auto p = GetSinkNodeByName(default_sink_);
-    if (p) {
-        ADK_LOG_INFO(LOGTAG "Default Sink Found", __func__);
-        return p->Ddelay_;
-    }
-    return 0;
+    graph_latency_ = ComputeSinkGraphLatency(default_sink_);
+    UpdateAllocatedLatency();
+    return graph_latency_;
 }
 
 uint32_t SinkGraph::GetSinkInputIndex(std::string snk_name) {
@@ -436,4 +566,158 @@ uint32_t SinkGraph::GetSinkInputIndex(std::string snk_name) {
     return PA_INVALID_INDEX;
 }
 
-SinkGraph::~SinkGraph() = default;
+uint64_t SinkGraph::ComputeTTPOffset(uint64_t pipeline_latency) {
+    pipeline_latency_ = pipeline_latency;
+    auto graph_latency = ComputeSinkGraphLatency(default_sink_);
+    auto ttp_offset = pipeline_latency + graph_latency;
+
+    // User requested end offset is less than dynamic offset - use the dynamic offset
+    if (user_latency_ > ttp_offset) {
+        graph_latency_ = user_latency_ - pipeline_latency_;
+        ttp_offset = user_latency_;
+    }
+
+    UpdateAllocatedLatency();
+    return ttp_offset;
+}
+
+void SinkGraph::UpdateSinkLatency(std::string snk_name, uint64_t latency) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    auto snode = GetSinkNodeByName(snk_name);
+    //update delay_ of this sink_name with new latency
+    snode->delay_ = latency;
+    //ADK_LOG_INFO(LOGTAG "%s Delay for %s update to %"PRIu64, __func__, snk_name, snode->delay_);
+    RecomputeDelays(); //todo: this call needs be moved inside the below condition
+#if 0
+    if (/*playback active?*/) {
+        //TODO check current source
+            //TODO set TTP offset to MPL/BT source
+           //or
+        //TODO allocated latency to group manager
+        //
+    }
+    else {
+            //TODO
+    }
+#endif
+}
+
+uint64_t SinkGraph::DBusGetMinimumLatency(std::string snk_name, int index) {
+    ADK_LOG_INFO(LOGTAG "%s %s", __func__, snk_name.c_str());
+
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    sd_bus *pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+        ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+        return -1;
+    }
+
+    std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
+    sd_bus_message *msg = NULL;
+    sd_bus_message *reply = NULL;
+    std::string obj_path = "/org/pulseaudio/ext/latency/sink" + std::to_string(index);
+    int r = sd_bus_message_new_method_call(pa_add_bus, &msg,
+        "org.pulseaudio.Server", obj_path.c_str(),
+        "org.PulseAudio.Ext.Latency.Sink", "GetMinimumLatency");
+
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "Failed to dbus message for GetMinimumLatency error %d - %s\n",
+            r, strerror(-r));
+        return -1;
+    }
+
+    r = sd_bus_call(pa_add_bus, msg, 0, NULL, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "%s sd_bus_call_async failed error %d - %s\n",__func__, r, strerror(-r));
+        return -1;
+    }
+
+    uint64_t latency;
+    const char *sink_name;
+    sd_bus_message_read_basic(reply, SD_BUS_TYPE_UINT64, &latency);
+    sd_bus_message_read_basic(reply, SD_BUS_TYPE_STRING, &sink_name);
+    ADK_LOG_INFO(LOGTAG "%s: sink_name:%s latency:%lu", __func__, sink_name, latency);
+
+    sd_bus_message_unref(msg);
+    return latency;
+}
+
+void SinkGraph::DBusSetAllocatedLatency(int index, uint64_t latency) {
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    sd_bus *pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+        ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+        return;
+    }
+
+    std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
+    sd_bus_message *msg = NULL;
+    std::string obj_path = "/org/pulseaudio/ext/latency/sink" + std::to_string(index);
+    int r = sd_bus_message_new_method_call(pa_add_bus, &msg,
+        "org.pulseaudio.Server", obj_path.c_str(),
+        "org.PulseAudio.Ext.Latency.Sink", "SetAllocatedLatency");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "Failed to dbus message for SetAllocatedLatency error %d - %s\n",
+            r, strerror(-r));
+        return;
+    }
+
+    r = sd_bus_message_append_basic(msg, SD_BUS_TYPE_UINT64, &latency);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
+        return;
+    }
+    r = sd_bus_call(pa_add_bus, msg, 0, nullptr, nullptr);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "%s sd_bus_call_async failed error %d - %s\n",__func__, r, strerror(-r));
+        return;
+    }
+    sd_bus_message_unref(msg);
+    return;
+}
+
+void SinkGraph::DBusSetNetworkLatency(int index, uint64_t latency) {
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    sd_bus *pa_add_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+        adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    if (!pa_add_bus) {
+        ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
+        return;
+    }
+
+    std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
+    sd_bus_message *msg = NULL;
+    std::string obj_path = "/org/pulseaudio/ext/latency/sink" + std::to_string(index);
+    int r = sd_bus_message_new_method_call(pa_add_bus, &msg,
+        "org.pulseaudio.Server", obj_path.c_str(),
+        "org.PulseAudio.Ext.Latency.Sink", "SetNetworkLatency");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "Failed to dbus message for SetNetworkLatency error %d - %s\n",
+            r, strerror(-r));
+        return;
+    }
+
+    r = sd_bus_message_append_basic(msg, SD_BUS_TYPE_UINT64, &latency);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
+        return;
+    }
+    r = sd_bus_call(pa_add_bus, msg, 0, nullptr, nullptr);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG
+            "%s sd_bus_call_async failed error %d - %s\n",__func__, r, strerror(-r));
+        return;
+    }
+    sd_bus_message_unref(msg);
+    return;
+}

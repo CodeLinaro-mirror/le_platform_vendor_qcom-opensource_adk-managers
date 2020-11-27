@@ -127,6 +127,10 @@ static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=
 
 static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 static constexpr const char kIsLiveSourceService[] = "audio.manager.livesource_service";
+static constexpr const char kDbusMinimumLatencyUpdateSignal[] = "MinimumLatencyUpdate";
+static constexpr const char kDbusMinimumLatencyUpdateSignalName[] = "org.PulseAudio.Ext.Latency.Sink.MinimumLatencyUpdate";
+static constexpr const char kDbusMinimumLatencyUpdatePathPrefix[] = "/org/pulseaudio/ext/latency/sink";
+static constexpr const char kDbusMinimumLatencyUpdatePathIntf[] = "org.PulseAudio.Ext.Latency.Sink";
 
 // user friendly sink names
 static const std::string kSpeaker = "speaker";
@@ -228,6 +232,7 @@ class DeviceController : public adk::audiomanager::IController {
     void OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SinkGraphDelayUpdate(uint64_t delay);
     void UpdateSinkDelay(std::string snk_name, uint64_t delay);
+    uint64_t ComputeTTPOffset(uint64_t pipeline_delay);
     void UpdateTTPOffsetToLiveSources();
     void UpdateTTPOffset(std::string pa_src_name);
     uint64_t GetSinkGraphDelay();
@@ -267,6 +272,10 @@ class DeviceController : public adk::audiomanager::IController {
 
     bool IsLiveSourceServiceConfigured();
     void SetSupportedSources(std::vector<std::string> sources);
+
+    void StartListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
+    void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -476,6 +485,7 @@ class DeviceController : public adk::audiomanager::IController {
     static void spdif_optical_mute_cb(pa_context *c, int success, void *userdata);
     static void speaker_sink_port_speaker_cb(pa_context *c, int success, void *userdata);
     static void speaker_sink_port_lineout_cb(pa_context *c, int success, void *userdata);
+    static int on_minimum_latency_update_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

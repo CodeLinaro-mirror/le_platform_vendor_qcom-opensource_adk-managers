@@ -190,7 +190,7 @@ DeviceController::DeviceController(
     , io_event_handler_(audio_manager, *this)
     , arm_loopback_(audio_manager, *this)
     , dsp_loopback_(*this)
-    , snk_graph_(this) {
+    , snk_graph_(this, audio_manager) {
 }
 
 void DeviceController::Init() {
@@ -241,6 +241,7 @@ void DeviceController::Init() {
 
     //Currently pipeline delay is only applicable for live sources and
     //media player do not support pipeline delay calculations for livesources
+#if 0
     if (isLiveSourceService_) {
         auto gst_delay_update_event_handler =
                 std::bind(std::mem_fn(&DeviceController::OnGSTPipelineDelayUpdate),
@@ -249,6 +250,7 @@ void DeviceController::Init() {
                 adk::audiomanager::IAudioManager::Event::GSTPipelineDelayUpdate,
                 gst_delay_update_event_handler);
     }
+#endif
 
     //Start listening for PA signals
     InitListeningForPASignals();
@@ -1576,6 +1578,8 @@ void DeviceController::context_state_callback(pa_context *c, void *userdata) {
 void DeviceController::OnPAConnection() {
     /*LoadSinkGraph();*/
     ADK_LOG_INFO(LOGTAG "%s", __func__);
+    snk_graph_.PauseLatencyFramework();
+
     pa_threaded_mainloop_lock(mainloop_);
     for (auto i = 0; i < RECOVERY_ITERATION; i++) {
         ADK_LOG_INFO("%s get_server_info:%d\n", __func__, i);
@@ -1585,6 +1589,7 @@ void DeviceController::OnPAConnection() {
     }
 
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
+    snk_graph_.ResumeLatencyFramework();
     snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));
     WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
@@ -1749,6 +1754,7 @@ void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
 
     dc->src_list_.emplace(si->name, si->index);
     if (dc->IsLiveTTPSource(si->name)) {
+#if 0
         LiveSrcInfo src_info = {};
         src_info.index_ = si->index;
         src_info.state_ = si->state;
@@ -1757,6 +1763,7 @@ void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
             std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
             up_th.detach();
         }
+#endif
     }
 
     if (((src_name.find("bluez_source") != std::string::npos) && (src_name.find("monitor") == std::string::npos))
@@ -1798,8 +1805,10 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
         }
 
         if (PA_SOURCE_RUNNING == si->state) {
+#if 0
             std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
             up_th.detach();
+#endif
         }
     }
 
@@ -2717,6 +2726,7 @@ void DeviceController::OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::Ev
 
 void DeviceController::OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+#if 0
     std::lock_guard<std::mutex> compute_delay_lock(latency_mtx_);
     const char *name = msg->data.src_pipeline_delay_update.src_name;
     std::string pa_src_name = GetQahwSourceName(name);
@@ -2726,6 +2736,7 @@ void DeviceController::OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanage
         std::thread up_th(&DeviceController::UpdateTTPOffset, this, pa_src_name);
         up_th.detach();
     }
+#endif
 }
 
 void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
@@ -2745,6 +2756,12 @@ void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
+}
+
+uint64_t DeviceController::ComputeTTPOffset(uint64_t pipeline_delay) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::lock_guard<std::mutex> compute_delay_lock(latency_mtx_);
+    return snk_graph_.ComputeTTPOffset(pipeline_delay);
 }
 
 void DeviceController::UpdateTTPOffsetToLiveSources() {
@@ -3035,6 +3052,28 @@ int DeviceController::on_spdif_in_csi_update_cb(sd_bus_message *m, void *userdat
     return r;
 }
 
+int DeviceController::on_minimum_latency_update_cb(sd_bus_message *m, void *userdata,
+    sd_bus_error *err) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    DeviceController *dc = static_cast<DeviceController *>(userdata);
+    const char *sink_name;
+    std::uint64_t latency;
+
+    int r = sd_bus_message_read(m, "ts", &latency, &sink_name);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to parse signal message %d-%s",
+                __func__, r, strerror(-r));
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s sink_name: %s and latency %"PRIu64, __func__, sink_name, latency);
+        std::string s_name = std::string(sink_name);
+        //spawn a thread so that this callback will not be blocked during Dbus calls
+        std::thread th(&SinkGraph::UpdateSinkLatency, &(dc->snk_graph_), s_name, latency);
+        th.detach();
+    }
+    //todo unref dbus message (and sink_name?)
+    return r;
+}
+
 int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path,
     const char *sig_name) {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
@@ -3194,6 +3233,35 @@ void DeviceController::InitListeningForPASignals() {
     return;
 }
 
+void DeviceController::StartListenforMinimumLatenyUpdateSignal(uint32_t sink_index) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    int ret;
+    auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::string obj_path = kDbusMinimumLatencyUpdatePathPrefix + std::to_string(sink_index);
+    ret = StartListenForPASignal(pa_bus, obj_path.c_str(), kDbusMinimumLatencyUpdateSignalName);
+    if (ret < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Failed to register for MinimumLatencyUpdate"
+                " signal %d - %s", __func__, ret, strerror(-ret));
+        return;
+    }
+
+    // add callback for minimum latency update signal
+    ret = sd_bus_match_signal(pa_bus, NULL, NULL, obj_path.c_str(),
+            kDbusMinimumLatencyUpdatePathIntf, kDbusMinimumLatencyUpdateSignal,
+            DeviceController::on_minimum_latency_update_cb, this);
+    if (ret < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Failed to register callback for MinimumLatencyUpdate"
+                " signal %d for sink %d - %s", __func__, ret, sink_index, strerror(-ret));
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s :: registered for MinimumLatencyUpdate signal for sink %d",
+                __func__, sink_index);
+    }
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return;
+}
+
 void DeviceController::DeInitListeningForPASignals() {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
     auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
@@ -3220,9 +3288,24 @@ void DeviceController::DeInitListeningForPASignals() {
                     __func__);
         }
     }
-
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
     return;
+}
+
+void DeviceController::StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    int ret;
+    auto pa_bus = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(
+            adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    ret = StopListenForPASignal(pa_bus, kDbusMinimumLatencyUpdateSignalName);
+    if (ret < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s :: Failed to unregister for Minimum Latency "
+                "Update signal %d for sink %d - %s", __func__, ret, sink_index, strerror(-ret));
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s :: unregistered for MinimumLatencyUpdate signal for sink %d",
+                __func__, sink_index);
+    }
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
 }
 
 int DeviceController::SetPAMethodCallForBytesArray(const char *obj_path, const char *iface_path,
