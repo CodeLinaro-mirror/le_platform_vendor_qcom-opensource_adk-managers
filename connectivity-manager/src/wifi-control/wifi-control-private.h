@@ -203,6 +203,15 @@ class WiFiControl::Private {
    */
   void StaConnectedIndWaitTimeout();
 
+
+  /**
+   * @fn WpsStaStatusUpdate
+   * @brief Wps STA connection status Update
+   * @returns none
+   */
+  void WpsStaStatusUpdate();
+
+
   /**
    * @fn OnboardingCompleteTimeout
    * @brief Timeout handler for Wi-Fi complete onboarding message
@@ -367,7 +376,7 @@ class WiFiControl::Private {
    * @param ssid SSID (of remote-AP) of the Wi-Fi connection
    * @returns None
    */
-  void SendConnectStatus(const bool status, const std::string &ssid);
+  void SendConnectStatus(const bool status, const std::string &ssid, bool wpa_wps);
 
   /**
    * @fn SendConnectingStatus
@@ -376,6 +385,14 @@ class WiFiControl::Private {
    * @returns None
    */
   void SendConnectingStatus(const std::string &ssid);
+
+   /**
+   * @fn SendMlanOnboardingStatus
+   * @brief Send Wi-Fi mlna onboarding status message in ADK-IPC bus
+   * @param wps_sta_status WPS status
+   * @returns None
+   */
+  void SendMlanOnboardingStatus(const std::string &wps_sta_status);
 
   /**
    * @fn SendOnboardingStatus
@@ -485,9 +502,10 @@ class WiFiControl::Private {
   /**
    * @fn StaConnecting
    * @brief STA mode Connecting
+   * @param wpa_wps wps true/false
    * @returns None
    */
-  void StaConnecting();
+  void StaConnecting(bool wpa_wps);
 
   /**
    * @fn StaConnectGetCommonParams
@@ -1015,6 +1033,13 @@ class WiFiControl::Private {
    * @returns status
    */
   std::string GetWpsStatus();
+
+  /**
+   * @fn GetWpsStaStatus
+   * @brief Get WPA Status
+   * @returns status
+   */
+  std::string GetWpsStaStatus();
 
 };
 
