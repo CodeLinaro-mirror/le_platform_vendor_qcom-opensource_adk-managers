@@ -36,6 +36,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
+#include <sdbus-c++/Types.h>
 #include "adk/message-service/adk-message-service.h"
 #include "utils/message-queue.h"
 
@@ -155,7 +156,7 @@ struct BlueZInterfaceAddedInd : public ConnectivityMessage {
                          std::string name_in,
                          bool connected_in,
                          bool paired_in,
-                         core::dbus::types::ObjectPath object_path_in,
+                         sdbus::ObjectPath object_path_in,
                          std::vector<std::string> uuids_in,
                          std::string a2dp_uuid_in
                          )
@@ -172,7 +173,7 @@ struct BlueZInterfaceAddedInd : public ConnectivityMessage {
    std::string name;
    bool connected;
    bool paired;
-   core::dbus::types::ObjectPath object_path;
+   sdbus::ObjectPath object_path;
    std::vector<std::string> uuids;
    std::string connected_a2dp_uuid;
 };
@@ -180,30 +181,30 @@ struct BlueZInterfaceAddedInd : public ConnectivityMessage {
 
 // BlueZ interface removed change indication
 struct BlueZInterfaceRemovedInd : public ConnectivityMessage {
-  BlueZInterfaceRemovedInd(core::dbus::types::ObjectPath object_path_in)
+  BlueZInterfaceRemovedInd(sdbus::ObjectPath object_path_in)
                          : ConnectivityMessage(BLUEZ_INTERFACE_REMOVED_IND),
                            object_path(object_path_in) {}
    ~BlueZInterfaceRemovedInd() override = default;
-   core::dbus::types::ObjectPath object_path;
+   sdbus::ObjectPath object_path;
 };
 
 
 // Voicecall change indications
 struct VoicecallRegisteredChangeInd : public ConnectivityMessage {
-	VoicecallRegisteredChangeInd(core::dbus::types::ObjectPath object_path_in, std::string state_in)
+	VoicecallRegisteredChangeInd(sdbus::ObjectPath object_path_in, std::string state_in)
 	       : ConnectivityMessage(VOICECALL_INTERFACE_ADDED_IND),
              object_path(object_path_in),
 			 State(state_in) {}
   ~VoicecallRegisteredChangeInd() override = default;
-   core::dbus::types::ObjectPath object_path;
+   sdbus::ObjectPath object_path;
    std::string State;
 };
 struct VoicecallUnregisteredChangeInd : public ConnectivityMessage {
-  VoicecallUnregisteredChangeInd(core::dbus::types::ObjectPath object_path_in)
+  VoicecallUnregisteredChangeInd(sdbus::ObjectPath object_path_in)
          : ConnectivityMessage(VOICECALL_INTERFACE_REMOVED_IND),
              object_path(object_path_in) {}
   ~VoicecallUnregisteredChangeInd() override = default;
-   core::dbus::types::ObjectPath object_path;
+   sdbus::ObjectPath object_path;
 };
 
 // BlueZ device paired indication

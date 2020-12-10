@@ -34,13 +34,23 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 
 #include <unistd.h>
-#include <core/posix/signal.h>
+#include <csignal>
 
 #include <adk/wakelock.h>
 #include "adk/log.h"
 
+static void RemoveAllWakelocks() {
+  // remove all locks
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockBt, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockWifi, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockZigbee, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
+  system_wake_lock_toggle(false, adk::connectivity::kWakelockQapi, 0);
+}
+
 int main(void) {
-  // acquire a wakelock for main, and clear all the others 
+  // acquire a wakelock for main, and clear all the others
   // in case we crashed and are restarting
   system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
   system_wake_lock_toggle(false, adk::connectivity::kWakelockBt, 0);
@@ -51,43 +61,71 @@ int main(void) {
 
   ADK_LOG_DEBUG("Connectivity Manager starting");
 
-  // Instantiate a SignalTrap object to handle blocking of the enumerated
-  // list of system termination signals we wish to block. The signaltrap
-  // object will allow this program to exit gracefully when intercepting
-  // those signals.
-  auto signaltrap = core::posix::trap_signals_for_process(
-      {core::posix::Signal::sig_int, core::posix::Signal::sig_term,
-       core::posix::Signal::sig_hup});
+    sigset_t signal_set;
+    if (sigemptyset(&signal_set) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to create process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGINT) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to add to process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGTERM) < 0) {
+        ADK_LOG_ERROR("Unable to add to process signal mask");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to set process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
 
-  // Register a callback function with the signaltrap object to be notified
-  // whenever one of the blocked signals raised by the operating system
-  // is trapped. The callback function will exit the trap listening loop
-  // so that this program can perform any required cleanup of the running
-  // service before terminating.
-  signaltrap->signal_raised().connect([signaltrap](core::posix::Signal) {
-    system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
-    signaltrap->stop();
-  });
+    // Create the Connectivity manager object and start the service
+    adk::ConnectivityManager connectivity_manager;
+    connectivity_manager.Start();
+#ifdef HAVE_SYSTEMD
+    sd_notify(0, "READY=1");
+#endif
 
-  adk::ConnectivityManager connectivity_manager;
-  connectivity_manager.Start();
+    bool success;
+    // Main loop waiting for signals
+    bool waiting_for_signals = true;
+    while (waiting_for_signals) {
+        // Block until a signal arrives
+        int signal_number;
+        system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
+        int error = sigwait(&signal_set, &signal_number);
+        system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
+        // Check there was no error
+        if (error) {
+            ADK_LOG_WARNING("WARN: Error %d while waiting for process signals\n", error);
+            success = false;
+            break;
+        }
 
-  // Start listening for system incoming signals and block program
-  // until signaltrap->stop() is called.
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
-  signaltrap->run();
-  system_wake_lock_toggle(true, adk::connectivity::kWakelockMain, 0);
+        // Check which signal it was
+        switch (signal_number) {
+            case SIGINT:
+            case SIGTERM:
+                // Exit loop, terminate gracefully
+                waiting_for_signals = false;
+                break;
 
+            default:
+                ADK_LOG_ERROR("ERROR: Received unexpected process signal\n");
+                waiting_for_signals = false;
+                success = false;
+                break;
+        }
+    }
+
+  // Stop Button Manager service
   connectivity_manager.Stop();
+  RemoveAllWakelocks();
 
   ADK_LOG_DEBUG("Connectivity Manager exiting...");
-
-  // remove all locks
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockMain, 0);
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockBt, 0);
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockWifi, 0);
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockZigbee, 0);
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockQcmap, 0);
-  system_wake_lock_toggle(false, adk::connectivity::kWakelockQapi, 0);
   return EXIT_SUCCESS;
 }

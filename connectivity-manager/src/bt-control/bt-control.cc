@@ -41,8 +41,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include <adk/config/config.h>
-#include <core/dbus/resolver.h>
-#include <core/dbus/service_watcher.h>
 #include "config-keys.h"
 
 #include <adk/wakelock.h>
@@ -51,6 +49,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "utils/timer.h"
 
 #include "voicecallclient.h"
+#include <sdbus-c++/IConnection.h>
+#include <sdbus-c++/IProxy.h>
+#include <sdbus-c++/Message.h>
+#include <sdbus-c++/Types.h>
+#include <sdbus-c++/Error.h>
 
 using adk::config::Config;
 
@@ -59,18 +62,9 @@ using adk::config::Config;
 using adk::msg::AdkMessage;
 using adk::msg::AdkMessageService;
 
-namespace dbus = core::dbus;
-
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
-
-dbus::Bus::Ptr the_system_bus() {
-  static dbus::Bus::Ptr system_bus =
-      std::make_shared<dbus::Bus>(dbus::WellKnownBus::system);
-  system_bus->install_executor(dbus::asio::make_executor(system_bus));
-  return system_bus;
-}
 
 typedef struct LastConnectedDevice {
     std::string connected_addr;
@@ -79,7 +73,7 @@ typedef struct LastConnectedDevice {
 
 // Structure for device parameters
 typedef struct DeviceParameters {
-  core::dbus::types::ObjectPath object_path;
+  sdbus::ObjectPath object_path;
   bool connecting;
   bool connected;
   bool paired;
@@ -95,7 +89,7 @@ struct VoiceCall{
   std::string state;
   std::string phone_number;
   adk::connectivity::bluetooth::VoiceCallClient::Ptr voicecall_interface;
-  core::dbus::types::ObjectPath object_path;
+  sdbus::ObjectPath object_path;
   struct State{
     const std::string dialling = "Dialling";
     const std::string alerting = "Alerting";
@@ -151,8 +145,11 @@ class BTControl::Private {
   // Task that is calls function periodically
   std::shared_ptr<Timer::Task> timer_task_;
 
-  //  System bus pointer
-  dbus::Bus::Ptr bus_ptr_;
+  // Proxy to register signal to monitor change in btdaemon service
+  std::unique_ptr<sdbus::IProxy> iconn_;
+  // Last recorded State of Btdaemon Service
+  // State are active, inactive, deactivating
+  std::string prev_state_ = "inactive";
 
   //  Bluez adapter interface
   adk::connectivity::bluetooth::BluezAdapterClient::Ptr adapter_interface_;
@@ -406,14 +403,8 @@ bool BTControl::Init() {
     return false;
   }
 
-
-  // Get the system bus
-  data_->bus_ptr_ = the_system_bus();
-
   // Create adapter interface
-  data_->adapter_interface_ = dbus::resolve_service_on_bus<
-      adk::connectivity::bluetooth::Interfaces,
-      adk::connectivity::bluetooth::BluezAdapterClient>(data_->bus_ptr_);
+  data_->adapter_interface_ = std::make_shared<adk::connectivity::bluetooth::BluezAdapterClient>();
 
   //  Start the D-bus listener thread
   data_->adapter_interface_->Init();
@@ -468,22 +459,18 @@ bool BTControl::Init() {
   // then bt-control needs to handle (for example enable BT again) the service restart
 
   // Start monitoring the "org.bluez" service owner change (unregistration/registration) in the dbus
-  dbus::DBus dbus_daemon(data_->bus_ptr_);
-  dbus::ServiceWatcher::Ptr service_watcher(
-                dbus_daemon.make_service_watcher(adk::connectivity::bluetooth::kBlueZService,
-                                            dbus::DBus::WatchMode::owner_change));
 
-  service_watcher->service_registered().connect(
-    [this] ()
-    {
-      ADK_LOG_ERROR("BTControl::org.bluez service registered (restarted)");
-      BlueZServiceRegisteredInd *event = new BlueZServiceRegisteredInd();
-      data_->bt_queue_.add(event);
-    });
+  data_->iconn_ = sdbus::createProxy("org.freedesktop.systemd1", "/org/freedesktop/systemd1/unit/btdaemon_2eservice");
+  data_->iconn_->uponSignal("PropertiesChanged")
+  .onInterface("org.freedesktop.DBus.Properties")
+  .call([this](const std::string &interfaceName,
+   const std::map<std::string, sdbus::Variant> &changedProperties, const std::vector<std::string> &invalidatedProperties) {
+    auto itr = changedProperties.find("ActiveState");
+    if (itr == changedProperties.end())
+      return;
+    std::string state = itr->second.get<std::string>();
 
-  service_watcher->service_unregistered().connect(
-    [this] ()
-    {
+    if (state.compare("deactivating") == 0) {
       ADK_LOG_ERROR("BTControl::org.bluez service unregistered");
 
       // Inform the upper layers immediately that the org.bluez service has gone down
@@ -495,7 +482,15 @@ bool BTControl::Init() {
 
       // It's expected that the new ADK-IPC commands will fail
       // until the org.bluez service is up again
-    });
+    } else if ((state.compare("active") == 0) && ((data_->prev_state_ == "inactive") || (data_->prev_state_ == "activating")) ) {
+      ADK_LOG_ERROR("BTControl::org.bluez service registered (restarted)");
+      BlueZServiceRegisteredInd *event = new BlueZServiceRegisteredInd();
+      data_->bt_queue_.add(event);
+    }
+    data_->prev_state_ = state;
+  });
+
+  data_->iconn_->finishRegistration();
 
   // Enable/disable BT after a reset based on the config database
   AdkMessage send_message;
@@ -518,11 +513,19 @@ bool BTControl::Init() {
     ADK_LOG_ERROR("BTControl::connectivity_bt_enable/disable()() message not Initialised");
   }
 
+  // Get Registered Endpoints
+  std::string* err = nullptr;
+  std::vector<std::string> endpoints;
+  data_->adapter_interface_->GetRegisteredEndpoints(&endpoints, err);
+  ADK_LOG_DEBUG("BTControl::Init(): Get registered endpoints");
+  BlueZAdapterEndpointsRegisteredChangeInd *event = new BlueZAdapterEndpointsRegisteredChangeInd(endpoints);
+  data_->bt_queue_.add(event);
+
   return true;
 }
 
 void BTControl::SetBTAFHMap(std::string afhMap) {
-  ADK_LOG_DEBUG("BTControl::SetBTAFHMap: %d", afhMap);
+  ADK_LOG_DEBUG("BTControl::SetBTAFHMap: %s", afhMap.c_str());
   data_->adapter_interface_->SetAFHMap(afhMap);
 }
 
@@ -712,9 +715,9 @@ void BTControl::Private::AttemptProfileConnect(const std::string &address, bool 
   UpdateBTConnectingState(address, true);
 
   device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
-                                                  [this, address](const core::dbus::Result<void>& ConnectResult) {
-    if (ConnectResult.is_error()) {
-      std::string err = bt_error_messasge_.kErrorBtBluezConnectionFailed + std::string(":") + ConnectResult.error().message();
+                                                  [this, address](const sdbus::Error* ConnectResult) {
+    if ((ConnectResult != nullptr) && ConnectResult->isValid()) {
+      std::string err = bt_error_messasge_.kErrorBtBluezConnectionFailed + std::string(":") + ConnectResult->getMessage();
       SendBTErrorResponse(err, address, "connect");
       UpdateBTConnectingState(address, false);
     }
@@ -769,9 +772,9 @@ void BTControl::Private::AttemptHfpProfileConnect(const std::string &address) {
   }
 
   device_params->device_interface->ConnectProfile(kHfpRemoteUUID,
-                                                  [this, address](const core::dbus::Result<void>& ConnectResult) {
-    if (ConnectResult.is_error()) {
-      std::string err = bt_error_messasge_.kErrorBtBluezConnectionFailed + std::string(":") + ConnectResult.error().message();
+                                                  [this, address](const sdbus::Error* ConnectResult) {
+    if ((ConnectResult != nullptr) && ConnectResult->isValid()) {
+      std::string err = bt_error_messasge_.kErrorBtBluezConnectionFailed + std::string(":") + ConnectResult->getMessage();
       SendBTErrorResponse(err, address, "hfp_connect");
     }
   });
@@ -978,7 +981,6 @@ void BTControl::Private::BTControlRXThread() {
 
             //  Start scan(discovery)
             adapter_interface_->StartDiscovery();
-
             //  The response is sent when the BT-daemon sends the scan results
             break;
           }
@@ -1058,9 +1060,9 @@ void BTControl::Private::BTControlRXThread() {
             requested_pairing_address_ = address;
             ADK_LOG_DEBUG("Device Pair");
             device_params->device_interface->Pair(
-                      [this, address](const core::dbus::Result<void>& PairResult) {
-              if (PairResult.is_error()) {
-                std::string err = "Pair failed: " + PairResult.error().message();
+                      [this, address](const sdbus::Error* PairResult) {
+              if ((PairResult != nullptr) && PairResult->isValid()) {
+                std::string err = "Pair failed: " + PairResult->getMessage();
                 SendBTErrorResponse(err, address);
                 requested_pairing_address_ = "";
               }
@@ -1191,7 +1193,6 @@ void BTControl::Private::BTControlRXThread() {
               if ((device_params = it->second) != nullptr) {
                 if (device_params->paired) {
                   ADK_LOG_DEBUG("BTControl::removing paired device: %s", it->first.c_str());
-
                   adapter_interface_->RemoveDevice(device_params->object_path);
                   device_params->paired = false;
                 }
@@ -1328,9 +1329,9 @@ void BTControl::Private::BTControlRXThread() {
 
             // Disconnect the BT device (TODO:: just to disconnnect HFP profile)
 			// device_params->device_interface->DisconnectProfile(kHfpRemoteUUID,
-                                                  // [this, address](const core::dbus::Result<void>& DisconnectResult) {
-              // if (DisconnectResult.is_error()) {
-                // std::string err = bt_error_messasge_.kErrorBtBluezDisconnectionFailed + std::string(":") + DisconnectResult.error().message();
+                                                  // [this, address](const sdbus::Error& DisconnectResult) {
+              // if (DisconnectResult.isValid()) {
+                // std::string err = bt_error_messasge_.kErrorBtBluezDisconnectionFailed + std::string(":") + DisconnectResult.getMessage();
                 // SendBTErrorResponse(err, address, "hfp_disconnect");
               // }
             // });
@@ -1358,9 +1359,9 @@ void BTControl::Private::BTControlRXThread() {
           case AdkMessage::kConnectivityBtHfpAnswerVoiceCall: {
             ADK_LOG_DEBUG("BTControl::BTControlRXThread()::Accept");
             if (voice_call_.voicecall_interface != nullptr){
-              voice_call_.voicecall_interface->Answer([this](const core::dbus::Result<void>& result) {
-                if (result.is_error()) {
-                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result.error().message();
+              voice_call_.voicecall_interface->Answer([this](const sdbus::Error* result) {
+                if ((result != nullptr) && result->isValid()) {
+                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result->getMessage();
                   SendBTErrorResponse(err, "Answer voice call");
                 }
               });
@@ -1370,9 +1371,9 @@ void BTControl::Private::BTControlRXThread() {
           case AdkMessage::kConnectivityBtHfpEndVoiceCall: {
             ADK_LOG_DEBUG("BTControl::BTControlRXThread()::kConnectivityBtHfpEndVoiceCall::Hangup");
             if (voice_call_.voicecall_interface != nullptr){
-              voice_call_.voicecall_interface->Hangup([this](const core::dbus::Result<void>& result) {
-                if (result.is_error()) {
-                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result.error().message();
+              voice_call_.voicecall_interface->Hangup([this](const sdbus::Error* result) {
+                if ((result != nullptr) && result->isValid()) {
+                  std::string err = bt_error_messasge_.kErrorBtOfonoVoiceCallHandlingFailed + std::string(":") + result->getMessage();
                   SendBTErrorResponse(err, "Hangup voice call");
                 }
               });
@@ -1488,6 +1489,7 @@ void BTControl::Private::BTControlRXThread() {
 
       //  Object manager InterfaceAdded indication from BT-daemon
       case ConnectivityMessage::ConnectivityMessageID::BLUEZ_INTERFACE_ADDED_IND: {
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BLUEZ_INTERFACE_ADDED_IND");
         BlueZInterfaceAddedInd *interface_added = dynamic_cast<BlueZInterfaceAddedInd*>(received_message);
 
         std::string address = interface_added->address;
@@ -1499,10 +1501,10 @@ void BTControl::Private::BTControlRXThread() {
         std::string name = interface_added->name;
         bool connected = interface_added->connected;
         bool paired = interface_added->paired;
-        core::dbus::types::ObjectPath object_path = interface_added->object_path;
+        sdbus::ObjectPath object_path = interface_added->object_path;
         std::string connected_a2dp_uuid = interface_added->connected_a2dp_uuid;
 
-        ADK_LOG_DEBUG("BTControl::InterfaceAdded ind address: %s path: %s ", address.c_str(), object_path.as_string().c_str());
+        ADK_LOG_DEBUG("BTControl::InterfaceAdded ind address: %s path: %s ", address.c_str(), object_path.c_str());
         DeviceParameters *device_params = GetDeviceData(address);
         // If the device_params already exists then don't recreate it
         if (device_params == nullptr) {
@@ -1518,7 +1520,7 @@ void BTControl::Private::BTControlRXThread() {
         }
         device_params->connected = connected;
         device_params->paired = paired;
-        device_params->object_path = object_path;
+        device_params->object_path = std::string(object_path);
         device_params->name = name;
         device_params->uuids = interface_added->uuids;
         // Insert the new device data
@@ -1620,9 +1622,10 @@ void BTControl::Private::BTControlRXThread() {
 
       //  InterfaceRemoved indication from BT-daemon
       case ConnectivityMessage::ConnectivityMessageID::BLUEZ_INTERFACE_REMOVED_IND: {
-        core::dbus::types::ObjectPath object_path = (dynamic_cast<BlueZInterfaceRemovedInd*>(received_message))->object_path;
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():BLUEZ_INTERFACE_REMOVED_IND");
+        sdbus::ObjectPath object_path = (dynamic_cast<BlueZInterfaceRemovedInd*>(received_message))->object_path;
 
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread():interface removed ind path: %s", object_path.as_string().c_str());
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():interface removed ind path: %s", object_path.c_str());
 
         DeviceParameters *device_params;
         bool remove_device = false;
@@ -1740,6 +1743,7 @@ void BTControl::Private::BTControlRXThread() {
       }
 
       case ConnectivityMessage::ConnectivityMessageID::CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND: {
+        ADK_LOG_DEBUG("BTControl::BTControlRXThread():CONNECTIVITY_BT_DEVICE_CONNECTED_EXT_IND");
         // get device info.
         std::string address = (dynamic_cast<BlueZDeviceConnectedUUIDExtInd*>(received_message))->address;
 
@@ -1752,7 +1756,7 @@ void BTControl::Private::BTControlRXThread() {
         if (device_params->device_interface->GetConnectedUUIDs(&uuids_vector)) {
           for (std::string str:uuids_vector) {
             ADK_LOG_DEBUG("BTControl::uuid:%s", str.c_str());
-            if (std::strcmp(str.c_str(), kHfpLocalUUID) == 0) {
+            if (str.compare(kHfpLocalUUID) == 0) {
               hfp_connect_status = true;
             }
             uuids_str += str.substr(4,4) + ';';
@@ -1774,26 +1778,35 @@ void BTControl::Private::BTControlRXThread() {
         ADK_LOG_DEBUG("BTControl::Voicecall VOICECALL_INTERFACE_ADDED_IND");
         VoicecallRegisteredChangeInd *vc_interface_added = dynamic_cast<VoicecallRegisteredChangeInd*>(received_message);
         voice_call_.state = vc_interface_added->State;
-        voice_call_.object_path = vc_interface_added->object_path;
+        voice_call_.object_path = std::string(vc_interface_added->object_path);
         voice_call_.voicecall_interface = std::make_shared<adk::connectivity::bluetooth::VoiceCallClient>(
-            adapter_interface_->GetObjectPtr(),  // NO LINT
             vc_interface_added->object_path);
 
-        voice_call_.voicecall_interface->State()->changed().connect(
-          [this](std::string state) {  // NO LINT
-            ADK_LOG_DEBUG("VoiceCall State changed to: %s", state.c_str());
-            SendBTHfpVoicecallState(state);
-          });
-        voice_call_.voicecall_interface->LineIdentification()->changed().connect(
-          [this](std::string lineId) {  // NO LINT
-            ADK_LOG_DEBUG("VoiceCall Line Identification number: %s", lineId.c_str());
-            SendBTHfpCLI(lineId);
-          });
-        voice_call_.voicecall_interface->RingTone()->changed().connect(
-          [this](std::string ringTone) {  // NO LINT
-            ADK_LOG_DEBUG("VoiceCall RingTone");
-            SendBTHfpRingToneRequest(ringTone);
-          });
+        voice_call_.voicecall_interface->voicecall_client_->uponSignal("PropertiesChanged")
+        .onInterface("org.freedesktop.DBus.Properties")
+        .call([this](const std::string &interfaceName,
+         const std::map<std::string, sdbus::Variant> &changedProperties, const std::vector<std::string> &invalidatedProperties) {
+         for (auto itr = changedProperties.begin(); itr != changedProperties.end(); itr++) {
+                std::string property_name = itr->first;
+                if (interfaceName.compare(VoiceCallInterfaces::InterfaceName) == 0) {
+                    if (property_name.compare(VoiceCallInterfaces::Properties::State) == 0) {
+                        std::string state = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("VoiceCall State changed to: %s", state.c_str());
+                        SendBTHfpVoicecallState(state);
+                    } else if (property_name.compare(VoiceCallInterfaces::Properties::LineIdentification) == 0) {
+                        std::string lineId = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("VoiceCall Line Identification number: %s", lineId.c_str());
+                        SendBTHfpCLI(lineId);
+                    } else if (property_name.compare(VoiceCallInterfaces::Properties::RingTone) == 0) {
+                        std::string ringTone = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("VoiceCall RingTone");
+                        SendBTHfpRingToneRequest(ringTone);
+                    }
+                }
+            }
+        });
+
+        voice_call_.voicecall_interface->voicecall_client_->finishRegistration();
 
         std::string state;
         voice_call_.voicecall_interface->GetState(&state);
@@ -2105,127 +2118,124 @@ DeviceParameters *BTControl::Private::GetDeviceData(
   return device->second;
 }
 
+void addressCb(sdbus::Signal& signal) {  // NO LINT
+  std::string address;
+  signal >> address;
+  ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Address changed to: %s",
+                address.c_str());
+}
+
 //  Callbacks for the Device objects clients
 void BTControl::Private::RegisterAdapterCallbacks() {
-  ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks()");
+    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks()");
 
-  //  Address change
-  adapter_interface_->Address()->changed().connect(
-      [this](std::string address) {  // NO LINT
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Address changed to: %s",
-                      address.c_str());
-      });
+    adapter_interface_->adapter_->uponSignal("PropertiesChanged")
+        .onInterface("org.freedesktop.DBus.Properties")
+        .call([this](const std::string &interfaceName, const std::map<std::string, sdbus::Variant> &changedProperties, const std::vector<std::string> &invalidatedProperties) {
+            for (auto itr = changedProperties.begin(); itr != changedProperties.end(); itr++) {
+                std::string property_name = itr->first;
+                if (interfaceName.compare(Adapter1::InterfaceName) == 0) {
+                    if (property_name.compare(Adapter1::Properties::Address) == 0) {
+                        std::string address = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Address changed to: %s",
+                            address.c_str());
+                    } else if (property_name.compare(Adapter1::Properties::Name) == 0) {
+                        std::string name = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name changed to: %s",
+                            name.c_str());
+                    } else if (property_name.compare(Adapter1::Properties::Powered) == 0) {
+                        bool status = itr->second.get<bool>();
+                        ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): powered status: %d",
+                            status);
+                        BlueZAdapterPowerChangeInd *event = new BlueZAdapterPowerChangeInd(status);
+                        bt_queue_.add(event);
+                    } else if (property_name.compare(Adapter1::Properties::Discoverable) == 0) {
+                        bool status = itr->second.get<bool>();
+                        ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): discoverable: %d",
+                            status);
+                        BlueZAdapterDiscoverableChangeInd *event = new BlueZAdapterDiscoverableChangeInd(status);
+                        bt_queue_.add(event);
+                    } else if (property_name.compare(Adapter1::Properties::Discovering) == 0) {
+                        bool status = itr->second.get<bool>();
+                        ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks():discovering state: %d",
+                            status);
+                        BlueZAdapterDiscoveringChangeInd *event = new BlueZAdapterDiscoveringChangeInd(status);
+                        bt_queue_.add(event);
+                    }
+                } else if (interfaceName.compare(Media1::InterfaceName) == 0) {
+                    if (property_name.compare(Media1::Properties::RegisteredEndpoints) == 0) {
+                        std::vector<std::string> endpoints = itr->second.get<std::vector<std::string>>();
+                        ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks():registered endpoints changed");
+                        BlueZAdapterEndpointsRegisteredChangeInd *event = new BlueZAdapterEndpointsRegisteredChangeInd(endpoints);
+                        bt_queue_.add(event);
+                    }
+                }
+            }
+        });
 
-  //  Name change
-  adapter_interface_->Name()->changed().connect([this](std::string name) {
-    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name changed to: %s",
-                  name.c_str());
-  });
+    adapter_interface_->adapter_->finishRegistration();
 
-  //  Powered change
-  adapter_interface_->Powered()->changed().connect([this](bool status) {
-    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): powered status: %d",
-                  status);
-    BlueZAdapterPowerChangeInd *event = new BlueZAdapterPowerChangeInd(status);
-    bt_queue_.add(event);
-  });
+    adapter_interface_->object_->uponSignal("InterfacesAdded")
+        .onInterface("org.freedesktop.DBus.ObjectManager")
+        .call([this](const sdbus::ObjectPath &objectPath, const std::map<std::string, std::map<std::string, sdbus::Variant>> &interfacesAndProperties) {
+            ADK_LOG_DEBUG("BTControl::InterfaceAdded():object path: %s ", objectPath.c_str());
 
-  //  Discoverable change
-  adapter_interface_->Discoverable()->changed().connect([this](bool status) {
-    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks(): discoverable: %d",
-                  status);
+            if (strstr(objectPath.c_str(), "VoiceCall")) {
+                auto item_map = interfacesAndProperties.find(VoiceCallInterfaces::InterfaceName)->second;
+                std::string State = item_map.find(VoiceCallInterfaces::Properties::State)->second.get<std::string>();
+                ADK_LOG_DEBUG("BTControl::BTControlRXThread(): State: %s", State.c_str());
+                VoicecallRegisteredChangeInd *event = new VoicecallRegisteredChangeInd(objectPath, State);
+                bt_queue_.add(event);
+            } else {
+                auto device_map = interfacesAndProperties.find(DeviceInterfaces::InterfaceName);
 
-    BlueZAdapterDiscoverableChangeInd *event = new BlueZAdapterDiscoverableChangeInd(status);
-    bt_queue_.add(event);
-  });
+                if (device_map == interfacesAndProperties.end()) {
+                    ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
+                } else {
+                    auto item_map = interfacesAndProperties.find(DeviceInterfaces::InterfaceName)->second;
 
-  //  Discovering change
-  adapter_interface_->Discovering()->changed().connect([this](
-      bool status) {  // NO LINT
-    ADK_LOG_DEBUG("BTControl::RegisterAdapterCallbacks():discovering state: %d",
-                  status);
+                    std::string address = item_map.find(DeviceInterfaces::Properties::Address)->second.get<std::string>();
 
-    BlueZAdapterDiscoveringChangeInd *event = new BlueZAdapterDiscoveringChangeInd(status);
-    bt_queue_.add(event);
-  });
+                    std::string name = item_map.find(DeviceInterfaces::Properties::Name)->second.get<std::string>();
+                    bool paired = item_map.find(DeviceInterfaces::Properties::Paired)->second.get<bool>();
+                    bool connected = item_map.find(DeviceInterfaces::Properties::Connected)->second.get<bool>();
 
-  // RegisteredEndpoints change
-  adapter_interface_->RegisteredEndpoints()->changed().connect(
-      [this](std::vector<std::string> endpoints) {  // NO LINT
-    ADK_LOG_DEBUG(
-        "BTControl::RegisterAdapterCallbacks():registered endpoints changed");
+                    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s", address.c_str());
+                    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s", name.c_str());
+                    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
+                    ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d", connected);
 
-    BlueZAdapterEndpointsRegisteredChangeInd *event = new BlueZAdapterEndpointsRegisteredChangeInd(endpoints);
-    bt_queue_.add(event);
-  });
+                    std::vector<std::string> uuids;
+                    if (item_map.find(DeviceInterfaces::Properties::UUIDs) != item_map.end()) {
+                        uuids = item_map.find(DeviceInterfaces::Properties::UUIDs)->second.get<std::vector<std::string>>();
+                    }
 
-  //  InterfaceAdded change
-  adapter_interface_->InterfacesAdded()->connect([this](
-      adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfaceAdded
-          payload) {
-    core::dbus::types::ObjectPath object_path = std::get<0>(payload);
-    auto payload_map = std::get<1>(payload);
+                    std::string connectedA2dpUuid;
+                    if (item_map.find(DeviceInterfaces::Properties::ConnectedA2DPUUID) != item_map.end()) {
+                        connectedA2dpUuid = item_map.find(DeviceInterfaces::Properties::ConnectedA2DPUUID)->second.get<std::string>();
+                    }
 
-    ADK_LOG_DEBUG("BTControl::InterfaceAdded():object path: %s ",object_path.as_string().c_str());
+                    BlueZInterfaceAddedInd *event = new BlueZInterfaceAddedInd(address, name, connected, paired, objectPath, uuids, connectedA2dpUuid);
+                    bt_queue_.add(event);
+                }
+            }
+        });
 
-    if (strstr(object_path.as_string().c_str(),"VoiceCall")) {
-      auto item_map = payload_map.find("org.ofono.VoiceCall")->second;
-      std::string State = item_map.find("State")->second.as<std::string>();
-      ADK_LOG_DEBUG("BTControl::BTControlRXThread(): State: %s", State.c_str());
-      VoicecallRegisteredChangeInd *event = new VoicecallRegisteredChangeInd(object_path, State);
-      bt_queue_.add(event);
-    } else {
-      auto device_map = payload_map.find("org.bluez.Device1");
+    adapter_interface_->object_->uponSignal("InterfacesRemoved")
+        .onInterface("org.freedesktop.DBus.ObjectManager")
+        .call([this](const sdbus::ObjectPath &objectPath, const std::vector<std::string> &interfaces) {
+            ADK_LOG_DEBUG("BTControl::InterfacesRemoved():object path: %s",
+                objectPath.c_str());
 
-      if (device_map == payload_map.end()) {
-        ADK_LOG_ERROR("BTControl::InterfaceAdded():no device");
-      } else {
-        auto item_map = payload_map.find("org.bluez.Device1")->second;
-
-        std::string address = item_map.find("Address")->second.as<std::string>();
-
-        std::string name = item_map.find("Name")->second.as<std::string>();
-        bool paired = item_map.find("Paired")->second.as<bool>();
-        bool connected  = item_map.find("Connected")->second.as<bool>();
-
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Device: %s", address.c_str());
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Name: %s", name.c_str());
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Paired: %d", paired);
-        ADK_LOG_DEBUG("BTControl::BTControlRXThread(): Connected: %d", connected);
-
-        std::vector<std::string> uuids;
-        if ( item_map.find("UUIDs") != item_map.end()) {
-          uuids =  item_map.find("UUIDs")->second.as<std::vector<std::string>>();
-        }
-
-        std::string connectedA2dpUuid;
-        if (item_map.find("ConnectedA2DPUUID") != item_map.end()) {
-          connectedA2dpUuid  = item_map.find("ConnectedA2DPUUID")->second.as<std::string>();
-        }
-
-        BlueZInterfaceAddedInd *event = new BlueZInterfaceAddedInd(address, name, connected, paired, object_path, uuids, connectedA2dpUuid);
-        bt_queue_.add(event);
-      }
-    }
-  });
-
-  //  InterfacesRemoved
-  adapter_interface_->InterfacesRemoved()->connect([this](
-      adk::connectivity::bluetooth::Interfaces::ObjectManager::InterfaceRemoved
-          payload) {  // NO LINT
-    core::dbus::types::ObjectPath object_path = std::get<0>(payload);
-
-    ADK_LOG_DEBUG("BTControl::InterfacesRemoved():object path: %s",
-                  object_path.as_string().c_str());
-
-    if (strstr(object_path.as_string().c_str(),"VoiceCall")) {
-      VoicecallUnregisteredChangeInd *event = new VoicecallUnregisteredChangeInd(object_path);
-      bt_queue_.add(event);
-    } else {
-      BlueZInterfaceRemovedInd *event = new BlueZInterfaceRemovedInd(object_path);
-      bt_queue_.add(event);
-    }
-  });
+            if (strstr(objectPath.c_str(), "VoiceCall")) {
+                VoicecallUnregisteredChangeInd *event = new VoicecallUnregisteredChangeInd(objectPath);
+                bt_queue_.add(event);
+            } else {
+                BlueZInterfaceRemovedInd *event = new BlueZInterfaceRemovedInd(objectPath);
+                bt_queue_.add(event);
+            }
+        });
+    adapter_interface_->object_->finishRegistration();
 }
 
 //  Callbacks for the Device objects clients
@@ -2233,75 +2243,59 @@ void BTControl::Private::RegisterDeviceInterfaceCallbacks(
     const std::string &address,
     const adk::connectivity::bluetooth::BluezDeviceClient::Ptr
         &device_interface) {  // NO LINT
-  ADK_LOG_DEBUG("BTControl::RegisterDeviceInterfaceCallbacks() address: %s",
-                address.c_str());
+    ADK_LOG_DEBUG("BTControl::RegisterDeviceInterfaceCallbacks() address: %s",
+        address.c_str());
 
-  //  Paired change property change
-  device_interface->Paired()->changed().connect([this, address](bool status) {
-    ADK_LOG_DEBUG("BTControl::BT-daemon paired:address: %s paired: %d ",
-                  address.c_str(), status);
+    device_interface->device_->uponSignal("PropertiesChanged")
+        .onInterface("org.freedesktop.DBus.Properties")
+        .call([this, address](const std::string &interfaceName, const std::map<std::string, sdbus::Variant> &changedProperties, const std::vector<std::string> &invalidatedProperties) {
+            for (auto itr = changedProperties.begin(); itr != changedProperties.end(); itr++) {
+                std::string property_name = itr->first;
+                if (interfaceName.compare(DeviceInterfaces::InterfaceName) == 0) {
+                    if (property_name.compare(DeviceInterfaces::Properties::Paired) == 0) {
+                        bool status = itr->second.get<bool>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon paired:address: %s paired: %d ",
+                            address.c_str(), status);
 
-    BlueZDevicePairedInd *event = new BlueZDevicePairedInd(status, address);
-    bt_queue_.add(event);
-  });
+                        BlueZDevicePairedInd *event = new BlueZDevicePairedInd(status, address);
+                        bt_queue_.add(event);
+                    } else if (property_name.compare(DeviceInterfaces::Properties::Connected) == 0) {
+                        bool status = itr->second.get<bool>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon connect():address: %s Connected: %d ",
+                            address.c_str(), status);
 
-  //  Connected change property change
-  device_interface->Connected()->changed().connect(
-      [this, address](bool status) {  // NO LINT
-        ADK_LOG_DEBUG("BTControl::BT-daemon connect():address: %s paired: %d ",
-                      address.c_str(), status);
+                        BlueZDeviceConnectedInd *event = new BlueZDeviceConnectedInd(status, address);
+                        bt_queue_.add(event);
+                    } else if (property_name.compare(DeviceInterfaces::Properties::Name) == 0) {
+                        std::string name = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon name():name: %s ", name.c_str());
+                    } else if (property_name.compare(DeviceInterfaces::Properties::Address) == 0) {
+                        std::string address = itr->second.get <std::string> ();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon Address():addr: %s ", address.c_str());
+                    } else if (property_name.compare(DeviceInterfaces::Properties::Class) == 0) {
+                        std::uint32_t Class = itr->second.get<std::uint32_t>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon Class():Class: %d ", Class);
+                    } else if (property_name.compare(DeviceInterfaces::Properties::UUIDs) == 0) {
+                        std::vector<std::string> uuids = itr->second.get<std::vector<std::string>>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon UUID change ");
 
-    BlueZDeviceConnectedInd *event = new BlueZDeviceConnectedInd(status, address);
-    bt_queue_.add(event);
-  });
+                        if (!uuids.empty()) {
+                            BlueZDeviceUUIDChangedInd *event = new BlueZDeviceUUIDChangedInd(uuids, address);
+                            bt_queue_.add(event);
+                        } else {
+                            ADK_LOG_DEBUG("No UUID props from bt-daemon");
+                        }
+                    } else if (property_name.compare(DeviceInterfaces::Properties::ConnectedA2DPUUID) == 0) {
+                        std::string connected_a2dp_uuid = itr->second.get<std::string>();
+                        ADK_LOG_DEBUG("BTControl::BT-daemon connected A2DP UUID change %s", connected_a2dp_uuid.c_str());
 
-  //  Name change property change
-  device_interface->Name()->changed().connect(
-      [this, address](std::string name) {
-        ADK_LOG_DEBUG("BTControl::BT-daemon name():name: %s ", name.c_str());
-      });
-
-  //  Address change property change
-  device_interface->Address()->changed().connect([this, address](
-      std::string address) {  // NO LINT
-    ADK_LOG_DEBUG("BTControl::BT-daemon Address():addr: %s ", address.c_str());
-  });
-
-  //  Class change property change
-  device_interface->Class()->changed().connect(
-      [this, address](std::uint32_t Class) {  // NO LINT
-        ADK_LOG_DEBUG("BTControl::BT-daemon Class():Class: %d ", Class);
-      });
-
-  //  Uuid change property change
-  device_interface->UUIDs()->changed().connect(
-     [this, address](std::vector<std::string> uuids) {
-    ADK_LOG_DEBUG("BTControl::BT-daemon UUID change ");
-
-    if (!uuids.empty()) {
-      BlueZDeviceUUIDChangedInd *event = new BlueZDeviceUUIDChangedInd(uuids, address);
-      bt_queue_.add(event);
-    } else {
-      ADK_LOG_DEBUG("No UUID props from bt-daemon");
-    }
-  });
-
-  //  A2DP connected UUID change property change
-  device_interface->ConnectedA2DPUUID()->changed().connect(
-     [this, address](std::string connected_a2dp_uuid) {
-    ADK_LOG_DEBUG("BTControl::BT-daemon connected A2DP UUID change %s", connected_a2dp_uuid.c_str());
-
-    BlueZDeviceConnectedA2dpUUIDChangedInd *event = new BlueZDeviceConnectedA2dpUUIDChangedInd(connected_a2dp_uuid, address);
-    bt_queue_.add(event);
-  });
-
-  // ConnectedUUID change property change
-  device_interface->ConnectedUUIDs()->changed().connect(
-    [this, address](std::vector<std::string> connectedUUIDs) {  // NO LINT
-    ADK_LOG_DEBUG("BTControl::BT-daemon connected UUIDs indication change");
-    BlueZDeviceConnectedUUIDExtInd *event = new BlueZDeviceConnectedUUIDExtInd(connectedUUIDs, address);
-    bt_queue_.add(event);
-  });
+                        BlueZDeviceConnectedA2dpUUIDChangedInd *event = new BlueZDeviceConnectedA2dpUUIDChangedInd(connected_a2dp_uuid, address);
+                        bt_queue_.add(event);
+                    }
+                }
+            }
+        });
+    device_interface->device_->finishRegistration();
 }
 
 void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
@@ -2313,7 +2307,6 @@ void BTControl::Private::CreateDeviceInterfaceAndRegisterCb(
   if (device_params->device_interface == nullptr) {
     device_params->device_interface =
         std::make_shared<adk::connectivity::bluetooth::BluezDeviceClient>(
-            adapter_interface_->GetObjectPtr(),  // NO LINT
             device_params->object_path);
 
     RegisterDeviceInterfaceCallbacks(address, device_params->device_interface);
@@ -2419,7 +2412,7 @@ void BTControl::Private::UpdateBTConnectedState(const std::string &address,
     if (address == requested_pairing_address_) {
       requested_pairing_address_ = "";
     }
-    device_params->connected_uuid.clear(); 
+    device_params->connected_uuid.clear();
   }
 }
 
@@ -2894,7 +2887,6 @@ bool BTControl::Private::InitialiseBTWhenEnabled() {
 
   //  Start scan(discovery) automatically to update the peer devices
   adapter_interface_->StartDiscovery();
-
   return true;
 }
 
@@ -2902,89 +2894,88 @@ void BTControl::Private::CheckForExistingDeviceObjects() {
   ADK_LOG_DEBUG("BTControl::%s()", __func__);
 
   // Get the current list of managed objects from BT-daemon
-  Interfaces::ObjectManager::InterfacesAndProperties objects;
-  bool success = adapter_interface_->GetManagedObjects(objects);
+  //ObjectManager::InterfacesAndProperties objects;
+  bool success = adapter_interface_->GetManagedObjects(
+    [this](const sdbus::Error* e, const ObjectManager::InterfacesAndProperties &objects){
+    if ((e != nullptr) && e->isValid()) {
+        ADK_LOG_DEBUG("BTControl::GetManagedObjects: %s", e->getMessage().c_str());
+    }
+    // Parse the list for any pre-existing device objects
+    for (auto& object: objects) {
+      auto object_path = object.first;
+      auto interfaces = object.second;
+
+      // Device objects will support the DeviceInterfaces::InterfaceName interface
+      auto device_interface = interfaces.find(DeviceInterfaces::InterfaceName);
+      if (device_interface != interfaces.end()) {
+        ADK_LOG_DEBUG("BTControl: GetManagedObjects: Found device object: %s",
+                      object_path.c_str());
+
+        // Check the properties to see if device is currently paired or connected
+        auto properties = device_interface->second;
+
+        auto paired_property = properties.find("Paired");
+        auto connected_property = properties.find("Connected");
+
+        bool paired = false;
+        bool connected = false;
+
+        if (paired_property != properties.end()) {
+          paired = paired_property->second.get<bool>();
+        }
+        if (connected_property != properties.end()) {
+          connected = connected_property->second.get<bool>();
+        }
+
+        // Only add the device to our internal data structure if it is currently
+        // paired or connected. This function is only ever called just before a
+        // scan is about to be initiated, so any other devices will be replaced by
+        // the results of the scan anyway as soon as StartDiscovery() is called.
+        // We are only interested in devices that persist across scans and are
+        // unaffected by fresh scan results.
+        if (paired || connected) {
+          ADK_LOG_DEBUG(
+              "BTControl: GetManagedObjects:   ^ paired:%d, connected:%d, adding "
+              "to device_data list",
+              paired, connected);
+
+          // Extract the rest of the device parameters from its properties
+          auto name_property = properties.find("Name");
+          auto address_property = properties.find("Address");
+          auto conn_a2dp_uuid_property = properties.find("ConnectedA2DPUUID");
+          auto uuids_property = properties.find("UUIDs");
+
+
+          std::string name;
+          std::string address;
+          std::string conn_a2dp_uuid;
+          std::vector<std::string> uuids;
+
+          if (name_property != properties.end()) {
+            name = name_property->second.get<std::string>();
+          }
+          if (address_property != properties.end()) {
+            address = address_property->second.get<std::string>();
+          }
+          if (conn_a2dp_uuid_property != properties.end()) {
+            conn_a2dp_uuid = conn_a2dp_uuid_property->second.get<std::string>();
+          }
+          if (uuids_property != properties.end()) {
+            uuids = uuids_property->second.get<std::vector<std::string>>();
+          }
+
+          // Queue up the device to be added to our internal device_data list
+          BlueZInterfaceAddedInd *event =
+              new BlueZInterfaceAddedInd(address, name, connected, paired,
+                                         object_path, uuids, conn_a2dp_uuid);
+          bt_queue_.add(event);
+        }
+      }
+    }
+  });
   if (!success) {
     ADK_LOG_DEBUG("BTControl: GetManagedObjects: Method call failed");
     return;
-  }
-
-  // Parse the list for any pre-existing device objects
-  for (auto& object: objects) {
-    auto object_path = object.first;
-    auto interfaces = object.second;
-
-    // Device objects will support the "org.bluez.Device1" interface
-    auto device_interface = interfaces.find(DeviceInterfaces::Device1::name());
-    if (device_interface != interfaces.end()) {
-      ADK_LOG_DEBUG("BTControl: GetManagedObjects: Found device object: %s",
-                    object_path.as_string().c_str());
-
-      // Check the properties to see if device is currently paired or connected
-      auto properties = device_interface->second;
-
-      auto paired_property = properties.find(
-          DeviceInterfaces::Device1::Properties::Paired::name());
-      auto connected_property = properties.find(
-          DeviceInterfaces::Device1::Properties::Connected::name());
-
-      bool paired = false;
-      bool connected = false;
-
-      if (paired_property != properties.end()) {
-        paired = paired_property->second.as<bool>();
-      }
-      if (connected_property != properties.end()) {
-        connected = connected_property->second.as<bool>();
-      }
-
-      // Only add the device to our internal data structure if it is currently
-      // paired or connected. This function is only ever called just before a
-      // scan is about to be initiated, so any other devices will be replaced by
-      // the results of the scan anyway as soon as StartDiscovery() is called.
-      // We are only interested in devices that persist across scans and are
-      // unaffected by fresh scan results.
-      if (paired || connected) {
-        ADK_LOG_DEBUG(
-            "BTControl: GetManagedObjects:   ^ paired:%d, connected:%d, adding "
-            "to device_data list",
-            paired, connected);
-
-        // Extract the rest of the device parameters from its properties
-        auto name_property = properties.find(
-            DeviceInterfaces::Device1::Properties::Name::name());
-        auto address_property = properties.find(
-            DeviceInterfaces::Device1::Properties::Address::name());
-        auto conn_a2dp_uuid_property = properties.find(
-            DeviceInterfaces::Device1::Properties::ConnectedA2DPUUID::name());
-        auto uuids_property = properties.find(
-            DeviceInterfaces::Device1::Properties::UUIDs::name());
-
-        std::string name;
-        std::string address;
-        std::string conn_a2dp_uuid;
-        std::vector<std::string> uuids;
-
-        if (name_property != properties.end()) {
-          name = name_property->second.as<std::string>();
-        }
-        if (address_property != properties.end()) {
-          address = address_property->second.as<std::string>();
-        }
-        if (conn_a2dp_uuid_property != properties.end()) {
-          conn_a2dp_uuid = conn_a2dp_uuid_property->second.as<std::string>();
-        }
-        if (uuids_property != properties.end()) {
-          uuids = uuids_property->second.as<std::vector<std::string>>();
-        }
-
-        // Queue up the device to be added to our internal device_data list
-        BlueZInterfaceAddedInd *event =
-            new BlueZInterfaceAddedInd(address, name, connected, paired,
-                                       object_path, uuids, conn_a2dp_uuid);
-        bt_queue_.add(event);
-      }
-    }
   }
 }
 
@@ -3018,10 +3009,10 @@ void BTControl::Private::Reconnect(const std::string &address) {
 
       UpdateBTConnectingState(address, true);
       device_params->device_interface->ConnectProfile(device_params->connecting_uuid,
-                                              [this, address](const core::dbus::Result<void>& ConnectResult) {
+                                              [this, address](const  sdbus::Error* ConnectResult) {
 
         DeviceParameters *device_params = GetDeviceData(address);
-        if (ConnectResult.is_error()) {
+        if ((ConnectResult != nullptr) && ConnectResult->isValid()) {
           UpdateBTConnectingState(address, false);
           device_params->reconnect_attempt_count++;
 
@@ -3067,9 +3058,9 @@ void BTControl::Private::ClearData() {
 
 // Place an outgoing Voice Call.
 void BTControl::Private::DialNumber(const std::string &number) {
-  adapter_interface_->Dial(number, [this, number](const core::dbus::Result<void>& dialResult) {
-    if (dialResult.is_error()) {
-      std::string err = bt_error_messasge_.kErrorBtOfonoDialVoiceCallFailed + std::string(":") + dialResult.error().message();
+  adapter_interface_->Dial(number, [this, number](const sdbus::Error* dialResult) {
+    if ((dialResult != nullptr) && dialResult->isValid()) {
+      std::string err = bt_error_messasge_.kErrorBtOfonoDialVoiceCallFailed + std::string(":") + dialResult->getMessage();
       SendBTErrorResponse(err, number);
     }
   });
