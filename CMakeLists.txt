@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.0)
 project(adk-managers)
 
 # Configuration options
-option(WITH_CONNECTIVITY_MANAGER "Set to ON to build the connectivity manager binaries" OFF)
+option(WITH_CONNECTIVITY_MANAGER "Set to ON to build the connectivity manager binaries" ON)
 option(WITH_TESTS "Enable building and automatic running of unit tests" ON)
 option(WITH_DISPLAY_MANAGER "Enable building the display manager" ON)
 option(WITH_AUDIO_MANAGER "Enable building the audio manager" ON)

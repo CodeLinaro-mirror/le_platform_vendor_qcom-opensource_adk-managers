@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -27,96 +27,31 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-#ifndef VOICECALLINTERFACE_H_
-#define VOICECALLINTERFACE_H_
+#ifndef CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLINTERFACE_H_
+#define CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLINTERFACE_H_
 
 #include <string>
-
-#include "adk/log.h"
-
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
 
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
-struct VoiceCallInterfaces {
-  struct VoiceCall {
-    static const std::string& name() {
-      static const std::string s{"org.ofono.VoiceCall"};
-      return s;
-    }
+namespace VoiceCallInterfaces {
+  static const std::string InterfaceName{"org.ofono.VoiceCall"};
 
-    struct Methods {
-      struct Answer {
-        typedef VoiceCall Interface;
-        inline static const std::string& name() {
-          static const std::string s{"Answer"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // TODO: Revisit this timer
-        }
-      };
+  namespace Methods {
+    static const std::string Answer{"Answer"};
+    static const std::string Hangup{"Hangup"};
+  }  //namespace Methods
 
-      struct Hangup {
-        typedef VoiceCall Interface;
-        inline static const std::string& name() {
-          static const std::string s{"Hangup"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // TODO: Revisit this timer
-        }
-      };
-    };
+  namespace Properties {
+    static const std::string LineIdentification{"LineIdentification"};
+    static const std::string State{"State"};
+    static const std::string RingTone{"RingTone"};
+  }  // namespace Properties
 
-    struct Properties {
-      struct LineIdentification {
-        inline static std::string name() { return "LineIdentification"; }
-        typedef VoiceCall Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-
-      struct State {
-        inline static std::string name() { return "State"; }
-        typedef VoiceCall Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-
-      struct RingTone {
-        inline static std::string name() { return "RingTone"; }
-        typedef VoiceCall Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-    };
-  };
-};
-}  // namespace bluetooth
+}  // namespace VoiceCallInterfaces
+}  // namespace bt
 }  // namespace connectivity
 }  // namespace adk
 
-// As defined in core/dbus/traits/service.h
-namespace core {
-namespace dbus {
-namespace traits {
-template <>
-struct Service<adk::connectivity::bluetooth::VoiceCallInterfaces> {
-  static std::string interface_name() {
-    ADK_LOG_DEBUG("traits::Service<VoiceCallInterfaces>::interface_name()");
-    return "org.bluez";
-  }
-};
-}  // namespace traits
-}  // namespace dbus
-}  // namespace core
-
-namespace dbus = core::dbus;
-
-#endif  // VOICECALLINTERFACE_H_
+#endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLINTERFACE_H_

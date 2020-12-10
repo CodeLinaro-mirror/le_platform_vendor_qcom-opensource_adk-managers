@@ -46,7 +46,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 
 #include <unistd.h>
-#include <core/posix/signal.h>
 
 #include <adk/config/config.h>
 #include "adk/message-service/adk-message-service.h"
@@ -117,10 +116,10 @@ void adk::ConnectivityManager::Stop() {
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
 
-  if (data_->zigbee_control_->Stop())
-  {
-    ADK_LOG_INFO("zigbee_control_.Stop() SUCCESS");
-  }
+  //if (data_->zigbee_control_->Stop())
+  //{
+  //  ADK_LOG_INFO("zigbee_control_.Stop() SUCCESS");
+  //}
 #endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
 }
@@ -143,14 +142,6 @@ bool adk::ConnectivityManager::Private::StartServerService() {
     ADK_LOG_ERROR("Wi-Fi-Control::init failed");
   }
 
-#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
-  zigbee_control_  = std::make_unique<adk::connectivity::ZigbeeControl>(&adk_message_service_);
-
-  if (!zigbee_control_->Initialise()) {
-    ADK_LOG_ERROR("ZigbeeControl::init failed");
-  }
-#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
-
 #ifdef CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL
   // Start BT control
   bt_control_ = std::make_shared<adk::connectivity::bluetooth::BTControl>(&adk_message_service_);
@@ -168,6 +159,14 @@ bool adk::ConnectivityManager::Private::StartServerService() {
   }
 
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
+
+#ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
+  //zigbee_control_  = std::make_unique<adk::connectivity::ZigbeeControl>(&adk_message_service_);
+
+  //if (!zigbee_control_->Initialise()) {
+  //  ADK_LOG_ERROR("ZigbeeControl::init failed");
+  //}
+#endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
   return true;
 }
