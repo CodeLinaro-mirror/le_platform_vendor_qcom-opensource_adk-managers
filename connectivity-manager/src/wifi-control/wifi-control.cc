@@ -45,6 +45,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <iostream>
+#include <fstream>
 #include <regex>
 #include <string>
 #include <tuple>
@@ -67,6 +68,8 @@ using adk::msg::AdkMessageService;
 
 //  Update Wi-Fi advanced parameters
 #define UPDATE_WIFI_ADVANCED_PARAMS 1
+
+#define WPS_EVENT_TMP_FILE "/tmp/wpa_wps_status.tmp"
 
 namespace adk {
 namespace connectivity {
@@ -107,11 +110,21 @@ constexpr const char *kRadio2WpaSupplicant = "/etc/misc/wifi/wpa_supplicant_sr.c
 constexpr const char *kVendorIEIdentifier = "dd";
 
 namespace WpsStatus {
-  static constexpr const char *kDisabled = "Disabled";
-  static constexpr const char *kActive = "Active";
-  static constexpr const char *kTimedOut = "Timed out";
-  static constexpr const char *kOverlap = "Overlap";
-  static constexpr const char *kUnknown = "Unknown";
+  static constexpr const char *kDisabled = "DISABLED";
+  static constexpr const char *kActive = "ACTIVE";
+  static constexpr const char *kTimedOut = "TIMEOUT";
+  static constexpr const char *kOverlap = "OVERLAP";
+  static constexpr const char *kUnknown = "UNKNOWN";
+};
+
+namespace WpsStaStatus {
+  static constexpr const char *kOverlapDetected = "OVERLAP";
+  static constexpr const char *kFail = "FAIL";
+  static constexpr const char *kSuccess = "SUCCESS";
+  static constexpr const char *kTimeOut = "TIMEOUT";
+  static constexpr const char *kActive = "ACTIVE";
+  static constexpr const char *kCancel = "CANCEL";
+  static constexpr const char *kUnknown = "UNKNOWN";
 };
 
 //  Wi-Fi Control service
@@ -758,7 +771,7 @@ void WiFiControl::Private::ControlRXThread() {
         // Send the connected indication to ADK-IPC bus for other ADK managers
         std::string ssid;
         GetStaConnectionSSID(&ssid);
-        SendConnectStatus(true, ssid);
+        SendConnectStatus(true, ssid, false);
 
         sta_connected_ = true;
 
@@ -788,7 +801,7 @@ void WiFiControl::Private::ControlRXThread() {
         // Send the disconnected indication to ADK-IPC bus for other ADK managers/upper layers (IoTivity/AllPlay)
         std::string ssid;
         GetStaConnectionSSID(&ssid);
-        SendConnectStatus(false, ssid);
+        SendConnectStatus(false, ssid, false);
 
         sta_connected_ = false;
 
@@ -1073,7 +1086,7 @@ void WiFiControl::Connect() {
     ADK_LOG_DEBUG("Wi-Fi-Control::Using WPS connect");
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::No SSID/password or WPS in ADK-IPC Wi-Fi connect command");
-    data_->SendConnectStatus(false, ssid);
+    data_->SendConnectStatus(false, ssid, false);
     return;
   }
 
@@ -1904,11 +1917,12 @@ void WiFiControl::Private::PerformWaitingForOnboardCompleteMessage() {
 
 //  Wi-Fi reset Wi-Fi control timer
 void WiFiControl::Private::ResetControlTimer() {
-  ADK_LOG_ERROR("Wi-Fi-Control::ResetControlTimer()");
+  ADK_LOG_ERROR("Wi-Fi-Control::%s", __func__);
   if (timer_task_) {
     timer_task_->cancel(true);
-    wps_timeout_ = 0;
     timer_task_.reset();
+    wps_timeout_ = 0;
+    std::remove(WPS_EVENT_TMP_FILE);
   }
 }
 
@@ -2004,7 +2018,7 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode(const WlanRadio wlan_radi
 
   // Re-connect with home-AP with STA mode is enabled
   // STA will be configured in low latency mode after it's connected
-  StaConnecting();
+  StaConnecting(false);
 
   // Set TSF file access
   SetTSFModeFileAccess();
@@ -2157,7 +2171,7 @@ bool WiFiControl::Private::PerformSetHomeStaMode(const WlanRadio wlan_radio) {
   }
 
   // Re-connect with home-AP
-  StaConnecting();
+  StaConnecting(false);
 
   // STA will be configured in low latency mode after it's connected
 
@@ -2236,7 +2250,7 @@ bool WiFiControl::Private::PerformSetMlanSlaveMode(const WlanRadio wlan_radio) {
   }
 
   // Re-connect with home-AP
-  StaConnecting();
+  StaConnecting(false);
 
   // STA will be configured in low latency mode after it's connected
 
@@ -3205,10 +3219,10 @@ bool WiFiControl::Private::UpdateMlanAPTSFDriftAdjustment(const std::string &wla
 
 //  Send Wi-Fi connect status
 void WiFiControl::Private::SendConnectStatus(const bool status,
-                                             const std::string &ssid) {
+                                             const std::string &ssid,
+                                             bool wps_enabled) {
   AdkMessage send_message;
   auto connected_msg = send_message.mutable_connectivity_wifi_connected();
-
   if (status) {
     connected_msg->set_ssid(ssid);
     connected_msg->set_freq(GetStaConnectedFrequency());
@@ -3514,6 +3528,26 @@ void WiFiControl::Private::SendMlanStartSlaveStatus(
     }
   } else {
     ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanslavestarted() message not Initialised");
+  }
+}
+
+//  Send Wi-Fi onboarding status
+void WiFiControl::Private::SendMlanOnboardingStatus(const std::string &wps_sta_status) {
+  AdkMessage send_message;
+  auto connected_msg = send_message.mutable_connectivity_wifi_mlanonboardingstatus();
+  connected_msg->set_status(wps_sta_status);
+
+  ADK_LOG_DEBUG("Wi-Fi-Control::%s: %s",__func__, wps_sta_status.c_str());
+
+  //  Creation of mutable object initializes the AdkMessage object
+  if (send_message.IsInitialized()) {
+    ADK_LOG_DEBUG("Wi-Fi-Control::SENDING MESSAGE:connectivity_wifi_mlanonboardingstatus()");
+
+    if (!message_service_->Send(send_message)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::Failed to send wifi_mlanonboardingstatus message");
+    }
+  } else {
+    ADK_LOG_ERROR("Wi-Fi-Control::connectivity_wifi_mlanonboardingstatus() message not Initialised");
   }
 }
 
@@ -4119,7 +4153,10 @@ bool WiFiControl::Private::StaConnect(const std::string &ssid,
 
   // Invoke wpa_cli command to connect to a WPS enabled router
   if (all_fine && connect_with_wps_router) {
-    std::string cmd;
+    std::string cmd, cmd_retun;
+
+  // Deleting the existing WPS event file
+    std::remove(WPS_EVENT_TMP_FILE);
 
     cmd.append("wpa_cli");
     cmd.append(" ").append("wps_pbc");
@@ -4132,7 +4169,7 @@ bool WiFiControl::Private::StaConnect(const std::string &ssid,
 
   //  Wait for the STA connection to AP
   if (all_fine) {
-    StaConnecting();
+    StaConnecting(connect_with_wps_router);
   }
   return all_fine;
 }
@@ -4145,10 +4182,75 @@ void WiFiControl::Private::StaConnectedIndWaitTimeout() {
   // Send connection failed status
   std::string ssid;
   GetStaConnectionSSID(&ssid);
-  SendConnectStatus(false, ssid);
+  SendConnectStatus(false, ssid, false);
 
   // Send the connection timedout event to the state machine
   state_machine_->ProcessEvent(adk::connectivity::nsm::kNSMWiFiConnectionTimedoutEventID);
+}
+
+// WPS STA Connection timedout event
+void WiFiControl::Private::WpsStaStatusUpdate() {
+  std::string wps_sta_status, cmd, cmd_return;
+  wps_sta_status = GetWpsStaStatus();
+  ADK_LOG_DEBUG("Wi-Fi-Control::%s wps_sta_status: %s", __func__, wps_sta_status.c_str());
+
+  if (this->wps_timeout_ > 0) {
+    if (wps_sta_status == WpsStaStatus::kActive) {
+      this->wps_timeout_--;
+    } else {
+      wps_sta_status = GetWpsStaStatus();
+      SendMlanOnboardingStatus(wps_sta_status);
+      ResetControlTimer();
+    }
+  } else {
+    if (wps_sta_status == WpsStaStatus::kActive) {
+      cmd = "wpa_cli wps_cancel";
+      if (!ExecuteWiFiDriverCmd(cmd, cmd_return)) {
+        ADK_LOG_DEBUG("Wi-Fi-Control::%s executing command: %s failed", __func__, cmd.c_str());
+      }
+    }
+    wps_sta_status = GetWpsStaStatus();
+    if ((wps_sta_status == WpsStaStatus::kActive) ||
+        (wps_sta_status == WpsStaStatus::kCancel)) {
+      wps_sta_status = WpsStaStatus::kTimeOut;
+    }
+    SendMlanOnboardingStatus(wps_sta_status);
+    ResetControlTimer();
+  }
+}
+
+// Get WPS STA status
+std::string WiFiControl::Private::GetWpsStaStatus() {
+  std::string wps_event, stauts;
+
+  std::ifstream myfile (WPS_EVENT_TMP_FILE);
+
+  if (myfile.is_open()) {
+    getline(myfile, wps_event);
+    myfile.close();
+  } else {
+    ADK_LOG_WARNING("Wi-Fi-Control::%s Unable to open file %s", __func__, WPS_EVENT_TMP_FILE);
+  }
+
+  wps_event.erase(std::remove(wps_event.begin(), wps_event.end(), '\n'), wps_event.end());
+
+  if (wps_event == "WPS-OVERLAP-DETECTED") {
+    stauts = WpsStaStatus::kOverlapDetected;
+  } else if (wps_event == "WPS-FAIL") {
+    stauts = WpsStaStatus::kFail;
+  } else if (wps_event == "WPS-SUCCESS") {
+    stauts = WpsStaStatus::kSuccess;
+  } else if (wps_event == "WPS-TIMEOUT") {
+    stauts = WpsStaStatus::kTimeOut;
+  } else if (wps_event == "WPS-PBC-ACTIVE") {
+    stauts = WpsStaStatus::kActive;
+  } else if (wps_event == "WPS-CANCEL") {
+    stauts = WpsStaStatus::kCancel;
+  } else {
+    stauts = WpsStaStatus::kUnknown;
+  }
+
+  return stauts;
 }
 
 //  Reconnect with homeAP if it was onboarded before
@@ -4186,13 +4288,12 @@ bool WiFiControl::Private::StartStaReconnectToHomeAP(const WlanRadio wlan_radio)
   }
 
   // Send Wi-Fi connecting notification
-  StaConnecting();
+  StaConnecting(false);
   return true;
 }
 
 //  Wait for STA connection establishment
-void WiFiControl::Private::StaConnecting() {
-
+void WiFiControl::Private::StaConnecting(bool wps_enabled) {
   ADK_LOG_DEBUG("Wi-Fi-Control::StaConnecting()");
 
   int timeout_sec = 0;
@@ -4206,19 +4307,30 @@ void WiFiControl::Private::StaConnecting() {
   SendConnectingStatus(ssid);
 
   //  Read from config file
-  wifi_config_->Read(
-      &timeout_sec,
-      adk::Connectivity::keys::wifi::kWiFiSTAConnectTimeout);
+  wifi_config_->Read(&timeout_sec, adk::Connectivity::keys::wifi::kWiFiSTAConnectTimeout);
+  std::string wps_timeout_msg;
 
-  if (timeout_sec) {
+  if (wps_enabled) {
+
+    if (adk_message_.connectivity_wifi_mlanonboardingstart().has_wps_timeout_sec()) {
+      wps_timeout_ = adk_message_.connectivity_wifi_mlanonboardingstart().wps_timeout_sec();
+    } else {
+      // Set 2mins as the default timeout
+      wps_timeout_ = 120;
+    }
+
+    ADK_LOG_DEBUG("Wi-Fi-Control::wps_timeout_ sec %d  for connection indication", wps_timeout_);
+    timer_task_ = Timer::create()->createTask([this]() { WpsStaStatusUpdate(); }, std::chrono::seconds{1},
+          std::chrono::seconds{1});
+
+     } else if (timeout_sec) {
     // Start timer to waiting for connection indication
     ADK_LOG_DEBUG("Wi-Fi-Control::wait:%d sec for connection indication", timeout_sec);
-    timer_task_ = Timer::create()->createTask(
-                      [this]() { StaConnectedIndWaitTimeout(); },
-                       std::chrono::seconds{timeout_sec});
+    timer_task_ = Timer::create()->createTask([this]() { StaConnectedIndWaitTimeout(); },
+                                    std::chrono::seconds{timeout_sec});
   } else {
-    // This shouldn't really reach here as it would take few seconds to establish a Wi-Fi connection!
-    // Invoke the timeout handler anyways
+    // This shouldn't really reach here as it would take few seconds to
+    // establish a Wi-Fi connection! Invoke the timeout handler anyways
     StaConnectedIndWaitTimeout();
   }
 }

@@ -143,6 +143,11 @@ static const std::string kEnable = "Enable";
 static const std::string kPort = "Port";
 static const std::string kMute1 = "Mute";
 
+//user friendly source names
+static const std::string kHdmiIn = "hdmi-in";
+static const std::string kSpdifIn = "spdif-in";
+static const std::string kLineIn = "linein";
+
 enum class BtMode {
     UNKNOWN,
     SPLIT,
@@ -260,6 +265,8 @@ class DeviceController : public adk::audiomanager::IController {
     // lead to loss of OEM configuration of Unsupported sink.
     void SaveSinkInfo(std::string sink_name, std::string flag);
 
+    bool IsLiveSourceServiceConfigured();
+    void SetSupportedSources(std::vector<std::string> sources);
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -283,6 +290,7 @@ class DeviceController : public adk::audiomanager::IController {
     uint32_t sources_cnt_;
     uint32_t sinks_cnt_;
     uint32_t selected_sinks_cnt_;
+    std::mutex m_mutex_sources_info_;
     std::list<std::string> sources_;
     std::list<std::string> sinks_;
 

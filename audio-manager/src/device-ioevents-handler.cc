@@ -69,6 +69,18 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_PA_SINK_CSI "SetChStatusInfo"
 #define DBUS_SIG_PA_SOURCE_CSI "ChannelStatusUpdate"
 
+#define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
+#define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
+#define LIVESOURCE_SERVICE_DBUS_IF_NAME "com.qualcomm.qti.adk.livesourceservice"
+#define LIVESOURCE_PROP_AVAILABLE_SOURCES "AvailableSources"
+#define LIVESOURCE_PROP_GET_CURRENT_SOURCE "GetCurrentSource"
+
+const char *const LIVESOURCE_INTERFACE_ADDED_MATCH =
+     "type='signal',"
+     "sender='com.qualcomm.qti.adk.livesourceservice',"
+     "interface='org.freedesktop.DBus.ObjectManager',"
+     "member='InterfacesAdded'";
+
 static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     int r;
@@ -940,6 +952,13 @@ void IOEventsHandler::SourceUpdated() {
         ADK_LOG_INFO("Unable to save Current Selected Source Name to database\n");
 }
 
+void IOEventsHandler::SupportedSourcesUpdated() {
+    if (dbus_conn_) {
+        sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME,
+                DBUS_PROP_AVAILABLE_SOURCE, NULL);
+    }
+}
+
 void IOEventsHandler::SinkInfoUpdated(std::string sink_name, std::string value) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     auto sink_info = device_controller_.GetSinkInfoByName(sink_name);
@@ -1033,6 +1052,181 @@ void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
     }
 }
 
+void IOEventsHandler::UpdateSupportedSourcesInfo(sd_bus_message *msg) {
+    ADK_LOG_DEBUG(LOGTAG "Enter %s", __func__);
+
+    int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
+                    dbus_type_to_str<SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                    SD_BUS_TYPE_STRING, SD_BUS_TYPE_VARIANT,
+                    SD_BUS_TYPE_DICT_ENTRY_END>::value);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%d GetAll parse error : %d - %s\n", __LINE__, -r, strerror(-r));
+        return;
+    }
+
+    for (;;) {
+        r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_DICT_ENTRY,
+                    dbus_type_to_str<SD_BUS_TYPE_STRING, SD_BUS_TYPE_VARIANT>::value);
+
+        // Parse error
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%d GetAll parse error : %d - %s\n", __LINE__, -r, strerror(-r));
+            break;
+        }
+
+        // end of array
+        if (r == 0) {
+            break;
+        }
+
+        std::string key = sdbusGetString(msg);
+        if (key == LIVESOURCE_PROP_GET_CURRENT_SOURCE) {
+            std::string cur_sel_src_name = device_controller_.GetSelectedSource();
+            if ((cur_sel_src_name == "linein") || (cur_sel_src_name == "hdmi-in") ||
+                    (cur_sel_src_name == "spdif-in")) {
+                /* Stop playing, if any, of current live source */
+                device_controller_.UpdateSource("none");
+                /* Start playing, if any, of current live source */
+                device_controller_.UpdateSource(cur_sel_src_name);
+            }
+        } else if (key == LIVESOURCE_PROP_AVAILABLE_SOURCES) {
+            ADK_LOG_DEBUG(LOGTAG "Updating available sources from %s",
+                LIVESOURCE_SERVICE_DBUS_IF_NAME);
+            std::vector<std::string> sources = sdbusGetVectorOfStringsFromVariant(msg);
+            /* update sources list */
+            device_controller_.SetSupportedSources(sources);
+            /* emit about change in sources list */
+            SupportedSourcesUpdated();
+        } else {
+            sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_VARIANT>::value);
+        }
+        sd_bus_message_exit_container(msg);  // exit dict entry
+    }
+    sd_bus_message_exit_container(msg);  // exit array container
+    ADK_LOG_DEBUG(LOGTAG "Exit %s", __func__);
+}
+
+int IOEventsHandler::livesource_interface_added_cb(sd_bus_message *msg,
+    void *userdata, sd_bus_error *err) {
+    ADK_LOG_DEBUG(LOGTAG "Received live source added indication\n");
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    if (io_evt == nullptr) {
+        ADK_LOG_ERROR(LOGTAG "Userdata is null\n");
+        return 0;
+    }
+
+    /* check if added signal is for required object path */
+    std::string object_path = sdbusGetObjPath(msg);
+    if (object_path != LIVESOURCE_SERVICE_DBUS_OBJ_PATH) {
+        sd_bus_message_skip(msg,
+                dbus_type_to_str<SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                SD_BUS_TYPE_STRING,
+                SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                SD_BUS_TYPE_STRING, SD_BUS_TYPE_VARIANT,
+                SD_BUS_TYPE_DICT_ENTRY_END,
+                SD_BUS_TYPE_DICT_ENTRY_END>::value);
+        return 0;
+    }
+
+    /* parsing for interface path */
+    int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
+                    dbus_type_to_str<SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                    SD_BUS_TYPE_STRING,
+                    SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                    SD_BUS_TYPE_STRING, SD_BUS_TYPE_VARIANT,
+                    SD_BUS_TYPE_DICT_ENTRY_END,
+                    SD_BUS_TYPE_DICT_ENTRY_END>::value);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "sdbusGetInterface Unable to enter array: %d - %s Line %d",
+            r, strerror(-r), __LINE__);
+        return r;
+    }
+
+    for (;;) {
+        r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_DICT_ENTRY,
+                dbus_type_to_str<SD_BUS_TYPE_STRING, SD_BUS_TYPE_ARRAY,
+                SD_BUS_TYPE_DICT_ENTRY_BEGIN, SD_BUS_TYPE_STRING,
+                SD_BUS_TYPE_VARIANT, SD_BUS_TYPE_DICT_ENTRY_END>::value);
+
+        // Parse error
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "sdbusGetInterface Unable to enter dict: %d - %s Line %d",
+                r, strerror(-r), __LINE__);
+            break;
+        }
+
+        // End of array
+        if (r == 0) {
+            break;
+        }
+
+        std::string iface_name = sdbusGetString(msg);
+        if (iface_name == LIVESOURCE_SERVICE_DBUS_IF_NAME) {
+            io_evt->UpdateSupportedSourcesInfo(msg);
+        } else {
+            sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_ARRAY,
+                    SD_BUS_TYPE_DICT_ENTRY_BEGIN,
+                    SD_BUS_TYPE_STRING, SD_BUS_TYPE_VARIANT,
+                    SD_BUS_TYPE_DICT_ENTRY_END>::value);
+        }
+        sd_bus_message_exit_container(msg);  // exit dict entry
+    }
+    sd_bus_message_exit_container(msg);  // exit array container
+    return r;
+}
+
+bool IOEventsHandler::IsLiveSourceServiceRunning() {
+    char **names = NULL;
+    bool ret = false;
+
+    /* read current list of available services */
+    int r = sd_bus_list_names(dbus_conn_, &names, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "sd_bus_list_names failed : %d - %s\n", -r, strerror(-r));
+    } else {
+        char **temp = names;
+        while (*temp) {
+            if (strcmp(*temp, LIVESOURCE_SERVICE_DBUS_SERVICE_NAME) == 0) {
+                ret = true;
+            }
+            free(*temp);
+            temp++;
+        }
+        free(names);
+    }
+    ADK_LOG_DEBUG(LOGTAG "Live Source Service %s is %s\n", LIVESOURCE_SERVICE_DBUS_SERVICE_NAME,
+            (ret) ? "available" : "not available");
+
+    return ret;
+}
+
+void IOEventsHandler::UpdateSupportedSources() {
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_get_property(dbus_conn_,
+                    LIVESOURCE_SERVICE_DBUS_SERVICE_NAME,
+                    LIVESOURCE_SERVICE_DBUS_OBJ_PATH,
+                    LIVESOURCE_SERVICE_DBUS_IF_NAME,
+                    LIVESOURCE_PROP_AVAILABLE_SOURCES,
+                    &error, &reply, "as");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "sd_bus_get_property failed for %s : %d - %s\n",
+                LIVESOURCE_PROP_AVAILABLE_SOURCES, -r, strerror(-r));
+    } else {
+        ADK_LOG_DEBUG(LOGTAG "Update supported sources list from %s\n",
+                LIVESOURCE_SERVICE_DBUS_SERVICE_NAME);
+        /* Get supported sources list from sdbus response */
+        std::vector<std::string> sources = sdbusGetVectorOfStringsFromVariant(reply);
+        /* Save received list */
+        device_controller_.SetSupportedSources(sources);
+    }
+
+    sd_bus_error_free(&error);
+    sd_bus_message_unref(reply);
+    return;
+}
+
 void IOEventsHandler::Init() {
     device_controller_.GetSupportedSources();
 
@@ -1041,6 +1235,21 @@ void IOEventsHandler::Init() {
 
     sys_bus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
     sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
+
+    if (device_controller_.IsLiveSourceServiceConfigured()) {
+        /* If livesource service is already running, get sources list */
+        if (IsLiveSourceServiceRunning()) {
+            UpdateSupportedSources();
+        }
+
+        /* Register for interface added indication */
+        int r = sd_bus_add_match(dbus_conn_, NULL, LIVESOURCE_INTERFACE_ADDED_MATCH,
+                        IOEventsHandler::livesource_interface_added_cb, this);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Listener for live source interface added failed: %d - %s\n",
+                    -r, strerror(-r));
+        }
+    }
 
     // The vtable implements the com.qualcomm.qti.adk.audiomanager.loopback-controller interface
     static const sd_bus_vtable dbus_vtable[] = {
