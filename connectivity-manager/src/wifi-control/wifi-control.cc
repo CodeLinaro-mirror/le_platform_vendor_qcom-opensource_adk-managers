@@ -1003,6 +1003,14 @@ void WiFiControl::EnableInOnboardMode() {
   }
   //  Send success response - Onboard AP should be enable in WPS mode if "enable_wps" is true
   data_->SendOnboardingStatus(true, data_->GetWpsStatus());
+
+  // Reset Onboard status
+  if (data_->adk_message_.connectivity_wifi_onboard().has_reset_onboard()) {
+    if (data_->adk_message_.connectivity_wifi_onboard().reset_onboard()) {
+      //  Reset onboarding command received - update the "onboarded" state
+      data_->SetOnboardState(false);
+    }
+  }
 }
 
 // WPS Onboard Status update
