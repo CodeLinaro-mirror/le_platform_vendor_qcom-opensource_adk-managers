@@ -118,6 +118,9 @@ class WiFiControl::Private {
   // Timer task handler for Wi-Fi control
   std::shared_ptr<Timer::Task> timer_task_;
 
+  // WPS timeout
+  int wps_timeout_ = 0;
+
   // Sources (clients) requested for low latency mode
   std::unordered_set<std::string> low_latency_sources_;
 
@@ -199,6 +202,15 @@ class WiFiControl::Private {
    * @returns none
    */
   void StaConnectedIndWaitTimeout();
+
+
+  /**
+   * @fn WpsStaStatusUpdate
+   * @brief Wps STA connection status Update
+   * @returns none
+   */
+  void WpsStaStatusUpdate();
+
 
   /**
    * @fn OnboardingCompleteTimeout
@@ -364,7 +376,7 @@ class WiFiControl::Private {
    * @param ssid SSID (of remote-AP) of the Wi-Fi connection
    * @returns None
    */
-  void SendConnectStatus(const bool status, const std::string &ssid);
+  void SendConnectStatus(const bool status, const std::string &ssid, bool wpa_wps);
 
   /**
    * @fn SendConnectingStatus
@@ -374,14 +386,22 @@ class WiFiControl::Private {
    */
   void SendConnectingStatus(const std::string &ssid);
 
+   /**
+   * @fn SendMlanOnboardingStatus
+   * @brief Send Wi-Fi mlna onboarding status message in ADK-IPC bus
+   * @param wps_sta_status WPS status
+   * @returns None
+   */
+  void SendMlanOnboardingStatus(const std::string &wps_sta_status);
+
   /**
    * @fn SendOnboardingStatus
    * @brief Send Wi-Fi onboarding status message in ADK-IPC bus
    * @param status status in the message
-   * @param wps_enabled WPS enabled status
+   * @param wps_status WPS status
    * @returns None
    */
-  void SendOnboardingStatus(const bool status, const bool wps_enabled = false);
+  void SendOnboardingStatus(const bool status, const std::string &wps_status = "Unknown");
 
   /**
    * @fn SendOnboardStatus
@@ -482,9 +502,10 @@ class WiFiControl::Private {
   /**
    * @fn StaConnecting
    * @brief STA mode Connecting
+   * @param wpa_wps wps true/false
    * @returns None
    */
-  void StaConnecting();
+  void StaConnecting(bool wpa_wps);
 
   /**
    * @fn StaConnectGetCommonParams
@@ -998,6 +1019,28 @@ class WiFiControl::Private {
    * @returns None
    */
   void SetTSFModeFileAccess();
+
+  /**
+   * @fn WpsOnboardStatusUpdate
+   * @brief WPS Onboard Status check
+   * @returns None
+   */
+  void WpsOnboardStatusUpdate();
+
+  /**
+   * @fn GetWpsStatus
+   * @brief Get WPS Status
+   * @returns status
+   */
+  std::string GetWpsStatus();
+
+  /**
+   * @fn GetWpsStaStatus
+   * @brief Get WPA Status
+   * @returns status
+   */
+  std::string GetWpsStaStatus();
+
 };
 
 }  // wifi

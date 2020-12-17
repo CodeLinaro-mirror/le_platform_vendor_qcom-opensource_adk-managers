@@ -32,20 +32,34 @@
 #include "adk/log.h"
 #include "device-controller.h"
 
+#define LOGTAG "DEVICE_ARM_LOOPBACK "
+
 ARMLoopback::ARMLoopback(
     adk::audiomanager::IAudioManager &audio_manager,
     DeviceController &device_controller)
     : audio_manager_(audio_manager), device_controller_(device_controller) {
-    sd_bus_open_system(&bus_);
-    int r = sd_bus_request_name(bus_, "com.qualcomm.qti.adk.audiomanager.devicecontroller.arm", 0);
-    if (r < 0) {
-        ADK_LOG_INFO("Failed to get name for bus error= %s\n", strerror(-r));
-    }
 }
 
 ARMLoopback::~ARMLoopback() {
     TeardownLoopback();
     sd_bus_unref(bus_);
+
+    if (sys_bus_mtx_)
+        sys_bus_mtx_ = NULL;
+}
+
+void ARMLoopback::Init() {
+    bool enabled = device_controller_.IsLiveSourceServiceConfigured();
+    adk::audiomanager::DBusConnectionType type = (enabled) ?
+            adk::audiomanager::DBusConnectionType::SESSION_BUS :
+            adk::audiomanager::DBusConnectionType::SYSTEM_BUS;
+
+    ADK_LOG_INFO(LOGTAG "%s using %s bus\n", __func__, (enabled) ? "user" : "system");
+    bus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(type));
+
+    if (type == adk::audiomanager::DBusConnectionType::SYSTEM_BUS) {
+        sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
+    }
 }
 
 /*NOTE: While calling this API need to take mainloop lock and release it later*/
@@ -56,6 +70,30 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
 
     if (src_name.compare("none") == 0)
         return;
+
+    if (device_controller_.IsLiveSourceServiceConfigured()) {
+        if ((src_name == kLineIn) || (src_name == kHdmiIn) || (src_name == kSpdifIn)) {
+            r = sd_bus_call_method(bus_,
+                    "com.qualcomm.qti.adk.livesourceservice",
+                    "/com/qualcomm/qti/adk/livesourceservice",
+                    "com.qualcomm.qti.adk.livesourceservice",
+                    "SetCurrentSource",
+                    &error,
+                    &m,
+                    "s",
+                    src_name.c_str());
+            if (r < 0) {
+                ADK_LOG_INFO(LOGTAG "Failed to start %s via livesource service - %s - %s\n",
+                        src_name.c_str(), error.message, strerror(-r));
+            } else {
+               ADK_LOG_INFO(LOGTAG "Started %s via livesource service\n", src_name.c_str());
+            }
+            sd_bus_error_free(&error);
+            if (m != NULL)
+                sd_bus_message_unref(m);
+            return;
+        }
+    }
 
     // Set the Source Device port to selected src incase of linein/hdmi/spdif
     // if the source is BT, it has to be setup upon availability of the bt source device
@@ -85,6 +123,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::UpdateDelayToRemoteSource, msg);
         }
     } else if (src_name == "hdmi-in") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
@@ -99,6 +138,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             ADK_LOG_INFO("Failed to issue start unit method call for hdmi with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src_name == "spdif-in") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
@@ -113,6 +153,7 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             ADK_LOG_INFO("Failed to issue start unit method call for spdif with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src_name == "linein") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
@@ -149,6 +190,32 @@ void ARMLoopback::TeardownLoopback() {
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message *m = NULL;
 
+    if (device_controller_.IsLiveSourceServiceConfigured()) {
+        std::string src_name = device_controller_.GetSelectedSource();
+        if ((src_name == kLineIn) || (src_name == kHdmiIn) || (src_name == kSpdifIn)) {
+            r = sd_bus_call_method(bus_,
+                    "com.qualcomm.qti.adk.livesourceservice",
+                    "/com/qualcomm/qti/adk/livesourceservice",
+                    "com.qualcomm.qti.adk.livesourceservice",
+                    "SetCurrentSource",
+                    &error,
+                    &m,
+                    "s",
+                    "none");
+            if (r < 0) {
+                ADK_LOG_INFO(LOGTAG "Failed to stop %s playback via livesource service -"
+                    "%s - %s\n", src_name.c_str(), error.message, strerror(-r));
+            } else {
+               ADK_LOG_INFO(LOGTAG "Stopped %s playback via livesource service\n",
+                   src_name.c_str());
+            }
+            sd_bus_error_free(&error);
+            if (m != NULL)
+                sd_bus_message_unref(m);
+            return;
+        }
+    }
+
     if (loopback_id_ != PA_INVALID_INDEX) {
         // There is a existing ARM loopback which first needs to the removed
         ADK_LOG_INFO("unloading module %u\n", loopback_id_);
@@ -159,6 +226,7 @@ void ARMLoopback::TeardownLoopback() {
     }
     std::string src = device_controller_.GetSelectedSource();
     if (src == "hdmi-in") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
@@ -173,6 +241,7 @@ void ARMLoopback::TeardownLoopback() {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src == "spdif-in") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",
@@ -187,6 +256,7 @@ void ARMLoopback::TeardownLoopback() {
             ADK_LOG_INFO("Failed to issue stop unit method call with error= %s r=%s\n", error.message, strerror(-r));
         }
     } else if (src == "linein") {
+        std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
         r = sd_bus_call_method(bus_,
             "org.freedesktop.systemd1",
             "/org/freedesktop/systemd1",

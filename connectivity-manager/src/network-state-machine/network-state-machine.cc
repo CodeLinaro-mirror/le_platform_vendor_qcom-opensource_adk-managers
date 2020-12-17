@@ -929,7 +929,7 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
    */
 
   // *** NOTE: IT'S REQUIRED TO CHANGE THE VECTOR COUNT WHEN ADDING/REMOVING TRANSITION ROWS ***
-  struct transition_table : mpl::vector101<
+  struct transition_table : mpl::vector102<
 
   // msmf::Row<Start, Event, Next,
   //           Action,
@@ -1062,6 +1062,10 @@ struct NetworkStateMachineInternal: public msm::front::state_machine_def<Network
 
      msmf::Row<WiFiOnboarding, WiFiMlanOnboardingStartEvent, WiFiMlanOnboarding,
                actionWiFiStartMlanOnboarding,
+               msmf::none >,
+
+     msmf::Row<WiFiOnboarding, WiFiMlanStartLeadEvent, WiFiMlanAp,
+               actionWiFiHomeStaMlanLeadStart,
                msmf::none >,
 
      msmf::Row<WiFiOnboarding, WiFiOnboardAbortEvent, WiFiMlanSta,
