@@ -1033,6 +1033,9 @@ void IOEventsHandler::HandleSourcePrev(const adk::msg::AdkMessage &command) {
                 it = src_list.end();
             }
             device_controller_.UpdateSource(*(--it));
+            ADK_LOG_DEBUG("%s updated source type from %s to %s", __func__,
+                    src_name.c_str(), (*it).c_str());
+            break;
         }
     }
 }
@@ -1048,6 +1051,9 @@ void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
                 it = src_list.begin();
             }
             device_controller_.UpdateSource(*it);
+            ADK_LOG_DEBUG("%s updated source type from %s to %s", __func__,
+                    src_name.c_str(), (*it).c_str());
+            break;
         }
     }
 }
