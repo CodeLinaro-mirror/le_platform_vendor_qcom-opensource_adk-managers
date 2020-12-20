@@ -1100,6 +1100,7 @@ void DeviceController::UpdateSourceOnPlayerChangedEvt(
     * if it is not a player created for the live source.*/
     ADK_LOG_INFO("Player name is %s\n", player_info_.player_name);
     if ((IsSourceSupported(player_info_.player_name)) || (strcmp(player_info_.player_name, "am_a2dp_sink") == 0)
+        || (strcmp(player_info_.player_name, "LSSGlobalPlayerName") == 0)
         || (strcmp(player_info_.player_name, "")== 0)) {
         ADK_LOG_INFO("Player changed for Live Source\n");
     } else {

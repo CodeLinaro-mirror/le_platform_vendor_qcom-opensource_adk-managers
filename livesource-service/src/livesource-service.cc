@@ -65,6 +65,9 @@ struct LiveSourceService::Private {
     std::map<uint32_t, TrackedSourceType> active_device_ids;
     /* place holders for input source info */
     std::map<TrackedSourceType, InputSourceInfo> source_info;
+    /* place holders for global player instance */
+    bool is_global_player_enabled = false;
+    std::unique_ptr<adk::MediaPlayer> global_player;
 };
 
 LiveSourceService::~LiveSourceService() {
@@ -72,6 +75,10 @@ LiveSourceService::~LiveSourceService() {
     ResetDeviceInfo();
 
     /* Clear media players */
+    if (nullptr != priv_->global_player) {
+        priv_->global_player.reset();
+    }
+
     for (auto iter = priv_->source_info.begin();
             iter != priv_->source_info.end(); iter++) {
         if (iter->second.player) {
@@ -140,7 +147,7 @@ static TrackedSourceType ConvSourceTypeStringToEnum(const std::string& source_ty
 }
 
 static InputSourceInfo InitializeSourceInfo(TrackedSourceType type,
-    const std::string &name) {
+    const std::string &name, bool is_global_enabled) {
     InputSourceInfo temp;
     temp.type = type;
     temp.name = name;
@@ -162,8 +169,8 @@ static InputSourceInfo InitializeSourceInfo(TrackedSourceType type,
             break;
     }
 
-    if (is_player_required) {
-        //Initialize media player instance
+    if (is_player_required && !is_global_enabled) {
+        //Initialize individual media player instance
         temp.player = adk::MediaPlayer::Create(name,
                            adk::MediaPlayer::StreamType::Music,
                            adk::MediaPlayer::Flags::EnableLiveSource);
@@ -189,6 +196,14 @@ TrackedSourceType LiveSourceService::IsDeviceTrackable(std::string name) {
 
 void LiveSourceService::DisplayInfo() {
     //Display current snap shot of variables
+    ADK_LOG_DEBUG("Global player is %s",
+            (priv_->is_global_player_enabled)? "enabled" : "disabled");
+    if (priv_->global_player == nullptr) {
+        ADK_LOG_DEBUG("Global Media player is NOT initialized");
+    } else {
+        ADK_LOG_DEBUG("Global Media player is successfully initialized");
+    }
+
     ADK_LOG_DEBUG("Input source types:");
     for (auto it = priv_->config_sources.begin();
             it != priv_->config_sources.end(); it++) {
@@ -275,6 +290,15 @@ int LiveSourceService::Start() {
         } else {
             ADK_LOG_ERROR("Unable to load list of sources from DB");
         }
+
+        // Get if global player is required or not
+        if (priv_->config->Read(&(priv_->is_global_player_enabled), kIsGlobalPlayerEnabled)) {
+            ADK_LOG_INFO("Global player is %s in DB",
+                    (priv_->is_global_player_enabled)? "enabled" : "disabled");
+        } else {
+            ADK_LOG_ERROR("Failed to load global player enabled or disabled info from DB");
+            priv_->is_global_player_enabled = true;
+        }
     }
 
     /* Check if livesource service is enabled or disabled */
@@ -283,12 +307,30 @@ int LiveSourceService::Start() {
         return 1;
     }
 
+    /* If required, initialize global media player instance */
+    if (priv_->is_global_player_enabled) {
+        //Initialize global media player instance
+        priv_->global_player = adk::MediaPlayer::Create(lssGlobalPlayerName,
+                           adk::MediaPlayer::StreamType::Music,
+                           adk::MediaPlayer::Flags::EnableLiveSource);
+        if (nullptr == priv_->global_player) {
+            ADK_LOG_ERROR("Global Mediaplayer creation failed for %s",
+                    lssGlobalPlayerName.c_str());
+        } else {
+            ADK_LOG_DEBUG("Global Mediaplayer creation success for %s",
+                    lssGlobalPlayerName.c_str());
+        }
+    } else {
+        ADK_LOG_DEBUG("Global Mediaplayer is not enabled");
+        priv_->global_player = nullptr;
+    }
+
     /* filter which of configured sources are actually / currently supported */
     priv_->source_info.clear();
     for (auto it = priv_->config_sources.begin(); it != priv_->config_sources.end(); it++) {
         TrackedSourceType type = ConvSourceTypeStringToEnum(*it);
         if (type != TrackedSourceType::UNKNOWN) {
-            priv_->source_info.emplace(type, InitializeSourceInfo(type, *it));
+            priv_->source_info.emplace(type, InitializeSourceInfo(type, *it, priv_->is_global_player_enabled));
         }
     }
 
@@ -367,7 +409,11 @@ void LiveSourceService::SetCurrentSourceType(std::string source_name) {
         if (current_iter->second.is_player_running) {
             ADK_LOG_DEBUG("Stop current %s player instance",
                     current_iter->second.name.c_str());
-            current_iter->second.player->DeviceRemoved();
+            if (nullptr == priv_->global_player) {
+                current_iter->second.player->DeviceRemoved();
+            } else {
+                priv_->global_player->DeviceRemoved();
+            }
             current_iter->second.is_player_running = false;
         }
     }
@@ -396,7 +442,7 @@ void LiveSourceService::SetCurrentSourceType(std::string source_name) {
         return;
     }
 
-    if (nullptr == iter->second.player) {
+    if ((nullptr == iter->second.player) && (nullptr == priv_->global_player)) {
         ADK_LOG_ERROR("No player available for %s source type", source_name.c_str());
         priv_->m_mutex_src_info.unlock();
         return;
@@ -405,7 +451,9 @@ void LiveSourceService::SetCurrentSourceType(std::string source_name) {
     ADK_LOG_DEBUG("Start playback for %s with device name %s %d", source_name.c_str(),
             iter->second.dev_info.device_info.name_.c_str(),
             iter->second.dev_info.device_info.id_);
-    iter->second.is_player_running = iter->second.player->SetSource(iter->second.dev_info);
+    iter->second.is_player_running = (nullptr == priv_->global_player) ?
+            iter->second.player->SetSource(iter->second.dev_info) :
+            priv_->global_player->SetSource(iter->second.dev_info);
     if (iter->second.is_player_running) {
         ADK_LOG_DEBUG("%s SetSource successful", __func__);
     } else {
@@ -461,7 +509,7 @@ void LiveSourceService::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
 #endif
 
     /* Handle mediaplayer control */
-    if (nullptr == iter->second.player) {
+    if ((nullptr == iter->second.player) && (nullptr == priv_->global_player)) {
         ADK_LOG_ERROR("Added %d device, but no player instance for %s type",
                 pa_si.id_, iter->second.name.c_str());
         priv_->m_mutex_src_info.unlock();
@@ -475,7 +523,9 @@ void LiveSourceService::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
         return;
     }
 
-    iter->second.is_player_running = iter->second.player->SetSource(iter->second.dev_info);
+    iter->second.is_player_running = (nullptr == priv_->global_player) ?
+            iter->second.player->SetSource(iter->second.dev_info) :
+            priv_->global_player->SetSource(iter->second.dev_info);
     if (iter->second.is_player_running) {
         ADK_LOG_DEBUG("%s SetSource successful for %s - %s - %d", __func__,
                 iter->second.name.c_str(), pa_si.name_.c_str(), pa_si.id_);
@@ -511,8 +561,9 @@ void LiveSourceService::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
         return;
     }
 
-    source_info->second.is_player_running =
-            source_info->second.player->SetSource(source_info->second.dev_info);
+    source_info->second.is_player_running = (nullptr == priv_->global_player) ?
+                source_info->second.player->SetSource(source_info->second.dev_info) :
+                priv_->global_player->SetSource(source_info->second.dev_info);
     if (source_info->second.is_player_running) {
         ADK_LOG_DEBUG("SetSource successful for %s with ID %d", pa_si.name_.c_str(), pa_si.id_);
     } else {
@@ -543,7 +594,11 @@ void LiveSourceService::RemoveDeviceInfo(uint32_t device_id) {
         return;
     }
 
-    source_info->second.player->DeviceRemoved();
+    if (nullptr == priv_->global_player) {
+        source_info->second.player->DeviceRemoved();
+    } else {
+        priv_->global_player->DeviceRemoved();
+    }
     source_info->second.is_player_running = false;
     ADK_LOG_DEBUG("Stopped media player instance for %s type", source_info->second.name.c_str());
 
