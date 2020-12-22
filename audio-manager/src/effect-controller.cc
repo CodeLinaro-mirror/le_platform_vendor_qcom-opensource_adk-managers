@@ -53,6 +53,10 @@ std::string EffectsController::desc_uuid_to_string(
 EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
+
+    gst_volume_ = 1.00;
+    gst_volume_range_.min = 0.00;
+    gst_volume_range_.max = 10.00;
 }
 
 void EffectsController::EmitPropertyChange(const std::string &property_name, int &r) {
@@ -143,6 +147,10 @@ void EffectsController::Init() {
         SD_BUS_PROPERTY("SupportedEffects", "a{s(sb)}",
             EffectsController::PropertyGetSupportedEffects, 0,
             SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_WRITABLE_PROPERTY("GstVolume", "d",
+            EffectsController::PropertyGetGstVolume,
+            EffectsController::PropertySetGstVolume, 0,
+            SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_METHOD("EnableEffect", "s", NULL,
             EffectsController::MethodEnableEffect, 0),
         SD_BUS_METHOD("DisableEffect", "s", NULL,
@@ -172,6 +180,53 @@ void EffectsController::Init() {
     }
 
     ADK_LOG_INFO("EffectsController::%s Exit ", __func__);
+}
+
+
+int EffectsController::PropertyGetGstVolume(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("EffectsController::%s\n", __func__);
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+
+    return sd_bus_message_append(reply, "d", ec->gst_volume_);
+}
+
+void EffectsController::EmitChange(const char property_name[], int &r) {
+    if (GetDbusConn()) {
+        r = sd_bus_emit_properties_changed(GetDbusConn(),
+            kEffectsDbusObjPath,
+            kEffectsDbusIface, property_name,
+            NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR("EffectsController::%s, Failed to emit for property %s, error %d - %s",
+                __func__, property_name, r, strerror(-r));
+        }
+    }
+}
+
+int EffectsController::PropertySetGstVolume(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("EffectsController::%s\n", __func__);
+    EffectsController *ec = reinterpret_cast<EffectsController *>(userdata);
+
+    double gst_volume;
+    int r = 0;
+    r = sd_bus_message_read(reply, "d", &gst_volume);
+    if (r < 0) {
+        return r;
+    }
+    if (ec->InRange(ec->gst_volume_range_, gst_volume) == 0) {
+        //ec->SaveToDB(kDpVirtualizationMode, static_cast<double>(gst_volume));
+        ec->gst_volume_ = gst_volume;
+        ec->EmitChange("GstVolume", r);
+    }
+    return r;
 }
 
 void EffectsController::InitSupportedEffects() {

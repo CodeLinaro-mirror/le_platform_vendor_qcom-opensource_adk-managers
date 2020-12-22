@@ -108,6 +108,15 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
 
+    struct range_double {
+        double min;
+        double max;
+    };
+
+    double gst_volume_;
+    range_double gst_volume_range_;
+    void EmitChange(const char property_name[], int &r);
+
  public:
     explicit EffectsController(adk::audiomanager::IAudioManager &audio_manager);
     ~EffectsController() = default;
@@ -188,6 +197,20 @@ class EffectsController : public adk::audiomanager::IController {
         sd_bus_message *m,
         void *userdata,
         sd_bus_error *ret_error);
+    static int PropertyGetGstVolume(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetGstVolume(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
 };
 
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_H_
