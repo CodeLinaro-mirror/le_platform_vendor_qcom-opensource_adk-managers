@@ -295,8 +295,8 @@ void DeviceController::SetPropertiesFromDB() {
     if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_))
         ADK_LOG_INFO("LiveSourceService is %s\n", (isLiveSourceService_ ? "enabled" : "disabled"));
     else {
-        ADK_LOG_INFO("Unable to load LiveSourceService value from database, default disabled\n");
-        isLiveSourceService_ = false;
+        ADK_LOG_INFO("Unable to load LiveSourceService value from database, default enabled\n");
+        isLiveSourceService_ = true;
     }
 
     std::string source_name, sink_name, selected_sink_name;
@@ -464,15 +464,6 @@ void DeviceController::SetPropertiesFromDB() {
         loopback_mode_ = LoopbackMode::ARM;
         ADK_LOG_ERROR(LOGTAG "Unable to read loopback mode from DB, default - %d\n",
                 loopback_mode_);
-    }
-
-    // If enabled, use livesource service or else use legacy loopback app
-    if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_)) {
-        ADK_LOG_INFO("LiveSourceService is %s\n",
-                (isLiveSourceService_ ? "enabled" : "disabled"));
-    } else {
-        ADK_LOG_INFO("Failed to load LiveSourceService flag from database, default disabled\n");
-        isLiveSourceService_ = false;
     }
 }
 
