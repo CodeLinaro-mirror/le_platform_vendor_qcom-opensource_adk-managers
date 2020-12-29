@@ -270,8 +270,7 @@ int LiveSourceService::Start() {
             ADK_LOG_INFO("Livesource service is %s in DB",
                     (priv_->is_enabled)? "enabled" : "disabled");
         } else {
-            ADK_LOG_ERROR("Failed to load service enable / disable info from DB, default enabled");
-            priv_->is_enabled = true;
+            ADK_LOG_ERROR("Failed to load service enable / disable info from DB");
         }
 
         // Get supported sources from DB as per OEM configuration

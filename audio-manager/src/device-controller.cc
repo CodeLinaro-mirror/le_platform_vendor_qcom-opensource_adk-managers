@@ -295,8 +295,8 @@ void DeviceController::SetPropertiesFromDB() {
     if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_))
         ADK_LOG_INFO("LiveSourceService is %s\n", (isLiveSourceService_ ? "enabled" : "disabled"));
     else {
-        ADK_LOG_INFO("Unable to load LiveSourceService value from database, default enabled\n");
-        isLiveSourceService_ = true;
+        ADK_LOG_INFO("Unable to load LiveSourceService value from database, default disabled\n");
+        isLiveSourceService_ = false;
     }
 
     std::string source_name, sink_name, selected_sink_name;
