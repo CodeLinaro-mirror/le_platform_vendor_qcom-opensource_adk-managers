@@ -116,10 +116,10 @@ void adk::ConnectivityManager::Stop() {
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
 
-  if (data_->zigbee_control_->Stop())
-  {
-    ADK_LOG_INFO("zigbee_control_.Stop() SUCCESS");
-  }
+  //if (data_->zigbee_control_->Stop())
+  //{
+  //  ADK_LOG_INFO("zigbee_control_.Stop() SUCCESS");
+  //}
 #endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
 }
@@ -161,11 +161,11 @@ bool adk::ConnectivityManager::Private::StartServerService() {
 #endif /* CONNECTIVITY_MANAGER_ENABLE_BLUETOOTH_CONTROL */
 
 #ifdef CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL
-  zigbee_control_  = std::make_unique<adk::connectivity::ZigbeeControl>(&adk_message_service_);
+  //zigbee_control_  = std::make_unique<adk::connectivity::ZigbeeControl>(&adk_message_service_);
 
-  if (!zigbee_control_->Initialise()) {
-    ADK_LOG_ERROR("ZigbeeControl::init failed");
-  }
+  //if (!zigbee_control_->Initialise()) {
+  //  ADK_LOG_ERROR("ZigbeeControl::init failed");
+  //}
 #endif /* CONNECTIVITY_MANAGER_ENABLE_ZIGBEE_CONTROL */
 
   return true;
