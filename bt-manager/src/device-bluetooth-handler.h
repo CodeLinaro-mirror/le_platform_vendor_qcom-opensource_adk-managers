@@ -39,6 +39,7 @@
 
 #include <adk/config/config.h>
 #include <adk/log.h>
+#include <adk/mediaplayer.h>
 #include <functional>
 #include <list>
 #include <map>
@@ -68,11 +69,13 @@ const char *const AUDIOMANAGER_DEVICE_CONTROLLER_OBJECT_PATH =
 const char *const AUDIOMANAGER_DEVICE_CONTROLLER_INTERFACE =
     "com.qualcomm.qti.adk.audiomanager.device_controller";
 
+
 #define BTMANAGER_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.btmanager"
 #define BTMANAGER_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/btmanager"
 #define BTMANAGER_DBUS_IF_NAME "com.qualcomm.qti.adk.btmanager"
 #define BTMANAGER_PROP_GET_AVAILABLE_SOURCES "AvailableSources"
 #define BTMANAGER_PROP_GET_CURRENT_SOURCE "GetCurrentSource"
+#define BTMANAGER_METHOD_PAUSE_BT_SOURCE "PauseBTSource"
 
 static constexpr const char kIsBtManager[] = "audio.manager.btmanager";
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
@@ -87,6 +90,20 @@ static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 using adk::msg::AdkMessage;
 namespace adk {
 namespace btmanager {
+
+
+template <char... Args>
+struct dbus_type_to_str {
+    static constexpr const char value[] = {Args..., '\0'};
+};
+template <char... Args>
+constexpr const char dbus_type_to_str<Args...>::value[];
+
+enum class TrackedSourceType {
+    NONE = 0,
+    BLUETOOTH,
+    UNKNOWN
+};
 
 enum class BtMode {
     UNKNOWN,
@@ -106,6 +123,15 @@ enum DBusConnectionType {
     TYPE_COUNT
 };
 
+
+typedef struct InputSourceInfo_ {
+    TrackedSourceType type_;
+    std::string name_;
+    bool is_dev_available_;
+    setup_info_t dev_info_;
+    bool is_player_running_;
+} InputSourceInfo;
+
 typedef struct Private Private;
 class BluetoothHandler;
 
@@ -122,7 +148,42 @@ class BluetoothHandlerDBus {
         void* GetDBusThreadContext();
         void ProcessDBusRequest();
 
+        bool IsAudioManagerAvailable(DBusConnectionType type);
+        std::map<std::string, uint32_t> GetCurrentDevicesList(DBusConnectionType type);
+        PASourceDeviceInfo_t BlGetCurrentDeviceInfo(std::string device_name, DBusConnectionType type, int *error);
+        void SetCurrentSourceToBt(DBusConnectionType type);
+        void SetCardProfileByIndex(uint32_t card, std::string profile, DBusConnectionType type);
+        void UpdateSplitModeToAudioManager(DBusConnectionType type);
+        void StartDeviceMonitoring(DBusConnectionType type);
+        void StopDeviceMonitoring(DBusConnectionType type);
+        PASourceDeviceInfo_t GetCurrentDeviceInfo(std::string device_name, DBusConnectionType type, int *error);
+        void UpdateTTPoffsetToPA(DBusConnectionType type, uint32_t src_id, uint64_t TTPOffset);
+        void UpdateTTPoffsetToQAHW(DBusConnectionType type, uint32_t src_id, uint64_t TTPOffset);
+        void GetPADelayfromAM(DBusConnectionType type);
+        void UpdateAutoBtSwitchToAudioManager(DBusConnectionType type);
+        void SetBTSrcSinkInputMute();
+        static int method_pause_bt_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+
         std::shared_ptr<Private> priv_;
+
+        static int property_get_available_sources(sd_bus *bus, const char *path,
+                                                  const char *interface,
+                                                  const char *property,
+                                                  sd_bus_message *reply,
+                                                  void *userdata,
+                                                  sd_bus_error *error);
+        static int property_get_selected_source(sd_bus *bus, const char *path,
+                                                const char *interface,
+                                                const char *property,
+                                                sd_bus_message *reply,
+                                                void *userdata,
+                                                sd_bus_error *error);
+        static int method_handler_padelay_cb(sd_bus_message *m, void *userdata,
+                                             sd_bus_error *ret_error);
+        static int method_handler_btswitch_cb(sd_bus_message *m, void *userdata,
+                                              sd_bus_error *ret_error);
+};
+
 struct UpdateHfpMicMutedStatus {
      bool muted;
 };
@@ -184,12 +245,32 @@ class BluetoothHandler {
     void* GetDBusProcessThreadMutex(DBusConnectionType type);
     void* GetDBusThreadContext();
 
-    BtMode GetSplitMode();
-    void UpdateSplitMode(int splitmode_status);
+    std::list<std::string> &GetSupportedSources();
+    std::string GetCurrentSourceType();
+    void SetCurrentSourceType(std::string source_name);
 
-    //TODO : below two APIs might not be required, as device-handling
-    //       is to be shifted to bt-control, once, done, the APIs of bt-control
-    //       can directly be used/called
+    BtMode GetSplitMode();
+    bool GetAutoBtSwitch();
+    void UpdateSplitMode(int splitmode_status);
+    void InitDeviceInfo();
+    void AddSourceDevice(PASourceDeviceInfo_t pa_si);
+    void RemoveDeviceInfo(uint32_t device_id);
+    void StartDeviceMonitoring(DBusConnectionType type);
+    void StopDeviceMonitoring(DBusConnectionType type);
+    void RemoveSourceDevice(uint32_t device_id);
+    void ResetDeviceInfo();
+    void DisplayInfo();
+    void UpdateSourceDevice(PASourceDeviceInfo_t pa_si);
+    TrackedSourceType IsDeviceTrackable(std::string name);
+    void UpdatebluetoothPlayer();
+    TrackedSourceType conv_source_type_string_to_enum(std::string source_type);
+    void UpdateInitialSinkVolume();
+    bool CheckSourceStatus(std::string source_name, uint32_t &src_id);
+    void UpdateTTPoffset(uint32_t src_id, uint64_t TTPOffset);
+    void SetTTP(uint64_t value);
+    int parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error);
+    void PlayResumeEvent();
+
     void UpdateDelayToRemoteSource(uint16_t delay);
     void HandleBtSourceMuteEvent();
 

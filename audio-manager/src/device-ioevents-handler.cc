@@ -55,6 +55,7 @@ using namespace std::placeholders;
 #define DBUS_SIG_PA_SOURCE_DEVICE_ADDED "PASourceDeviceAdded"
 #define DBUS_SIG_PA_SOURCE_DEVICE_UPDATED "PASourceDeviceUpdated"
 #define DBUS_SIG_PA_SOURCE_DEVICE_REMOVED "PASourceDeviceRemoved"
+#define DBUS_SIG_PA_SINK_DEVICE_ADDED "PASinkDeviceAdded"
 #define DBUS_SIG_SET_SOURCE_EVENT "SetSourceEvent"
 #define DBUS_METHOD_PA_SOURCES_LIST "GetPASourcesList"
 #define DBUS_METHOD_PA_SOURCE_DEVICE_INFO "GetPASourceDeviceInfo"
@@ -81,7 +82,9 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_SINK_VOLUME "SetSinkVolume"
 #define DBUS_METHOD_SET_SINK_INPUT_MUTE "SetSinkInputMute"
 #define DBUS_METHOD_UPDATE_SPLIT_MODE "UpdateSplitMode"
+#define DBUS_METHOD_UPDATE_AUTO_BT_SWITCH "UpdateAutoBtSwitch"
 #define DBUS_METHOD_SET_CARD_PROFILE_BY_INDEX "SetCardProfileByIndex"
+#define DBUS_METHOD_BT_SRC_SINK_INPUT_MUTE "BTSourceSinkInputMute"
 
 static int32_t get_pa_source_state(pa_source_state_t state) {
     int32_t ret;
@@ -329,6 +332,11 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
     r = append_property<uint32_t>(m, "Card", "u", pa_si->card_);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to append Card to msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    r = append_property<uint32_t>(m, "OwnerModule", "u", pa_si->owner_module_);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to append owner module to msg: %s", __func__, strerror(-r));
         return r;
     }
     r = sd_bus_message_close_container(m);
@@ -1498,12 +1506,15 @@ void IOEventsHandler::Init() {
         SD_BUS_METHOD(DBUS_METHOD_SET_SOURCE, "sst", NULL, IOEventsHandler::method_set_source, 0),
         SD_BUS_METHOD(DBUS_METHOD_SET_PA_SOURCE_CSI_MASK, "say", NULL, IOEventsHandler::method_set_pa_src_csi_mask, 0),
         SD_BUS_METHOD(DBUS_METHOD_UPDATE_SPLIT_MODE, "i", NULL, IOEventsHandler::method_update_split_mode, 0),
+        SD_BUS_METHOD(DBUS_METHOD_UPDATE_AUTO_BT_SWITCH, "b", NULL, IOEventsHandler::method_update_bt_switch, 0),
         SD_BUS_METHOD(DBUS_METHOD_SET_CARD_PROFILE_BY_INDEX, "us", NULL, IOEventsHandler::method_set_card_profile_by_index, 0),
+        SD_BUS_METHOD(DBUS_METHOD_BT_SRC_SINK_INPUT_MUTE, "b", NULL, IOEventsHandler::method_set_bt_src_sink_input_mute, 0),
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_CURRENT_SOURCE, "s", IOEventsHandler::property_get_selected_source, IOEventsHandler::property_set_selected_source, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_AVAILABLE_SOURCE, "as", IOEventsHandler::property_get_available_sources, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_ADDED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_UPDATED, "sa{sv}", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_DEVICE_REMOVED, "u", 0),
+        SD_BUS_SIGNAL(DBUS_SIG_PA_SINK_DEVICE_ADDED, "s", 0),
         SD_BUS_SIGNAL(DBUS_SIG_SET_SOURCE_EVENT, "s", 0),
         SD_BUS_SIGNAL(DBUS_SIG_PA_SOURCE_CSI, "say", 0),
 
@@ -1973,6 +1984,18 @@ void IOEventsHandler::PASourceDeviceRemoved(uint32_t id) {
     }
 }
 
+void IOEventsHandler::PASinkDeviceAdded(std::shared_ptr<PASinkDeviceInfo> pa_sink)
+{
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        int r = sd_bus_emit_signal(dbus_conn_, DBUS_OBJ_PATH,
+            DBUS_IF_NAME, DBUS_SIG_PA_SINK_DEVICE_ADDED, "s", pa_sink->name_.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal: %s", __func__, strerror(-r));
+        }
+    }
+}
+
 void IOEventsHandler::SetSourceEvent(std::string source_event) {
     ADK_LOG_INFO(LOGTAG "%s: %s", __func__, source_event.c_str());
     if (dbus_conn_) {
@@ -2005,7 +2028,8 @@ void IOEventsHandler::PADelayUpdated() {
 
 void IOEventsHandler::StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
-    if ((device_controller_.IsSourceSupported(player_name)) || (player_name.compare("am_a2dp_sink") == 0)
+    //TODO: revisit for blueooth after changing handling of sources in device controller
+    if (((device_controller_.IsSourceSupported(player_name)) && (player_name.compare("bluetooth") != 0))
         || (player_name.compare("") == 0)) {
         ADK_LOG_INFO("Player is for Live Source\n");
         return;
@@ -2087,6 +2111,41 @@ int IOEventsHandler::method_set_pa_src_csi_mask(sd_bus_message *m, void *userdat
     return sd_bus_reply_method_return(m, NULL);
 }
 
+void IOEventsHandler::PauseBTSource() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    sd_bus_message *m = NULL;
+
+    if (dbus_conn_) {
+        std::lock_guard<std::mutex> bus_lock(*session_bus_mtx_);
+        int r = sd_bus_call_method(
+                   dbus_conn_, "com.qualcomm.qti.adk.btmanager",
+                   "/com/qualcomm/qti/adk/btmanager", "com.qualcomm.qti.adk.btmanager",
+                   "PauseBTSource", NULL, &m, NULL);
+
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to issue PauseBTSource method call : %s ",
+                strerror(-r));
+    }
+}
+
+int IOEventsHandler::method_set_bt_src_sink_input_mute(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    int mute_status;
+    int r = sd_bus_message_read(m, "b", &mute_status);
+    if (r < 0) {
+       ADK_LOG_ERROR("SD_BUS message reading failed\n");
+    }
+
+    bool mute = mute_status ? 1 : 0;
+    if(mute == false)
+    {
+      io_evt->device_controller_.HandleBtSourcePlayResumedEvent();
+    }
+    return sd_bus_reply_method_return(m, NULL);
+}
+
 int IOEventsHandler::method_update_split_mode(sd_bus_message *m, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
@@ -2109,6 +2168,29 @@ int IOEventsHandler::method_update_split_mode(sd_bus_message *m, void *userdata,
     ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
     return sd_bus_reply_method_return(m, NULL);
 
+}
+
+int IOEventsHandler::method_update_bt_switch(sd_bus_message *m, void *userdata,
+    sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+
+    do {
+        int auto_bt_switch;
+
+        //Get auto_bt_switch value
+        int r = sd_bus_message_read(m, "b", &auto_bt_switch);
+        if (r < 0){
+            ADK_LOG_ERROR(LOGTAG "%s Failed to read auto bt switch : %d - %s",
+                    __func__, r, strerror(-r));
+            break;
+        }
+        bool bt_switch = auto_bt_switch ? 1 : 0;
+        io_evt->device_controller_.SetAutoBtSwitch(bt_switch);
+    } while(0);
+
+    ADK_LOG_INFO(LOGTAG "%s :: Exit", __func__);
+    return sd_bus_reply_method_return(m, NULL);
 }
 
 int IOEventsHandler::method_set_card_profile_by_index(sd_bus_message *m, void *userdata,

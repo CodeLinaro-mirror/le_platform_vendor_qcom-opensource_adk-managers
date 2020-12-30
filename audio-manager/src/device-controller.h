@@ -59,6 +59,7 @@
 #define DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SINK_GRAPH_DELAY_IN_MS 20
+
 #define DBUS_PROP_CLOCK "Clock"
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
@@ -71,7 +72,6 @@ static constexpr const char kSinkList[] = "audio.manager.sinks_list";
 static constexpr const char kSinkName[] = "sink_name";
 static constexpr const char kSinkValue[] = "sink_value";
 static constexpr const char kSelectedSinksCount[] = "audio.manager.selected_sinks.count";
-static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
 static constexpr const char kBtProxySinkName[] = "bt_proxy";
 static constexpr const char kHdmiTxProxySinkName[] = "hdmi_proxy";
@@ -214,6 +214,7 @@ class DeviceController : public adk::audiomanager::IController {
     void SetBtSinkVolume(double volume);
     void SetBtSinkMuteStatus(bool mute);
     void SetCardProfileByIndex(uint32_t card, const char *profile);
+    void SetAutoBtSwitch(bool auto_bt_switch);
     void SetHDMISinkPort(bool enabled);
     void UpdateQahwConfiguration();
     void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
@@ -333,14 +334,16 @@ class DeviceController : public adk::audiomanager::IController {
     std::string bt_src_name_;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_card_id_ = PA_INVALID_INDEX;
-    uint32_t bt_src_module_id_ = PA_INVALID_INDEX;
+    uint32_t default_sink_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_sink_input_id_ = PA_INVALID_INDEX;
+    std::string default_sink_name_ = " ";
     int bt_src_sink_input_muted = 0;
     int player_changed_event_key;
     int gst_delay_update_event_key;
     int ttp_offset_update_event_key;
     double bt_snk_volume;
     bool bt_snk_audio_disabled = false;
+    bool bt_src_snk_input_unmute_requested = false;
 
     //Static Configurations
     BtMode bt_mode_;

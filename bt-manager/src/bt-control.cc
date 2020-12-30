@@ -36,7 +36,6 @@
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "bt-control.h"
-#include "device-bluetooth-handler.h"
 
 #define LOGTAG "BT_CONTROL "
 #define ACCEPTABLE_DIFFERENCE 1
@@ -53,6 +52,7 @@
 #define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
+#define DEFAULT_PIPELINE_DELAY_IN_MICRO (200 * 1000)
 
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
@@ -84,11 +84,6 @@ const char *const MPRIS_PLAYER_SEEKED_MATCH =
     "type='signal',path='/org/mpris/MediaPlayer2',"
     "interface='org.mpris.MediaPlayer2.Player',member='Seeked'";
 
-const char *const DEVICE_CONTROLLER_PROPERTIES_CHANGED_MATCH =
-     "type='signal',"
-     "path='/com/qualcomm/qti/adk/audiomanager/device_controller',"
-     "interface='org.freedesktop.DBus.Properties',"
-     "member='PropertiesChanged'";
 
 const char *const UUID_A2DP[2] = {
     "0000110a-0000-1000-8000-00805f9b34fb",
@@ -398,16 +393,109 @@ void BtControl::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to add match for MPRIS PropertiesChanged\n");
         }
-
-        r = sd_bus_add_match(sdbus_, NULL, DEVICE_CONTROLLER_PROPERTIES_CHANGED_MATCH,
-            device_controller_properties_changed_cb, this);
-        if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "Failed to add match for MPRIS PropertiesChanged\n");
-        }
     }
 
     InitBluezIntfChangeHandlers();
     GetSelectedSinks();
+}
+
+bool BtControl::SetSource(setup_info_t dev_info_)
+{
+    return (player_->SetSource(dev_info_));
+}
+
+void BtControl::DeviceRemoved()
+{
+    player_->DeviceRemoved();
+    is_unmute_requested_ = false;
+}
+
+void BtControl::PlayerReset()
+{
+    player_.reset();
+}
+
+bool BtControl::IsPlayerAvailable()
+{
+    if(player_ != nullptr)
+    {
+        return true;
+    }
+    else
+    {
+        return false;
+    }
+}
+
+void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, adk::btmanager::TrackedSourceType type, std::string name) {
+    bool is_player_required = false;
+    switch(type) {
+        case adk::btmanager::TrackedSourceType::BLUETOOTH:
+            is_player_required = true;
+            break;
+        case adk::btmanager::TrackedSourceType::NONE:
+        default:
+            ADK_LOG_ERROR("Media player not required for %s\n", name.c_str());
+            break;
+    }
+
+    if (is_player_required) {
+        player_ = nullptr;
+        is_player_controlonly_ = false;
+        is_unmute_requested_ = false;
+
+        adk::MediaPlayer::Flags PlayerFlag = adk::MediaPlayer::Flags::EnableLiveSource;
+        if (PlayerType == adk::MediaPlayer::StreamType::ControlOnly)
+        {
+            is_player_controlonly_ = true;
+            PlayerFlag = adk::MediaPlayer::Flags::None;
+        }
+        //Initialize media player instance
+        player_ = adk::MediaPlayer::Create(name,
+                           PlayerType,
+                           PlayerFlag);
+        if (nullptr == player_) {
+            ADK_LOG_ERROR("Mediaplayer creation failed for %s\n", name.c_str());
+        } else {
+            ADK_LOG_DEBUG("Mediaplayer creation success for %s\n", name.c_str());
+
+
+            adk::MediaPlayer::Result result = player_->Stop();
+            if (adk::MediaPlayer::Result::Failure == result) {
+                ADK_LOG_ERROR(LOGTAG "Stop status updated failed");
+            }
+
+            if (PlayerType == adk::MediaPlayer::StreamType::ControlOnly)
+            {
+                ADK_LOG_ERROR("This is ControlOnly media player \n");
+                player_->SetOnStateChangedCb(
+                        std::bind(std::mem_fn(&BtControl::PlaybackRequestHandler), this, std::placeholders::_1));
+            }
+            else
+            {
+                ADK_LOG_ERROR("This is Music media player \n");
+                player_->SetPlayCb(
+                       std::bind(std::mem_fn(&BtControl::onPlay), this));
+                player_->SetPauseCb(
+                       std::bind(std::mem_fn(&BtControl::onPause), this));
+                player_->SetStopCb(
+                       std::bind(std::mem_fn(&BtControl::onStop), this));
+               // player_->SetOnPipelineDelayChangeCb(
+                 //      std::bind(std::mem_fn(&BtControl::OnTTPUpdate), this, std::placeholders::_1));
+            }
+
+            player_->SetNextCb(std::bind(std::mem_fn(&BtControl::OnNext), this));
+            player_->SetPreviousCb(std::bind(std::mem_fn(&BtControl::OnPrevious), this));
+            player_->SetOnVolumeUpdatedCb(std::bind(std::mem_fn(&BtControl::OnSystemVolumeUpdated), this, std::placeholders::_1));
+            player_->SetOnMuteUpdatedCb(
+                       std::bind(std::mem_fn(&BtControl::OnSystemMuteStatusUpdated), this, std::placeholders::_1));
+            player_->SetOnRateChangeRequestCallback(
+                       std::bind(std::mem_fn(&BtControl::OnPlaybackRateUpdateRequest), this, std::placeholders::_1));
+            player_->SetSupportedRateRange(-5.0, 5.0);
+        }
+    }
+
+    return;
 }
 
 void BtControl::Deinit() {
@@ -953,29 +1041,76 @@ void BtControl::BluezInterfaceUpdated() {
 
 void BtControl::BluezPlayerStatusUpdated(const char *status) {
     ADK_LOG_DEBUG(LOGTAG "%s %s", __func__, status);
-    adk::MediaPlayer::Result result;
-    if (0 == strcmp(status, "playing")) {
-        ADK_LOG_DEBUG(LOGTAG "Update playing state");
-        result = player_->Play();
-        if (adk::MediaPlayer::Result::Failure == result) {
-            ADK_LOG_ERROR(LOGTAG "Playing status updated failed");
-        }
+    if (is_player_controlonly_ == true)
+    {
+        adk::MediaPlayer::Result result = adk::MediaPlayer::Result::Success;
+        if (0 == strcmp(status, "playing")) {
+            ADK_LOG_DEBUG(LOGTAG "Update playing state");
+            result = player_->Play();
 
-    } else if (0 == strcmp(status, "stopped")) {
-        ADK_LOG_DEBUG(LOGTAG "Update stopped state");
-        result = player_->Stop();
-        if (adk::MediaPlayer::Result::Failure == result) {
-            ADK_LOG_ERROR(LOGTAG "Stopped status updated failed");
+            if (adk::MediaPlayer::Result::Failure == result) {
+                ADK_LOG_ERROR(LOGTAG "Playing status updated failed");
+            }
+        } else if (0 == strcmp(status, "stopped")) {
+            ADK_LOG_DEBUG(LOGTAG "Update stopped state");
+            result = player_->Stop();
+            if (adk::MediaPlayer::Result::Failure == result) {
+                ADK_LOG_ERROR(LOGTAG "Stopped status updated failed");
+            }
+        } else if (0 == strcmp(status, "paused")) {
+            ADK_LOG_DEBUG(LOGTAG "Update paused state");
+            result = player_->Pause();
+            if (adk::MediaPlayer::Result::Failure == result) {
+                ADK_LOG_ERROR(LOGTAG "Paused status updated failed");
+            }
+        } else if (0 == strcmp(status, "error")) {
+            ADK_LOG_ERROR(LOGTAG "Error playback status received");
         }
-    } else if (0 == strcmp(status, "paused")) {
-        ADK_LOG_DEBUG(LOGTAG "Update paused state");
-        result = player_->Pause();
-        if (adk::MediaPlayer::Result::Failure == result) {
-            ADK_LOG_ERROR(LOGTAG "Paused status updated failed");
-        }
-    } else if (0 == strcmp(status, "error")) {
-        ADK_LOG_ERROR(LOGTAG "Error playback status received");
     }
+
+    if ((0 == strcmp(status, "playing")) && (is_unmute_requested_ == false)) {
+        is_unmute_requested_ = true;
+        //Send BT src sink input unmute request if it is in mute state
+        bt_handler_.PlayResumeEvent();
+    } else if (0 == strcmp(status, "paused")) {
+        is_unmute_requested_ = false;
+    }
+
+}
+
+void BtControl::OnTTPUpdate(uint64_t snk_graph_delay)
+{
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    uint32_t src_id = 0;
+
+    uint16_t  src_state = bt_handler_.CheckSourceStatus("bluetooth", src_id);
+    if (src_state == 0) {
+
+      //Calculate TTPoffset
+      uint64_t TTPOffset = DEFAULT_PIPELINE_DELAY_IN_MICRO + snk_graph_delay;
+
+      ADK_LOG_DEBUG(LOGTAG "%s src_index: %d TTPoffset: %d", __func__, src_id, TTPOffset);
+      //Update TTP offset.
+        bt_handler_.UpdateTTPoffset(src_id, TTPOffset);
+    }
+}
+
+void BtControl::onPlay()
+{
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    PlaybackRequestHandler(adk::MediaPlayer::State::Playing);
+}
+
+void BtControl::onPause()
+{
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    PlaybackRequestHandler(adk::MediaPlayer::State::Paused);
+}
+
+void BtControl::onStop()
+{
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    PlaybackRequestHandler(adk::MediaPlayer::State::Stopped);
 }
 
 void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {
@@ -1983,67 +2118,6 @@ int BtControl::mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
     return 0;
 }
 
-int BtControl::device_controller_properties_changed_cb(sd_bus_message *m, void *userdata,
-    sd_bus_error *err) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    BtControl *btctrl = static_cast<BtControl *>(userdata);
-
-    const char *iface_name;
-    int r = sd_bus_message_read_basic(m, 's', &iface_name);
-    if (r < 0) {
-        ADK_LOG_ERROR("Reading interface name failed\n");
-    }
-
-    if (strcmp(iface_name, AUDIOMANAGER_DEVICE_CONTROLLER_INTERFACE) == 0) {
-        const char *contents = NULL;
-        char type;
-        r = sd_bus_message_peek_type(m, &type, &contents);
-
-        if (type == SD_BUS_TYPE_ARRAY) {
-            r = sd_bus_message_enter_container(m, type, contents);
-            if (r < 0) {
-                return r;
-            }
-            for (;;) {
-                r = sd_bus_message_peek_type(m, &type, &contents);
-                if (r < 0) {
-                    break;
-                }
-                r = sd_bus_message_enter_container(m, type, contents);
-                if (r <= 0) {
-                    break;
-                }
-                {
-                    r = sd_bus_message_read_basic(m, 's', &contents);
-                    if (r == 0 || r < 0) {
-                        break;
-                    }
-
-                    if (strcmp(contents, "CurrentSinks") == 0)
-                    {
-                        ADK_LOG_DEBUG(LOGTAG "Received Properties Changed signal for CurrentSinks"
-                            " property");
-                        r = get_selected_sinks_cb(m, userdata, err);
-                        if (r<0) {
-                           ADK_LOG_ERROR("Failed parsing CurrentSinks Property");
-                           break;
-                        }
-                    }
-
-                    // Skip Processing of the rest of the containers data of variant type
-                    r = sd_bus_message_skip(m, "v");
-                }
-                r = sd_bus_message_exit_container(m);
-            }
-            r = sd_bus_message_exit_container(m);
-            if (r < 0) {
-                return r;
-            }
-        }
-    }
-    return 0;
-}
-
 int BtControl::property_set_cb(sd_bus_message *msg, void *userdata,
     sd_bus_error *ret_error) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -2972,6 +3046,19 @@ void BtControl::UpdateBtTransport(const char *obj_path, const char *property, co
     }
 }
 
+void BtControl::UpdatePASinkVolume()
+{
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  for (auto itr = transports.begin(); itr != transports.end(); itr++) {
+    if (itr->second.profile == A2dpTypes::SOURCE) {
+        ADK_LOG_DEBUG(LOGTAG "volume is : %d", itr->second.transport_volume);
+        double volume = round((double)(itr->second.transport_volume) / 1.27) / 100;
+        UpdateBtPulseSinkVolume(volume);
+        break;
+    }
+  }
+}
+
 void BtControl::UpdateBtPulseSinkVolume(double bt_pa_snk_volume) {
     ADK_LOG_DEBUG(LOGTAG "%s, volume is : %lf", __func__, bt_pa_snk_volume);
     int r = 0;
@@ -3057,7 +3144,12 @@ void BtControl::SendCodecInfoOfTransport(std::string path) {
         ADK_LOG_DEBUG(LOGTAG "%s Unknown A2dp codec", __func__);
         break;
     }
+
     bt_handler_.SendMessageSignal(send_message);
+}
+
+int BtControl::get_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+  return get_selected_sinks_cb(m, userdata, ret_error);
 }
 
 int BtControl::get_selected_sinks_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
@@ -3262,7 +3354,7 @@ void BtControl::UpdateBtSinkMuteStatus(bool status) {
 void BtControl::PropagateRemoteBtSinkDelay(uint16_t delay) {
     ADK_LOG_DEBUG(LOGTAG "%s, delay : %d", __func__, delay);
     int r = 0;
-    uint64_t delay_ms = delay/10; // To convert delay from 1/10 millisecond to millisecond scale.
+    uint64_t delay_ms = (delay * 100); // To convert delay from 1/10 millisecond to microsecond scale.
 
     if (sdbus_) {
         r = sd_bus_call_method_async(sdbus_,

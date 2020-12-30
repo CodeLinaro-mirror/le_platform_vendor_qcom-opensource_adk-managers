@@ -120,6 +120,17 @@ class BtControl {
     void OnDelayUpdate(uint16_t delay);
     void UpdateBtSinkInputMuteStatus(bool status);
     void HandleBtSourceMuteEvent();
+    void initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType,
+                              adk::btmanager::TrackedSourceType type,
+                              std::string name);
+    bool SetSource(setup_info_t dev_info_);
+    void DeviceRemoved();
+    bool IsPlayerAvailable();
+    void PlayerReset();
+    void OnTTPUpdate(uint64_t snk_graph_delay);
+    void UpdatePASinkVolume();
+    int get_selected_sinks(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -142,6 +153,12 @@ class BtControl {
     void OnTransportMuteStatusChange(const char *path, bool status);
     void OnHfpMicMuteStatusChange(const char *path, bool status);
     void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
+
+    //callbacks for music player instance.
+    void onPlay();
+    void onPause();
+    void onStop();
+
     //void PrintTransportDetails();
 
     template <typename T>
@@ -263,8 +280,6 @@ class BtControl {
         sd_bus_error *ret_error);
     static int mpris_properties_changed_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *err);
-    static int device_controller_properties_changed_cb(sd_bus_message *m, void *userdata,
-        sd_bus_error *err);
     static int get_selected_sinks_cb(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int active_player_get_all_cb(sd_bus_message *m, void *userdata,
@@ -272,6 +287,9 @@ class BtControl {
 
     std::unique_ptr<adk::MediaPlayer> player_;
     adk::btmanager::BluetoothHandler &bt_handler_;
+
+    bool is_player_controlonly_;
+    bool is_unmute_requested_;
     sd_bus *sdbus_ = NULL, *sys_bus_ = NULL;
     std::mutex *session_bus_mtx_ = NULL, *sys_bus_mtx_ = NULL;
     bool sd_async_;

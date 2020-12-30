@@ -166,7 +166,6 @@ void BtAudio::OnSplitModeUpdate(int mode) {
     }
 
     bt_handler_.UpdateSplitMode(mode);
-
     if (mode) {
         a2dp_data_ = new A2dpSplit(bt_handler_, std::make_pair(sys_bus_, sys_bus_mtx_));
     } else {
