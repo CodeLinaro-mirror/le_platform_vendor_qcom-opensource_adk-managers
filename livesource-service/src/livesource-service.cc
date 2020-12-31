@@ -374,6 +374,18 @@ std::list<std::string> LiveSourceService::GetSupportedSources() {
     return priv_->config_sources;
 }
 
+std::vector<TrackedSourceType> LiveSourceService::GetAvailableSourceTypes() {
+    ADK_LOG_ERROR("LiveSourceService::GetAvailableSourceTypes\n");
+    std::vector<TrackedSourceType> availableSourceTypes;
+
+    priv_->m_mutex_src_info.lock();
+    for (auto iter = priv_->source_info.begin(); iter != priv_->source_info.end(); iter++)
+        availableSourceTypes.emplace_back(iter->first);
+    priv_->m_mutex_src_info.unlock();
+
+    return availableSourceTypes;
+}
+
 std::string LiveSourceService::GetCurrentSourceType() {
     return priv_->config_selected_source;
 }
@@ -612,6 +624,70 @@ void LiveSourceService::RemoveSourceDevice(uint32_t device_id) {
     priv_->m_mutex_src_info.unlock();
 
     return;
+}
+
+bool LiveSourceService::IsGlobalPlayerEnabled() {
+    return priv_->is_global_player_enabled;
+}
+
+int LiveSourceService::GetDecoderProperty(TrackedSourceType source, decoder_t decoder,
+         std::string property_name, void *value, Types type) {
+    ADK_LOG_DEBUG("LiveSourceService::GetDecoderProperty");
+    int r = -1;
+
+    //calling the appropriate mediaplayer instance corresponding to the source
+    if (priv_->is_global_player_enabled) {
+        r = priv_->global_player->HandleDecoderGetProp(decoder, property_name, value, type);
+    } else {
+        priv_->m_mutex_src_info.lock();
+        auto iter = priv_->source_info.find(source);
+        if (iter != priv_->source_info.end()) {
+            r = iter->second.player->HandleDecoderGetProp(decoder, property_name, value, type);
+            priv_->m_mutex_src_info.unlock();
+        } else {
+            ADK_LOG_ERROR("LiveSourceService::GetDecoderProperty -  failed, "
+            "source- %d is not supported\n", source);
+            priv_->m_mutex_src_info.unlock();
+            return r;
+        }
+    }
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceService::GetDecoderProperty - failed");
+    else
+        ADK_LOG_DEBUG("LiveSourceService::GetDecoderProperty - success");
+
+    return r;
+}
+
+int LiveSourceService::SetDecoderProperty(TrackedSourceType source, decoder_t decoder,
+         std::string property_name, void *value, Types type) {
+    ADK_LOG_DEBUG("LiveSourceService::SetDecoderProperty");
+    int r = -1;
+
+    //calling the appropriate mediaplayer instance corresponding to the source
+    if (priv_->is_global_player_enabled) {
+        r = priv_->global_player->HandleDecoderSetProp(decoder, property_name, value, type);
+    } else {
+        priv_->m_mutex_src_info.lock();
+        auto iter = priv_->source_info.find(source);
+        if (iter != priv_->source_info.end()) {
+            r = iter->second.player->HandleDecoderSetProp(decoder, property_name, value, type);
+            priv_->m_mutex_src_info.unlock();
+        } else {
+            ADK_LOG_ERROR("LiveSourceService::SetDecoderProperty -  failed, "
+            "source- %d is not supported\n", source);
+            priv_->m_mutex_src_info.unlock();
+            return r;
+        }
+    }
+
+    if (r < 0)
+        ADK_LOG_ERROR("LiveSourceService::SetDecoderProperty - failed");
+    else
+        ADK_LOG_DEBUG("LiveSourceService::SetDecoderProperty - success");
+
+    return r;
 }
 }  // namespace livesourceservice
 }  // namespace adk

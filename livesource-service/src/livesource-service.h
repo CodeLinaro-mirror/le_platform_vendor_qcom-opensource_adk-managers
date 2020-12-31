@@ -46,6 +46,7 @@
 #include <memory>
 #include <systemdq/sd-bus.h>
 #include <vector>
+#include <unordered_map>
 
 namespace adk {
 namespace livesourceservice {
@@ -128,6 +129,55 @@ class LiveSourceServiceDBus {
 
     struct Private;
     std::shared_ptr<Private> priv_;
+
+    //map of dbus friendly source type name and TrackedSourceType
+    //for which object paths need to be created
+    std::map<std::string, TrackedSourceType> sources_info_for_dbus = {
+        {"HDMI", TrackedSourceType::HDMI},
+        {"SPDIF", TrackedSourceType::SPDIF},
+        {"LINEIN", TrackedSourceType::LINEIN},
+    };
+
+    //sd-bus vtables for decoders
+    static const sd_bus_vtable ddp_dbus_vtable[];
+    static const sd_bus_vtable mat_dbus_vtable[];
+    static const sd_bus_vtable dtsx_dbus_vtable[];
+    static const sd_bus_vtable dsd_dbus_vtable[];
+    static const sd_bus_vtable stream_dbus_vtable[];
+
+    //map {name used in dbus interface of decoder: vtable of decoder, decoder_t}
+    std::map<std::string, std::tuple<const sd_bus_vtable *, decoder_t>> decoders_info_for_dbus = {
+        {"DDP", std::make_tuple(ddp_dbus_vtable, decoder_t::DDP)},
+        {"MAT", std::make_tuple(mat_dbus_vtable, decoder_t::THD)},
+        {"DTSX", std::make_tuple(dtsx_dbus_vtable, decoder_t::DTSX)},
+        {"DSD", std::make_tuple(dsd_dbus_vtable, decoder_t::DSD)},
+        {"stream", std::make_tuple(stream_dbus_vtable, decoder_t::IDEC)}
+    };
+
+    void InitAvailableLivesourcesOnDbus();
+    static int decoder_get_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_set_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int ddp_get_streamtype(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int ddp_get_drcmode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int ddp_set_drcmode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int ddp_set_decchconfig(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int mat_get_decodeformat(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+
+    template <typename T>
+    bool ReadMsg(sd_bus_message *m, const char sig[], T &value, int &r);
+
+    //map {DbusPropName: element-property-name/NameExposedByMediaPlayerLib}
+    typedef std::unordered_map<std::string, std::string> DTable;
+    std::unordered_map<decoder_t, DTable> dec_prop_match;
+    void InitDecPropMatchTables();
+    DTable GetDecPropMatchTable(decoder_t decoder);
 };
 
 class LiveSourceService {
@@ -153,6 +203,13 @@ class LiveSourceService {
 
     void ResetDeviceInfo();
     void InitDeviceInfo();
+
+    std::vector<TrackedSourceType> GetAvailableSourceTypes();
+    bool IsGlobalPlayerEnabled();
+    int GetDecoderProperty(TrackedSourceType source, decoder_t decoder,
+        std::string property_name, void *value, Types type);
+    int SetDecoderProperty(TrackedSourceType source, decoder_t decoder,
+        std::string property_name, void *value, Types type);
 
     friend class LiveSourceServiceDBus;
 
