@@ -463,15 +463,6 @@ void DeviceController::SetPropertiesFromDB() {
         ADK_LOG_ERROR(LOGTAG "Unable to read loopback mode from DB, default - %d\n",
                 loopback_mode_);
     }
-
-    // If enabled, use livesource service or else use legacy loopback app
-    if (audio_manager_.Load(kIsLiveSourceService, &isLiveSourceService_)) {
-        ADK_LOG_INFO("LiveSourceService is %s\n",
-                (isLiveSourceService_ ? "enabled" : "disabled"));
-    } else {
-        ADK_LOG_INFO("Failed to load LiveSourceService flag from database, default disabled\n");
-        isLiveSourceService_ = false;
-    }
 }
 
 void DeviceController::Deinit() {
