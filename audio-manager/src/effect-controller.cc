@@ -85,6 +85,9 @@ void EffectsController::AddListeners() {
         equalizer_->AddListeners();
     if (presetreverb_)
         presetreverb_->AddListeners();
+    else {
+        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
+    }
     return;
 }
 
@@ -289,7 +292,7 @@ void EffectsController::InitSupportedEffects() {
             LoadFromDB(eq_info.db_key.c_str(), status);
             supported_effects_.emplace(std::string(kEqualizerUuid), std::make_tuple(eq_info, status));
             eq_info.update_effect_status(status);
-        } else if (std::string(kPresetReverbUuid) == pa_effect.first) {
+        } /*else if (std::string(kPresetReverbUuid) == pa_effect.first) {
             presetreverb_ = std::make_shared<PresetReverb>(this);
             presetreverb_->Init();
 
@@ -307,7 +310,7 @@ void EffectsController::InitSupportedEffects() {
             LoadFromDB(pr_info.db_key.c_str(), status);
             supported_effects_.emplace(std::string(kPresetReverbUuid), std::make_tuple(pr_info, status));
             pr_info.update_effect_status(status);
-        }
+        }*/
     }
     {
         dap_ = std::make_shared<Dap>(this);
@@ -459,6 +462,8 @@ void EffectsController::Deinit() {
     }
     if (presetreverb_) {
         presetreverb_->Release();
+    } else {
+        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
     }
     pa_qti_effect_deinit();
     PAQuit();
