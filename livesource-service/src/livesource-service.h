@@ -67,6 +67,9 @@ static constexpr const char kSourceName[] = "source_name";
 static constexpr const char kSourceValue[] = "source_value";
 static constexpr const char kSelectedSource[] = "audio.manager.selected_source";
 
+static constexpr const char kIsGlobalPlayerEnabled[] = "audio.manager.lss_global_player";
+static const std::string lssGlobalPlayerName = "LSSGlobalPlayerName";
+
 template <char... Args>
 struct dbus_type_to_str {
     static constexpr const char value[] = {Args..., '\0'};
