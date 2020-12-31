@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,6 +38,7 @@
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_BASSBOOST_H_
 
 #include <cstdint>
+
 #include "audio-manager.h"
 
 #ifdef __cplusplus
@@ -54,15 +55,14 @@ extern "C" {
 #define CONTEXT "EffectsControllerBassboost"
 #include <systemdq/sd-bus.h>
 
-#define BASSBOOST_UUID "743083044550518559381340216521319727"
-#define BASSBOOST_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"BASSBOOST_UUID
-#define BASSBOOST_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME".bassboost"
+const char kBassboostUuid[] = "743083044550518559381340216521319727";
+const char kBassboostDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.bassboost";
+const char kBassboostDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects/743083044550518559381340216521319727";
 
-const char kbb_enabled[] = "audio.manager.bb_enabled";
 const char kbb_strength[] = "audio.manager.bb_strength";
 class EffectsController;
 
-class Bassboost{
+class Bassboost {
  private:
     int enabled_;
     bool is_offload_;
@@ -73,7 +73,7 @@ class Bassboost{
 
  public:
     static const sd_bus_vtable bassboost_dbus_vtable[];
-    Bassboost(EffectsController*  effect_controller);
+    explicit Bassboost(EffectsController *effect_controller);
     /** Create is called from Init and creates Bassboost effect
     *   and stores effect handle in sink_effect_handle_ before
     */
@@ -89,45 +89,26 @@ class Bassboost{
     /** Release is called from Deinit and it release effect handle
     */
     int Offload(pa_qti_effect_handle_t effect_handle);
-#ifdef HAVE_SYSTEMD
-    /** D-Bus Controller method handlers
-    *   method_enable , enables bassboost effect with given strength
-    */
-    static int method_enable(sd_bus_message *bus, void *userdata,
-                             sd_bus_error *error);
 
     /** D-Bus Controller property handlers */
-    /** property_get_enabled returns bool , true if enabled and false if not
-     * enabled. property_set_enabled , enables bassboost effect.
-     */
-    static int property_get_enabled(sd_bus *bus, const char *path,
-                                    const char *interface, const char *property,
-                                    sd_bus_message *reply, void *userdata,
-                                    sd_bus_error *error);
-    static int property_set_enabled(sd_bus *bus, const char *path,
-                                    const char *interface, const char *property,
-                                    sd_bus_message *reply, void *userdata,
-                                    sd_bus_error *error);
     /** property_get_range, get min and max value of supported strength
      */
     static int property_get_range(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
-                                  sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *error);  // readonly
+        const char *interface, const char *property,
+        sd_bus_message *reply, void *userdata,
+        sd_bus_error *error);  // readonly
     /** property_get_rstrength , current value of strength
      */
     static int property_get_strength(sd_bus *bus, const char *path,
-                                     const char *interface,
-                                     const char *property,
-                                     sd_bus_message *reply, void *userdata,
-                                     sd_bus_error *error);
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply, void *userdata,
+        sd_bus_error *error);
     static int property_set_strength(sd_bus *bus, const char *path,
-                                     const char *interface,
-                                     const char *property,
-                                     sd_bus_message *reply, void *userdata,
-                                     sd_bus_error *error);
-
-#endif
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply, void *userdata,
+        sd_bus_error *error);
 };
 
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_BASSBOOST_H_

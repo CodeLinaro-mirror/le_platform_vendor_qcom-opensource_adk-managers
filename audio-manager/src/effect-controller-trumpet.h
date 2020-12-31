@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -42,6 +42,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
 #include "audio-manager.h"
 
 #ifdef __cplusplus
@@ -65,9 +66,10 @@ extern "C" {
 #define MAX_INPUT_LEN (100)
 #define QFACTOR (16)
 
-#define TRUMPET_UUID "277100957957940204094389812424513168227243"
-#define TRUMPET_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH "/" TRUMPET_UUID
-#define TRUMPET_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".trumpet"
+const char kTrumpetUuid[] = "277100957957940204094389812424513168227243";
+const char kTrumpetDbusObjPath[] =
+    "/com/qualcomm/qti/adk/audiomanager/effects/277100957957940204094389812424513168227243";
+const char kTrumpetDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.trumpet";
 
 #define DEFAULT_PRESET PRESET_DYNAMIC_MODE;
 const char ktp_enable[] = "audio.manager.tp_enable";
@@ -150,9 +152,9 @@ const char ktp_graphics_eq_gains[] = "audio.manager.tp_graphics_eq_gains";
 const char ktp_preset[] = "audio.manager.tp_preset";
 const char ktp_type_int[] = "tp_type_int";
 
-const std::string ktp_graphics_eq_frequencies_str = "audio.manager.tp_graphics_eq_frequencies";
-const std::string ktp_graphics_eq_gains_str = "audio.manager.tp_graphics_eq_gains";
-const std::string ktp_type_int_str = "tp_type_int";
+const char ktp_graphics_eq_frequencies_str[] = "audio.manager.tp_graphics_eq_frequencies";
+const char ktp_graphics_eq_gains_str[] = "audio.manager.tp_graphics_eq_gains";
+const char ktp_type_int_str[] = "tp_type_int";
 
 class EffectsController;
 class Trumpet {
@@ -223,7 +225,7 @@ class Trumpet {
     std::string str_band_level_;
 
  public:
-    Trumpet(EffectsController *effect_controller);
+    explicit Trumpet(EffectsController *effect_controller);
 
     int Init();
     int Disable();
