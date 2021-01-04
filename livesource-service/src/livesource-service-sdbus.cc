@@ -199,7 +199,8 @@ struct LiveSourceServiceDBus::Private {
 
 };
 
-format_info_t ProcessFormatInfo(sd_bus_message *msg) {
+std::vector<format_info_t> ProcessFormatInfo(sd_bus_message *msg) {
+    std::vector<format_info_t> sup_formats;
     format_info_t format_info;
 
     int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_VARIANT,
@@ -207,7 +208,7 @@ format_info_t ProcessFormatInfo(sd_bus_message *msg) {
         SD_BUS_TYPE_VARIANT, SD_BUS_TYPE_DICT_ENTRY_END>::value);
     if (r < 0) {
         ADK_LOG_ERROR("parsing variant array err: %d - %s", -r, strerror(-r));
-        return format_info;
+        return sup_formats;
     }
 
     r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
@@ -216,7 +217,7 @@ format_info_t ProcessFormatInfo(sd_bus_message *msg) {
     if (r < 0) {
         ADK_LOG_ERROR("parsing array dict : %d - %s", -r, strerror(-r));
         sd_bus_message_exit_container(msg);  // exit variant container
-        return format_info;
+        return sup_formats;
     }
 
     for (;;) {
@@ -235,19 +236,16 @@ format_info_t ProcessFormatInfo(sd_bus_message *msg) {
         }
 
         std::string key = SdBusGetString(msg);
-        if (key == "Format") {
-            format_info.encoding_formats_ = SdBusGetVectorOfStringsFromVariant(msg);
-        } else if (key == "Proplist") {
-            format_info.format_proplist_ = SdBusGetStringFromVariant(msg);
-        } else {
-            sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_VARIANT>::value);
-        }
+        format_info.encoding_format_ = key;
+        format_info.format_proplist_ = SdBusGetStringFromVariant(msg);
+        ADK_LOG_DEBUG("%s format:%s Proplist: %s", __func__, key.c_str(), format_info.format_proplist_.c_str());
+        sup_formats.push_back(format_info);
         sd_bus_message_exit_container(msg);  // exit dict entry
     }
     sd_bus_message_exit_container(msg);  // exit array container
     sd_bus_message_exit_container(msg);  // exit variant container
 
-    return format_info;
+    return sup_formats;
 }
 
 PADeviceSampleSpec_t ProcessPASourceSampleSpec(sd_bus_message *msg) {
@@ -345,7 +343,7 @@ PASourceDeviceInfo_t ProcessSourceDeviceInfo(sd_bus_message *msg) {
         } else if (key == "SampleSpec") {
             pa_si.sample_spec_ = ProcessPASourceSampleSpec(msg);
         } else if (key == "SupportedEncoding") {
-            pa_si.format_info_ = ProcessFormatInfo(msg);
+            pa_si.supported_formats_ = ProcessFormatInfo(msg);
         } else if (key == "Channels") {
             pa_si.channels_ = SdBusGetByteFromVariant(msg);
         } else if (key == "ChannelMap") {
