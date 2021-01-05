@@ -2956,28 +2956,15 @@ void DeviceController::OnClockSwitchDone(void* userdata) {
         case LoopbackMode::ARM: {
             ADK_LOG_INFO(LOGTAG "%s CreateLoopback on ARM for %s", __func__, selected_source_.c_str());
 
-            //if clock is external do playback on root-sink
-            if(active_clock_type_.compare(kClockExternal) == 0) {
-                if(playback_on_root_sink(true)) {
-                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on root sink", __func__);
-                    DeviceController *dc = static_cast<DeviceController *>(userdata);
-                    if(dc->is_setsource_from_mcu_)
-                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
-                    dc->UpdateSource("none");
-                    return;
-                }
-            } else {
-                //if clock is internal do playback on default sink
-                if(playback_on_root_sink(false)) {
-                    ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
-                    DeviceController *dc = static_cast<DeviceController *>(userdata);
-                    if(dc->is_setsource_from_mcu_)
-                        dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
-                    dc->UpdateSource("none");
-                    return;
-                }
+            // do playback on default sink
+            if(playback_on_root_sink(false)) {
+                ADK_LOG_ERROR(LOGTAG "%s Cannot set playback on default sink", __func__);
+                DeviceController *dc = static_cast<DeviceController *>(userdata);
+                if(dc->is_setsource_from_mcu_)
+                    dc->io_event_handler_.SetSourceEvent(kSetSourceFailed);
+                dc->UpdateSource("none");
+                return;
             }
-
             pa_threaded_mainloop_lock(mainloop_);
             arm_loopback_.CreateLoopback(selected_source_, selected_sinks_);
             pa_threaded_mainloop_unlock(mainloop_);
