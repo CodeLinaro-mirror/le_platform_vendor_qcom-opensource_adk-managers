@@ -1330,6 +1330,9 @@ void IOEventsHandler::Init() {
     sys_bus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
     sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
 
+#ifdef CONFIG_LSS_RESTART
+    ADK_LOG_INFO("IOEventsHandler::%s lss restart configuration is enabled\n", __func__);
+#else
     if (device_controller_.IsLiveSourceServiceConfigured()) {
         /* If livesource service is already running, get sources list */
         if (IsLiveSourceServiceRunning()) {
@@ -1344,6 +1347,7 @@ void IOEventsHandler::Init() {
                     -r, strerror(-r));
         }
     }
+#endif
 
     // The vtable implements the com.qualcomm.qti.adk.audiomanager.loopback-controller interface
     static const sd_bus_vtable dbus_vtable[] = {
