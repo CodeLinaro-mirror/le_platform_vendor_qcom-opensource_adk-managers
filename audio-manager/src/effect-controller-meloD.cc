@@ -164,6 +164,13 @@ const sd_bus_vtable MeloD::melod_dbus_vtable_[] = {
         MeloD::PropertyGetVoicePlusEnable,
         MeloD::PropertySetVoicePlusEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("VoicePlusEffectStrength", "q",
+        MeloD::PropertyGetVoicePlusEffectStrength,
+        MeloD::PropertySetVoicePlusEffectStrength, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("VoicePlusEffectStrengthRange", "a{sv}",
+        MeloD::PropertyGetVoicePlusEffectStrengthRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("VoicePlusEffect", "s",
         MeloD::PropertyGetVoicePlusEffect,
         MeloD::PropertySetVoicePlusEffect, 0,
@@ -172,6 +179,20 @@ const sd_bus_vtable MeloD::melod_dbus_vtable_[] = {
         MeloD::PropertyGetBassPlusEnable,
         MeloD::PropertySetBassPlusEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("BassPlusBassContent", "q",
+        MeloD::PropertyGetBassPlusBassContent,
+        MeloD::PropertySetBassPlusBassContent, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassPlusBassContentRange", "a{sv}",
+        MeloD::PropertyGetBassPlusBassContentRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassPlusHarmonicsContent", "q",
+        MeloD::PropertyGetBassPlusHarmonicsContent,
+        MeloD::PropertySetBassPlusHarmonicsContent, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassPlusHarmonicsContentRange", "a{sv}",
+        MeloD::PropertyGetBassPlusHarmonicsContentRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("BassPlusStrength", "n",
         MeloD::PropertyGetBassPlusStrength,
         MeloD::PropertySetBassPlusStrength, 0,
@@ -230,11 +251,21 @@ MeloD::MeloD(EffectsController *effect_controller)
     btl_tone_ctrl_treble_ = 0;
     btl_tone_ctrl_treble_range_.min = 0;
     btl_tone_ctrl_treble_range_.max = 10;
-    xover_filter_enable_ = 0;
-    multi_band_limiter_enable_ = 0;
-    voice_plus_enable_ = 0;
+    //melod copp modules
+    xover_filter_enable_ = false;
+    multi_band_limiter_enable_ = false;
+    voice_plus_enable_ = false;
+    voice_plus_effect_strength_ = 48;
+    voice_plus_effect_strength_range_.min = 0;
+    voice_plus_effect_strength_range_.max = 96;
     voice_plus_effect_ = "";
-    bass_plus_enable_ = 0;
+    bass_plus_enable_ = false;
+    bass_plus_bass_content_ = 0;
+    bass_plus_bass_content_range_.min = 0;
+    bass_plus_bass_content_range_.max = 65535;
+    bass_plus_harmonics_content_ = 0;
+    bass_plus_harmonics_content_range_.min = 0;
+    bass_plus_harmonics_content_range_.max = 65535;
     bass_plus_strength_ = 0;
     bass_plus_strength_range_.min = 0;
     bass_plus_strength_range_.max = 10;
@@ -257,8 +288,56 @@ void MeloD::EmitChange(const char property_name[], int &r) {
     }
 }
 
-int MeloD::Init() {
+void MeloD::Deinit() {
+    if (meloD_xover_) {
+        meloD_xover_->Deinit();
+        meloD_xover_ = nullptr;
+    }
+
+    if (meloD_multibandlimiter_) {
+        meloD_multibandlimiter_->Deinit();
+        meloD_multibandlimiter_ = nullptr;
+    }
+
+    if (meloD_voiceplus_) {
+        meloD_voiceplus_->Deinit();
+        meloD_voiceplus_ = nullptr;
+    }
+
+    if (meloD_bassplus_) {
+        meloD_bassplus_->Deinit();
+        meloD_bassplus_ = nullptr;
+    }
+}
+
+int MeloD::Init(std::unordered_map<std::string, std::string> effect_list) {
     ADK_LOG_DEBUG("Line %d %s", __LINE__, __func__);
+    // Check for supported meloD effects
+    for (auto itr = effect_list.begin(); itr != effect_list.end(); ++itr) {
+        if (itr->first == MELOD_XOVER_UUID) {
+            ADK_LOG_DEBUG("meloD XOver Effect Supported \n");
+            meloD_xover_ = std::make_shared<meloDxover>();
+            meloD_xover_->Init();
+        }
+
+        if (itr->first == MELOD_MULTIBANDLIMITER_UUID) {
+            ADK_LOG_DEBUG("meloD Multi band limiter Effect Supported \n");
+            meloD_multibandlimiter_ = std::make_shared<meloDmultibandlimiter>();
+            meloD_multibandlimiter_->Init();
+        }
+
+        if (itr->first == MELOD_VOICEPLUS_UUID) {
+            ADK_LOG_DEBUG("meloD voice plus Effect Supported \n");
+            meloD_voiceplus_ = std::make_shared<meloDvoiceplus>();
+            meloD_voiceplus_->Init();
+        }
+
+        if (itr->first == MELOD_BASSPLUS_UUID) {
+            ADK_LOG_DEBUG("meloD bass plus Effect Supported \n");
+            meloD_bassplus_ = std::make_shared<meloDbassplus>();
+            meloD_bassplus_->Init();
+        }
+    }
     InitPropertiesFromDB();
     // registering vtable with bus
     int r = 0;
@@ -357,21 +436,82 @@ void MeloD::InitPropertiesFromDB() {
             btl_tone_ctrl_treble_ = static_cast<int16_t>(value_int);
         }
     }
+
+    //meloD Xover
     if (effect_controller_->LoadFromDB(kMdXOverFilterEnable, value_bool)) {
-        xover_filter_enable_ = static_cast<uint32_t>(value_bool);
+        xover_filter_enable_ = value_bool;
+        if (meloD_xover_) {
+            meloD_xover_->SetEnable(xover_filter_enable_);
+        }
     }
+
+    //meloD Multi Band Limiter
     if (effect_controller_->LoadFromDB(kMdMultiBandLimiterEnable, value_bool)) {
-        multi_band_limiter_enable_ = static_cast<uint32_t>(value_bool);
+        multi_band_limiter_enable_ = value_bool;
+        if (meloD_multibandlimiter_) {
+            meloD_multibandlimiter_->SetEnable(multi_band_limiter_enable_);
+        }
     }
+
+    //meloD Voice Plus
     if (effect_controller_->LoadFromDB(kMdVoicePlusEnable, value_bool)) {
-        voice_plus_enable_ = static_cast<uint32_t>(value_bool);
+        voice_plus_enable_ = value_bool;
+        if (meloD_voiceplus_) {
+            meloD_voiceplus_->SetEnable(voice_plus_enable_);
+        }
     }
+
+    if (effect_controller_->LoadFromDB(kMdVoicePlusEffectStrengthRangeMin, value_int)) {
+        voice_plus_effect_strength_range_.min = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdVoicePlusEffectStrengthRangeMax, value_int)) {
+        voice_plus_effect_strength_range_.max = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdVoicePlusEffectStrength, value_int)) {
+        if (effect_controller_->InRange(voice_plus_effect_strength_range_,
+                static_cast<uint16_t>(value_int)) == 0) {
+            voice_plus_effect_strength_ = static_cast<int16_t>(value_int);
+        }
+    }
+
     if (effect_controller_->LoadFromDB(kMdVoicePlusEffect, value_str)) {
         voice_plus_effect_ = value_str;
     }
+
+    //meloD Bass Plus
     if (effect_controller_->LoadFromDB(kMdBassPlusEnable, value_bool)) {
-        bass_plus_enable_ = static_cast<uint32_t>(value_bool);
+        bass_plus_enable_ = value_bool;
+        if (meloD_bassplus_) {
+            meloD_bassplus_->SetEnable(bass_plus_enable_);
+        }
     }
+
+    if (effect_controller_->LoadFromDB(kMdBassPlusBassContentRangeMin, value_int)) {
+        bass_plus_bass_content_range_.min = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusBassContentRangeMax, value_int)) {
+        bass_plus_bass_content_range_.max = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusBassContent, value_int)) {
+        if (effect_controller_->InRange(bass_plus_bass_content_range_,
+                static_cast<uint16_t>(value_int)) == 0) {
+            bass_plus_bass_content_ = static_cast<int16_t>(value_int);
+        }
+    }
+
+    if (effect_controller_->LoadFromDB(kMdBassPlusHarmonicsContentRangeMin, value_int)) {
+        bass_plus_harmonics_content_range_.min = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusHarmonicsContentRangeMax, value_int)) {
+        bass_plus_harmonics_content_range_.max = static_cast<uint16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassPlusHarmonicsContent, value_int)) {
+        if (effect_controller_->InRange(bass_plus_harmonics_content_range_,
+                static_cast<uint16_t>(value_int)) == 0) {
+            bass_plus_harmonics_content_ = static_cast<int16_t>(value_int);
+        }
+    }
+
     if (effect_controller_->LoadFromDB(kMdBassPlusStrength, value_int)) {
         if (effect_controller_->InRange(bass_plus_strength_range_, value_int) == 0) {
             bass_plus_strength_ = static_cast<int16_t>(value_int);
@@ -1152,7 +1292,12 @@ int MeloD::PropertyGetXOverFilterEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
-
+    if (!(md->meloD_xover_)) {
+        ADK_LOG_ERROR("meloD xover support is not available\n");
+        md->xover_filter_enable_ = false;
+    } else {
+        md->xover_filter_enable_ = md->meloD_xover_->GetEnable();
+    }
     return sd_bus_message_append(reply, "b", md->xover_filter_enable_);
 }
 
@@ -1163,15 +1308,26 @@ int MeloD::PropertySetXOverFilterEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_xover_)) {
+        ADK_LOG_ERROR("meloD xover support is not available\n");
+        return -1;
+    }
 
-    uint32_t xover_filter_enable;
+    bool xover_filter_enable;
     int r;
     r = sd_bus_message_read(reply, "b", &xover_filter_enable);
     if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
         return r;
     }
-    md->effect_controller_->SaveToDB(kMdXOverFilterEnable,
-     static_cast<bool>(xover_filter_enable));
+
+    r = md->meloD_xover_->SetEnable(xover_filter_enable);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD xover SetEnable failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdXOverFilterEnable, xover_filter_enable);
     md->xover_filter_enable_ = xover_filter_enable;
     md->EmitChange("XOverFilterEnable", r);
     return r;
@@ -1184,7 +1340,12 @@ int MeloD::PropertyGetMultiBandLimiterEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
-
+    if (!(md->meloD_multibandlimiter_)) {
+        ADK_LOG_ERROR("meloD MultiBandLimiter support is not available\n");
+        md->multi_band_limiter_enable_ = false;
+    } else {
+        md->multi_band_limiter_enable_ = md->meloD_multibandlimiter_->GetEnable();
+    }
     return sd_bus_message_append(reply, "b", md->multi_band_limiter_enable_);
 }
 
@@ -1195,15 +1356,26 @@ int MeloD::PropertySetMultiBandLimiterEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_multibandlimiter_)) {
+        ADK_LOG_ERROR("meloD MultiBandLimiter support is not available\n");
+        return -1;
+    }
 
-    uint32_t multi_band_limiter_enable;
+    bool multi_band_limiter_enable;
     int r;
     r = sd_bus_message_read(reply, "b", &multi_band_limiter_enable);
     if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
         return r;
     }
-    md->effect_controller_->SaveToDB(kMdMultiBandLimiterEnable,
-     static_cast<bool>(multi_band_limiter_enable));
+
+    r = md->meloD_multibandlimiter_->SetEnable(multi_band_limiter_enable);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD MultiBandLimiter SetEnable failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdMultiBandLimiterEnable, multi_band_limiter_enable);
     md->multi_band_limiter_enable_ = multi_band_limiter_enable;
     md->EmitChange("MultiBandLimiterEnable", r);
     return r;
@@ -1216,7 +1388,12 @@ int MeloD::PropertyGetVoicePlusEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
-
+    if (!(md->meloD_voiceplus_)) {
+        ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
+        md->voice_plus_enable_ = false;
+    } else {
+        md->voice_plus_enable_ = md->meloD_voiceplus_->GetEnable();
+    }
     return sd_bus_message_append(reply, "b", md->voice_plus_enable_);
 }
 
@@ -1227,18 +1404,98 @@ int MeloD::PropertySetVoicePlusEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_voiceplus_)) {
+        ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
+        return -1;
+    }
 
-    uint32_t voice_plus_enable;
+    bool voice_plus_enable;
     int r;
     r = sd_bus_message_read(reply, "b", &voice_plus_enable);
     if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
         return r;
     }
-    md->effect_controller_->SaveToDB(kMdVoicePlusEnable,
-     static_cast<bool>(voice_plus_enable));
+
+    r = md->meloD_voiceplus_->SetEnable(voice_plus_enable);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD VoicePlus SetEnable failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdVoicePlusEnable, voice_plus_enable);
     md->voice_plus_enable_ = voice_plus_enable;
     md->EmitChange("VoicePlusEnable", r);
     return r;
+}
+
+int MeloD::PropertyGetVoicePlusEffectStrength(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    if (!(md->meloD_voiceplus_)) {
+        ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
+        md->voice_plus_effect_strength_ = 0;
+    } else {
+        md->voice_plus_effect_strength_ = md->meloD_voiceplus_->GetEffectStrength();
+    }
+    return sd_bus_message_append(reply, "q", md->voice_plus_effect_strength_);
+}
+
+int MeloD::PropertySetVoicePlusEffectStrength(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_voiceplus_)) {
+        ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
+        return -1;
+    }
+
+    uint16_t voice_plus_effect_strength;
+    int r = sd_bus_message_read(reply, "q", &voice_plus_effect_strength);
+    if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
+        return r;
+    }
+
+    if (md->effect_controller_->InRange(md->voice_plus_effect_strength_range_, voice_plus_effect_strength) != 0) {
+        ADK_LOG_ERROR("MeloD::%s given input %d is not within range [%d - %d]\n",
+                __func__, voice_plus_effect_strength,
+                md->voice_plus_effect_strength_range_.min,
+                md->voice_plus_effect_strength_range_.max);
+        return -1;
+    }
+
+    r = md->meloD_voiceplus_->SetEffectStrength(voice_plus_effect_strength);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD VoicePlus SetEffectStrength failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdVoicePlusEffectStrength, voice_plus_effect_strength);
+    md->voice_plus_effect_strength_ = voice_plus_effect_strength;
+    md->EmitChange("VoicePlusEffectStrength", r);
+    return r;
+}
+
+int MeloD::PropertyGetVoicePlusEffectStrengthRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "q", md->voice_plus_effect_strength_range_.min,
+        "Max", "q", md->voice_plus_effect_strength_range_.max);
 }
 
 int MeloD::PropertyGetVoicePlusEffect(
@@ -1280,7 +1537,12 @@ int MeloD::PropertyGetBassPlusEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
-
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        md->bass_plus_enable_ = false;
+    } else {
+        md->bass_plus_enable_ = md->meloD_bassplus_->GetEnable();
+    }
     return sd_bus_message_append(reply, "b", md->bass_plus_enable_);
 }
 
@@ -1291,18 +1553,167 @@ int MeloD::PropertySetBassPlusEnable(
     sd_bus_error *error) {
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        return -1;
+    }
 
-    uint32_t bass_plus_enable;
+    bool bass_plus_enable;
     int r;
     r = sd_bus_message_read(reply, "b", &bass_plus_enable);
     if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
         return r;
     }
-    md->effect_controller_->SaveToDB(kMdBassPlusEnable,
-     static_cast<bool>(bass_plus_enable));
+
+    r = md->meloD_bassplus_->SetEnable(bass_plus_enable);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD BassPlus SetEnable failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdBassPlusEnable, bass_plus_enable);
     md->bass_plus_enable_ = bass_plus_enable;
     md->EmitChange("BassPlusEnable", r);
     return r;
+}
+
+int MeloD::PropertyGetBassPlusBassContent(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        md->bass_plus_bass_content_ = 0;
+    } else {
+        md->bass_plus_bass_content_ = md->meloD_bassplus_->GetBassContent();
+    }
+    return sd_bus_message_append(reply, "q", md->bass_plus_bass_content_);
+}
+
+int MeloD::PropertySetBassPlusBassContent(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        return -1;
+    }
+
+    uint16_t bass_plus_bass_content;
+    int r = sd_bus_message_read(reply, "q", &bass_plus_bass_content);
+    if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
+        return r;
+    }
+
+    if (md->effect_controller_->InRange(md->bass_plus_bass_content_range_, bass_plus_bass_content) != 0) {
+        ADK_LOG_ERROR("MeloD::%s given input %d is not within range [%d - %d]\n",
+                __func__, bass_plus_bass_content,
+                md->bass_plus_bass_content_range_.min,
+                md->bass_plus_bass_content_range_.max);
+        return -1;
+    }
+
+    r = md->meloD_bassplus_->SetBassContent(bass_plus_bass_content);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD BassPlus SetBassContent failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdBassPlusBassContent, bass_plus_bass_content);
+    md->bass_plus_bass_content_ = bass_plus_bass_content;
+    md->EmitChange("BassPlusBassContent", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusBassContentRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "q", md->bass_plus_bass_content_range_.min,
+        "Max", "q", md->bass_plus_bass_content_range_.max);
+}
+
+int MeloD::PropertyGetBassPlusHarmonicsContent(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        md->bass_plus_harmonics_content_ = 0;
+    } else {
+        md->bass_plus_harmonics_content_ = md->meloD_bassplus_->GetHarmonicContent();
+    }
+    return sd_bus_message_append(reply, "q", md->bass_plus_harmonics_content_);
+}
+
+int MeloD::PropertySetBassPlusHarmonicsContent(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+    if (!(md->meloD_bassplus_)) {
+        ADK_LOG_ERROR("meloD BassPlus support is not available\n");
+        return -1;
+    }
+
+    uint16_t bass_plus_harmonics_content;
+    int r = sd_bus_message_read(reply, "q", &bass_plus_harmonics_content);
+    if (r < 0) {
+        ADK_LOG_ERROR("Dbus message read failed %d\n", r);
+        return r;
+    }
+
+    if (md->effect_controller_->InRange(md->bass_plus_harmonics_content_range_, bass_plus_harmonics_content) != 0) {
+        ADK_LOG_ERROR("MeloD::%s given input %d is not within range [%d - %d]\n",
+                __func__, bass_plus_harmonics_content,
+                md->bass_plus_harmonics_content_range_.min,
+                md->bass_plus_harmonics_content_range_.max);
+        return -1;
+    }
+
+    r = md->meloD_bassplus_->SetHarmonicContent(bass_plus_harmonics_content);
+    if (r < 0) {
+        ADK_LOG_ERROR("meloD BassPlus SetHarmonicContent failed: %d - %s\n ", r, strerror(-r));
+        return r;
+    }
+
+    md->effect_controller_->SaveToDB(kMdBassPlusHarmonicsContent, bass_plus_harmonics_content);
+    md->bass_plus_harmonics_content_ = bass_plus_harmonics_content;
+    md->EmitChange("BassPlusHarmonicsContent", r);
+    return r;
+}
+
+int MeloD::PropertyGetBassPlusHarmonicsContentRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "q", md->bass_plus_harmonics_content_range_.min,
+        "Max", "q", md->bass_plus_harmonics_content_range_.max);
 }
 
 int MeloD::PropertyGetBassPlusStrength(
