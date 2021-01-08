@@ -384,17 +384,17 @@ class DeviceController : public adk::audiomanager::IController {
     SinkGraph snk_graph_;
 
     //Latency variables
-    uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS;
+    uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS * 1000;
     std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
     std::mutex latency_mtx_;
     std::map<std::string, uint64_t> gst_pipeline_delay_{
-        {std::string{"regular-linein"}, DEFAULT_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-spdif-in"}, DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-hdmi-in"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS}};
+        {std::string{"regular-linein"}, DEFAULT_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-spdif-in"}, DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-hdmi-in"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS*1000}};
 
     // CSI signal required?
     bool is_csi_signal_needed_ = false;
