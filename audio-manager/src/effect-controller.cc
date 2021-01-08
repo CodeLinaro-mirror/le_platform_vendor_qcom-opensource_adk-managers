@@ -349,7 +349,7 @@ void EffectsController::InitSupportedEffects() {
     }
     {
         meloD_ = std::make_shared<MeloD>(this);
-        meloD_->Init();
+        meloD_->Init(pa_effects);
 
         bool status = false;
         EffectInfo melod_info = {"MeloD", kMdEnabled, nullptr};
@@ -463,6 +463,9 @@ void EffectsController::Deinit() {
         presetreverb_->Release();
     } else {
         ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
+    }
+    if (meloD_) {
+        meloD_->Deinit();
     }
     pa_qti_effect_deinit();
     PAQuit();
