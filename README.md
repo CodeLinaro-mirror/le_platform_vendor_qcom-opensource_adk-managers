@@ -48,18 +48,18 @@ Dependencies
 
 * adk-config
 * adk-ipc
-* dbus-cpp >= 5.0
+* sdbus-c++ >= 0.8
 
-### libdbus-cpp5
+### libsdbus-c++
 
-On Ubuntu 16.04+ you can install libdbus-cpp5 using apt as shown below:
+On Ubuntu 16.04+ you can install libsdbus-c++ using apt as shown below:
 ```
-sudo apt install libdbus-cpp5-dev
+sudo apt install libsdbus-c++
 ```
 
 On Ubuntu 14.04 you should compile it from source:
 ```
-sudo apt install libboost-all-dev lcov gcovr libprocess-cpp-dev libgtest-dev google-mock cmake3 bzr
+sudo apt install libboost-all-dev lcov gcovr libgtest-dev google-mock cmake3 bzr
 
 cd ~/workspace
 git clone https://github.com/google/googletest.git
@@ -71,8 +71,8 @@ make
 sudo make install
 
 cd ~/workspace
-bzr branch lp:dbus-cpp
-cd dbus-cpp
+bzr branch lp:sdbus-c++
+cd sdbus-c++
 mkdir build
 cd build
 cmake ..

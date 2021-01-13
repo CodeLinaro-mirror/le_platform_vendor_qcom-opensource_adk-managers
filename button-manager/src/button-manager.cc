@@ -72,7 +72,7 @@ using std::cout;
 using std::endl;
 using std::exit;
 
-using IpcStatusPayload = std::map<std::string, ipc::Service::AdkVariant>;
+using IpcStatusPayload = std::map<std::string, ipc::AdkVariant>;
 
 enum InitState {
   kInitStateInputDevicesOpen,

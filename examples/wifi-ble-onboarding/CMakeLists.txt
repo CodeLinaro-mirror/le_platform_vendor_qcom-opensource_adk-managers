@@ -1,13 +1,12 @@
 cmake_minimum_required(VERSION 3.0)
 # Compilation options
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 
 project(wifi-ble-onboarding)
 
 find_package(Threads REQUIRED)
 pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)
-pkg_check_modules(PROCESS_CPP process-cpp)
-pkg_check_modules(DBUSCPP dbus-cpp>=5.0 REQUIRED)
+pkg_check_modules(SDBUSCPP sdbus-c++>=0.8 REQUIRED)
 pkg_check_modules(LE_GATT_UTILS le-gatt-utils REQUIRED)
 pkg_check_modules(LE_FRAMEWORK le-framework REQUIRED)
 pkg_check_modules(GATT_FRAMEWORK gatt-framework REQUIRED)
@@ -24,7 +23,6 @@ add_executable(
 target_link_libraries (
   ${PROJECT_NAME}
   ${ADK_MESSAGE_SERVICE_LDFLAGS}
-  ${PROCESS_CPP_LIBRARIES}
   ${LE_GATT_UTILS_LIBRARIES}
   ${LE_FRAMEWORK_LIBRARIES}
   ${GATT_FRAMEWORK_LIBRARIES}
@@ -33,7 +31,7 @@ target_link_libraries (
 target_include_directories(
   ${PROJECT_NAME} PUBLIC
   ${ADK_MESSAGE_SERVICE_INCLUDE_DIRS}
-  ${DBUSCPP_INCLUDE_DIRS}
+  ${SDBUSCPP_INCLUDE_DIRS}
   ${LE_GATT_UTILS_INCLUDE_DIRS}
   ${GATT_FRAMEWORK_INCLUDE_DIRS}
   ${LE_FRAMEWORK_INCLUDE_DIRS}
