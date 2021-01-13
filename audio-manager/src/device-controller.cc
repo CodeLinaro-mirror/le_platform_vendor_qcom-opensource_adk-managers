@@ -39,7 +39,7 @@
 #include "adk/wakelock.h"
 
 #define LOGTAG "DEVICE_CONTROLLER "
-#define PA_RENDER_QUEUE_DELAY 5
+#define PA_RENDER_QUEUE_DELAY 5000
 #define RECOVERY_ITERATION 5
 
 typedef struct sink_volume_info {
@@ -2761,9 +2761,10 @@ void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
     snk_graph_delay_ = delay;
     std::thread emit_th(&IOEventsHandler::PADelayUpdated, &io_event_handler_);
     emit_th.detach();
-
+#if 0
     std::thread up_th(&DeviceController::UpdateTTPOffsetToLiveSources, this);
     up_th.detach();
+#endif
 }
 
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {

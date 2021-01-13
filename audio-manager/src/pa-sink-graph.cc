@@ -578,6 +578,7 @@ uint64_t SinkGraph::ComputeTTPOffset(uint64_t pipeline_latency) {
     }
 
     UpdateAllocatedLatency();
+    ADK_LOG_INFO(LOGTAG "%s Computed TTP offset: %d", __func__, ttp_offset);
     return ttp_offset;
 }
 
