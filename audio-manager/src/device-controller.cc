@@ -1767,16 +1767,15 @@ void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
 
     dc->src_list_.emplace(si->name, si->index);
     if (dc->IsLiveTTPSource(si->name)) {
-#if 0
         LiveSrcInfo src_info = {};
         src_info.index_ = si->index;
         src_info.state_ = si->state;
         dc->live_src_.emplace(si->name, src_info);
-        if (PA_SOURCE_RUNNING == si->state) {
+        if (PA_SOURCE_RUNNING == si->state &&
+            (dc->IsLiveSourceServiceConfigured() == false )) {
             std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
             up_th.detach();
         }
-#endif
     }
 
     if (((src_name.find("bluez_source") != std::string::npos) && (src_name.find("monitor") == std::string::npos))
@@ -1817,11 +1816,10 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
             dc->live_src_.emplace(si->name, src_info);
         }
 
-        if (PA_SOURCE_RUNNING == si->state) {
-#if 0
+        if (PA_SOURCE_RUNNING == si->state &&
+            (dc->IsLiveSourceServiceConfigured() == false )) {
             std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
             up_th.detach();
-#endif
         }
     }
 
@@ -2761,10 +2759,11 @@ void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
     snk_graph_delay_ = delay;
     std::thread emit_th(&IOEventsHandler::PADelayUpdated, &io_event_handler_);
     emit_th.detach();
-#if 0
-    std::thread up_th(&DeviceController::UpdateTTPOffsetToLiveSources, this);
-    up_th.detach();
-#endif
+
+    if(DeviceController::IsLiveSourceServiceConfigured() == false) {
+        std::thread up_th(&DeviceController::UpdateTTPOffsetToLiveSources, this);
+        up_th.detach();
+    }
 }
 
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {
@@ -2805,7 +2804,7 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
         }
 
         uint64_t TTPOffset = gst_pipeline_delay_.at(pa_src_name) + snk_graph_delay_;
-        ADK_LOG_INFO(LOGTAG "%s TTP(%" PRIu64 ") = GST(%" PRIu64 ") +  PA(%" PRIu64 ")", __func__, TTPOffset, gst_pipeline_delay_.at(pa_src_name), snk_graph_delay_);
+        ADK_LOG_INFO(LOGTAG "%s TTP(%" PRIu64 " us) = GST(%" PRIu64 " us) +  PA(%" PRIu64 " us)", __func__, TTPOffset, gst_pipeline_delay_.at(pa_src_name), snk_graph_delay_);
 
         uint32_t pa_src_index = it->second.index_;
         sd_bus_error error = SD_BUS_ERROR_NULL;
@@ -2837,7 +2836,7 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
                 break;
             }
 
-            r = sd_bus_message_append(m, "t", (TTPOffset * 1000));  // Converted from millisecond to microsecond scale
+            r = sd_bus_message_append(m, "t", TTPOffset);
             if (r < 0) {
                 ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
                 break;
