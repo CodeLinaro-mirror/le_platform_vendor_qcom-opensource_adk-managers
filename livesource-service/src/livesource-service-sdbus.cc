@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -843,6 +843,7 @@ void LiveSourceServiceDBus::InitDecPropMatchTables() {
         {"SamplingRate", "SamplingRate"},
         {"ChConfig", "ChConfig"},
         {"DsdType", "DsdType"},
+        {"DualMonoChannelMode", "DualMonoChannelMode"},
         {"PcmSamplingRate", "PcmSamplingRate"},
         {"PcmChConfig", "PcmChConfig"},
         {"EnforcePCM", "EnforcePCM"},
@@ -1390,6 +1391,89 @@ int LiveSourceServiceDBus::mat_thd_get_decodeformat(sd_bus *bus, const char *pat
         ADK_LOG_ERROR("LiveSourceServiceDBus::%s - failed\n", __func__);
     else
         ADK_LOG_DEBUG("LiveSourceServiceDBus::%s - success\n", __func__);
+    return r;
+}
+
+void LiveSourceServiceDBus::emitAACDualMonoSignal() {
+    /* Currently dual mono is expected only for AAC */
+    int r = sd_bus_emit_signal(priv_->sdbus_connection,
+                    "/com/qualcomm/qti/adk/livesourceservice/LSSGlobalPlayerName",
+                    "com.qualcomm.qti.adk.livesourceservice.stream", "AacDualMono", NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR("%s emit signal failed for AacDualMono", __func__);
+    } else {
+        ADK_LOG_INFO("%s emit signal success for AacDualMono", __func__);
+    }
+    return;
+}
+
+int LiveSourceServiceDBus::aac_get_dualmono_channel_mode(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+    ADK_LOG_DEBUG("%s object path is : %s, interface "
+        "is : %s, property is : %s", __func__, path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    int32_t dualmono_channel_mode;
+    r = lssd->priv_->livesource_service->GetDecoderProperty(sourceType, decoder_t::IDEC,
+            "DualMonoChannelMode", &dualmono_channel_mode, Types::kInt32);
+    if (r < 0)
+        ADK_LOG_ERROR("%s : Failed to get 'DualMonoChannelMode'", __func__);
+
+    r = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &dualmono_channel_mode);
+    if (r < 0)
+        ADK_LOG_ERROR("%s failed to append response", __func__);
+    else
+        ADK_LOG_DEBUG("%s successful response %d", __func__, dualmono_channel_mode);
+    return r;
+}
+
+int LiveSourceServiceDBus::aac_set_dualmono_channel_mode(sd_bus *bus, const char *path,
+    const char *interface, const char *property, sd_bus_message *reply, void *userdata,
+    sd_bus_error *error){
+
+    ADK_LOG_DEBUG("%s object path is : %s, interface "
+        "is : %s, property is : %s", __func__, path, interface, property);
+
+    LiveSourceServiceDBus *lssd = static_cast<LiveSourceServiceDBus *>(userdata);
+    std::string source = std::string(path).erase(0,
+                           std::string(kLivesourceServiceDBusObjPath).length()+1);
+    TrackedSourceType sourceType = (lssd->sources_info_for_dbus.find(source))->second;
+    std::string dec = std::string(interface).erase(0,
+                           std::string(kLivesourceServiceDBusIfName).length()+1);
+    decoder_t decoder = std::get<1>((lssd->decoders_info_for_dbus.find(dec))->second);
+    ADK_LOG_DEBUG("source is : %s, decoder is : %s, property is : %s",
+        source.c_str(), dec.c_str(), property);
+
+    int r = -1;
+    int32_t dualmono_channel_mode;
+    r = sd_bus_message_read_basic(reply, SD_BUS_TYPE_INT32, &dualmono_channel_mode);
+    if (r < 0) {
+        ADK_LOG_ERROR("%s failed to read input type int32", __func__);
+        return r;
+    }
+
+    r = lssd->priv_->livesource_service->SetDecoderProperty(sourceType, decoder_t::IDEC,
+            "DualMonoChannelMode", &dualmono_channel_mode, Types::kInt32);
+    if (r < 0) {
+        ADK_LOG_ERROR("%s Failed to set 'DualMonoChannelMode'", __func__);
+    } else {
+        //emit property changed signal
+        int r0 = -1;
+        r0 = sd_bus_emit_properties_changed(bus, path, interface, property, NULL);
+        if (r0 < 0)
+            ADK_LOG_ERROR("Emit Change failed for the property - %s", property);
+    }
     return r;
 }
 
@@ -2145,6 +2229,14 @@ const sd_bus_vtable LiveSourceServiceDBus::dsd_dbus_vtable[] = {
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
     SD_BUS_PROPERTY("ChConfig", "i",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_VTABLE_END};
+
+const sd_bus_vtable LiveSourceServiceDBus::aac_dbus_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_WRITABLE_PROPERTY("AacDualMonoChannelMode", "i",
+        LiveSourceServiceDBus::aac_get_dualmono_channel_mode,
+        LiveSourceServiceDBus::aac_set_dualmono_channel_mode, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {

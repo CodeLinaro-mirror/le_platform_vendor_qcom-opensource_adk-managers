@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -147,6 +147,7 @@ class LiveSourceServiceDBus {
     static const sd_bus_vtable dtsx_pro_dbus_vtable[];
     static const sd_bus_vtable pcm_dbus_vtable[];
     static const sd_bus_vtable dsd_dbus_vtable[];
+    static const sd_bus_vtable aac_dbus_vtable[];
     static const sd_bus_vtable stream_dbus_vtable[];
 
     //map {name used in dbus interface of decoder: vtable of decoder, decoder_t}
@@ -158,6 +159,7 @@ class LiveSourceServiceDBus {
         {"DTSX_PRO", std::make_tuple(dtsx_pro_dbus_vtable, decoder_t::DTSX_PRO)},
         {"PCM", std::make_tuple(pcm_dbus_vtable, decoder_t::PCM)},
         {"DSD", std::make_tuple(dsd_dbus_vtable, decoder_t::IDEC)},
+        {"AAC", std::make_tuple(aac_dbus_vtable, decoder_t::AAC)},
         {"stream", std::make_tuple(stream_dbus_vtable, decoder_t::IDEC)}
     };
 
@@ -202,6 +204,12 @@ class LiveSourceServiceDBus {
          sd_bus_error *ret_error);
     static int method_dsd_path(sd_bus_message *m, void *userdata,
          sd_bus_error *ret_error);
+
+    void emitAACDualMonoSignal();
+    static int aac_get_dualmono_channel_mode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int aac_set_dualmono_channel_mode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 
     template <typename T>
     bool ReadMsg(sd_bus_message *m, const char sig[], T &value, int &r);
@@ -253,6 +261,8 @@ class LiveSourceService {
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
+
+    void OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status);
 };
 
 }  // namespace livesourceservice
