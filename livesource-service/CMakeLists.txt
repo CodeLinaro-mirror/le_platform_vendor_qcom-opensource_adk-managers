@@ -20,6 +20,8 @@ add_definitions(
     -DCONFIGURE_SINGLE_PLAYBACK
 )
 
+add_definitions(-DDUALMONO_ENABLED)
+
 link_directories(
   ${ADK_CONFIG_LIBRARY_DIRS}
   ${ADK_MEDIAPLAYER_LIBRARY_DIRS}
