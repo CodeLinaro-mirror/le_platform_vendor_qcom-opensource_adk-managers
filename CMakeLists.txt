@@ -25,7 +25,7 @@ option(HAVE_UEVENT_BUTTONS OFF)
 set(CONFIG_BUTTON_FILE_PIPE "/tmp/button_manager.pipe" CACHE STRING "Path for the userspace test interface.")
 
 # Compilation options
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wl,--no-as-needed -lpthread -lrt -pthread")
 
 include(GNUInstallDirs)
@@ -34,7 +34,7 @@ find_package(Protobuf REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 
-pkg_check_modules(DBUSCPP dbus-cpp>=5.0 REQUIRED)
+pkg_check_modules(SDBUSCPP sdbus-c++>=0.8 REQUIRED)
 pkg_check_modules(ADK_IPC adk-ipc REQUIRED)
 pkg_check_modules(ADK_CONFIG adk-config REQUIRED)
 pkg_check_modules(ADK_MESSAGE_SERVICE adk-message-service REQUIRED)

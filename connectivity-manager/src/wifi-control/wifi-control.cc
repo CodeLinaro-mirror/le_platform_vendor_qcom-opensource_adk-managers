@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -36,7 +36,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <adk/wakelock.h>
 #include <adk/config/config.h>
-#include <adk/ipc/service.h>
 #include <adk/ipc/serviceemitter.h>
 
 #include <data/QCMAP_Client.h>

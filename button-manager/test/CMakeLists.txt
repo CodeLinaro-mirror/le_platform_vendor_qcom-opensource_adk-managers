@@ -13,7 +13,6 @@ target_include_directories(
 
 target_link_libraries(
   button-config-lib
-  dbus-cpp-stub
   ${ADK_CONFIG_LIBRARIES}
 )
 
@@ -23,7 +22,6 @@ add_library(button-manager-lib
 target_link_libraries(
   button-manager-lib
   button-config-lib
-  dbus-cpp-stub
 )
 
 target_include_directories (

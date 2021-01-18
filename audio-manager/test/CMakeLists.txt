@@ -5,7 +5,7 @@ project(audio-manager-unit-test)
 link_directories(
   ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}
-  ${DBUSCPP_LIBRARY_DIRS}
+  ${SDBUSCPP_LIBRARY_DIRS}
 )
 
 include_directories(
@@ -81,7 +81,7 @@ target_include_directories(
   audio-manager-lib PUBLIC
   ${PROJECT_SOURCE_DIR}/src
   ${ADK_CONFIG_INCLUDE_DIRS}
-  ${DBUSCPP_INCLUDE_DIRS}
+  ${SDBUSCPP_INCLUDE_DIRS}
   ${PULSE_INCLUDE_DIRS}
   ${SYSTEMD_INCLUDE_DIRS}
   ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
