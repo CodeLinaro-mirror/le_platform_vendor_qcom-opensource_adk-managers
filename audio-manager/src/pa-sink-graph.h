@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -71,8 +71,6 @@ typedef struct SinkNode_ {
     bool participating_;
     /** Sink's own delay */
     uint64_t delay_;
-    /** Dynamic minimum delay */
-    uint64_t dynamic_min_delay_;
     /** Combined delay of all the parent nodes above*/
     uint64_t path_delay_;
     /** Sink's allocated latency*/
@@ -128,8 +126,11 @@ class SinkGraph {
     /** Get sink index by its name */
     uint32_t GetSinkIndex(std::string snk_name);
 
-    uint64_t ComputeTTPOffset(uint64_t pipeline_latency);
     void UpdateSinkLatency(std::string snk_name, uint64_t latency);
+    uint64_t GetUserLatency();
+    bool SetUserLatency(uint64_t user_latency);
+    void SetPipelineDelay(uint64_t pipeline_delay);
+    void SetTTPOffset(uint64_t ttp_offset);
 
  public:
     static int get_minimum_latency_cb(sd_bus_message *m, void *userdata,
@@ -153,6 +154,7 @@ class SinkGraph {
     uint64_t pipeline_latency_ = 0;
     uint64_t graph_latency_;
     uint64_t user_latency_ = 0;
+    uint64_t ttp_offset_ = 0;
     uint role_count_ = 0;
     /** Role participation flag role_name: bool*/
     std::map<std::string, bool> role_flags_;

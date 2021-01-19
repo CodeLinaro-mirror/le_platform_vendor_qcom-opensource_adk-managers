@@ -61,6 +61,7 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_SINK_DELAY "SetSinkDelay"
 #define DBUS_METHOD_SET_SOURCE "SetSource"
 #define DBUS_PROP_PA_DELAY "PADelay"
+#define DBUS_PROP_USER_LATENCY "UserLatency"
 #define DBUS_METHOD_SET_SINK_MUTE "SetSinkMute"
 #define DBUS_METHOD_SET_SINK_PORT "SetSinkPort"
 #define DBUS_METHOD_SINK_INFO "GetSinkInfo"
@@ -69,6 +70,7 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_PA_SINK_CSI "SetChStatusInfo"
 #define DBUS_SIG_PA_SOURCE_CSI "ChannelStatusUpdate"
 #define DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET "ComputeTTPOffset"
+#define DBUS_METHOD_GET_DELAY_PARAMS "GetDelayParams"
 
 #define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
 #define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
@@ -886,6 +888,27 @@ int IOEventsHandler::property_get_pa_delay(
     return sd_bus_message_append(reply, "t", io_evt->device_controller_.GetSinkGraphDelay());
 }
 
+int IOEventsHandler::property_get_user_latency(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    return sd_bus_message_append(reply, "t", io_evt->device_controller_.GetUserLatency());
+}
+
+int IOEventsHandler::property_set_user_latency(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *m, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    uint64_t user_latency;
+    int r = sd_bus_message_read(m, "t", &user_latency);
+    if (r < 0)
+        return r;
+    ADK_LOG_INFO(LOGTAG "%s  user latency:%" PRIu64, __func__, user_latency);
+    bool res = io_evt->device_controller_.SetUserLatency(user_latency);
+    ADK_LOG_DEBUG(LOGTAG "%s %s",__func__, (res ? "Success" : "Failed"));
+    return res ? 1 : -1;
+}
+
 int IOEventsHandler::property_get_active_clock(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
@@ -1009,37 +1032,6 @@ error_label:
     return r;
 }
 
-int IOEventsHandler::method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
-    ADK_LOG_INFO(LOGTAG "%s", __func__);
-    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
-    sd_bus_message *reply = NULL;
-
-    uint64_t pipeline_latency = 0;
-    int r = sd_bus_message_read_basic(m, SD_BUS_TYPE_UINT64, &pipeline_latency);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to read msg: %s", __func__, strerror(-r));
-        return r;
-    }
-    ADK_LOG_INFO(LOGTAG "%s Pipeline latency: %lu", __func__, pipeline_latency);
-    auto offset = io_evt->device_controller_.ComputeTTPOffset(pipeline_latency);
-
-    r = sd_bus_message_new_method_return(m, &reply);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to create new method return: %s", __func__, strerror(-r));
-        return r;
-    }
-
-    sd_bus_message_append_basic(reply, SD_BUS_TYPE_UINT64, &offset);
-    r = sd_bus_send(io_evt->dbus_conn_, reply, NULL);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
-    }
-
-    if (reply)
-        sd_bus_message_unref(reply);
-
-    return r;
-}
 
 void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level) {
     if (dbus_conn_) {
@@ -1402,7 +1394,7 @@ void IOEventsHandler::Init() {
         SD_BUS_PROPERTY(DBUS_PROP_CLOCK, "s", IOEventsHandler::property_get_active_clock, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
 
         //Delay framework
-        SD_BUS_METHOD(DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET, "t", "t", IOEventsHandler::method_compute_ttp_offset, 0),
+        SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_USER_LATENCY, "t", IOEventsHandler::property_get_user_latency, IOEventsHandler::property_set_user_latency, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
@@ -1865,19 +1857,21 @@ void IOEventsHandler::PADelayUpdated() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     int r;
     if (dbus_conn_) {
-        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, NULL);
+        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, DBUS_PROP_USER_LATENCY, NULL);
         if (r < 0)
-            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on session bus: %s", strerror(-r));
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay and UserLatency on session bus: %s", strerror(-r));
     }
 
     if (sys_bus_) {
         std::lock_guard<std::mutex> sys_bus_lock(*sys_bus_mtx_);
-        r = sd_bus_emit_properties_changed(sys_bus_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, NULL);
+        r = sd_bus_emit_properties_changed(sys_bus_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_PA_DELAY, DBUS_PROP_USER_LATENCY, NULL);
         if (r < 0)
-            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay on system bus: %s", strerror(-r));
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for PADelay and UserLatency on system bus: %s", strerror(-r));
     }
     ADK_LOG_INFO(LOGTAG "%s EXIT", __func__);
 }
+
+
 void IOEventsHandler::StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     if ((device_controller_.IsSourceSupported(player_name)) || (player_name.compare("am_a2dp_sink") == 0)

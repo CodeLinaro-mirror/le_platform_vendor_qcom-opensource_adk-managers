@@ -313,7 +313,6 @@ void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_n
     pa_snode->module_name_ = m_name;
     pa_snode->module_index_ = m_index;
     pa_snode->si_index_ = PA_INVALID_INDEX;
-    pa_snode->dynamic_min_delay_ = 0;
     pa_snode->path_delay_ = 0;
     pa_snode->allocated_latency_ = 0;
     pa_snode->root_node_ = false;
@@ -497,32 +496,34 @@ uint64_t SinkGraph::GetSinkNodeDelay(std::string snk_name) {
 
 void SinkGraph::RecomputeDelays() {
     graph_latency_ = ComputeSinkGraphLatency(default_sink_);
-    UpdateAllocatedLatency();
     device_controller_->SinkGraphDelayUpdate(graph_latency_);
 }
 
 uint64_t SinkGraph::ComputeSinkGraphLatency(std::string s_name) {
     ADK_LOG_INFO(LOGTAG "%s %s", __func__, s_name.c_str());
-
     auto node = GetSinkNodeByName(s_name);
+    if(!node) {
+        return 0;
+    }
     auto parent = GetSinkNodeByName(node->parent_);
     if(parent) {
         node->path_delay_ = parent->path_delay_ + parent->delay_;
     }
 
-    node->dynamic_min_delay_ = node->delay_;
-
+    uint64_t node_delay = node->delay_;
     /** Root node */
     if (node->slaves_.empty()) {
         if (!node->participating_) {
-            node->dynamic_min_delay_ = 0;
+            ADK_LOG_INFO(LOGTAG "%s %s not participating",__func__, s_name.c_str());
+            node_delay = 0;
         }
-        ADK_LOG_INFO(LOGTAG "%s %s root node info %lu %lu",
-            __func__, s_name.c_str(), node->dynamic_min_delay_, node->path_delay_);
-        return node->dynamic_min_delay_;
+        ADK_LOG_INFO(LOGTAG "%s %s root node delay:%"PRIu64" path_delay:%"PRIu64,
+            __func__, s_name.c_str(), node_delay, node->path_delay_);
+        return node_delay;
     }
 
-    uint64_t max_delay = 0;
+    uint64_t max_slave_delay = 0;
+    node->participating_ = false;
     for (auto it = node->slaves_.begin(); it != node->slaves_.end(); it++) {
         if (sink_nodes_.find(*it) == sink_nodes_.end()) {
             continue;
@@ -530,30 +531,49 @@ uint64_t SinkGraph::ComputeSinkGraphLatency(std::string s_name) {
 
         auto r = sink_nodes_[*it];
         if (r) {
-            ComputeSinkGraphLatency(r->name_);
-            max_delay = std::max(max_delay, r->dynamic_min_delay_);
+            max_slave_delay = std::max(max_slave_delay, ComputeSinkGraphLatency(r->name_));
+            node->participating_ |= r->participating_;
         }
     }
-    node->dynamic_min_delay_ += max_delay;
-    ADK_LOG_INFO(LOGTAG "%s %s Node info %lu %lu",
-            __func__, s_name.c_str(), node->dynamic_min_delay_, node->path_delay_);
-    return node->dynamic_min_delay_;
+    if (!node->participating_) {
+        node_delay = 0;
+        ADK_LOG_INFO(LOGTAG "%s %s not participating",__func__, s_name.c_str());
+    }
+    else {
+        node_delay += max_slave_delay;
+    }
+    ADK_LOG_INFO(LOGTAG "%s %s Node delay:%"PRIu64" path_delay:%"PRIu64,
+            __func__, s_name.c_str(), node_delay, node->path_delay_);
+    return node_delay;
+}
+
+void SinkGraph::SetPipelineDelay(uint64_t pipeline_delay) {
+    ADK_LOG_DEBUG(LOGTAG "%s : %"PRIu64, __func__, pipeline_delay);
+    pipeline_latency_ = pipeline_delay;
+}
+
+void SinkGraph::SetTTPOffset(uint64_t ttp_offset) {
+    ADK_LOG_INFO(LOGTAG "%s ", __func__);
+    if(ttp_offset != ttp_offset_) {
+        ADK_LOG_DEBUG(LOGTAG "%s : %"PRIu64, __func__, ttp_offset);
+        ttp_offset_ = ttp_offset;
+        UpdateAllocatedLatency();
+    }
 }
 
 void SinkGraph::UpdateAllocatedLatency() {
     for(auto node : root_nodes_) {
         ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %"PRIu64,
-        __func__, node->name_.c_str(), graph_latency_ - node->path_delay_);
-        DBusSetAllocatedLatency(node->index_, graph_latency_ - node->path_delay_);
+        __func__, node->name_.c_str(), ttp_offset_ - pipeline_latency_ - node->path_delay_);
+        DBusSetAllocatedLatency(node->index_, ttp_offset_ - pipeline_latency_ - node->path_delay_);
     }
     auto d = GetSinkNodeByName(default_sink_);
-    DBusSetAllocatedLatency(GetSinkIndex(default_sink_), graph_latency_ - d->path_delay_);
+    DBusSetAllocatedLatency(GetSinkIndex(default_sink_), ttp_offset_ - pipeline_latency_);
 }
 
 uint64_t SinkGraph::GetSinkGraphDelay() {
     ADK_LOG_INFO(LOGTAG "%s %s", __func__, default_sink_.c_str());
     graph_latency_ = ComputeSinkGraphLatency(default_sink_);
-    UpdateAllocatedLatency();
     return graph_latency_;
 }
 
@@ -566,20 +586,23 @@ uint32_t SinkGraph::GetSinkInputIndex(std::string snk_name) {
     return PA_INVALID_INDEX;
 }
 
-uint64_t SinkGraph::ComputeTTPOffset(uint64_t pipeline_latency) {
-    pipeline_latency_ = pipeline_latency;
-    auto graph_latency = ComputeSinkGraphLatency(default_sink_);
-    auto ttp_offset = pipeline_latency + graph_latency;
+uint64_t SinkGraph::GetUserLatency() {
+    return user_latency_;
+}
 
-    // User requested end offset is less than dynamic offset - use the dynamic offset
-    if (user_latency_ > ttp_offset) {
-        graph_latency_ = user_latency_ - pipeline_latency_;
-        ttp_offset = user_latency_;
+bool SinkGraph::SetUserLatency(uint64_t user_latency) {
+    int tmp = (user_latency + 500)/1000; //round off and convert to millisec
+    user_latency = tmp * 1000; //use the rounded off value
+    if (user_latency_ == user_latency) {
+        return true;
     }
-
-    UpdateAllocatedLatency();
-    ADK_LOG_INFO(LOGTAG "%s Computed TTP offset: %d", __func__, ttp_offset);
-    return ttp_offset;
+    if (!audio_manager_.Save(kUserLatency, tmp)) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to save user latency as %d (ms)", __func__, tmp);
+        return false;
+    }
+    user_latency_ = user_latency;
+    device_controller_->UserLatencyUpdate(user_latency_);
+    return true;
 }
 
 void SinkGraph::UpdateSinkLatency(std::string snk_name, uint64_t latency) {
@@ -641,7 +664,7 @@ uint64_t SinkGraph::DBusGetMinimumLatency(std::string snk_name, int index) {
     const char *sink_name;
     sd_bus_message_read_basic(reply, SD_BUS_TYPE_UINT64, &latency);
     sd_bus_message_read_basic(reply, SD_BUS_TYPE_STRING, &sink_name);
-    ADK_LOG_INFO(LOGTAG "%s: sink_name:%s latency:%lu", __func__, sink_name, latency);
+    ADK_LOG_INFO(LOGTAG "%s: sink_name:%s latency:%"PRIu64, __func__, sink_name, latency);
 
     sd_bus_message_unref(msg);
     return latency;
