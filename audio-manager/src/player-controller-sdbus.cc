@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -322,6 +322,22 @@ static int properties_changed_cb(sd_bus_message *m, void *userdata, sd_bus_error
                         r = sd_bus_message_exit_container(m);
 
                         pc_dbus->UpdateGSTPipelineDelay(unique_name, delay);
+                    } else if (name == "TTPOffset") {
+                        ADK_LOG_DEBUG(LOGTAG "Got %s Property change\n", name.c_str());
+
+                        // update the pipeline delay of the player
+                        uint64_t ttp_offset, pipeline_delay;
+                        sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT , "(tt)");
+                        if (r < 0) {
+                            break;
+                        }
+                        r = sd_bus_message_read(m, "(tt)", &ttp_offset, &pipeline_delay);
+                        if (r < 0) {
+                            break;
+                        }
+                        r = sd_bus_message_exit_container(m);
+
+                        pc_dbus->SetTTPOffset(unique_name, ttp_offset, pipeline_delay);
                     }
                     // Skip Processing of the rest of the containers data of variant
                     // type
@@ -361,6 +377,10 @@ void PlayerControllerDBus::UpdateTrackMetadataChange() {
 
 void PlayerControllerDBus::UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay) {
     priv_->player_controller_->UpdateGSTPipelineDelay(unique_name, delay);
+}
+
+void PlayerControllerDBus::SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay) {
+    priv_->player_controller_->SetTTPOffset(unique_name, ttp_offset, pipeline_delay);
 }
 
 std::string PlayerControllerDBus::GetActivePlayer() {

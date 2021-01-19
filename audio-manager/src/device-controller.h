@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -231,11 +231,13 @@ class DeviceController : public adk::audiomanager::IController {
     void OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SinkGraphDelayUpdate(uint64_t delay);
+    void UserLatencyUpdate(uint64_t latency);
     void UpdateSinkDelay(std::string snk_name, uint64_t delay);
     uint64_t ComputeTTPOffset(uint64_t pipeline_delay);
     void UpdateTTPOffsetToLiveSources();
     void UpdateTTPOffset(std::string pa_src_name);
     uint64_t GetSinkGraphDelay();
+    uint64_t GetUserLatency();
     std::string GetQahwSourceName(std::string src_name);
     bool IsLiveTTPSource(std::string src_name);
     void UpdateClockParams(std::string clock_type, uint64_t clock_frequency);
@@ -275,6 +277,8 @@ class DeviceController : public adk::audiomanager::IController {
 
     void StartListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
     void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
+    void OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    bool SetUserLatency(uint64_t user_latency);
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -341,6 +345,7 @@ class DeviceController : public adk::audiomanager::IController {
     int bt_sink_delay_update_event_key;
     int gst_delay_update_event_key;
     int bt_output_control_event_key;
+    int ttp_offset_update_event_key;
     double bt_snk_volume;
     bool bt_snk_audio_disabled = false;
 
@@ -385,6 +390,7 @@ class DeviceController : public adk::audiomanager::IController {
 
     //Latency variables
     uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS * 1000;
+    uint64_t user_latency_ = 0;
     std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
     std::mutex latency_mtx_;
     std::map<std::string, uint64_t> gst_pipeline_delay_{

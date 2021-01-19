@@ -253,6 +253,8 @@ void DeviceController::Init() {
                 gst_delay_update_event_handler);
     }
 #endif
+    auto ttp_offset_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnTTPOffsetUpdate), this, std::placeholders::_1);
+    ttp_offset_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::TTPOffsetUpdate, ttp_offset_update_event_handler);
 
     //Start listening for PA signals
     InitListeningForPASignals();
@@ -1584,7 +1586,7 @@ void DeviceController::OnPAConnection() {
 
     WaitForPAOperationComplete(pa_context_get_sink_info_list(context_, get_sink_info_cb, this));
     snk_graph_.ResumeLatencyFramework();
-    snk_graph_delay_ = snk_graph_.GetSinkGraphDelay() + PA_RENDER_QUEUE_DELAY;
+    SinkGraphDelayUpdate(snk_graph_.GetSinkGraphDelay());
     WaitForPAOperationComplete(pa_context_get_source_info_list(context_, get_src_info_list_cb, this));
     WaitForPAOperationComplete(pa_context_get_sink_input_info_list(context_, get_sink_input_info_cb, this));
     pa_threaded_mainloop_unlock(mainloop_);
@@ -2713,6 +2715,7 @@ void DeviceController::GetPASourceDeviceInfo(std::string name, std::shared_ptr<P
 void DeviceController::OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     uint64_t delay = (uint64_t)msg->data.bt_delay_update.delay;
+    delay = delay * 1000; //convert to microsec
     UpdateSinkDelay(bt_snk_name_, delay);
 }
 
@@ -2731,9 +2734,22 @@ void DeviceController::OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanage
 #endif
 }
 
+void DeviceController::OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (0 == strcmp(player_info_.unique_name, msg->data.ttp_offset_data.player_unique_name)) {
+        snk_graph_.SetPipelineDelay(msg->data.ttp_offset_data.pipeline_delay);
+        snk_graph_.SetTTPOffset(msg->data.ttp_offset_data.ttp_offset);
+        ADK_LOG_DEBUG(LOGTAG "%s TTPOffset and pipelinedelay set ",__func__);
+    }
+}
+
+bool DeviceController::SetUserLatency(uint64_t user_latency) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    return snk_graph_.SetUserLatency(user_latency);
+}
+
 void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    delay = delay + PA_RENDER_QUEUE_DELAY;
     ADK_LOG_DEBUG(LOGTAG "%s old delay:%" PRIu64 " new delay:%" PRIu64, __func__, snk_graph_delay_, delay);
     if (snk_graph_delay_ == delay)
         return;
@@ -2747,16 +2763,17 @@ void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
     }
 }
 
+void DeviceController::UserLatencyUpdate(uint64_t user_latency) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    std::thread ttp_th(&IOEventsHandler::PADelayUpdated, &io_event_handler_);
+    ttp_th.detach();
+}
+
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
 }
 
-uint64_t DeviceController::ComputeTTPOffset(uint64_t pipeline_delay) {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    std::lock_guard<std::mutex> compute_delay_lock(latency_mtx_);
-    return snk_graph_.ComputeTTPOffset(pipeline_delay);
-}
 
 void DeviceController::UpdateTTPOffsetToLiveSources() {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
@@ -2843,6 +2860,10 @@ void DeviceController::UpdateTTPOffset(std::string pa_src_name) {
 
 uint64_t DeviceController::GetSinkGraphDelay() {
     return snk_graph_delay_;
+}
+
+uint64_t DeviceController::GetUserLatency() {
+    return snk_graph_.GetUserLatency();
 }
 
 std::string DeviceController::GetQahwSourceName(std::string src_name) {

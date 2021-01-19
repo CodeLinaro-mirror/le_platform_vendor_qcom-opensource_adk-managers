@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -40,6 +40,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <map>
+#include <cutils/memory.h>
 
 #include "audio-manager.h"
 
@@ -75,6 +76,7 @@ class PlayerControllerDBus {
     std::string GetActivePlayer();
     void SetPlaybackRate(double rate);
     void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
+    void SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay);
 
     std::shared_ptr<Private> priv_;
 };
@@ -121,6 +123,7 @@ class PlayerController : public adk::audiomanager::IController {
     void UpdatePlayerChange(std::string player_name);
     void UpdateTrackMetadataChange();
     void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
+    void SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay);
 
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);

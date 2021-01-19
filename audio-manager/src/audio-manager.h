@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -140,6 +140,12 @@ struct UpdateHfpSpeakerVolume {
     uint8_t volume;
 };
 
+struct TTPOffset {
+    char player_unique_name[256];
+    uint64_t ttp_offset;
+    uint64_t pipeline_delay;
+};
+
 class EventMsg {
  public:
     union EventMsgData {
@@ -153,6 +159,7 @@ class EventMsg {
         struct BtOutputControl bt_output_control;
         struct UpdateHfpMicMutedStatus update_bt_hfp_mic_muted_status;
         struct UpdateHfpSpeakerVolume update_bt_hfp_speaker_volume;
+        struct TTPOffset ttp_offset_data;
         bool split_mode;
 
         EventMsgData() {}
@@ -184,7 +191,8 @@ class IAudioManager {
         GSTPipelineDelayUpdate,
         BtOutputControl,
         UpdateHfpMicMutedStatus,
-        UpdateHfpSpeakerVolume
+        UpdateHfpSpeakerVolume,
+        TTPOffsetUpdate
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,
