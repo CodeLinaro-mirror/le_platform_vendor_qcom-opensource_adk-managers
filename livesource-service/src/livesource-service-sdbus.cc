@@ -824,6 +824,7 @@ void LiveSourceServiceDBus::InitDecPropMatchTables() {
         {"DecSamplFreq", "DecSamplFreq"},
         {"OutputSamplingFrequency", "OutputSamplingFrequency"},
         {"DecChConfig", "DecChConfig"},
+        {"DolbyDirectDecodingEn", "DolbyDirectDecodingEn"},
         {"SamplingRate", "SamplingRate"},
         {"ChConfig", "ChConfig"},
         {"DsdType", "DsdType"}
@@ -1415,6 +1416,10 @@ const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
     SD_BUS_PROPERTY("OutputSamplingFrequency", "u",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
     SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("DolbyDirectDecodingEn", "i",
         LiveSourceServiceDBus::decoder_get_property,
         LiveSourceServiceDBus::decoder_set_property, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
