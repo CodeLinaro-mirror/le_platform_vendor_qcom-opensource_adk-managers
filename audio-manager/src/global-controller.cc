@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -489,20 +489,31 @@ void GlobalController::HandleLatencyLevelChangedEvent(
 
 void GlobalController::AudioMuteSet(bool mute) {
     ADK_LOG_DEBUG("AudioMuteSet: %d\n", mute);
+    bool volume_sink_found = false;
 
     pa_threaded_mainloop_lock(mainloop_);
 
     // Apply mute to all root sinks
     for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        if (volume_sink_.sink_name_ == *it) {
+            volume_sink_found = true;
+        }
         pa_operation_unref(pa_context_set_sink_mute_by_name(context_, it->c_str(), mute, NULL, NULL));
     }
 
     pa_threaded_mainloop_unlock(mainloop_);
+
+    /* If volume sink is absent, then emit mute change indication */
+    if (!volume_sink_found && (mute != volume_sink_.mute_)) {
+        ADK_LOG_DEBUG("%s :: volume sink not found, calling UpdateMuteChange\n", __func__);
+        UpdateMuteChange(mute);
+    }
 }
 
 void GlobalController::AudioMuteToggle() {
     ADK_LOG_DEBUG("AudioMuteToggle\n");
 
+    bool volume_sink_found = false;
     SinkVolumeInfo sink_info;
     sink_info.mainloop_ = mainloop_;
 
@@ -510,11 +521,20 @@ void GlobalController::AudioMuteToggle() {
 
     // Apply mute toggle to all root sinks
     for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        if (volume_sink_.sink_name_ == *it) {
+            volume_sink_found = true;
+        }
         WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
         pa_operation_unref(pa_context_set_sink_mute_by_name(context_, it->c_str(), !sink_info.mute_, NULL, NULL));
     }
 
     pa_threaded_mainloop_unlock(mainloop_);
+
+    /* If volume sink is absent, then emit mute change indication */
+    if (!volume_sink_found) {
+        ADK_LOG_DEBUG("%s :: volume sink not found, calling UpdateMuteChange\n", __func__);
+        UpdateMuteChange(!volume_sink_.mute_);
+    }
 }
 
 void GlobalController::AudioVolumeSet(double volume) {
@@ -522,6 +542,7 @@ void GlobalController::AudioVolumeSet(double volume) {
 
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
+    bool volume_sink_found = false;
     sink_info.mainloop_ = mainloop_;
     volume = (volume < 0.0) ? 0.0 : (volume > 1.0) ? 1.0 : volume;
 
@@ -529,12 +550,21 @@ void GlobalController::AudioVolumeSet(double volume) {
 
     // Apply volume to all root sinks
     for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        if (volume_sink_.sink_name_ == *it) {
+            volume_sink_found = true;
+        }
         WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
         pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
         pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
     }
 
     pa_threaded_mainloop_unlock(mainloop_);
+
+    /* If volume sink is absent, then emit volume change indication */
+    if (!volume_sink_found && (volume != volume_sink_.volume_)) {
+        ADK_LOG_DEBUG("%s :: volume sink not found, calling UpdateVolumeChange\n", __func__);
+        UpdateVolumeChange(volume);
+    }
 }
 
 void GlobalController::AudioVolumeUp(double step) {
@@ -543,24 +573,36 @@ void GlobalController::AudioVolumeUp(double step) {
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
     double volume;
+    bool volume_sink_found = false;
 
     sink_info.mainloop_ = mainloop_;
-    step = step * (double)PA_VOLUME_NORM;
 
     pa_threaded_mainloop_lock(mainloop_);
 
     // Apply volume to all root sinks
     for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        if (volume_sink_.sink_name_ == *it) {
+            volume_sink_found = true;
+        }
         WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
 
-        volume = sink_info.volume_ * PA_VOLUME_NORM;
-        volume = std::min(volume + step, (double)PA_VOLUME_NORM);
+        volume = std::max(0.0, std::min((sink_info.volume_ + step), 1.0));
+        volume = volume * (double)PA_VOLUME_NORM;
 
         pa_cvolume_set(&cv, sink_info.channels_, volume);
         pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
     }
 
     pa_threaded_mainloop_unlock(mainloop_);
+
+    /* If volume sink is absent, then emit volume change indication */
+    if (!volume_sink_found) {
+        volume = std::max(0.0, std::min((volume_sink_.volume_ + step), 1.0));
+        if (volume != volume_sink_.volume_) {
+            ADK_LOG_DEBUG("%s :: volume sink not found, calling UpdateVolumeChange\n", __func__);
+            UpdateVolumeChange(volume);
+        }
+    }
 }
 
 void GlobalController::AudioVolumeDown(double step) {
@@ -569,24 +611,36 @@ void GlobalController::AudioVolumeDown(double step) {
     SinkVolumeInfo sink_info;
     pa_cvolume cv;
     double volume;
+    bool volume_sink_found = false;
 
     sink_info.mainloop_ = mainloop_;
-    step = step * (double)PA_VOLUME_NORM;
 
     pa_threaded_mainloop_lock(mainloop_);
 
     // Apply volume to all root sinks
     for (auto it = sink_list_.cbegin(); it != sink_list_.cend(); it++) {
+        if (volume_sink_.sink_name_ == *it) {
+            volume_sink_found = true;
+        }
         WaitForPAOperationComplete(pa_context_get_sink_info_by_name(context_, it->c_str(), get_sink_volume_callback, &sink_info));
 
-        volume = sink_info.volume_ * PA_VOLUME_NORM;
-        volume = std::max(volume - step, (double)0);
+        volume = std::max(0.0, std::min((sink_info.volume_ - step), 1.0));
+        volume = volume * (double)PA_VOLUME_NORM;
 
         pa_cvolume_set(&cv, sink_info.channels_, volume);
         pa_operation_unref(pa_context_set_sink_volume_by_name(context_, it->c_str(), &cv, NULL, NULL));
     }
 
     pa_threaded_mainloop_unlock(mainloop_);
+
+    /* If volume sink is absent, then emit volume change indication */
+    if (!volume_sink_found) {
+        volume = std::max(0.0, std::min((volume_sink_.volume_ - step), 1.0));
+        if (volume != volume_sink_.volume_) {
+            ADK_LOG_DEBUG("%s :: volume sink not found, calling UpdateVolumeChange\n", __func__);
+            UpdateVolumeChange(volume);
+        }
+    }
 }
 
 void GlobalController::AudioMicMuteSet(bool mic_mute) {
