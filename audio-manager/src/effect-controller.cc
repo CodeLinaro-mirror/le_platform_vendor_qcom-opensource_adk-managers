@@ -54,7 +54,7 @@ EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
 
-    gst_volume_ = 1.00;
+    gst_volume_ = 0.20;
     gst_volume_range_.min = 0.00;
     gst_volume_range_.max = 10.00;
 }
