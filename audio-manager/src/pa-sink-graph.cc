@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -79,7 +79,7 @@ static const uint64_t pa_sink_module_delay[PASinkModule::MOD_COUNT] = {
     [PASinkModule::LOW_LATENCY0] = 10000,
     [PASinkModule::ULTRA_LOW_LATENCY0] = 5000,
     [PASinkModule::REMAP_SINK] = 0,
-    [PASinkModule::COMBINE_SINK] = 5000,
+    [PASinkModule::COMBINE_SINK] = 0,
     [PASinkModule::NULL_SINK] = 0,
     [PASinkModule::BT_SINK] = 0,
     [PASinkModule::ALLPLAY_GROUP_MANAGER] = 0,
