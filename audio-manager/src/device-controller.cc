@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -1769,7 +1769,7 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
     ADK_LOG_INFO(LOGTAG "%s eol:%d", __func__, eol);
     DeviceController *dc = static_cast<DeviceController *>(userdata);
 
-    if ((dc->bt_mode_ == BtMode::SPLIT) || eol || (!si))
+    if (eol || (!si))
         return;
 
     ADK_LOG_INFO(LOGTAG "%s: name: %s index: %" PRIu32 " owner module: %" PRIu32 " state: %d", __func__,
@@ -1802,7 +1802,7 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
         }
     }
 
-    if (0 == src_name.compare(dc->bt_src_name_)) {
+    if ((dc->bt_mode_ == BtMode::NON_SPLIT) && (0 == src_name.compare(dc->bt_src_name_))) {
         if (PA_SOURCE_SUSPENDED == si->state) {
             std::shared_ptr<adk::audiomanager::EventMsg> msg(
                 new adk::audiomanager::EventMsg());
