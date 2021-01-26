@@ -301,44 +301,24 @@ void DeviceController::SetPropertiesFromDB() {
 
     std::string source_name, sink_name, selected_sink_name;
 
-#ifdef CONFIG_LSS_RESTART
     /// Get the Supported Sources from the DB as per OEM configuration
-    int tmp;
-    if (audio_manager_.Load(kSourceListCount, &tmp)) {
-        sources_cnt_ = tmp;
-        ADK_LOG_INFO(LOGTAG "Number of sources in database : %d\n", sources_cnt_);
 
-        for (int i = 0; i < sources_cnt_; i++) {
-            audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
-            sources_.push_back(source_name);
-        }
-    } else {
-        ADK_LOG_INFO(LOGTAG "Unable to load sources list from database\n");
-        sources_cnt_ = 5;
-        sources_.push_back("none");
-        sources_.push_back("hdmi-in");
-        sources_.push_back("spdif-in");
-        sources_.push_back("linein");
-        sources_.push_back("bluetooth");
-    }
-#else
     if (isLiveSourceService_) {
         ADK_LOG_INFO("initialize sources list as empty\n");
         sources_cnt_ = 0;
         sources_.clear();
     } else {
-        /// Get the Supported Sources from the DB as per OEM configuration
         int tmp;
         if (audio_manager_.Load(kSourceListCount, &tmp)) {
             sources_cnt_ = tmp;
-            ADK_LOG_INFO(LOGTAG "Number of sources in database : %d\n", sources_cnt_);
+            ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
 
             for (int i = 0; i < sources_cnt_; i++) {
                 audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
                 sources_.push_back(source_name);
             }
         } else {
-            ADK_LOG_INFO(LOGTAG "Unable to load sources list from database\n");
+            ADK_LOG_INFO(LOGTAG "Unable to load Number of sources in list from database\n");
             sources_cnt_ = 5;
             sources_.push_back("none");
             sources_.push_back("hdmi-in");
@@ -347,7 +327,6 @@ void DeviceController::SetPropertiesFromDB() {
             sources_.push_back("bluetooth");
         }
     }
-#endif
 
     // Check whether source csi update is required or not
     is_csi_signal_needed_ = IsSourceSupported("spdif-in");

@@ -46,13 +46,6 @@ ARMLoopback::~ARMLoopback() {
 
     if (sys_bus_mtx_)
         sys_bus_mtx_ = NULL;
-
-#ifdef CONFIG_LSS_RESTART
-    sd_bus_unref(lss_restart_sys_bus_);
-
-    if (lss_restart_sys_bus_mtx_)
-        lss_restart_sys_bus_mtx_ = NULL;
-#endif
 }
 
 void ARMLoopback::Init() {
@@ -67,70 +60,7 @@ void ARMLoopback::Init() {
     if (type == adk::audiomanager::DBusConnectionType::SYSTEM_BUS) {
         sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
     }
-
-#ifdef CONFIG_LSS_RESTART
-    if (enabled) {
-        ADK_LOG_INFO(LOGTAG "%s lss enabled, using system bus\n", __func__);
-        lss_restart_sys_bus_ = static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
-        lss_restart_sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
-    }
-#endif
 }
-
-#ifdef CONFIG_LSS_RESTART
-/* Assumption :: all required checks for initiating this restart are taken care by caller */
-int ARMLoopback::RestartLss(std::string src_name, std::string command_type) {
-    int r = -1;
-    sd_bus_error error = SD_BUS_ERROR_NULL;
-    sd_bus_message *m = NULL;
-
-    if (command_type == "RestartUnit") {
-        ADK_LOG_INFO("%s calling RestartUnit for %s source\n", __func__, src_name.c_str());
-        std::lock_guard<std::mutex> sys_bus_lock(*lss_restart_sys_bus_mtx_);
-        r = sd_bus_call_method(lss_restart_sys_bus_,
-                "org.freedesktop.systemd1",
-                "/org/freedesktop/systemd1",
-                "org.freedesktop.systemd1.Manager",
-                "RestartUnit",
-                &error,
-                &m,
-                "ss",
-                "livesource-service.service",
-                "replace");
-        if (r < 0) {
-             ADK_LOG_ERROR("%s RestartUnit for %s source failed with error= %s r=%s\n",
-                     __func__, src_name.c_str(), error.message, strerror(-r));
-        } else {
-            ADK_LOG_INFO("%s RestartUnit for %s source is successful\n", __func__, src_name.c_str());
-        }
-    } else if (command_type == "StopUnit") {
-        ADK_LOG_INFO("%s calling StopUnit for %s source\n", __func__, src_name.c_str());
-        std::lock_guard<std::mutex> sys_bus_lock(*lss_restart_sys_bus_mtx_);
-        r = sd_bus_call_method(lss_restart_sys_bus_,
-                "org.freedesktop.systemd1",
-                "/org/freedesktop/systemd1",
-                "org.freedesktop.systemd1.Manager",
-                "StopUnit",
-                &error,
-                &m,
-                "ss",
-                "livesource-service.service",
-                "replace");
-        if (r < 0) {
-             ADK_LOG_ERROR("%s StopUnit for %s source failed with error= %s r=%s\n",
-                     __func__, src_name.c_str(), error.message, strerror(-r));
-        } else {
-            ADK_LOG_INFO("%s StopUnit for %s source is successful\n", __func__, src_name.c_str());
-        }
-    } else {
-        ADK_LOG_WARNING("%s Unknown command type %s received\n", __func__, command_type.c_str());
-    }
-    sd_bus_error_free(&error);
-    if (m != NULL)
-        sd_bus_message_unref(m);
-    return r;
-}
-#endif
 
 /*NOTE: While calling this API need to take mainloop lock and release it later*/
 void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &snk_names) {
@@ -143,10 +73,6 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
 
     if (device_controller_.IsLiveSourceServiceConfigured()) {
         if ((src_name == kLineIn) || (src_name == kHdmiIn) || (src_name == kSpdifIn)) {
-#ifdef CONFIG_LSS_RESTART
-            RestartLss(src_name, "RestartUnit");
-#else
-
             r = sd_bus_call_method(bus_,
                     "com.qualcomm.qti.adk.livesourceservice",
                     "/com/qualcomm/qti/adk/livesourceservice",
@@ -165,7 +91,6 @@ void ARMLoopback::CreateLoopback(std::string src_name, std::list<std::string> &s
             sd_bus_error_free(&error);
             if (m != NULL)
                 sd_bus_message_unref(m);
-#endif
             return;
         }
     }
@@ -268,9 +193,6 @@ void ARMLoopback::TeardownLoopback() {
     if (device_controller_.IsLiveSourceServiceConfigured()) {
         std::string src_name = device_controller_.GetSelectedSource();
         if ((src_name == kLineIn) || (src_name == kHdmiIn) || (src_name == kSpdifIn)) {
-#ifdef CONFIG_LSS_RESTART
-            RestartLss(src_name, "StopUnit");
-#else
             r = sd_bus_call_method(bus_,
                     "com.qualcomm.qti.adk.livesourceservice",
                     "/com/qualcomm/qti/adk/livesourceservice",
@@ -290,7 +212,6 @@ void ARMLoopback::TeardownLoopback() {
             sd_bus_error_free(&error);
             if (m != NULL)
                 sd_bus_message_unref(m);
-#endif
             return;
         }
     }

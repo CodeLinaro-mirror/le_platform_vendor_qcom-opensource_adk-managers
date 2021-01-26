@@ -115,7 +115,6 @@ class LiveSourceServiceDBus {
 
     std::map<std::string, uint32_t> GetCurrentDevicesList();
     PASourceDeviceInfo_t GetCurrentDeviceInfo(std::string device_name, int *error);
-    std::string GetCurrentSourceType();
 
     static int SetSelectedSource(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int PropertyGetAvailableSources(sd_bus *bus, const char *path, const char *interface,

@@ -53,9 +53,6 @@ class ARMLoopback {
     void Init();
     void CreateLoopback(std::string src, std::list<std::string> &snk_names);
     void TeardownLoopback();
-#ifdef CONFIG_LSS_RESTART
-    int  RestartLss(std::string src_name, std::string command_type);
-#endif
     static void sink_input_info_cb(pa_context *c, const pa_sink_input_info *i, int eol, void *userdata);
     void ModuleRemoved(uint32_t id);
 
@@ -65,10 +62,6 @@ class ARMLoopback {
     int loopback_id_ = PA_INVALID_INDEX;
     sd_bus *bus_ = NULL;
     std::mutex *sys_bus_mtx_ = NULL;
-#ifdef CONFIG_LSS_RESTART
-    sd_bus *lss_restart_sys_bus_ = NULL;
-    std::mutex *lss_restart_sys_bus_mtx_ = NULL;
-#endif
     std::unique_ptr<adk::MediaPlayer> player_arm_;
     uint32_t sink_input_index_ = 0;
 
