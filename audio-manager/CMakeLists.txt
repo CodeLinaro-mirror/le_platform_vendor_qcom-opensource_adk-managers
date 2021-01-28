@@ -39,8 +39,6 @@ if(UNIT_TESTS_ENABLED)
  add_definitions(-DUNIT_TESTS)
 endif()
 
-add_definitions(-DCONFIG_LSS_RESTART)
-
 if("${BASEMACHINE}" MATCHES "qcs40x")
   message("-- Building for BASEMACHINE = QCS40x(ViperTooth)")
   pkg_check_modules(SYSTEMD libsystemdq)

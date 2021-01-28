@@ -611,30 +611,6 @@ void LiveSourceServiceDBus::StopDeviceMonitoring() {
     ADK_LOG_DEBUG("Exit %s", __func__);
 }
 
-std::string LiveSourceServiceDBus::GetCurrentSourceType() {
-    ADK_LOG_DEBUG("Enter %s", __func__);
-
-    std::string source_name = "none";
-
-    /* read current sources list */
-    sd_bus_message *msg = NULL;
-    int r = sd_bus_get_property(priv_->sdbus_connection,
-                    kAMServiceName, kDeviceControllerObjectPath,
-                    kDeviceControllerInterface,
-                    "CurrentSource",
-                    NULL,
-                    &msg,
-                    "s");
-    if (r < 0) {
-        ADK_LOG_ERROR("GetCurrentSourceType failed : %d - %s", -r, strerror(-r));
-        return source_name;
-    }
-
-    source_name = SdBusGetString(msg);
-    ADK_LOG_DEBUG("Exit %s... received source type as %s", __func__, source_name.c_str());
-    return source_name;
-}
-
 std::map<std::string, uint32_t> LiveSourceServiceDBus::GetCurrentDevicesList() {
     ADK_LOG_DEBUG("Enter %s", __func__);
 
