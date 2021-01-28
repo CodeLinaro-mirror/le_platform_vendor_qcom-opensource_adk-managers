@@ -228,16 +228,17 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
         ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
         return r;
     }
-    r = append_array_property<std::string>(m, "Format", "as", pa_si->encoding_formats_);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to append Encoding Formats to msg: %s", __func__, strerror(-r));
-        return r;
+
+    for(auto info : pa_si->format_info_) {
+        r = append_property<const char *>(m, info.encoding_format_.c_str(), "s",
+                info.format_proplist_.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append Encoding Formats and Format "
+                "Proplist to msg: %s",__func__, strerror(-r));
+            return r;
+        }
     }
-    r = append_property<const char *>(m, "Proplist", "s", pa_si->format_proplist_.c_str());
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to append Format Proplist to msg: %s", __func__, strerror(-r));
-        return r;
-    }
+
     r = sd_bus_message_close_container(m);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));

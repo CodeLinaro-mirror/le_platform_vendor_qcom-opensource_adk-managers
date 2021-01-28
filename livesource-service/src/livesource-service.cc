@@ -100,11 +100,11 @@ static void DisplaySourceDeviceInfo(PASourceDeviceInfo_t si) {
     ADK_LOG_DEBUG("SampleSpec : Rate %d", si.sample_spec_.rate_);
     ADK_LOG_DEBUG("SampleSpec : Channels %d", si.sample_spec_.channels_);
     ADK_LOG_DEBUG("Supporting Encoding :");
-    ADK_LOG_DEBUG("Format :");
-    for (int i = 0; i < si.format_info_.encoding_formats_.size(); i++) {
-        ADK_LOG_DEBUG("%s", (si.format_info_.encoding_formats_[i]).c_str());
+    for (int i = 0; i < si.supported_formats_.size(); i++) {
+        ADK_LOG_DEBUG("Format :%s", (si.supported_formats_[i].encoding_format_).c_str());
+        ADK_LOG_DEBUG("Format prop list %s", si.supported_formats_[i].format_proplist_.c_str());
     }
-    ADK_LOG_DEBUG("Format prop list %s", si.format_info_.format_proplist_.c_str());
+
     ADK_LOG_DEBUG("Channels %d", si.channels_);
     ADK_LOG_DEBUG("Channel map :");
     for (int i = 0; i < si.channel_map_.size(); i++) {
