@@ -122,18 +122,26 @@ void DeviceController::SetHDMISinkPort(bool enabled) {
     ADK_LOG_INFO(LOGTAG "%s hdmi_out_pref_ = %d", __func__, hdmi_out_pref_);
 }
 
-static std::vector<std::string> get_pa_device_encoding_formats(pa_format_info **formats) {
-    std::vector<std::string> encoding;
+static std::vector<am_format_info_t> get_pa_device_format_info (pa_format_info **formats) {
+    std::vector<am_format_info_t> finfo;
     for (auto p = formats; *p; p++) {
+        am_format_info_t format_info;
         const char *e_str = pa_encoding_to_string((*p)->encoding);
         if (e_str) {
-            encoding.push_back(e_str);
+            format_info.encoding_format_ = e_str;
         } else {
             ADK_LOG_ERROR(LOGTAG "%s Invalid format", __func__);
             break;
         }
+
+        if ((*p)->plist) {
+            char *p_str = pa_proplist_to_string_sep((*p)->plist, ",");
+            if (p_str)
+                format_info.format_proplist_ = p_str;
+        }
+        finfo.push_back(format_info);
     }
-    return encoding;
+    return finfo;
 }
 
 static std::vector<std::string> get_pa_device_channel_map(const pa_channel_position_t *map, uint8_t channels) {
@@ -157,13 +165,7 @@ static void read_pa_device_info(const pa_source_info *si, std::shared_ptr<PASour
     src_info->sample_spec_.format_ = pa_sample_format_to_string(si->sample_spec.format);
     src_info->sample_spec_.rate_ = si->sample_spec.rate;
     src_info->sample_spec_.channels_ = si->sample_spec.channels;
-    src_info->encoding_formats_ = get_pa_device_encoding_formats(si->formats);
-    auto p = si->formats;
-    if (*p) {
-        if ((*p)->plist) {
-            src_info->format_proplist_ = pa_proplist_to_string_sep((*p)->plist, ",");
-        }
-    }
+    src_info->format_info_ = get_pa_device_format_info(si->formats);
     src_info->channels_ = si->channel_map.channels;
     src_info->channel_map_ = get_pa_device_channel_map(si->channel_map.map, si->channel_map.channels);
     if (si->proplist) {
