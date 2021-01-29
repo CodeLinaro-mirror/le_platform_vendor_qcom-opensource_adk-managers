@@ -204,6 +204,8 @@ class LiveSourceServiceDBus {
          sd_bus_error *ret_error);
     static int method_dsd_path(sd_bus_message *m, void *userdata,
          sd_bus_error *ret_error);
+    void emitPauseBurstSignal();
+    void emitDetectedFormatSignal(std::string detected_format);
 
     void emitAACDualMonoSignal();
     static int aac_get_dualmono_channel_mode(sd_bus *bus, const char *path, const char *interface,
@@ -262,7 +264,8 @@ class LiveSourceService {
     struct Private;
     std::unique_ptr<Private> priv_;
 
-    void OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status);
+    void OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status,
+        std::string detected_format);
 };
 
 }  // namespace livesourceservice

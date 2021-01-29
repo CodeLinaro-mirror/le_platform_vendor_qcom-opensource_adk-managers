@@ -1931,6 +1931,33 @@ int LiveSourceServiceDBus::method_dsd_path(sd_bus_message *m, void *userdata,
     }
 }
 
+void LiveSourceServiceDBus::emitPauseBurstSignal() {
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::%s \n", __func__);
+    int r = sd_bus_emit_signal(priv_->sdbus_connection,
+                    "/com/qualcomm/qti/adk/livesourceservice/LSSGlobalPlayerName",
+                    "com.qualcomm.qti.adk.livesourceservice.stream", "PauseBurst", NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR("%s emit signal failed for PauseBurst", __func__);
+    } else {
+        ADK_LOG_INFO("%s emit signal success for PauseBurst", __func__);
+    }
+    return;
+}
+
+void LiveSourceServiceDBus::emitDetectedFormatSignal(std::string detected_format) {
+    ADK_LOG_DEBUG("LiveSourceServiceDBus::%s : %s\n", __func__, detected_format.c_str());
+    int r = sd_bus_emit_signal(priv_->sdbus_connection,
+                    "/com/qualcomm/qti/adk/livesourceservice/LSSGlobalPlayerName",
+                    "com.qualcomm.qti.adk.livesourceservice.stream", "DetectedFormat",
+                    "s", detected_format.c_str());
+    if (r < 0) {
+        ADK_LOG_ERROR("%s emit signal failed for DetectedFormat", __func__);
+    } else {
+        ADK_LOG_INFO("%s emit signal success for DetectedFormat", __func__);
+    }
+    return;
+}
+
 const sd_bus_vtable LiveSourceServiceDBus::ddp_dbus_vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_WRITABLE_PROPERTY("DualMono", "i",
@@ -2265,6 +2292,7 @@ const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
         LiveSourceServiceDBus::method_decoder_restart, 0),
     SD_BUS_METHOD("DSDPath", "s", nullptr,
         LiveSourceServiceDBus::method_dsd_path, 0),
+    SD_BUS_SIGNAL("AacDualMono", nullptr, 0),
     SD_BUS_SIGNAL("PauseBurst", nullptr, 0),
     SD_BUS_SIGNAL("DetectedFormat", "s", 0),
     SD_BUS_VTABLE_END};
