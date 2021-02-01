@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -104,6 +104,29 @@ std::string sdbusGetString(sd_bus_message *msg) {
         return {};
     }
     return std::string{s};
+}
+
+std::vector<std::string> sdbusGetVectorOfStringsFromArray(sd_bus_message *msg) {
+    int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
+        dbus_type_to_str<SD_BUS_TYPE_STRING>::value);
+    if (r < 0) {
+        return {};
+    }
+
+    std::vector<std::string> list;
+    for (;;) {
+        const char *s;
+        r = sd_bus_message_read(msg, dbus_type_to_str<SD_BUS_TYPE_STRING>::value, &s);
+        if (r < 0) {
+            break;
+        }
+        if (r == 0) {
+            break;
+        }
+        list.emplace_back(std::move(std::string(s)));
+    }
+    sd_bus_message_exit_container(msg);  // Array
+    return list;
 }
 
 std::vector<std::string> sdbusGetVectorOfStringsFromVariant(sd_bus_message *msg) {
@@ -1184,6 +1207,7 @@ void IOEventsHandler::UpdateSupportedSourcesInfo(sd_bus_message *msg) {
                 /* Start playing, if any, of current live source */
                 device_controller_.UpdateSource(cur_sel_src_name);
             }
+            sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_VARIANT>::value);
         } else if (key == LIVESOURCE_PROP_AVAILABLE_SOURCES) {
             ADK_LOG_DEBUG(LOGTAG "Updating available sources from %s",
                 LIVESOURCE_SERVICE_DBUS_IF_NAME);
@@ -1312,7 +1336,7 @@ void IOEventsHandler::UpdateSupportedSources() {
         ADK_LOG_DEBUG(LOGTAG "Update supported sources list from %s\n",
                 LIVESOURCE_SERVICE_DBUS_SERVICE_NAME);
         /* Get supported sources list from sdbus response */
-        std::vector<std::string> sources = sdbusGetVectorOfStringsFromVariant(reply);
+        std::vector<std::string> sources = sdbusGetVectorOfStringsFromArray(reply);
         /* Save received list */
         device_controller_.SetSupportedSources(sources);
     }

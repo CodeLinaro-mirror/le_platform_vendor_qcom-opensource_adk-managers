@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -61,7 +61,6 @@ class ARMLoopback {
     DeviceController &device_controller_;
     int loopback_id_ = PA_INVALID_INDEX;
     sd_bus *bus_ = NULL;
-    std::mutex *sys_bus_mtx_ = NULL;
     std::unique_ptr<adk::MediaPlayer> player_arm_;
     uint32_t sink_input_index_ = 0;
 
