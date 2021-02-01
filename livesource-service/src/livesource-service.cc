@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -259,6 +259,19 @@ void LiveSourceService::InitDeviceInfo() {
     return;
 }
 
+void LiveSourceService::OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status) {
+    ADK_LOG_DEBUG("%s received %d signal with %d status", __func__, msg_signal, status);
+    switch (msg_signal) {
+        case MediaPlayer::MessageSignal::DUALMONO:
+            priv_->lss_dbus_ctx.emitAACDualMonoSignal();
+            break;
+        default:
+            ADK_LOG_ERROR("%s unsupported signal %d with %d status", __func__, msg_signal, status);
+            break;
+    }
+    return;
+}
+
 int LiveSourceService::Start() {
     // Check for source information from DB
     priv_->config = adk::config::Config::Create(CONFIG_FILENAME);
@@ -319,6 +332,10 @@ int LiveSourceService::Start() {
         } else {
             ADK_LOG_DEBUG("Global Mediaplayer creation success for %s",
                     lssGlobalPlayerName.c_str());
+
+            /* register callback for signals / indications from media player */
+            auto onMediaPlayerSignalCb = std::bind(std::mem_fn(&LiveSourceService::OnMediaPlayerSignal), this, std::placeholders::_1, std::placeholders::_2);
+            priv_->global_player->RegisterMessageSignalCallback(onMediaPlayerSignalCb);
         }
     } else {
         ADK_LOG_DEBUG("Global Mediaplayer is not enabled");
