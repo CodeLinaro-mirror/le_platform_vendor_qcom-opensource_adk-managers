@@ -12,7 +12,7 @@ endif()
 link_directories(
   ${ADK_IPC_LIBRARY_DIRS}
   ${ADK_CONFIG_LIBRARY_DIRS}
-  ${DBUSCPP_LIBRARY_DIRS}
+  ${SDBUSCPP_LIBRARY_DIRS}
 )
 
 add_executable (
@@ -25,7 +25,7 @@ add_executable (
 target_link_libraries (
   ${PROJECT_NAME}
   ${CMAKE_THREAD_LIBS_INIT}
-  ${DBUSCPP_LIBRARIES}
+  ${SDBUSCPP_LIBRARIES}
   ${ADK_IPC_LIBRARIES}
   ${ADK_CONFIG_LIBRARIES}
   ${ADK_MESSAGES_LIBRARIES}
@@ -36,7 +36,7 @@ target_link_libraries (
 
 target_include_directories (
   ${PROJECT_NAME} PUBLIC
-  ${DBUSCPP_INCLUDE_DIRS}
+  ${SDBUSCPP_INCLUDE_DIRS}
   ${ADK_IPC_INCLUDE_DIRS}
   ${ADK_CONFIG_INCLUDE_DIRS}
 )

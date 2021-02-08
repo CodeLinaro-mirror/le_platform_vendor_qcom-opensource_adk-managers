@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -37,6 +37,7 @@
 #    include "device-controller.h"
 #    include "effect-controller.h"
 #    include "ringtone-controller.h"
+#    include "pp-config.h"
 #endif
 
 #include <adk/config/config.h>
@@ -47,6 +48,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <future>
 #include "adk/log.h"
 #include "adk/message-service/adk-message-service.h"
 
@@ -63,6 +65,7 @@ struct AudioManager::Private {
         , effect_controller_(impl)
         , device_bluetooth_handler_(impl)
         , ringtone_controller_(impl)
+        , pp_config_(impl)
 #endif
     {
         config_ = adk::config::Config::Create(CONFIG_FILENAME);
@@ -84,6 +87,7 @@ struct AudioManager::Private {
     EffectsController effect_controller_;
     BluetoothHandler device_bluetooth_handler_;
     RingtoneController ringtone_controller_;
+    PPConfig pp_config_;
 #endif
 };
 
@@ -123,6 +127,7 @@ void AudioManager::Stop() {
     priv_->effect_controller_.Deinit();
     priv_->device_controller_.Deinit();
     priv_->ringtone_controller_.Deinit();
+    priv_->pp_config_.Deinit();
 #endif
     priv_->am_dbus_ctx_.AudioManagerDBusDeInit();
 }
@@ -152,6 +157,7 @@ void AudioManager::Start() {
     priv_->effect_controller_.Init();
     priv_->device_bluetooth_handler_.Init();
     priv_->ringtone_controller_.Init();
+    priv_->pp_config_.Init();
 #endif
 
     priv_->am_dbus_ctx_.ProcessDBusRequest();

@@ -81,6 +81,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/bt-audio.cc
       src/bt-control.cc
       src/device-bluetooth-handler.cc
+      src/pp-config.cc
     )
   endif()
 
@@ -112,7 +113,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
   target_include_directories(
     ${PROJECT_NAME} PUBLIC
     ${ADK_CONFIG_INCLUDE_DIRS}
-    ${DBUSCPP_INCLUDE_DIRS}
+    ${SDBUSCPP_INCLUDE_DIRS}
     ${PULSE_INCLUDE_DIRS}
     ${SYSTEMD_INCLUDE_DIRS}
     ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
@@ -167,7 +168,7 @@ if("${BASEMACHINE}" MATCHES "IPQx")
     ${PULSE_INCLUDE_DIRS}
     ${GIO_INCLUDE_DIRS}
     ${GLIB_INCLUDE_DIRS}
-    ${DBUSCPP_INCLUDE_DIRS}
+    ${SDBUSCPP_INCLUDE_DIRS}
     ${ADK_MEDIAPLAYER_INCLUDE_DIRS}
   )
 endif()

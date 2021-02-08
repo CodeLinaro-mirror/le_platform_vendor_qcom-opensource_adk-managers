@@ -68,6 +68,7 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_PA_SOURCE_CSI_MASK "SetChBitMask"
 #define DBUS_METHOD_SET_PA_SINK_CSI "SetChStatusInfo"
 #define DBUS_SIG_PA_SOURCE_CSI "ChannelStatusUpdate"
+#define DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET "ComputeTTPOffset"
 
 #define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
 #define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
@@ -80,6 +81,61 @@ const char *const LIVESOURCE_INTERFACE_ADDED_MATCH =
      "sender='com.qualcomm.qti.adk.livesourceservice',"
      "interface='org.freedesktop.DBus.ObjectManager',"
      "member='InterfacesAdded'";
+
+template <char... Args>
+struct dbus_type_to_str {
+    static constexpr const char value[] = {Args..., '\0'};
+};
+
+template <char... Args>
+constexpr const char dbus_type_to_str<Args...>::value[];
+
+std::string sdbusGetObjPath(sd_bus_message *msg) {
+    const char *s;
+    if (sd_bus_message_read(msg, dbus_type_to_str<SD_BUS_TYPE_OBJECT_PATH>::value, &s) < 0) {
+        return {};
+    }
+    return std::string{s};
+}
+
+std::string sdbusGetString(sd_bus_message *msg) {
+    char *s;
+    if (sd_bus_message_read_basic(msg, SD_BUS_TYPE_STRING, &s) < 0) {
+        return {};
+    }
+    return std::string{s};
+}
+
+std::vector<std::string> sdbusGetVectorOfStringsFromVariant(sd_bus_message *msg) {
+    int r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_VARIANT,
+        dbus_type_to_str<SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_STRING>::value);
+    if (r < 0) {
+        return {};
+    }
+
+    r = sd_bus_message_enter_container(msg, SD_BUS_TYPE_ARRAY,
+        dbus_type_to_str<SD_BUS_TYPE_STRING>::value);
+    if (r < 0) {
+        sd_bus_message_exit_container(msg);  // Variant
+        return {};
+    }
+
+    std::vector<std::string> list;
+    for (;;) {
+        const char *s;
+        r = sd_bus_message_read(msg, dbus_type_to_str<SD_BUS_TYPE_STRING>::value, &s);
+        if (r < 0) {
+            break;
+        }
+        if (r == 0) {
+            break;
+        }
+        list.emplace_back(std::move(std::string(s)));
+    }
+    sd_bus_message_exit_container(msg);  // Array
+    sd_bus_message_exit_container(msg);  // Variant
+    return list;
+}
 
 static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_bus_message *m) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -172,16 +228,17 @@ static int append_pa_src_dev_info(std::shared_ptr<PASourceDeviceInfo> pa_si, sd_
         ADK_LOG_ERROR(LOGTAG "%s Failed to open container: %s", __func__, strerror(-r));
         return r;
     }
-    r = append_array_property<std::string>(m, "Format", "as", pa_si->encoding_formats_);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to append Encoding Formats to msg: %s", __func__, strerror(-r));
-        return r;
+
+    for(auto info : pa_si->format_info_) {
+        r = append_property<const char *>(m, info.encoding_format_.c_str(), "s",
+                info.format_proplist_.c_str());
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append Encoding Formats and Format "
+                "Proplist to msg: %s",__func__, strerror(-r));
+            return r;
+        }
     }
-    r = append_property<const char *>(m, "Proplist", "s", pa_si->format_proplist_.c_str());
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to append Format Proplist to msg: %s", __func__, strerror(-r));
-        return r;
-    }
+
     r = sd_bus_message_close_container(m);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to close container: %s", __func__, strerror(-r));
@@ -929,6 +986,38 @@ error_label:
     return r;
 }
 
+int IOEventsHandler::method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    sd_bus_message *reply = NULL;
+
+    uint64_t pipeline_latency = 0;
+    int r = sd_bus_message_read_basic(m, SD_BUS_TYPE_UINT64, &pipeline_latency);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to read msg: %s", __func__, strerror(-r));
+        return r;
+    }
+    ADK_LOG_INFO(LOGTAG "%s Pipeline latency: %lu", __func__, pipeline_latency);
+    auto offset = io_evt->device_controller_.ComputeTTPOffset(pipeline_latency);
+
+    r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to create new method return: %s", __func__, strerror(-r));
+        return r;
+    }
+
+    sd_bus_message_append_basic(reply, SD_BUS_TYPE_UINT64, &offset);
+    r = sd_bus_send(io_evt->dbus_conn_, reply, NULL);
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to send msg: %s", __func__, strerror(-r));
+    }
+
+    if (reply)
+        sd_bus_message_unref(reply);
+
+    return r;
+}
+
 void IOEventsHandler::LatencyLevelUpdated(adk::audiomanager::LatencyLevel level) {
     if (dbus_conn_) {
         sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_LATENCY_LEVEL, NULL);
@@ -1033,6 +1122,9 @@ void IOEventsHandler::HandleSourcePrev(const adk::msg::AdkMessage &command) {
                 it = src_list.end();
             }
             device_controller_.UpdateSource(*(--it));
+            ADK_LOG_DEBUG("%s updated source type from %s to %s", __func__,
+                    src_name.c_str(), (*it).c_str());
+            break;
         }
     }
 }
@@ -1048,6 +1140,9 @@ void IOEventsHandler::HandleSourceNext(const adk::msg::AdkMessage &command) {
                 it = src_list.begin();
             }
             device_controller_.UpdateSource(*it);
+            ADK_LOG_DEBUG("%s updated source type from %s to %s", __func__,
+                    src_name.c_str(), (*it).c_str());
+            break;
         }
     }
 }
@@ -1281,6 +1376,9 @@ void IOEventsHandler::Init() {
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_LATENCY_LEVEL, "q", IOEventsHandler::property_get_latency_level, IOEventsHandler::property_set_latency_level, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_PA_DELAY, "t", IOEventsHandler::property_get_pa_delay, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_PROPERTY(DBUS_PROP_CLOCK, "s", IOEventsHandler::property_get_active_clock, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+
+        //Delay framework
+        SD_BUS_METHOD(DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET, "t", "t", IOEventsHandler::method_compute_ttp_offset, 0),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {

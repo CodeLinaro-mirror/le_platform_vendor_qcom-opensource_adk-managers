@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,6 +38,7 @@
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_H_
 
 #include <pulse/pulseaudio.h>
+
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -49,41 +50,54 @@
 #include "audio-manager.h"
 #include "effect-controller-bassboost.h"
 #include "effect-controller-dap.h"
+#include "effect-controller-dtsx-imax.h"
 #include "effect-controller-equalizer.h"
 #include "effect-controller-meloD.h"
 #include "effect-controller-presetreverb.h"
 #include "effect-controller-trumpet.h"
 #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-virtualx-soundx.h"
-#include "effect-controller-dtsx-imax.h"
 
 #define CONTEXT "EffectsController"
 #include <systemdq/sd-bus.h>
+
+#define TRUE 1
 
 // effects controller dbus constants
 const char kEffectsDbusObjPath[] = "/com/qualcomm/qti/adk/audiomanager/effects";
 const char kEffectsDbusIface[] = "com.qualcomm.qti.adk.audiomanager.effects";
 
-#define EFFECTS_DBUS_OBJ_PATH AUDIOMANAGER_DBUS_OBJ_PATH "/effects"
-#define EFFECTS_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME ".effects"
+// Effects Enable keys
+const char kBbEnabled[] = "audio.manager.bb_enabled";
+const char kDpEnabled[] = "audio.manager.dp_enabled";
+const char kDiEnabled[] = "audio.manager.di_enabled";
+const char kEqEnabled[] = "audio.manager.eq_enabled";
+const char kMdEnabled[] = "audio.manager.md_enabled";
+const char kTpEnabled[] = "audio.manager.tp_enabled";
+const char kPrEnabled[] = "audio.manager.pr_enabled";
+const char kVmEnabled[] = "audio.manager.vm_enabled";
+const char kVsEnabled[] = "audio.manager.vs_enabled";
 
 class EffectsController : public adk::audiomanager::IController {
  private:
+    struct EffectInfo {
+        std::string name;
+        std::string db_key;
+        std::function<bool(bool)> update_effect_status;
+    };
+
     adk::audiomanager::IAudioManager &audio_manager_;
     /// Pulse audio specific members
     pa_sink_info sink_;
     pa_sink_info port_;
-    int virtualx_sink_;
     pa_threaded_mainloop *mainloop_ = NULL;
     pa_mainloop_api *mainloop_api_ = NULL;
     pa_context *context_ = NULL;
-    bool mcdynamic_init_ = false;
-    bool soundx_init_ = false;
-#ifdef HAVE_SYSTEMD
+
     sd_bus *dbus_conn_;
     std::mutex *session_bus_mtx_ = NULL;
-#endif
-    std::unordered_map<std::string, std::string> effect_list_;
+
+    std::unordered_map<std::string, std::tuple<EffectInfo, bool>> supported_effects_;
     std::shared_ptr<Bassboost> bassboost_;
     std::shared_ptr<Trumpet> trumpet_;
     std::shared_ptr<Equalizer> equalizer_;
@@ -94,8 +108,17 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
 
+    struct range_double {
+        double min;
+        double max;
+    };
+
+    double gst_volume_;
+    range_double gst_volume_range_;
+    void EmitChange(const char property_name[], int &r);
+
  public:
-    EffectsController(adk::audiomanager::IAudioManager &audio_manager);
+    explicit EffectsController(adk::audiomanager::IAudioManager &audio_manager);
     ~EffectsController() = default;
 
     virtual void AddListeners();
@@ -105,12 +128,7 @@ class EffectsController : public adk::audiomanager::IController {
     sd_bus *GetDbusConn();
     uint32_t GetSinkId();
     uint32_t GetPortId();
-    std::string get_virtualx_sink();
     adk::audiomanager::IAudioManager &GetAudioManger();
-#ifdef HAVE_SYSTEMD
-    static int method_listeffects(sd_bus_message *bus, void *userdata,
-        sd_bus_error *error);
-#endif
 
     template <typename T>
     bool SaveToDB(const char key[], T value) {
@@ -143,16 +161,56 @@ class EffectsController : public adk::audiomanager::IController {
     }
 
  private:
-    int ListEffects();
+    std::unordered_map<std::string, std::string> ListPAEffects();
     std::string desc_uuid_to_string(pa_qti_effect_descriptor_t desc[],
         int index);
     bool PAInit();
     void PAQuit(int r = 0);
     int PARun();
-    void EmitPropertyChange(const std::string &property_name, int &r);
     static void context_state_callback(pa_context *c, void *userdata);
     static void get_sink_info_callback(pa_context *c, const pa_sink_info *i,
         int eol, void *userdata);
+
+    void InitSupportedEffects();
+
+    void EmitPropertyChange(const std::string &property_name, int &r);
+    bool UpdateEffectStatus(const std::string &uuid, bool status);
+
+    // dbus handlers
+    static int PropertyGetSupportedEffects(
+        sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int MethodEnableEffect(
+        sd_bus_message *m,
+        void *userdata,
+        sd_bus_error *ret_error);
+    static int MethodDisableEffect(
+        sd_bus_message *m,
+        void *userdata,
+        sd_bus_error *ret_error);
+    static int MethodListEffects(
+        sd_bus_message *m,
+        void *userdata,
+        sd_bus_error *ret_error);
+    static int PropertyGetGstVolume(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetGstVolume(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
 };
 
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_H_

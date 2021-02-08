@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -37,11 +37,12 @@
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_EQUALIZER_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_EQUALIZER_H_
 
-#include <unordered_map>
-#include <memory>
-#include <vector>
-#include <string>
 #include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "audio-manager.h"
 
 #ifdef __cplusplus
@@ -58,9 +59,10 @@ extern "C" {
 #define CONTEXT "EffectsControllerEqualizer"
 #include <systemdq/sd-bus.h>
 
-#define EQUALIZER_UUID "2698691200164124579377530216521319727"
-#define EQUALIZER_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"EQUALIZER_UUID
-#define EQUALIZER_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME".equalizer"
+const char kEqualizerUuid[] = "2698691200164124579377530216521319727";
+const char kEqualizerDbusObjPath[] =
+    "/com/qualcomm/qti/adk/audiomanager/effects/2698691200164124579377530216521319727";
+const char kEqualizerDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.equalizer";
 
 #define COMMAND_NEXT_EQUILIZER_PRESET_SET "equilizer_next_preset"
 #define COMMAND_PREV_EQUILIZER_PRESET_SET "equilizer_prev_preset"
@@ -69,7 +71,6 @@ extern "C" {
 #define STATUS_EQUILIZER_PRESET_UPDATED "equilizer_preset_updated"
 
 #define EQ_PRESET_CUSTOM -1
-const char keq_enabled[] = "audio.manager.eq_enabled";
 const char keq_cur_preset[] = "audio.manager.eq_cur_preset";
 const char keq_bands[] = "audio.manager.eq_bands";
 const char keq_custom[] = "audio.manager.eq_custom";
@@ -84,7 +85,7 @@ class Equalizer {
     typedef struct _equalizer_band_level {
         int16_t min;
         int16_t max;
-    }EqualizerBandLevel;
+    } EqualizerBandLevel;
     EqualizerBandLevel supported_band_level_;  // min_band_,max_band_
     std::vector<int16_t> cur_band_level_;
     std::vector<int32_t> center_frequency_;
@@ -98,7 +99,7 @@ class Equalizer {
     static const sd_bus_vtable equalizer_dbus_vtable[];
 
  public:
-    Equalizer(EffectsController* effect_controller);
+    explicit Equalizer(EffectsController *effect_controller);
     int Init();
     void SetPropertiesFromDB();
     int Enable();
@@ -116,17 +117,12 @@ class Equalizer {
     void HandlePrevPreset(const AdkMessage &command);
     void HandleSetPreset(const AdkMessage &command);
     void UpdatePresetChange();
-#ifdef HAVE_SYSTEMD
+
     /** D-Bus Controller method handlers */
-    static int method_enable(sd_bus_message *bus, void *userdata, sd_bus_error *error);
     static int method_getpresetdetails(sd_bus_message *bus, void *userdata, sd_bus_error *error);
     static int method_setcustomproperty(sd_bus_message *bus, void *userdata, sd_bus_error *error);
 
     /** D-Bus Controller property handlers */
-    static int property_get_enabled(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_set_enabled(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     /** output current preset set
     */
     static int property_get_currentpreset(sd_bus *bus, const char *path, const char *interface,
@@ -143,7 +139,5 @@ class Equalizer {
     */
     static int property_get_property(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);  // readonly
-
-#endif
 };
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_EQUALIZER_H_

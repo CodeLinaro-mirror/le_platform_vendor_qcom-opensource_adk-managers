@@ -139,13 +139,21 @@ typedef struct PADeviceSampleSpec_ {
     uint8_t channels_;
 } PADeviceSampleSpec;
 
+
+
+/* Structure for format info in Audio_manager */
+typedef struct {
+    std::string encoding_format_;
+    std::string format_proplist_;
+} am_format_info_t;
+
+
 typedef struct PASourceDeviceInfo_ {
     pa_threaded_mainloop *mainloop_;
     std::string name_;
     uint32_t id_;
     PADeviceSampleSpec sample_spec_;
-    std::vector<std::string> encoding_formats_;
-    std::string format_proplist_;
+    std::vector<am_format_info_t> format_info_;
     uint8_t channels_;
     std::vector<std::string> channel_map_;
     uint64_t buffer_size_ = UINT64_MAX;
@@ -228,6 +236,7 @@ class IOEventsHandler {
     static int method_set_pa_src_csi_mask(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_set_pa_sink_csi(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
     /* live source service related */
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,

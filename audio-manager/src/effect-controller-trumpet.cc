@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -27,23 +27,19 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 #include <dlfcn.h>
+
 #include <fstream>
 #include <iostream>
 #include <mutex>
 #include <string>
 #include <tuple>
-#include "adk/ipc/servicefactory.h"
 #include "adk/log.h"
 #include "effect-controller.h"
 
-using namespace std::placeholders;
 std::mutex pa5;
 
 const sd_bus_vtable Trumpet::trumpet_dbus_vtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_WRITABLE_PROPERTY("Enable", "i", Trumpet::property_get_enable,
-        Trumpet::property_set_enable, 0,
-        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("Pregain", "i", Trumpet::property_get_pregain,
         Trumpet::property_set_pregain, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
@@ -323,8 +319,8 @@ int Trumpet::Init() {
     }
     if (effect_controller_->GetDbusConn()) {
         int r = sd_bus_add_object_vtable(effect_controller_->GetDbusConn(), NULL,
-            TRUMPET_DBUS_OBJ_PATH,  // object path
-            TRUMPET_DBUS_IF_NAME,   // interface name
+            kTrumpetDbusObjPath,  // object path
+            kTrumpetDbusIfName,   // interface name
             trumpet_dbus_vtable, this);
 
         if (r < 0) {
@@ -335,7 +331,7 @@ int Trumpet::Init() {
             ADK_LOG_DEBUG("EffectsController::%s ", __func__);
             ADK_LOG_DEBUG("Trumpet VTable creation success \n");
             sd_bus_emit_object_added(effect_controller_->GetDbusConn(),
-                TRUMPET_DBUS_OBJ_PATH);
+                kTrumpetDbusObjPath);
         }
     }
     pa_qti_parse_dlb_xml(&xml_config_);
@@ -345,12 +341,6 @@ int Trumpet::Init() {
 }
 
 void Trumpet::SetPropertiesFromDB() {
-    int32_t temp_enable;
-    if (effect_controller_->GetAudioManger().Load(ktp_enable, &temp_enable)) {
-        ADK_LOG_INFO("'enable' read from database %d\n", temp_enable);
-        SetEnable(static_cast<int32_t>(temp_enable));
-    }
-
     int32_t temp_pregain;
     if (effect_controller_->GetAudioManger().Load(ktp_pregain, &temp_pregain)) {
         ADK_LOG_INFO("'pregain' read from database %d\n", temp_pregain);
@@ -393,7 +383,7 @@ void Trumpet::SetPropertiesFromDB() {
 
     int32_t temp2;
     for (int i = 0; i < number_of_band; i++) {
-        std::string str = ktp_graphics_eq_frequencies_str + "." + std::to_string(i) + "." + ktp_type_int_str;
+        std::string str = std::string(ktp_graphics_eq_frequencies_str) + "." + std::to_string(i) + "." + ktp_type_int_str;
         std::cout << str << std::endl;
         if (effect_controller_->GetAudioManger().Load(str, &temp2)) {
             ADK_LOG_INFO("frequencies: %d\n", temp2);
@@ -407,7 +397,7 @@ void Trumpet::SetPropertiesFromDB() {
     }
 
     for (int i = 0; i < number_of_band; i++) {
-        std::string str = ktp_graphics_eq_gains_str + "." + std::to_string(i) + "." + ktp_type_int_str;
+        std::string str = std::string(ktp_graphics_eq_gains_str) + "." + std::to_string(i) + "." + ktp_type_int_str;
         if (effect_controller_->GetAudioManger().Load(str.c_str(), &temp2)) {
             ADK_LOG_INFO("gains: %d\n", temp2);
             temp_gains[i] = temp2;
@@ -425,7 +415,6 @@ void Trumpet::SetPropertiesFromDB() {
         ADK_LOG_INFO("'preset' read from database %s\n", temp_preset);
         SetPreset(static_cast<std::string>(temp_preset));
     }
-
 }
 
 int Trumpet::Create() {
@@ -1144,10 +1133,6 @@ int Trumpet::SetEnable(int32_t enable) {
     if (rc < 0)
         ADK_LOG_ERROR("effect error in set command Line %d %s", __LINE__, __func__);
     enable_ = enable;
-    if (effect_controller_->GetAudioManger().Save(ktp_enable, enable_))
-        ADK_LOG_INFO("Trumpet saved enable to database\n");
-    else
-        ADK_LOG_ERROR("Trumpet Unable to save enable to database\n");
     return rc;
 }
 
@@ -3489,7 +3474,7 @@ int Trumpet::SetGraphicsSet(uint32_t number_of_band,
             ADK_LOG_ERROR("Trumpet Unable to save number_of_band to database\n");
 
         for (int i = 0; i < number_of_band_; i++) {
-            std::string tmp = ktp_graphics_eq_frequencies_str + "." + std::to_string(i) + "." + ktp_type_int_str;
+            std::string tmp = std::string(ktp_graphics_eq_frequencies_str) + "." + std::to_string(i) + "." + ktp_type_int_str;
             if (effect_controller_->GetAudioManger().Save(
                     tmp.c_str(), static_cast<int>(frequencies_[i]))) {
                 ADK_LOG_INFO("frequencies : %d\n", frequencies_[i]);
@@ -3501,7 +3486,7 @@ int Trumpet::SetGraphicsSet(uint32_t number_of_band,
         }
         ADK_LOG_INFO("Line %d %s called!", __LINE__, __func__);
         for (int i = 0; i < number_of_band_; i++) {
-            std::string tmp = ktp_graphics_eq_gains_str + "." + std::to_string(i) + "." + ktp_type_int_str;
+            std::string tmp = std::string(ktp_graphics_eq_gains_str) + "." + std::to_string(i) + "." + ktp_type_int_str;
             if (effect_controller_->GetAudioManger().Save(
                     tmp.c_str(), static_cast<int>(gains_[i]))) {
                 ADK_LOG_INFO("gains : %d\n", gains_[i]);
@@ -3918,36 +3903,6 @@ int Trumpet::SetOpMode(int op_enable) {
     return rc;
 }
 
-int Trumpet::property_get_enable(sd_bus *bus, const char *path,
-    const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    Trumpet *tp = static_cast<Trumpet *>(userdata);
-    tp->GetEnable();
-    return sd_bus_message_append(reply, "i", tp->enable_);
-}
-
-int Trumpet::property_set_enable(sd_bus *bus, const char *path,
-    const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata,
-    sd_bus_error *error) {
-    Trumpet *tp = static_cast<Trumpet *>(userdata);
-    int r = 0;
-    int32_t enable;
-    r = sd_bus_message_read(reply, "i", &enable);
-    if (r < 0) {
-        ADK_LOG_ERROR("Line %d Trumpet:: %s", __LINE__, __func__);
-        return r;
-    }
-    tp->SetEnable(enable);
-    if (tp->effect_controller_->GetDbusConn()) {
-        sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
-            "Enable", NULL);
-    }
-    return sd_bus_reply_method_return(reply, NULL);
-}
-
 int Trumpet::property_get_preset(sd_bus *bus, const char *path,
     const char *interface, const char *property,
     sd_bus_message *reply, void *userdata,
@@ -3972,7 +3927,7 @@ int Trumpet::property_set_preset(sd_bus *bus, const char *path,
     tp->SetPreset(preset);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Preset", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4002,7 +3957,7 @@ int Trumpet::property_set_pregain(sd_bus *bus, const char *path,
     tp->SetPregain(pregain);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Pregain", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4032,7 +3987,7 @@ int Trumpet::property_set_postgain(sd_bus *bus, const char *path,
     tp->SetPostgain(postgain);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Postgain", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4063,7 +4018,7 @@ int Trumpet::property_set_systemgain(sd_bus *bus, const char *path,
     tp->SetSystemgain(systemgain);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Systemgain", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4090,7 +4045,7 @@ int Trumpet::property_set_mi_dv_leveler_steering(
     tp->SetMiDvLevelerSteering(mi_dv_leveler_steering);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "MiDvLevelerSteering", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4117,7 +4072,7 @@ int Trumpet::property_set_mi_dialog_enhancer(
     tp->SetMiDialogEnhancer(mi_dialog_enhancer);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "MiDialogEnhancer", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4144,7 +4099,7 @@ int Trumpet::property_set_mi_surround_compressor(
     tp->SetMiSurroundCompressor(mi_surround_compressor);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "MiSurroundCompressor", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4175,7 +4130,7 @@ int Trumpet::property_set_mi_ieq_steering(sd_bus *bus, const char *path,
     tp->SetMiIeqSteering(mi_ieq_steering);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "MiIeqSteering", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4206,7 +4161,7 @@ int Trumpet::property_set_dialog_amount(sd_bus *bus, const char *path,
     tp->SetDialogAmount(dialog_amount);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "DialogAmount", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4237,7 +4192,7 @@ int Trumpet::property_set_dialog_ducking(sd_bus *bus, const char *path,
     tp->SetDialogDucking(dialog_ducking);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "DialogDucking", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4268,7 +4223,7 @@ int Trumpet::property_set_dialog_enable(sd_bus *bus, const char *path,
     tp->SetDialogEnable(dialog_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "DialogEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4295,7 +4250,7 @@ int Trumpet::property_set_volume_leveler_amount(
     tp->SetVolumeLevelerAmount(volume_leveler_amount);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeLevelerAmount", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4322,7 +4277,7 @@ int Trumpet::property_set_volume_leveler_in_target(
     tp->SetVolumeLevelerInTarget(volume_leveler_in_target);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeLevelerInTarget", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4349,7 +4304,7 @@ int Trumpet::property_set_volume_leveler_out_target(
     tp->SetVolumeLevelerOutTarget(volume_leveler_out_target);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeLevelerOutTarget", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4376,7 +4331,7 @@ int Trumpet::property_set_volume_leveler_enable(
     tp->SetVolumeLevelerEnable(volume_leveler_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeLevelerEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4403,7 +4358,7 @@ int Trumpet::property_set_volume_modeler_calibration(
     tp->SetVolumeModelerCalibration(volume_modeler_calibration);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeModelerCalibration", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4430,7 +4385,7 @@ int Trumpet::property_set_volume_modeler_enable(
     tp->SetVolumeModelerEnable(volume_modeler_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolumeModelerEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4461,7 +4416,7 @@ int Trumpet::property_set_volmax_boost(sd_bus *bus, const char *path,
     tp->SetVolmaxBoost(volmax_boost);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VolmaxBoost", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4492,7 +4447,7 @@ int Trumpet::property_set_bass_boost(sd_bus *bus, const char *path,
     tp->SetBassBoost(bass_boost);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassBoost", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4519,7 +4474,7 @@ int Trumpet::property_set_bass_cutoff_freq(
     tp->SetBassCutoffFreq(bass_cutoff_freq);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassCutoffFreq", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4550,7 +4505,7 @@ int Trumpet::property_set_bass_width(sd_bus *bus, const char *path,
     tp->SetBassWidth(bass_width);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassWidth", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4581,7 +4536,7 @@ int Trumpet::property_set_bass_enable(sd_bus *bus, const char *path,
     tp->SetBassEnable(bass_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4608,7 +4563,7 @@ int Trumpet::property_set_bass_extract_cutoff_freq(
     tp->SetBassExtractCutoffFreq(bass_extract_cutoff_freq);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassExtractCutoffFreq", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4635,7 +4590,7 @@ int Trumpet::property_set_bass_extract_enable(
     tp->SetBassExtractEnable(bass_extract_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "BassExtractEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4666,7 +4621,7 @@ int Trumpet::property_set_regulator_set(sd_bus *bus, const char *path,
     tp->SetRegulatorSet(regulator_set);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorSet", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4693,7 +4648,7 @@ int Trumpet::property_set_regulator_overdrive(
     tp->SetRegulatorOverdrive(regulator_overdrive);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorOverdrive", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4720,7 +4675,7 @@ int Trumpet::property_set_regulator_timbre_preserve(
     tp->SetRegulatorTimbrePreserve(regulator_timbre_preserve);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorTimbrePreserve", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4747,7 +4702,7 @@ int Trumpet::property_set_regulator_relaxation_amt(
     tp->SetRegulatorRelaxationAmt(regulator_relaxation_amt);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorRelaxationAmt", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4774,7 +4729,7 @@ int Trumpet::property_set_regulator_spkr_dist_enable(
     tp->SetRegulatorSpkrDistEnable(regulator_spkr_dist_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorSpkrDistEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4801,7 +4756,7 @@ int Trumpet::property_set_regulator_enable(
     tp->SetRegulatorEnable(regulator_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "RegulatorEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4828,7 +4783,7 @@ int Trumpet::property_set_virtual_bass_mode(
     tp->SetVirtualBassMode(virtual_bass_mode);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassMode", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4855,7 +4810,7 @@ int Trumpet::property_set_virtual_bass_src_freq(
     tp->SetVirtualBassSrcFreq(virtual_bass_src_freq);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassSrcFreq", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4882,7 +4837,7 @@ int Trumpet::property_set_virtual_bass_mix_freq(
     tp->SetVirtualBassMixFreq(virtual_bass_mix_freq);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassMixFreq", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4909,7 +4864,7 @@ int Trumpet::property_set_virtual_bass_overall_gain(
     tp->SetVirtualBassOverallGain(virtual_bass_overall_gain);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassOverallGain", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4936,7 +4891,7 @@ int Trumpet::property_set_virtual_bass_subgains(
     tp->SetVirtualBassSubgains(virtual_bass_subgains);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassSubgains", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4963,7 +4918,7 @@ int Trumpet::property_set_virtual_bass_slope_gain(
     tp->SetVirtualBassSlopeGain(virtual_bass_slope_gain);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "VirtualBassSlopeGain", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -4994,7 +4949,7 @@ int Trumpet::property_set_front_spk_ang(sd_bus *bus, const char *path,
     tp->SetFrontSpkAng(front_spk_ang);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "FrontSpkAng", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5021,7 +4976,7 @@ int Trumpet::property_set_surround_spk_ang(
     tp->SetSurroundSpkAng(surround_spk_ang);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "SurroundSpkAng", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5052,7 +5007,7 @@ int Trumpet::property_set_height_spk_ang(sd_bus *bus, const char *path,
     tp->SetHeightSpkAng(height_spk_ang);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "HeightSpkAng", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5079,7 +5034,7 @@ int Trumpet::property_set_height_filter_mode(
     tp->SetHeightFilterMode(height_filter_mode);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "HeightFilterMode", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5110,7 +5065,7 @@ int Trumpet::property_set_surround_boost(sd_bus *bus, const char *path,
     tp->SetSurroundBoost(surround_boost);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "SurroundBoost", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5137,7 +5092,7 @@ int Trumpet::property_set_surround_decoder_enable(
     tp->SetSurroundDecoderEnable(surround_decoder_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "SurroundDecoderEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5168,7 +5123,7 @@ int Trumpet::property_set_calibration(sd_bus *bus, const char *path,
     tp->SetCalibration(calibration);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Calibration", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5576,7 +5531,7 @@ int Trumpet::property_set_graphics_set(sd_bus *bus, const char *path,
     tp->SetGraphicsSet(number_of_band, frequencies, gains);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Graphics_eq", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5604,7 +5559,7 @@ int Trumpet::property_set_audio_optimizer_enable(
     tp->SetAudioOptimizerEnable(audio_optimizer_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "AudioOptimizerEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5631,7 +5586,7 @@ int Trumpet::property_set_audio_optimizer_set(
     tp->SetAudioOptimizerSet(audio_optimizer_set);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "AudioOptimizerSet", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5658,7 +5613,7 @@ int Trumpet::property_set_process_optimizer_enable(
     tp->SetProcessOptimizerEnable(process_optimizer_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "ProcessOptimizerEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5685,7 +5640,7 @@ int Trumpet::property_set_process_optimizer_set(
     tp->SetProcessOptimizerSet(process_optimizer_set);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "ProcessOptimizerSet", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5716,7 +5671,7 @@ int Trumpet::property_set_ieq_enable(sd_bus *bus, const char *path,
     tp->SetIeqEnable(ieq_enable);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "IeqEnable", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5747,7 +5702,7 @@ int Trumpet::property_set_ieq_amount(sd_bus *bus, const char *path,
     tp->SetIeqAmount(ieq_amount);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "IeqAmount", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5776,7 +5731,7 @@ int Trumpet::property_set_ieq_set(sd_bus *bus, const char *path,
     tp->SetIeqSet(ieq_set);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "IeqSet", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);
@@ -5806,7 +5761,7 @@ int Trumpet::property_set_op_mode(sd_bus *bus, const char *path,
     tp->SetOpMode(op_mode);
     if (tp->effect_controller_->GetDbusConn()) {
         sd_bus_emit_properties_changed(tp->effect_controller_->GetDbusConn(),
-            TRUMPET_DBUS_OBJ_PATH, TRUMPET_DBUS_IF_NAME,
+            kTrumpetDbusObjPath, kTrumpetDbusIfName,
             "Virtualization", NULL);
     }
     return sd_bus_reply_method_return(reply, NULL);

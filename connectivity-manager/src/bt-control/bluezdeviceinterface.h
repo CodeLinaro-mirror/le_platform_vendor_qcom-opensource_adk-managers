@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -30,187 +30,45 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICEINTERFACE_H_
 #define CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICEINTERFACE_H_
 
-#include <core/dbus/service.h>
-#include <core/dbus/skeleton.h>
-#include <core/dbus/stub.h>
-
-#include <core/dbus/asio/executor.h>
-#include <core/dbus/bus.h>
-#include <core/dbus/impl/object.h>
-#include <core/dbus/object.h>
-#include <core/dbus/property.h>
-
-#include <memory>
-#include <string>
-#include <vector>
-
-#include <unistd.h>
-
-#define ADK_LOG_BACKEND ADK_LOG_BACKEND_STDOUT
-#define ADK_LOG_LEVEL adk_log_level::DEBUG
-#include "adk/log.h"
-
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
-struct DeviceInterfaces {
-  struct Device1 {
-    static const std::string& name() {
-      static const std::string s{"org.bluez.Device1"};
-      return s;
-    }
-    struct Properties {
-      struct Address {
-        inline static std::string name() { return "Address"; }
-        typedef Device1 Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct Name {
-        inline static std::string name() { return "Name"; }
-        typedef Device1 Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct Paired {
-        static std::string name() { return "Paired"; }
-        typedef Device1 Interface;
-        typedef bool ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct Connected {
-        static std::string name() { return "Connected"; }
-        typedef Device1 Interface;
-        typedef bool ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct DisconnectReason {
-        static std::string name() { return "DisconnectReason"; }
-        typedef Device1 Interface;
-        typedef std::uint32_t ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct Class {
-        static std::string name() { return "Class"; }
-        typedef Device1 Interface;
-        typedef std::uint32_t ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct UUIDs {
-        static std::string name() { return "UUIDs"; }
-        typedef Device1 Interface;
-        typedef std::vector<std::string> ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct ConnectedA2DPUUID {
-        static std::string name() { return "ConnectedA2DPUUID"; }
-        typedef Device1 Interface;
-        typedef std::string ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-      struct ConnectedUUIDs {
-        static std::string name() { return "ConnectedUUIDs"; }
-        typedef Device1 Interface;
-        typedef std::vector<std::string> ValueType;
-        static const bool readable = true;
-        static const bool writable = false;
-      };
-    };
+namespace DeviceInterfaces {
+      static const std::string InterfaceName{"org.bluez.Device1"};
 
-    struct Methods {
-      struct Pair {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"Pair"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // Pairing can take a very long time
-        }
-      };
-     struct Connect {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"Connect"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // In case of renegotiating bonding
-        }
-      };
-     struct ConnectProfile {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"ConnectProfile"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // In case of renegotiating bonding
-        }
-      };
-     struct DisconnectProfile {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"DisconnectProfile"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // In case of renegotiating bonding
-        }
-      };
-     struct Disconnect {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"Disconnect"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // In case of BT link issue
-        }
-      };
-      struct CancelPairing {
-        typedef Device1 Interface;
-        inline static const std::string& name() {
-          static const std::string s{"CancelPairing"};
-          return s;
-        }
-        inline static const std::chrono::milliseconds default_timeout() {
-          return std::chrono::seconds{60};  // In case of renegotiating bonding
-        }
-      };
-    };
-    virtual ~Device1() = default;
-  };
-};
+    namespace Properties {
+      static const std::string  Address {"Address"};
+      static const std::string  Name {"Name"};
+      static const std::string  Paired {"Paired"};
+      static const std::string  Connected {"Connected"};
+      static const std::string  DisconnectReason {"DisconnectReason"};
+      static const std::string  Class {"Class"};
+      static const std::string  UUIDs {"UUIDs"};
+      static const std::string  ConnectedA2DPUUID {"ConnectedA2DPUUID"};
+      static const std::string  ConnectedUUIDs {"ConnectedUUIDs"};
+    }
+
+    namespace Methods {
+      static const std::string  Pair {"Pair"};
+      static const std::string  Connect {"Connect"};
+      static const std::string  ConnectProfile {"ConnectProfile"};
+      static const std::string  DisconnectProfile {"DisconnectProfile"};
+      static const std::string  Disconnect {"Disconnect"};
+      static const std::string  CancelPairing {"CancelPairing"};
+    }
+
+    namespace TimeOut {
+      static const std::chrono::microseconds  Pair {std::chrono::seconds{60}};
+      static const std::chrono::microseconds  Connect {std::chrono::seconds{60}};
+      static const std::chrono::microseconds  ConnectProfile {std::chrono::seconds{60}};
+      static const std::chrono::microseconds  DisconnectProfile {std::chrono::seconds{60}};
+      static const std::chrono::microseconds  Disconnect {std::chrono::seconds{60}};
+      static const std::chrono::microseconds  CancelPairing {std::chrono::seconds{60}};
+    }
+
+}  // DeviceInterfaces
 }  // namespace bluetooth
 }  // namespace connectivity
 }  // namespace adk
-
-namespace core {
-namespace dbus {
-namespace traits {
-template <>
-// struct Service<org::bluez::Adapter1> {
-//    static std::string interface_name() { return "org.bluez.Adapter1"; }
-//};
-struct Service<adk::connectivity::bluetooth::DeviceInterfaces> {
-  static std::string interface_name() {
-    ADK_LOG_DEBUG("traits::Service<Interfaces>::interface_name() -->");
-    return "org.bluez";
-  }
-};
-}  // namespace traits
-}  // namespace dbus
-}  // namespace core
-
-namespace dbus = core::dbus;
 
 #endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_BLUEZDEVICEINTERFACE_H_

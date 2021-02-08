@@ -42,6 +42,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <systemdq/sd-bus.h>
+
+#include "audio-manager.h"
 
 class DeviceController;
 
@@ -56,28 +59,43 @@ typedef struct SinkNode_ {
     std::string module_name_;
     /** Sink module index */
     uint32_t module_index_;
-    /** Sink's own delay */
-    uint64_t delay_;
-    /** Sink's downstream delay */
-    uint64_t Ddelay_;
     /** Sink's slaves or child sinks */
     std::list<std::string> slaves_;
     /** Sink's parent */
     std::string parent_;
     /** Sink's sink input index */
     uint32_t si_index_;
+    /** root node or not*/
+    bool root_node_;
+    /** Sink's participating flag*/
+    bool participating_;
+    /** Sink's own delay */
+    uint64_t delay_;
+    /** Dynamic minimum delay */
+    uint64_t dynamic_min_delay_;
+    /** Combined delay of all the parent nodes above*/
+    uint64_t path_delay_;
+    /** Sink's allocated latency*/
+    uint64_t allocated_latency_;
 } SinkNode;
 
 /** Class representing the PulseAudio sink graph and address required PulseAudio events related to sink graph */
 
 class SinkGraph {
  public:
-    SinkGraph(DeviceController *dc);
-    ~SinkGraph();
+    SinkGraph(DeviceController *dc, adk::audiomanager::IAudioManager &audio_manager);
+    ~SinkGraph() = default;
     /** Initializes the resources */
     void Init(std::mutex *mtx);
     /** Relinquish the resources */
     void Deinit();
+    /** Pause/Resume latency framework*/
+    void PauseLatencyFramework() {
+        fwk_running_ = false;
+    }
+    void ResumeLatencyFramework() {
+        fwk_running_ = true;
+    }
     /** Creates a node representing PulseAudio sink with required attributes.
      * Computes its downstream delay if child/slave nodes exists.
      * Computes the parents downstream delay till the default-sink/sink with no parent of sink graph.
@@ -101,8 +119,6 @@ class SinkGraph {
     void SetDefaultSink(std::string snk_name);
     /** Get sink's own delay  */
     uint64_t GetSinkNodeDelay(std::string snk_name);
-    /** Get sink's downstream delay  */
-    uint64_t GetSinkNodeDownstreamDelay(std::string snk_name);
     /** Get sink graph delay  */
     uint64_t GetSinkGraphDelay();
     /** Get sink's sink-input index by sink's name */
@@ -112,15 +128,54 @@ class SinkGraph {
     /** Get sink index by its name */
     uint32_t GetSinkIndex(std::string snk_name);
 
+    uint64_t ComputeTTPOffset(uint64_t pipeline_latency);
+    void UpdateSinkLatency(std::string snk_name, uint64_t latency);
+
+ public:
+    static int get_minimum_latency_cb(sd_bus_message *m, void *userdata,
+        sd_bus_error *rerror);
+
  private:
     /** Instance to communicate delay to parent */
     DeviceController *device_controller_;
+    /** IAudioManager for config access */
+    adk::audiomanager::IAudioManager &audio_manager_;
     /** Name of default sink of sink graph */
     std::string default_sink_;
     /** Local cache of all nodes representing PulseAudio sinks */
     std::map<std::string, std::shared_ptr<SinkNode>> sink_nodes_;
     /** Mutex employed to synchronize delay computation */
     std::mutex *latency_mtx_;
+    /**Local cache of just the root sinks and its the path latency*/
+    std::vector<std::shared_ptr<SinkNode>> root_nodes_;
+
+    bool fwk_running_ = false;
+    uint64_t pipeline_latency_ = 0;
+    uint64_t graph_latency_;
+    uint64_t user_latency_ = 0;
+    uint role_count_ = 0;
+    /** Role participation flag role_name: bool*/
+    std::map<std::string, bool> role_flags_;
+    /** Role and sink name map sink_name: role_name*/
+    std::map<std::string, std::string> role_mapping_;
+
+    uint network_sink_count_ = 0;
+    std::map<std::string, uint64_t> network_sink_latency_;
+
+
+    /** loads delay framework settings from DB */
+    void LoadDBSettings();
+    bool IsSinkPraticipating(std::string snk_name);
+    bool IsSinkInAnyRole(std::string snk_name);
+    bool IsNetworkSink(std::string sink_name);
+
+    uint64_t DBusGetMinimumLatency(std::string snk_name, int index);
+    void DBusSetAllocatedLatency(int index, uint64_t latency);
+    void DBusSetNetworkLatency(int index, uint64_t latency);
+
+    void RecomputeDelays();
+    uint64_t ComputeSinkGraphLatency(std::string s_name);
+    void UpdateAllocatedLatency();
 
     /** Get sink node by its name */
     std::shared_ptr<SinkNode> GetSinkNodeByName(std::string snk_name);
@@ -128,8 +183,6 @@ class SinkGraph {
     std::shared_ptr<SinkNode> GetSinkNodeByIndex(uint32_t snk_index);
     /** Get sink node by its sink input index */
     std::shared_ptr<SinkNode> GetSinkNodeBySinkInputIndex(uint32_t si_index);
-    /** Computes downstream delay of given sink followed by its parent till the default-sink/sink with no parent of sink graph */
-    void ComputeDownstreamDelay(std::string snk_name);
     /** Get parent node of given sink */
     std::shared_ptr<SinkNode> FindParentSinkNode(std::string snk_name);
     //    void PrintSinkInputList();

@@ -127,6 +127,10 @@ static constexpr const char kLoopBackAppHdmiArgumentsArg1[] = "ARG1=--sink-name=
 
 static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 static constexpr const char kIsLiveSourceService[] = "audio.manager.livesource_service";
+static constexpr const char kDbusMinimumLatencyUpdateSignal[] = "MinimumLatencyUpdate";
+static constexpr const char kDbusMinimumLatencyUpdateSignalName[] = "org.PulseAudio.Ext.Latency.Sink.MinimumLatencyUpdate";
+static constexpr const char kDbusMinimumLatencyUpdatePathPrefix[] = "/org/pulseaudio/ext/latency/sink";
+static constexpr const char kDbusMinimumLatencyUpdatePathIntf[] = "org.PulseAudio.Ext.Latency.Sink";
 
 // user friendly sink names
 static const std::string kSpeaker = "speaker";
@@ -228,6 +232,7 @@ class DeviceController : public adk::audiomanager::IController {
     void OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SinkGraphDelayUpdate(uint64_t delay);
     void UpdateSinkDelay(std::string snk_name, uint64_t delay);
+    uint64_t ComputeTTPOffset(uint64_t pipeline_delay);
     void UpdateTTPOffsetToLiveSources();
     void UpdateTTPOffset(std::string pa_src_name);
     uint64_t GetSinkGraphDelay();
@@ -267,6 +272,10 @@ class DeviceController : public adk::audiomanager::IController {
 
     bool IsLiveSourceServiceConfigured();
     void SetSupportedSources(std::vector<std::string> sources);
+
+    void StartListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
+    void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -375,17 +384,17 @@ class DeviceController : public adk::audiomanager::IController {
     SinkGraph snk_graph_;
 
     //Latency variables
-    uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS;
+    uint64_t snk_graph_delay_ = DEFAULT_SINK_GRAPH_DELAY_IN_MS * 1000;
     std::map<std::string, LiveSrcInfo> live_src_;  // Temporary change. Need to re-visit.
     std::mutex latency_mtx_;
     std::map<std::string, uint64_t> gst_pipeline_delay_{
-        {std::string{"regular-linein"}, DEFAULT_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-spdif-in"}, DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-hdmi-in"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS},
-        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS}};
+        {std::string{"regular-linein"}, DEFAULT_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-spdif-in"}, DEFAULT_SPDIF_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-hdmi-in"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"regular-hdmi-arc"}, DEFAULT_HDMI_PCM_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-spdif-in"}, DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-hdmi-in"}, DEFAULT_HDMI_IEC_PIPELINE_DELAY_IN_MS*1000},
+        {std::string{"iec61937-hdmi-arc"}, DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS*1000}};
 
     // CSI signal required?
     bool is_csi_signal_needed_ = false;
@@ -476,6 +485,7 @@ class DeviceController : public adk::audiomanager::IController {
     static void spdif_optical_mute_cb(pa_context *c, int success, void *userdata);
     static void speaker_sink_port_speaker_cb(pa_context *c, int success, void *userdata);
     static void speaker_sink_port_lineout_cb(pa_context *c, int success, void *userdata);
+    static int on_minimum_latency_update_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

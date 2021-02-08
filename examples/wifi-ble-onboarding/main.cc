@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -28,43 +28,102 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include <adk/log.h>
-#include <core/posix/signal.h>
+#include <adk/wakelock.h>
+
+#include <csignal>
 #include <cstdint>
 #include <iostream>
+
 #include "wifi-ble-onboarding.h"
 
-using wbo::WifiBleOnboarding;
+//using wbo::WifiBleOnboarding;
+
+namespace wbo {
+const std::string kWakelockMain = "wbo.main";
+}
+
+static void RemoveAllWakelocks() {
+  // remove all locks
+  system_wake_lock_toggle(false, wbo::kWakelockMain, 0);
+}
 
 int main(int args, char* argv[]) {
-  ADK_LOG_INFO("Starting wifi-ble-onboarding");
+    // acquire a wakelock for main, and clear all the others
+    // in case we crashed and are restarting
+    system_wake_lock_toggle(true, wbo::kWakelockMain, 0);
+    ADK_LOG_INFO("Starting wifi-ble-onboarding");
 
-  // Instantiate a SignalTrap object to handle blocking of the enumerated
-  // list of system termination signals we wish to block. The signaltrap
-  // object will allow this program to exit gracefully when intercepting
-  // those signals.
-  auto signaltrap = core::posix::trap_signals_for_process(
-      {core::posix::Signal::sig_int, core::posix::Signal::sig_term,
-       core::posix::Signal::sig_hup});
-  // Register a callback function with the signaltrap object to be notified
-  // whenever one of the blocked signals raised by the operating system
-  // is trapped. The callback function will exit the trap listening loop
-  // so that this program can perform any required cleanup of the running
-  // service before terminating.
-  signaltrap->signal_raised().connect(
-      [signaltrap](core::posix::Signal) { signaltrap->stop(); });
+    sigset_t signal_set;
+    if (sigemptyset(&signal_set) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to create process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGINT) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to add to process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGTERM) < 0) {
+        ADK_LOG_ERROR("Unable to add to process signal mask");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigaddset(&signal_set, SIGHUP) < 0) {
+        ADK_LOG_ERROR("Unable to add to process signal mask");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
+    if (sigprocmask(SIG_BLOCK, &signal_set, nullptr) < 0) {
+        ADK_LOG_ERROR("ERROR: Unable to set process signal mask\n");
+        RemoveAllWakelocks();
+        std::exit(EXIT_FAILURE);
+    }
 
-  wbo::WifiBleOnboarding wifi_ble_onboarding;
-  if (!wifi_ble_onboarding.Start()){
-    ADK_LOG_ERROR("Could not start Onboarding Server, Exiting...");
-    return EXIT_FAILURE;
-  }
+    // Create the WifiBleOnboarding object and start the service
+    wbo::WifiBleOnboarding wifi_ble_onboarding;
+    wifi_ble_onboarding.Start();
+#ifdef HAVE_SYSTEMD
+    sd_notify(0, "READY=1");
+#endif
 
-  // Start listening for system incoming signals and block program
-  // until signaltrap->stop() is called.
-  signaltrap->run();
+    bool success;
+    // Main loop waiting for signals
+    bool waiting_for_signals = true;
+    while (waiting_for_signals) {
+        // Block until a signal arrives
+        int signal_number;
+        system_wake_lock_toggle(false, wbo::kWakelockMain, 0);
+        int error = sigwait(&signal_set, &signal_number);
+        system_wake_lock_toggle(true, wbo::kWakelockMain, 0);
+        // Check there was no error
+        if (error) {
+            ADK_LOG_WARNING("WARN: Error %d while waiting for process signals\n", error);
+            success = false;
+            break;
+        }
 
-  // Stop the wifi_ble_onboarding process
-  wifi_ble_onboarding.Stop();
-  ADK_LOG_INFO("wifi-ble-onboarding exiting success...");
-  return EXIT_SUCCESS;
+        // Check which signal it was
+        switch (signal_number) {
+            case SIGINT:
+            case SIGTERM:
+            case SIGHUP:
+                // Exit loop, terminate gracefully
+                waiting_for_signals = false;
+                break;
+
+            default:
+                ADK_LOG_ERROR("ERROR: Received unexpected process signal\n");
+                waiting_for_signals = false;
+                success = false;
+                break;
+        }
+    }
+
+    // Stop the wifi_ble_onboarding process
+    wifi_ble_onboarding.Stop();
+    RemoveAllWakelocks();
+
+    ADK_LOG_INFO("wifi-ble-onboarding exiting success...");
+    return EXIT_SUCCESS;
 }

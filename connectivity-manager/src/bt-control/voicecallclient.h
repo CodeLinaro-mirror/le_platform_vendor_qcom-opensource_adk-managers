@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -27,13 +27,16 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-#ifndef VOICECALLCLIENT_H_
-#define VOICECALLCLIENT_H_
+#ifndef CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLCLIENT_H_
+#define CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLCLIENT_H_
 
 #include "voicecallinterface.h"
 
-#include <core/dbus/object.h>
-#include <core/dbus/property.h>
+#include <sdbus-c++/Error.h>
+#include <sdbus-c++/IProxy.h>
+#include <sdbus-c++/Message.h>
+#include <sdbus-c++/Types.h>
+
 #include <string>
 
 #include "adk/log.h"
@@ -41,78 +44,32 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /** @file voicecallclient.h */
 
 /**
-  * @class VoiceCallClient
-  *
-  * @brief VoiceCallClient is a class for interfacing with the Ofono VoiceCall interface.
-  *
-  * Adding any calls to get or set properties should pass in a std:error and
-  * return errors which came from org.bluez, filtering out all others.
-  * Method calls which can return errors should be called using the one of
-  * the _with_callback() methods and handle the response with the Result
-  * parameter in the callback handler.
-  *
-  **/
+ * @class VoiceCallClient
+ *
+ * @brief VoiceCallClient is a class for interfacing with the Ofono VoiceCall interface.
+ *
+ * Adding any calls to get or set properties should pass in a std:error and
+ * return errors which came from org.bluez, filtering out all others.
+ * Method calls which can return errors should be called using the one of
+ * the _with_callback() methods and handle the response with the Result
+ * parameter in the callback handler.
+ *
+ **/
 namespace adk {
 namespace connectivity {
 namespace bluetooth {
 class VoiceCallClient {
-  public:
+ public:
     typedef std::shared_ptr<adk::connectivity::bluetooth::VoiceCallClient> Ptr;
-    VoiceCallClient(const core::dbus::Object::Ptr object_ptr,
-                    const core::dbus::types::ObjectPath path)
-                    : object_(object_ptr->add_object_for_path(path)) {  // NO LINT
+    VoiceCallClient(std::string object_path) {  // NO LINT
 
-      ADK_LOG_DEBUG("VoiceCallClient::VoiceCallClient()");
+        ADK_LOG_DEBUG("VoiceCallClient::VoiceCallClient()");
 
-      properties.LineIdentification =
-          object_->get_property<VoiceCallInterfaces::VoiceCall::Properties::LineIdentification>();
-      properties.State =
-          object_->get_property<VoiceCallInterfaces::VoiceCall::Properties::State>();
-      properties.RingTone =
-          object_->get_property<VoiceCallInterfaces::VoiceCall::Properties::RingTone>();
+        const char* destinationName = "org.bluez";
+        voicecall_client_ = sdbus::createProxy(destinationName, object_path.c_str());
     }
 
-    ~VoiceCallClient() {
-      ADK_LOG_DEBUG("VoiceCallClient::~VoiceCallClient()");
-    }
-
-    /** @fn LineIdentification
-     *  @brief Getter for the LineIdentification property.
-     *  @returns The LineIdentification of the VoiceCall
-     *
-     */
-    std::shared_ptr<
-        core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::LineIdentification>>
-    LineIdentification() {
-      return properties.LineIdentification;
-    }
-
-    /** @fn State
-     *  @brief Getter for the State property.
-     *  @returns The State of the VoiceCall
-                  Current supported states:
-                    - "active" - The call is active
-                    - "dialing" - The call is being dialed
-                    - "alerting" - The remote party is being alerted
-                    - "incoming" - Incoming call in progress
-                    - "disconnected" - call is disconnected and VoiceCall will be destroyed.
-     */
-    std::shared_ptr<
-        core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::State>>
-    State() {
-      return properties.State;
-    }
-
-    /** @fn RingTone
-     *  @brief Getter for the RingTone property.
-     *  @returns The RingTone mode of the VoiceCall
-     *
-     */
-    std::shared_ptr<
-        core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::RingTone>>
-    RingTone() {
-      return properties.RingTone;
-    }
+    ~VoiceCallClient() { ADK_LOG_DEBUG("VoiceCallClient::~VoiceCallClient()"); }
 
     /** @fn GetLineIdentification
      *  @brief Get VoiceCall LineIdentification number
@@ -120,18 +77,19 @@ class VoiceCallClient {
      *  @returns true if property is retrieved successfully,
      *           else returns false with error returned by err.
      */
-    inline bool GetLineIdentification(std::string* lineIdentification,
-                                      std::string *err = nullptr) {
+    inline bool GetLineIdentification(std::string* lineIdentification, std::string* err = nullptr) {
         ADK_LOG_DEBUG("%s ", __func__);
 
         assert(lineIdentification != nullptr);
 
         try {
-            *lineIdentification = properties.LineIdentification->get();
+            *lineIdentification =
+                std::string(voicecall_client_->getProperty(VoiceCallInterfaces::Properties::LineIdentification)
+                                .onInterface(VoiceCallInterfaces::InterfaceName));
             return true;
-        } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("%s %s", __func__, e.what());
-          return false;
+        } catch (const sdbus::Error& e) {
+            ADK_LOG_ERROR("%s %s", __func__, e.getMessage().c_str());
+            return false;
         }
     }
 
@@ -140,18 +98,25 @@ class VoiceCallClient {
      *  @param state Pointer to return the state status
      *  @returns true if property is retrieved successfully,
      *           else returns false with error returned by err.
+                Current supported states:
+                    - "active" - The call is active
+                    - "dialing" - The call is being dialed
+                    - "alerting" - The remote party is being alerted
+                    - "incoming" - Incoming call in progress
+                    - "disconnected" - call is disconnected and VoiceCall will be destroyed.
      */
-    inline bool GetState(std::string* state, std::string *err = nullptr) {
+    inline bool GetState(std::string* state, std::string* err = nullptr) {
         ADK_LOG_DEBUG("%s ", __func__);
 
         assert(state != nullptr);
 
         try {
-            *state = properties.State->get();
+            *state = std::string(voicecall_client_->getProperty(VoiceCallInterfaces::Properties::State)
+                                     .onInterface(VoiceCallInterfaces::InterfaceName));
             return true;
-        } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("%s %s", __func__, e.what());
-          return false;
+        } catch (const sdbus::Error& e) {
+            ADK_LOG_ERROR("%s %s", __func__, e.getMessage().c_str());
+            return false;
         }
     }
 
@@ -161,17 +126,18 @@ class VoiceCallClient {
      *  @returns true if property is retrieved successfully,
      *           else returns false with error returned by err.
      */
-    inline bool GetRingTone(std::string* ringtone, std::string *err = nullptr) {
+    inline bool GetRingTone(std::string* ringtone, std::string* err = nullptr) {
         ADK_LOG_DEBUG("%s ", __func__);
 
         assert(ringtone != nullptr);
 
         try {
-            *ringtone = properties.RingTone->get();
+            *ringtone = std::string(voicecall_client_->getProperty(VoiceCallInterfaces::Properties::RingTone)
+                                        .onInterface(VoiceCallInterfaces::InterfaceName));
             return true;
-        } catch (const std::runtime_error& e) {
-          ADK_LOG_ERROR("%s %s", __func__, e.what());
-          return false;
+        } catch (const sdbus::Error& e) {
+            ADK_LOG_ERROR("%s %s", __func__, e.getMessage().c_str());
+            return false;
         }
     }
 
@@ -179,47 +145,38 @@ class VoiceCallClient {
      *  @brief Invoke VoiceCall Answer method with a callback that handles dbus return
      *  @returns None
      */
-    inline void Answer(std::function<void(const core::dbus::Result<void>&)> Callback) {
-      ADK_LOG_DEBUG("%s %s", __func__);
+    template <typename _Function>
+    inline void Answer(_Function&& Callback) {
+        ADK_LOG_DEBUG("%s %s", __func__);
 
-      try {
-        object_->invoke_method_asynchronously_with_callback<
-        VoiceCallInterfaces::VoiceCall::Methods::Answer, void>(Callback);
-      } catch (const std::runtime_error& e) {
-        ADK_LOG_ERROR("%s %s", __func__, e.what());
-      }
+        try {
+            voicecall_client_->callMethodAsync(VoiceCallInterfaces::Methods::Answer)
+                .onInterface(VoiceCallInterfaces::InterfaceName)
+                .uponReplyInvoke(Callback);
+        } catch (const sdbus::Error& e) {
+            ADK_LOG_ERROR("%s %s", __func__, e.getMessage().c_str());
+        }
     }
 
     /** @fn Hangup
      *  @brief Invoke VoiceCall Hangup method with a callback that handles dbus return
      *  @returns None
      */
-    inline void Hangup(std::function<void(const core::dbus::Result<void>&)> Callback) {
-      ADK_LOG_DEBUG("%s %s", __func__);
-      try {
-        object_->invoke_method_asynchronously_with_callback<
-        VoiceCallInterfaces::VoiceCall::Methods::Hangup, void>(Callback);
-      } catch (const std::runtime_error& e) {
-        ADK_LOG_ERROR("%s %s", __func__, e.what());
-      }
+    template <typename _Function>
+    inline void Hangup(_Function&& Callback) {
+        ADK_LOG_DEBUG("%s %s", __func__);
+        try {
+            voicecall_client_->callMethodAsync(VoiceCallInterfaces::Methods::Hangup)
+                .onInterface(VoiceCallInterfaces::InterfaceName)
+                .uponReplyInvoke(Callback);
+        } catch (const sdbus::Error& e) {
+            ADK_LOG_ERROR("%s %s", __func__, e.getMessage().c_str());
+        }
     }
 
-  private:
-    struct {
-        std::shared_ptr<
-            core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::LineIdentification>>
-          LineIdentification;
-        std::shared_ptr<
-            core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::State>>
-          State;
-        std::shared_ptr<
-            core::dbus::Property<VoiceCallInterfaces::VoiceCall::Properties::RingTone>>
-          RingTone;
-      } properties;
-
-    core::dbus::Object::Ptr object_;
+    std::unique_ptr<sdbus::IProxy> voicecall_client_;
 };
 }  //  namespace bluetooth
 }  //  namespace connectivity
 }  //  namespace adk
-#endif  // VOICECALLCLIENT_H_
+#endif  // CONNECTIVITY_MANAGER_SRC_BT_CONTROL_VOICECALLCLIENT_H_

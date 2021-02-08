@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -37,10 +37,11 @@
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_PRESETREVERB_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_PRESETREVERB_H_
 
-#include <memory>
-#include <unordered_map>
-#include <string>
 #include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+
 #include "audio-manager.h"
 #ifdef __cplusplus
 extern "C" {
@@ -49,7 +50,6 @@ extern "C" {
 #include <mm-audio/pa_qti_effect/pa_qti_effect.h>
 #include <mm-audio/pa_qti_effect/pa_qti_effect_presetreverb.h>
 
-
 #ifdef __cplusplus
 }
 #endif
@@ -57,9 +57,10 @@ extern "C" {
 #define CONTEXT "EffectsControllerPresetReverb"
 #include <systemdq/sd-bus.h>
 
-#define PRESETREVERB_UUID  "28550051741838317939398820216521319727"
-#define PRESETREVERB_DBUS_OBJ_PATH EFFECTS_DBUS_OBJ_PATH"/"PRESETREVERB_UUID
-#define PRESETREVERB_DBUS_IF_NAME AUDIOMANAGER_DBUS_IF_NAME".presetreverb"
+const char kPresetReverbUuid[] = "28550051741838317939398820216521319727";
+const char kPresetReverbDbusObjPath[] =
+    "/com/qualcomm/qti/adk/audiomanager/effects/28550051741838317939398820216521319727";
+const char kPresetReverbDbusIfName[] = "com.qualcomm.qti.adk.audiomanager.presetreverb";
 
 #define COMMAND_NEXT_REVERB_PRESET_SET "reverb_next_preset"
 #define COMMAND_PREV_REVERB_PRESET_SET "reverb_prev_preset"
@@ -67,7 +68,6 @@ extern "C" {
 
 #define STATUS_REVERB_PRESET_UPDATED "reverb_preset_updated"
 
-const char kpr_enabled[] = "audio.manager.pr_enabled";
 const char kpr_cur_preset[] = "audio.manager.pr_cur_preset";
 class EffectsController;
 
@@ -81,7 +81,7 @@ class PresetReverb {
     static const sd_bus_vtable presetreverb_dbus_vtable[];
 
  public:
-    PresetReverb(EffectsController*  effect_controller);
+    explicit PresetReverb(EffectsController *effect_controller);
     int Init();
     void SetPropertiesFromDB();
     int Create();
@@ -96,14 +96,8 @@ class PresetReverb {
     void HandlePrevPreset(const AdkMessage &command);
     void HandleSetPreset(const AdkMessage &command);
     void UpdatePresetChange();
-#ifdef HAVE_SYSTEMD
-    /** D-Bus Controller method handlers */
-    static int method_enable(sd_bus_message *bus, void *userdata, sd_bus_error *error);
+
     /** D-Bus Controller property handlers */
-    static int property_get_enabled(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int property_set_enabled(sd_bus *bus, const char *path, const char *interface,
-        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 
     static int property_get_currentpreset(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
@@ -112,6 +106,5 @@ class PresetReverb {
 
     static int property_get_presets(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);  // readonly
-#endif
 };
 #endif  // AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_PRESETREVERB_H_
