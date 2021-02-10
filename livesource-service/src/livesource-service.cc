@@ -259,14 +259,23 @@ void LiveSourceService::InitDeviceInfo() {
     return;
 }
 
-void LiveSourceService::OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status) {
-    ADK_LOG_DEBUG("%s received %d signal with %d status", __func__, msg_signal, status);
+void LiveSourceService::OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status,
+    std::string detected_format) {
+    ADK_LOG_DEBUG("%s received %d signal with %d status, detected_format : %s", __func__,
+        msg_signal, status, detected_format.c_str());
     switch (msg_signal) {
         case MediaPlayer::MessageSignal::DUALMONO:
             priv_->lss_dbus_ctx.emitAACDualMonoSignal();
             break;
+        case MediaPlayer::MessageSignal::PAUSE_BURST:
+            priv_->lss_dbus_ctx.emitPauseBurstSignal();
+            break;
+        case MediaPlayer::MessageSignal::DETECTED_FORMAT:
+            priv_->lss_dbus_ctx.emitDetectedFormatSignal(detected_format);
+            break;
         default:
-            ADK_LOG_ERROR("%s unsupported signal %d with %d status", __func__, msg_signal, status);
+            ADK_LOG_ERROR("%s unsupported signal %d with %d status, detected_format : %s", __func__,
+                msg_signal, status, detected_format.c_str());
             break;
     }
     return;
@@ -334,7 +343,7 @@ int LiveSourceService::Start() {
                     lssGlobalPlayerName.c_str());
 
             /* register callback for signals / indications from media player */
-            auto onMediaPlayerSignalCb = std::bind(std::mem_fn(&LiveSourceService::OnMediaPlayerSignal), this, std::placeholders::_1, std::placeholders::_2);
+            auto onMediaPlayerSignalCb = std::bind(std::mem_fn(&LiveSourceService::OnMediaPlayerSignal), this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
             priv_->global_player->RegisterMessageSignalCallback(onMediaPlayerSignalCb);
         }
     } else {

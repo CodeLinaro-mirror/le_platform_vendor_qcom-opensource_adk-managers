@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the
@@ -38,7 +38,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "connectivity-queue.h"
 
 #include <adk/config/config.h>
-#include <adk/ipc/service.h>
 #include <adk/ipc/serviceemitter.h>
 
 #include <unistd.h>
