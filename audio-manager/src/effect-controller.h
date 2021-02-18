@@ -57,6 +57,7 @@
 #include "effect-controller-trumpet.h"
 #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-virtualx-soundx.h"
+#include "effect-controller-audiosphere.h"
 
 #define CONTEXT "EffectsController"
 #include <systemdq/sd-bus.h>
@@ -77,6 +78,7 @@ const char kTpEnabled[] = "audio.manager.tp_enabled";
 const char kPrEnabled[] = "audio.manager.pr_enabled";
 const char kVmEnabled[] = "audio.manager.vm_enabled";
 const char kVsEnabled[] = "audio.manager.vs_enabled";
+const char kAsEnabled[] = "audio.manager.as_enabled"; /* Audio Sphere */
 
 class EffectsController : public adk::audiomanager::IController {
  private:
@@ -107,6 +109,7 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
     std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
+    std::shared_ptr<AudioSphere> audiosphere_;
 
     struct range_double {
         double min;

@@ -63,6 +63,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
     src/effect-controller-meloD-voiceplus.cc
     src/effect-controller-meloD-bassplus.cc
     src/effect-controller-dtsx-imax.cc
+    src/effect-controller-audiosphere.cc
   )
   SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl -lcutils")
 
