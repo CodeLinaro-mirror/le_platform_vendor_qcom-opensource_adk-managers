@@ -27,9 +27,12 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <string>
-#include <sstream>
 #include "pa-sink-graph.h"
+
+#include <chrono>
+#include <sstream>
+#include <string>
+
 #include "adk/log.h"
 #include "device-controller.h"
 
@@ -68,6 +71,7 @@ static constexpr char kNetworkSinkPrefix[] = "audio.manager.ttp.delayfwk.network
 static constexpr char kNetworkSinkName[] = "name";
 static constexpr char kNetworkSinkLatency[] = "latency";
 
+static constexpr auto kPABuffering = std::chrono::milliseconds{100};
 
 static const uint64_t pa_sink_module_delay[PASinkModule::MOD_COUNT] = {
     [PASinkModule::OFFLOAD0] = 20000,
@@ -517,7 +521,7 @@ uint64_t SinkGraph::ComputeSinkGraphLatency(std::string s_name) {
             ADK_LOG_INFO(LOGTAG "%s %s not participating",__func__, s_name.c_str());
             node_delay = 0;
         }
-        ADK_LOG_INFO(LOGTAG "%s %s root node delay:%"PRIu64" path_delay:%"PRIu64,
+        ADK_LOG_INFO(LOGTAG "%s %s root node delay:%" PRIu64 " path_delay:%" PRIu64,
             __func__, s_name.c_str(), node_delay, node->path_delay_);
         return node_delay;
     }
@@ -542,20 +546,20 @@ uint64_t SinkGraph::ComputeSinkGraphLatency(std::string s_name) {
     else {
         node_delay += max_slave_delay;
     }
-    ADK_LOG_INFO(LOGTAG "%s %s Node delay:%"PRIu64" path_delay:%"PRIu64,
-            __func__, s_name.c_str(), node_delay, node->path_delay_);
+    ADK_LOG_INFO(LOGTAG "%s %s Node delay:%" PRIu64 " path_delay:%" PRIu64,
+        __func__, s_name.c_str(), node_delay, node->path_delay_);
     return node_delay;
 }
 
 void SinkGraph::SetPipelineDelay(uint64_t pipeline_delay) {
-    ADK_LOG_DEBUG(LOGTAG "%s : %"PRIu64, __func__, pipeline_delay);
+    ADK_LOG_DEBUG(LOGTAG "%s : %" PRIu64, __func__, pipeline_delay);
     pipeline_latency_ = pipeline_delay;
 }
 
 void SinkGraph::SetTTPOffset(uint64_t ttp_offset) {
     ADK_LOG_INFO(LOGTAG "%s ", __func__);
     if(ttp_offset != ttp_offset_) {
-        ADK_LOG_DEBUG(LOGTAG "%s : %"PRIu64, __func__, ttp_offset);
+        ADK_LOG_DEBUG(LOGTAG "%s : %" PRIu64, __func__, ttp_offset);
         ttp_offset_ = ttp_offset;
         UpdateAllocatedLatency();
     }
@@ -563,12 +567,28 @@ void SinkGraph::SetTTPOffset(uint64_t ttp_offset) {
 
 void SinkGraph::UpdateAllocatedLatency() {
     for(auto node : root_nodes_) {
-        ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %"PRIu64,
-        __func__, node->name_.c_str(), ttp_offset_ - pipeline_latency_ - node->path_delay_);
-        DBusSetAllocatedLatency(node->index_, ttp_offset_ - pipeline_latency_ - node->path_delay_);
+        // Root sinks use the allocated latency to know when to get a packet
+        // from upstream, which means it must account for the cost of the
+        // whole PA pipeline.
+        // Add a fix value to try to read the packet early in case it's already
+        // available (better to buffer the packets in the root sinks than in
+        // GST/protocol-native).
+        uint64_t allocated_latency = ttp_offset_ - pipeline_latency_ + std::chrono::duration_cast<std::chrono::microseconds>(kPABuffering).count();
+        ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %" PRIu64 " (root)",
+            __func__, node->name_.c_str(), allocated_latency);
+        DBusSetAllocatedLatency(node->index_, allocated_latency);
     }
+
+    // In constract, the default sink will use the allocated latency to compute
+    // the timestamps if needed. So it shouldn't account for any upstream
+    // cost (protocol-native). And since it doesn't read the packets on its
+    // own (it reads one because a root sink requested one), it doesn't need
+    // any "buffering"
     auto d = GetSinkNodeByName(default_sink_);
-    DBusSetAllocatedLatency(GetSinkIndex(default_sink_), ttp_offset_ - pipeline_latency_);
+    uint64_t allocated_latency = ttp_offset_ - pipeline_latency_;
+    ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %" PRIu64 " (default)",
+        __func__, d->name_.c_str(), allocated_latency);
+    DBusSetAllocatedLatency(d->index_, ttp_offset_ - pipeline_latency_);
 }
 
 uint64_t SinkGraph::GetSinkGraphDelay() {
@@ -664,7 +684,7 @@ uint64_t SinkGraph::DBusGetMinimumLatency(std::string snk_name, int index) {
     const char *sink_name;
     sd_bus_message_read_basic(reply, SD_BUS_TYPE_UINT64, &latency);
     sd_bus_message_read_basic(reply, SD_BUS_TYPE_STRING, &sink_name);
-    ADK_LOG_INFO(LOGTAG "%s: sink_name:%s latency:%"PRIu64, __func__, sink_name, latency);
+    ADK_LOG_INFO(LOGTAG "%s: sink_name:%s latency:%" PRIu64, __func__, sink_name, latency);
 
     sd_bus_message_unref(msg);
     return latency;
