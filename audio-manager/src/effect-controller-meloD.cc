@@ -229,14 +229,14 @@ MeloD::MeloD(EffectsController *effect_controller)
     bass_management_corner_freq_bass_ = 100;
     bass_management_corner_freq_bass_range_.min = 5;
     bass_management_corner_freq_bass_range_.max = 200;
-    drcenable_ = 0;
+    drcenable_ = 1;
     drcmode_ = "";
     drcref_level_ = -18;
     drcref_level_range_.min = -64;
     drcref_level_range_.max = 0;
-    matrix_enable_ = 0;
+    matrix_enable_ = 1;
     matrix_mode_ = "";
-    around_pro_enable_ = 0;
+    around_pro_enable_ = 1;
     around_pro_effect_ = 0;
     around_pro_effect_range_.min = 0;
     around_pro_effect_range_.max = 100;
