@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -194,6 +194,16 @@ void PlayerController::UpdateGSTPipelineDelay(std::string unique_name, uint64_t 
             ADK_LOG_ERROR("Size of destination string is less than source string");
         }
     }
+}
+
+void PlayerController::SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    auto msg = std::make_shared<adk::audiomanager::EventMsg>();
+    size_t max_len = sizeof(msg->data.ttp_offset_data.player_unique_name);
+    strlcpy(msg->data.ttp_offset_data.player_unique_name, unique_name.c_str(), max_len);
+    msg->data.ttp_offset_data.ttp_offset = ttp_offset;
+    msg->data.ttp_offset_data.pipeline_delay = pipeline_delay;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::TTPOffsetUpdate, msg);
 }
 
 int PlayerController::AddPlayerToList(std::string player_name, bool async) {

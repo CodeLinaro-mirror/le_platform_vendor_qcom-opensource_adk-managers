@@ -58,9 +58,13 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
     src/effect-controller-virtualx-soundx.cc
     src/effect-controller-virtualx-mcdynamics.cc
     src/effect-controller-meloD.cc
+    src/effect-controller-meloD-xover.cc
+    src/effect-controller-meloD-multibandlimiter.cc
+    src/effect-controller-meloD-voiceplus.cc
+    src/effect-controller-meloD-bassplus.cc
     src/effect-controller-dtsx-imax.cc
   )
-  SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl")
+  SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl -lcutils")
 
   if(SYSTEMD_FOUND)
     pkg_check_modules(ADK_MEDIAPLAYER adk-mediaplayer)

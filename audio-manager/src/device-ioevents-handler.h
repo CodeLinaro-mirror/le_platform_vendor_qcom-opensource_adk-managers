@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -190,6 +190,7 @@ class IOEventsHandler {
     void SetSourceEvent(std::string source_event);
 
     void PADelayUpdated();
+    void UserLatencyUpdated();
     void StopPlaybackOfActivePlayer(std::string unique_name, std::string player_name);
     void EmitPropertyChangedSignalOnSessionBus(std::string property);
     void SinkInfoUpdated(std::string sink_name, std::string value_changed);
@@ -236,7 +237,10 @@ class IOEventsHandler {
     static int method_set_pa_src_csi_mask(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_set_pa_sink_csi(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
-    static int method_compute_ttp_offset(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int property_get_user_latency(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_set_user_latency(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 
     /* live source service related */
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -70,6 +70,7 @@ static constexpr const char kSelectedSource[] = "audio.manager.selected_source";
 
 static constexpr const char kIsGlobalPlayerEnabled[] = "audio.manager.lss_global_player";
 static const std::string lssGlobalPlayerName = "LSSGlobalPlayerName";
+static const std::string Unknown_string = "Unknown";
 
 template <char... Args>
 struct dbus_type_to_str {
@@ -141,33 +142,75 @@ class LiveSourceServiceDBus {
     //sd-bus vtables for decoders
     static const sd_bus_vtable ddp_dbus_vtable[];
     static const sd_bus_vtable mat_dbus_vtable[];
+    static const sd_bus_vtable thd_dbus_vtable[];
     static const sd_bus_vtable dtsx_dbus_vtable[];
+    static const sd_bus_vtable dtsx_pro_dbus_vtable[];
+    static const sd_bus_vtable pcm_dbus_vtable[];
     static const sd_bus_vtable dsd_dbus_vtable[];
+    static const sd_bus_vtable aac_dbus_vtable[];
     static const sd_bus_vtable stream_dbus_vtable[];
 
     //map {name used in dbus interface of decoder: vtable of decoder, decoder_t}
     std::map<std::string, std::tuple<const sd_bus_vtable *, decoder_t>> decoders_info_for_dbus = {
         {"DDP", std::make_tuple(ddp_dbus_vtable, decoder_t::DDP)},
-        {"MAT", std::make_tuple(mat_dbus_vtable, decoder_t::THD)},
+        {"MAT", std::make_tuple(mat_dbus_vtable, decoder_t::MAT)},
+        {"THD", std::make_tuple(thd_dbus_vtable, decoder_t::THD)},
         {"DTSX", std::make_tuple(dtsx_dbus_vtable, decoder_t::DTSX)},
-        {"DSD", std::make_tuple(dsd_dbus_vtable, decoder_t::DSD)},
+        {"DTSX_PRO", std::make_tuple(dtsx_pro_dbus_vtable, decoder_t::DTSX_PRO)},
+        {"PCM", std::make_tuple(pcm_dbus_vtable, decoder_t::PCM)},
+        {"DSD", std::make_tuple(dsd_dbus_vtable, decoder_t::IDEC)},
+        {"AAC", std::make_tuple(aac_dbus_vtable, decoder_t::AAC)},
         {"stream", std::make_tuple(stream_dbus_vtable, decoder_t::IDEC)}
     };
 
     void InitAvailableLivesourcesOnDbus();
     static int decoder_get_property(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_get_iu_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_get_ib_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_get_ui_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int decoder_set_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_set_ib_property(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int decoder_set_ui_property(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int ddp_get_streamtype(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int ddp_get_drcmode(sd_bus *bus, const char *path, const char *interface,
+    static int decoder_get_drcmode(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int ddp_set_drcmode(sd_bus *bus, const char *path, const char *interface,
+    static int decoder_set_drcmode(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int ddp_set_decchconfig(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-    static int mat_get_decodeformat(sd_bus *bus, const char *path, const char *interface,
+    static int mat_thd_get_decodeformat(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int dtsx_pro_get_blindparma(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int dtsx_pro_set_blindparma(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int dtsx_pro_get_directmode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int dtsx_pro_set_directmode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int pcm_get_samplingrate(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int pcm_get_chconfig(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int method_decoder_restart(sd_bus_message *m, void *userdata,
+         sd_bus_error *ret_error);
+    static int method_dsd_path(sd_bus_message *m, void *userdata,
+         sd_bus_error *ret_error);
+    void emitPauseBurstSignal();
+    void emitDetectedFormatSignal(std::string detected_format);
+
+    void emitAACDualMonoSignal();
+    static int aac_get_dualmono_channel_mode(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int aac_set_dualmono_channel_mode(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
 
     template <typename T>
@@ -220,6 +263,9 @@ class LiveSourceService {
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
+
+    void OnMediaPlayerSignal(MediaPlayer::MessageSignal msg_signal, bool status,
+        std::string detected_format);
 };
 
 }  // namespace livesourceservice

@@ -54,7 +54,7 @@ EffectsController::EffectsController(
     adk::audiomanager::IAudioManager &audio_manager)
     : audio_manager_(audio_manager) {
 
-    gst_volume_ = 0.20;
+    gst_volume_ = 0.13;
     gst_volume_range_.min = 0.00;
     gst_volume_range_.max = 10.00;
 }
@@ -349,7 +349,7 @@ void EffectsController::InitSupportedEffects() {
     }
     {
         meloD_ = std::make_shared<MeloD>(this);
-        meloD_->Init();
+        meloD_->Init(pa_effects);
 
         bool status = false;
         EffectInfo melod_info = {"MeloD", kMdEnabled, nullptr};
@@ -463,6 +463,9 @@ void EffectsController::Deinit() {
         presetreverb_->Release();
     } else {
         ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
+    }
+    if (meloD_) {
+        meloD_->Deinit();
     }
     pa_qti_effect_deinit();
     PAQuit();

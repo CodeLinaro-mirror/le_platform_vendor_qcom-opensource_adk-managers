@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -38,6 +38,10 @@
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_MELOD_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_MELOD_H_
 
+#include "effect-controller-meloD-xover.h"
+#include "effect-controller-meloD-multibandlimiter.h"
+#include "effect-controller-meloD-voiceplus.h"
+#include "effect-controller-meloD-bassplus.h"
 #include <systemdq/sd-bus.h>
 
 #include <cstdint>
@@ -103,10 +107,28 @@ const char kMdMultiBandLimiterEnable[] =
     "audio.manager.md_multibandlimiterenable";
 const char kMdVoicePlusEnable[] =
     "audio.manager.md_voiceplusenable";
+const char kMdVoicePlusEffectStrength[] =
+    "audio.manager.md_voicepluseffectstrength";
+const char kMdVoicePlusEffectStrengthRangeMin[] =
+    "audio.manager.md_voicepluseffectstrengthrange_min";
+const char kMdVoicePlusEffectStrengthRangeMax[] =
+    "audio.manager.md_voicepluseffectstrengthrange_max";
 const char kMdVoicePlusEffect[] =
     "audio.manager.md_voicepluseffect";
 const char kMdBassPlusEnable[] =
     "audio.manager.md_bassplusenable";
+const char kMdBassPlusBassContent[] =
+    "audio.manager.md_bassplusbasscontent";
+const char kMdBassPlusBassContentRangeMin[] =
+    "audio.manager.md_bassplusbasscontentrange_min";
+const char kMdBassPlusBassContentRangeMax[] =
+    "audio.manager.md_bassplusbasscontentrange_max";
+const char kMdBassPlusHarmonicsContent[] =
+    "audio.manager.md_bassplusharmonicscontent";
+const char kMdBassPlusHarmonicsContentRangeMin[] =
+    "audio.manager.md_bassplusharmonicscontentrange_min";
+const char kMdBassPlusHarmonicsContentRangeMax[] =
+    "audio.manager.md_bassplusharmonicscontentrange_max";
 const char kMdBassPlusStrength[] =
     "audio.manager.md_bassplusstrength";
 const char kMdBassPlusHarmonics[] =
@@ -171,11 +193,17 @@ class MeloD {
     range_int16 btl_tone_ctrl_bass_range_;
     int16_t btl_tone_ctrl_treble_;
     range_int16 btl_tone_ctrl_treble_range_;
-    uint32_t xover_filter_enable_;
-    uint32_t multi_band_limiter_enable_;
-    uint32_t voice_plus_enable_;
+    bool xover_filter_enable_;
+    bool multi_band_limiter_enable_;
+    bool voice_plus_enable_;
+    uint16_t voice_plus_effect_strength_;
+    range_uint16 voice_plus_effect_strength_range_;
     std::string voice_plus_effect_;
-    uint32_t bass_plus_enable_;
+    bool bass_plus_enable_;
+    uint16_t bass_plus_bass_content_;
+    range_uint16 bass_plus_bass_content_range_;
+    uint16_t bass_plus_harmonics_content_;
+    range_uint16 bass_plus_harmonics_content_range_;
     int16_t bass_plus_strength_;
     range_int16 bass_plus_strength_range_;
     int16_t bass_plus_harmonics_;
@@ -187,9 +215,15 @@ class MeloD {
     uint32_t geq_enable_;
     std::string geq_current_preset_;
 
+    std::shared_ptr<meloDxover> meloD_xover_;
+    std::shared_ptr<meloDmultibandlimiter> meloD_multibandlimiter_;
+    std::shared_ptr<meloDvoiceplus> meloD_voiceplus_;
+    std::shared_ptr<meloDbassplus> meloD_bassplus_;
+
  public:
     explicit MeloD(EffectsController *effect_controller);
-    int Init();
+    int Init(std::unordered_map<std::string, std::string> effect_list);
+    void Deinit();
 
  private:
     void InitPropertiesFromDB();
@@ -620,6 +654,27 @@ class MeloD {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
+    static int PropertyGetVoicePlusEffectStrength(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetVoicePlusEffectStrength(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetVoicePlusEffectStrengthRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
     static int PropertyGetVoicePlusEffect(sd_bus *bus,
         const char *path,
         const char *interface,
@@ -642,6 +697,48 @@ class MeloD {
         void *userdata,
         sd_bus_error *error);
     static int PropertySetBassPlusEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassPlusBassContent(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassPlusBassContent(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassPlusBassContentRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassPlusHarmonicsContent(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassPlusHarmonicsContent(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassPlusHarmonicsContentRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
