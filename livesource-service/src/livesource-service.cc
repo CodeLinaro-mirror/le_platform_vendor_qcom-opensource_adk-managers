@@ -286,6 +286,12 @@ int LiveSourceService::Start() {
     priv_->config = adk::config::Config::Create(CONFIG_FILENAME);
     if (priv_->config == nullptr) {
         ADK_LOG_ERROR("Unable to load DB file %s", CONFIG_FILENAME);
+        //In case, not able to load DB, to retain behaviour same as the case where
+        // DB load is successul, setting the default values of the members holding the values
+        // read from DB to the current default values in DB
+        priv_->is_global_player_enabled = true;
+        priv_->is_enabled = true;
+        priv_->config_sources = {"none", "hdmi-in", "spdif-in", "linein", "bluetooth"};
     } else {
         // Get if live source service is enabled or disabled
         if (priv_->config->Read(&(priv_->is_enabled), kIsLiveSourceService)) {
