@@ -207,7 +207,7 @@ class IOEventsHandler {
     void PASourceChannelStatusUpdate(const char *src_name, const uint8_t *value_array,
         size_t array_size);
     void PauseBTSource();
-
+    void EmitSinksRoleMapping();
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     DeviceController &device_controller_;
@@ -253,7 +253,15 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_set_user_latency(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
-
+    static int property_get_current_e2e_latency(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int method_set_participation_flag(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
+    static int method_get_participation_flag(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
+    static int method_get_network_latency(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
+    static int method_set_network_latency(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
+    static int method_get_role_min_latency(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
+    static int property_get_sinks_role_mapping(sd_bus *bus, const char *path, const char *interface,
+        const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     /* live source service related */
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,
         sd_bus_error *err);

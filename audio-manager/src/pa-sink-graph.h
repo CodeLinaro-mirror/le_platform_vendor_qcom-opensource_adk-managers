@@ -77,6 +77,25 @@ typedef struct SinkNode_ {
     uint64_t allocated_latency_;
 } SinkNode;
 
+/** Struct representing each role and its details*/
+struct RoleInfo {
+    /** index stored in the DB*/
+    uint32_t db_index_;
+    /** List of the sinks associated with this role*/
+    std::set<std::string> sinks_;
+    /** Whether or not sinks with this role are participating
+     * in sink graph latency computation  */
+    bool participating_;
+};
+
+/** Struct representing each network sink*/
+struct NetworkSinkInfo {
+    /** index stored in the DB*/
+    uint32_t db_index_;
+    /** Network latency of the sink*/
+    uint64_t latency_;
+} ;
+
 /** Class representing the PulseAudio sink graph and address required PulseAudio events related to sink graph */
 
 class SinkGraph {
@@ -131,6 +150,15 @@ class SinkGraph {
     bool SetUserLatency(uint64_t user_latency);
     void SetPipelineDelay(uint64_t pipeline_delay);
     void SetTTPOffset(uint64_t ttp_offset);
+    uint64_t GetTTPOffset();
+    bool GetRoleParticipation(const std::string &role);
+    bool SetRoleParticipation(const std::string &role, bool flag);
+    bool GetNetworkLatency(const std::string &sink_name, uint64_t* latency);
+    bool SetNetworkLatency(const std::string &sink_name, uint64_t latency);
+    uint64_t GetRoleMinimumLatency(const std::string &role);
+    bool SetSinksParticipation(const std::string &role, bool part_flag);
+    std::set<std::string> GetRoleSinks(const std::string &role);
+    std::list<std::string> GetRoles();
 
  public:
     static int get_minimum_latency_cb(sd_bus_message *m, void *userdata,
@@ -156,18 +184,17 @@ class SinkGraph {
     uint64_t user_latency_ = 0;
     uint64_t ttp_offset_ = 0;
     uint role_count_ = 0;
-    /** Role participation flag role_name: bool*/
-    std::map<std::string, bool> role_flags_;
-    /** Role and sink name map sink_name: role_name*/
-    std::map<std::string, std::string> role_mapping_;
+    /** Role and its property mapping*/
+    std::map<std::string, RoleInfo> role_nodes_;
 
     uint network_sink_count_ = 0;
-    std::map<std::string, uint64_t> network_sink_latency_;
+    /** Network sink and its property mapping*/
+    std::map<std::string, NetworkSinkInfo> nw_sink_nodes_;
 
 
     /** loads delay framework settings from DB */
     void LoadDBSettings();
-    bool IsSinkPraticipating(std::string snk_name);
+    bool IsSinkParticipating(std::string snk_name);
     bool IsSinkInAnyRole(std::string snk_name);
     bool IsNetworkSink(std::string sink_name);
 

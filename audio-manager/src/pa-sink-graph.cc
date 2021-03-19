@@ -178,13 +178,15 @@ void SinkGraph::LoadDBSettings() {
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleName, &role_name);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleSinkList, &role_sinks);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleFlag, &role_flag);
-
+            RoleInfo role_info;
+            role_info.participating_ = role_flag;
+            role_info.db_index_ = i;
             std::string sink_name;
             std::istringstream sink_list(role_sinks);
             while(std::getline(sink_list, sink_name, ',')) {
-                role_mapping_[sink_name] = role_name;
+                role_info.sinks_.insert(sink_name);
             }
-            role_flags_[role_name] = role_flag;
+            role_nodes_[role_name] = role_info;
             ADK_LOG_INFO(LOGTAG "Role Info : %s %s %d\n", role_name.c_str(), role_sinks.c_str(), role_flag);
         }
     }
@@ -195,10 +197,13 @@ void SinkGraph::LoadDBSettings() {
         network_sink_count_ = tmp;
         ADK_LOG_INFO(LOGTAG "Number of network sinks : %d\n", network_sink_count_);
         for (int i = 0; i < network_sink_count_; i++) {
+            NetworkSinkInfo nw_sink_info;
             audio_manager_.Load(kNetworkSinkPrefix, i, kNetworkSinkName, &network_sink_name);
             audio_manager_.Load(kNetworkSinkPrefix, i, kNetworkSinkLatency, &latency);
             latency = latency * 1000;
-            network_sink_latency_[network_sink_name] = latency;
+            nw_sink_info.db_index_ = i;
+            nw_sink_info.latency_ = latency;
+            nw_sink_nodes_[network_sink_name] = nw_sink_info;
             ADK_LOG_INFO(LOGTAG "Network sinks Info : %s %d\n", network_sink_name.c_str(), latency);
         }
     }
@@ -279,30 +284,27 @@ std::shared_ptr<SinkNode> SinkGraph::GetSinkNodeBySinkInputIndex(uint32_t si_ind
 }*/
 
 bool SinkGraph::IsSinkInAnyRole(std::string sink_name) {
-    auto it = role_mapping_.find(sink_name);
-    if (it == role_mapping_.end()) {
-        return false;
+    for(const auto& r:role_nodes_) {
+        auto it = r.second.sinks_.find(sink_name);
+        if(it != r.second.sinks_.end()) {
+            return true;
+        }
     }
-
-    return true;
+    return false;
 }
 
 bool SinkGraph::IsNetworkSink(std::string sink_name) {
-    auto it = network_sink_latency_.find(sink_name);
-    if (it == network_sink_latency_.end()) {
-        return false;
-    }
-
-    return true;
+    return (nw_sink_nodes_.find(sink_name) != nw_sink_nodes_.end());
 }
 
-bool SinkGraph::IsSinkPraticipating(std::string sink_name) {
-    auto it = role_mapping_.find(sink_name);
-    if (it == role_mapping_.end()) {
-        return false;
+bool SinkGraph::IsSinkParticipating(std::string sink_name) {
+    for(const auto& r:role_nodes_) {
+        auto it = r.second.sinks_.find(sink_name);
+        if(it != r.second.sinks_.end()) {
+                return r.second.participating_;
+        }
     }
-
-    return role_flags_[it->second];
+    return false;
 }
 
 void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_name, uint32_t m_index, std::list<std::string> slaves) {
@@ -329,10 +331,10 @@ void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_n
 
     if(slaves.empty()) {
         pa_snode->root_node_ = true;
-        pa_snode->participating_ = IsSinkPraticipating(name);
+        pa_snode->participating_ = IsSinkParticipating(name);
 
         if (IsNetworkSink(name)) {
-            DBusSetNetworkLatency(index, network_sink_latency_[name]);
+            DBusSetNetworkLatency(index, nw_sink_nodes_[name].latency_);
         }
 
         if(IsSinkInAnyRole(name)) {
@@ -565,6 +567,10 @@ void SinkGraph::SetTTPOffset(uint64_t ttp_offset) {
     }
 }
 
+uint64_t SinkGraph::GetTTPOffset() {
+    return ttp_offset_;
+}
+
 void SinkGraph::UpdateAllocatedLatency() {
     for(auto node : root_nodes_) {
         // Root sinks use the allocated latency to know when to get a packet
@@ -625,25 +631,142 @@ bool SinkGraph::SetUserLatency(uint64_t user_latency) {
     return true;
 }
 
+bool SinkGraph::GetRoleParticipation(const std::string &role) {
+    auto it = role_nodes_.find(role);
+    if(it == role_nodes_.end()){
+        ADK_LOG_ERROR(LOGTAG "%s can't find the role name %s in the current role list", role.c_str());
+        return false;
+    }
+    return it->second.participating_;
+}
+
+bool SinkGraph::SetRoleParticipation(const std::string &role, bool participate) {
+    auto it = role_nodes_.find(role);
+    if(it == role_nodes_.end()) {
+        ADK_LOG_ERROR(LOGTAG "%s can't find the role name %s in the current role list", __func__, role.c_str());
+        return false;
+    }
+    if(it->second.participating_ == participate) {
+        return true;
+    }
+    /** Iterate through the role to ensure minimum one role will be participating after this set */
+    if (!participate) {
+        bool other_participant = std::any_of(role_nodes_.begin(), role_nodes_.end(),
+                                [&role](auto &&r) { return (r.first != role) && r.second.participating_;});
+        if (!other_participant) {
+            ADK_LOG_ERROR(LOGTAG "%s No other roles participating. Cannot set %s role participation to %u",
+            __func__, role.c_str(), participate);
+            return false;
+        }
+    }
+
+    std::string key = kRoleMappingPrefix + std::string(".") + std::to_string(it->second.db_index_) + std::string(".") + kRoleFlag;
+    ADK_LOG_DEBUG(LOGTAG "%s : key %s", __func__, key.c_str());
+    if (!audio_manager_.Save(key , participate)) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to set role flag for %s", __func__, role.c_str());
+        return false;
+    }
+    it->second.participating_ = participate;
+    if (SetSinksParticipation(role, participate)) {
+        /** Note: Unlike the latency, the participation flag is handled entirely in audio-manager
+         * so there is no external event to trigger a recomputation of the delays
+         * explicitly recompute them now */
+        RecomputeDelays();
+    }
+    device_controller_->RoleParticipationUpdated();
+    return true;
+}
+
+bool SinkGraph::SetSinksParticipation(const std::string &role, bool participating) {
+    bool ret = false;
+    auto it = role_nodes_.find(role);
+    if(it != role_nodes_.end()) {
+        for (auto s: it->second.sinks_) {
+            auto node = GetSinkNodeByName(s);
+            if(node) {
+                node->participating_ = participating;
+                ret = true;
+            }
+        }
+    }
+    return ret;
+}
+
+std::list<std::string> SinkGraph::GetRoles() {
+    std::list<std::string> r_list;
+    for(const auto& r:role_nodes_) {
+        r_list.push_back(r.first);
+    }
+    return r_list;
+}
+
+std::set<std::string> SinkGraph::GetRoleSinks(const std::string &role) {
+    std::set<std::string> sinks;
+    auto it = role_nodes_.find(role);
+    if(it != role_nodes_.end()) {
+        sinks = it->second.sinks_;
+    }
+    return sinks;
+}
+
+bool SinkGraph::GetNetworkLatency(const std::string &sink_name, uint64_t* latency) {
+    if(IsNetworkSink(sink_name)) {
+        *latency = nw_sink_nodes_[sink_name].latency_;
+        return true;
+    }
+    return false;
+}
+
+bool SinkGraph::SetNetworkLatency(const std::string &sink_name, uint64_t latency) {
+    int tmp = (latency + 500)/1000; //round off and convert to millisec
+    latency = tmp * 1000; //use the rounded off value
+    auto it = nw_sink_nodes_.find(sink_name);
+    if(it == nw_sink_nodes_.end()) {
+        ADK_LOG_ERROR(LOGTAG "%s can't find the sink name %s in the current network sink list", __func__, sink_name.c_str());
+        return false;
+    }
+    if(it->second.latency_ == latency) {
+        return true;
+    }
+    std::string key = kNetworkSinkPrefix + std::string(".") + std::to_string(it->second.db_index_) + std::string(".") + kNetworkSinkLatency;
+    ADK_LOG_DEBUG(LOGTAG "%s : key %s", __func__, key.c_str());
+    if (!audio_manager_.Save(key , tmp)) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to set network latency for", __func__, sink_name.c_str());
+        return false;
+    }
+    it->second.latency_ = latency;
+    auto d = GetSinkNodeByName(sink_name);
+    if(d) {
+        /** Note: We only set the network latency value to sink and
+         * let sink notify if there is a change in its minimum latency accordingly.
+         * Sink graph latency latency will be recomputed once there is a change in sink minimum delay
+         */
+        DBusSetNetworkLatency(d->index_, latency);
+    }
+    return true;
+}
+
+uint64_t SinkGraph::GetRoleMinimumLatency(const std::string &role) {
+    uint64_t min_latency = 0;
+    auto it = role_nodes_.find(role);
+    if (it != role_nodes_.end()) {
+        for (auto s:it->second.sinks_) {
+            auto node = GetSinkNodeByName(s);
+            if (node) {
+                min_latency = std::max(min_latency, node->path_delay_);
+            }
+        }
+    }
+    return min_latency;
+}
+
 void SinkGraph::UpdateSinkLatency(std::string snk_name, uint64_t latency) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
     auto snode = GetSinkNodeByName(snk_name);
     //update delay_ of this sink_name with new latency
     snode->delay_ = latency;
     //ADK_LOG_INFO(LOGTAG "%s Delay for %s update to %"PRIu64, __func__, snk_name, snode->delay_);
-    RecomputeDelays(); //todo: this call needs be moved inside the below condition
-#if 0
-    if (/*playback active?*/) {
-        //TODO check current source
-            //TODO set TTP offset to MPL/BT source
-           //or
-        //TODO allocated latency to group manager
-        //
-    }
-    else {
-            //TODO
-    }
-#endif
+    RecomputeDelays();
 }
 
 uint64_t SinkGraph::DBusGetMinimumLatency(std::string snk_name, int index) {
@@ -739,29 +862,14 @@ void SinkGraph::DBusSetNetworkLatency(int index, uint64_t latency) {
     }
 
     std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
-    sd_bus_message *msg = NULL;
     std::string obj_path = "/org/pulseaudio/ext/latency/sink" + std::to_string(index);
-    int r = sd_bus_message_new_method_call(pa_add_bus, &msg,
-        "org.pulseaudio.Server", obj_path.c_str(),
-        "org.PulseAudio.Ext.Latency.Sink", "SetNetworkLatency");
+    int r = sd_bus_set_property(pa_add_bus, "org.pulseaudio.Server", obj_path.c_str(),
+        "org.PulseAudio.Ext.Latency.Sink", "NetworkLatency", nullptr, "t", latency);
     if (r < 0) {
         ADK_LOG_ERROR(LOGTAG
-            "Failed to dbus message for SetNetworkLatency error %d - %s\n",
+            "Failed to dbus set property for NetworkLatency error %d - %s\n",
             r, strerror(-r));
         return;
     }
-
-    r = sd_bus_message_append_basic(msg, SD_BUS_TYPE_UINT64, &latency);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "Failed to append delay %d - %s", r, strerror(-r));
-        return;
-    }
-    r = sd_bus_call(pa_add_bus, msg, 0, nullptr, nullptr);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG
-            "%s sd_bus_call_async failed error %d - %s\n",__func__, r, strerror(-r));
-        return;
-    }
-    sd_bus_message_unref(msg);
     return;
 }

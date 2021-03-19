@@ -70,8 +70,13 @@ using namespace std::placeholders;
 #define DBUS_METHOD_SET_PA_SOURCE_CSI_MASK "SetChBitMask"
 #define DBUS_METHOD_SET_PA_SINK_CSI "SetChStatusInfo"
 #define DBUS_SIG_PA_SOURCE_CSI "ChannelStatusUpdate"
-#define DBUS_METHOD_COMPUTE_FINAL_TTP_OFFSET "ComputeTTPOffset"
-#define DBUS_METHOD_GET_DELAY_PARAMS "GetDelayParams"
+#define DBUS_PROP_E2E_LATENCY "CurrentE2ELatency"
+#define DBUS_METHOD_SET_PARTICIPATION "SetRoleParticipation"
+#define DBUS_METHOD_GET_PARTICIPATION "GetRoleParticipation"
+#define DBUS_METHOD_SET_SINK_NETWORK_LATENCY "SetSinkNetworkLatency"
+#define DBUS_METHOD_GET_SINK_NETWORK_LATENCY "GetSinkNetworkLatency"
+#define DBUS_METHOD_GET_ROLE_MIN_LATENCY "GetRoleMinimumLatency"
+#define DBUS_PROP_SINKS_ROLE_MAPPING "SinksRoleMapping"
 
 #define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
 #define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
@@ -1055,6 +1060,156 @@ int IOEventsHandler::property_set_user_latency(
     return res ? 1 : -1;
 }
 
+int IOEventsHandler::property_get_current_e2e_latency(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *msg, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    return sd_bus_message_append(msg, "t", io_evt->device_controller_.GetCurrentE2ELatency());
+}
+
+int IOEventsHandler::property_get_sinks_role_mapping(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *reply, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    int r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "{s(bas)}");
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to open container SD_BUS_TYPE_ARRAY 1 : %s", __func__, strerror(-r));
+        return r;
+    }
+    std::list<std::string> r_list = io_evt->device_controller_.GetRoles();
+    for (auto role: r_list) {
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_DICT_ENTRY, "s(bas)");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to open container SD_BUS_TYPE_DICT_ENTRY: %s", __func__, strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_append(reply, "s", role.c_str());
+            if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append role name for %s : %s", __func__, role.c_str(),strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "bas");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to open container SD_BUS_TYPE_STRUCT : %s", __func__, strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_append(reply, "b", io_evt->device_controller_.GetRoleParticipation(role));
+            if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append role paticipation for %s : %s", __func__, role.c_str(),strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "s");
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to open container SD_BUS_TYPE_ARRAY: %s", __func__, strerror(-r));
+            return r;
+        }
+        std::set<std::string> s_list = io_evt->device_controller_.GetRoleSinks(role);
+        for (auto s: s_list) {
+            r = sd_bus_message_append(reply, "s", s.c_str());
+            if (r < 0) {
+                ADK_LOG_ERROR(LOGTAG "%s Failed to append sink %s : %s", __func__, s.c_str(),strerror(-r));
+                return r;
+            }
+        }
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to close container : %s", __func__, strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to close container : %s", __func__, strerror(-r));
+            return r;
+        }
+        r = sd_bus_message_close_container(reply);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to close container : %s", __func__, strerror(-r));
+            return r;
+        }
+    }
+    r = sd_bus_message_close_container(reply);
+    return r;
+}
+
+int IOEventsHandler::method_get_participation_flag(
+    sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *role_name;
+    int r = sd_bus_message_read(msg, "s", &role_name);
+    if (r <= 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read role_name failed", __func__);
+        return r;
+    }
+    return sd_bus_reply_method_return(msg, "b", io_evt->device_controller_.GetRoleParticipation(role_name));
+}
+
+int IOEventsHandler::method_set_participation_flag(
+    sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *role_name;
+    int participation_flag;
+    int r = sd_bus_message_read(msg, "sb", &role_name, &participation_flag);
+    if (r <= 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read role_name failed", __func__);
+        return r;
+    }
+    bool paticipating = static_cast<bool>(participation_flag);
+    bool res = io_evt->device_controller_.SetRoleParticipation(role_name,paticipating);
+    ADK_LOG_DEBUG(LOGTAG "%s %s",__func__, (res ? "Success" : "Failed"));
+    return res ? sd_bus_reply_method_return(msg, "s", "Success"): sd_bus_reply_method_errorf(msg, SD_BUS_ERROR_FAILED, "Failed to change participation");
+}
+
+void IOEventsHandler::EmitSinksRoleMapping() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        int r;
+        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_SINKS_ROLE_MAPPING, NULL);
+        if (r < 0)
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for SinkRoleMapping on session bus: %s", strerror(-r));
+    }
+}
+
+int IOEventsHandler::method_get_network_latency(
+    sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *sink_name;
+    int r = sd_bus_message_read(msg, "s", &sink_name);
+    if (r <= 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read sink_name failed", __func__);
+        return r;
+    }
+    uint64_t latency;
+    bool res = io_evt->device_controller_.GetNetworkLatency(sink_name, &latency);
+    return res? sd_bus_reply_method_return(msg, "t", latency):sd_bus_reply_method_errorf(msg, SD_BUS_ERROR_INVALID_ARGS, "Not a network sink") ;
+}
+
+int IOEventsHandler::method_set_network_latency(
+    sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *sink_name;
+    uint64_t latency;
+    int r = sd_bus_message_read(msg, "st", &sink_name, &latency);
+    if (r <= 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read sink_name failed", __func__);
+        return r;
+    }
+    bool res = io_evt->device_controller_.SetNetworkLatency(sink_name, latency);
+    ADK_LOG_DEBUG(LOGTAG "%s %s",__func__, (res ? "Success" : "Failed"));
+    return res ? sd_bus_reply_method_return(msg, "s", "Success"): sd_bus_reply_method_errorf(msg, SD_BUS_ERROR_FAILED, "Failed to set latency");
+}
+
+int IOEventsHandler::method_get_role_min_latency(
+    sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    const char *role_name;
+    int r = sd_bus_message_read(msg, "s", &role_name);
+    if (r <= 0) {
+        ADK_LOG_ERROR(LOGTAG "%s sd_bus_message_read read role_name failed", __func__);
+        return r;
+    }
+    return sd_bus_reply_method_return(msg, "t", io_evt->device_controller_.GetRoleMinLatency(std::string(role_name)));
+}
+
 int IOEventsHandler::property_get_active_clock(
     sd_bus *bus, const char *path, const char *interface, const char *property,
     sd_bus_message *reply, void *userdata, sd_bus_error *error) {
@@ -1537,6 +1692,13 @@ void IOEventsHandler::Init() {
 
         //Delay framework
         SD_BUS_WRITABLE_PROPERTY(DBUS_PROP_USER_LATENCY, "t", IOEventsHandler::property_get_user_latency, IOEventsHandler::property_set_user_latency, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_PROPERTY(DBUS_PROP_E2E_LATENCY, "t", IOEventsHandler::property_get_current_e2e_latency, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_METHOD(DBUS_METHOD_GET_ROLE_MIN_LATENCY, "s", "t", IOEventsHandler::method_get_role_min_latency, 0),
+        SD_BUS_METHOD(DBUS_METHOD_SET_PARTICIPATION, "sb", "s", IOEventsHandler::method_set_participation_flag, 0),
+        SD_BUS_METHOD(DBUS_METHOD_GET_PARTICIPATION, "s", "b", IOEventsHandler::method_get_participation_flag, 0),
+        SD_BUS_METHOD(DBUS_METHOD_SET_SINK_NETWORK_LATENCY, "st", "s", IOEventsHandler::method_set_network_latency, 0),
+        SD_BUS_METHOD(DBUS_METHOD_GET_SINK_NETWORK_LATENCY, "s", "t", IOEventsHandler::method_get_network_latency, 0),
+        SD_BUS_PROPERTY(DBUS_PROP_SINKS_ROLE_MAPPING, "a{s(bas)}", IOEventsHandler::property_get_sinks_role_mapping, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {
