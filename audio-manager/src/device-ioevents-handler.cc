@@ -1490,14 +1490,6 @@ void IOEventsHandler::UpdateSupportedSourcesInfo(sd_bus_message *msg) {
                 device_controller_.UpdateSource(cur_sel_src_name);
             }
             sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_VARIANT>::value);
-        } else if (key == LIVESOURCE_PROP_AVAILABLE_SOURCES) {
-            ADK_LOG_DEBUG(LOGTAG "Updating available sources from %s",
-                LIVESOURCE_SERVICE_DBUS_IF_NAME);
-            std::vector<std::string> sources = sdbusGetVectorOfStringsFromVariant(msg);
-            /* update sources list */
-            device_controller_.SetSupportedSources(sources);
-            /* emit about change in sources list */
-            SupportedSourcesUpdated();
         } else {
             sd_bus_message_skip(msg, dbus_type_to_str<SD_BUS_TYPE_VARIANT>::value);
         }
@@ -1602,32 +1594,6 @@ bool IOEventsHandler::IsLiveSourceServiceRunning() {
     return ret;
 }
 
-void IOEventsHandler::UpdateSupportedSources() {
-    sd_bus_error error = SD_BUS_ERROR_NULL;
-    sd_bus_message *reply = NULL;
-    int r = sd_bus_get_property(dbus_conn_,
-                    LIVESOURCE_SERVICE_DBUS_SERVICE_NAME,
-                    LIVESOURCE_SERVICE_DBUS_OBJ_PATH,
-                    LIVESOURCE_SERVICE_DBUS_IF_NAME,
-                    LIVESOURCE_PROP_AVAILABLE_SOURCES,
-                    &error, &reply, "as");
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "sd_bus_get_property failed for %s : %d - %s\n",
-                LIVESOURCE_PROP_AVAILABLE_SOURCES, -r, strerror(-r));
-    } else {
-        ADK_LOG_DEBUG(LOGTAG "Update supported sources list from %s\n",
-                LIVESOURCE_SERVICE_DBUS_SERVICE_NAME);
-        /* Get supported sources list from sdbus response */
-        std::vector<std::string> sources = sdbusGetVectorOfStringsFromArray(reply);
-        /* Save received list */
-        device_controller_.SetSupportedSources(sources);
-    }
-
-    sd_bus_error_free(&error);
-    sd_bus_message_unref(reply);
-    return;
-}
-
 void IOEventsHandler::Init() {
     device_controller_.GetSupportedSources();
 
@@ -1638,11 +1604,6 @@ void IOEventsHandler::Init() {
     sys_bus_mtx_ = static_cast<std::mutex *>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::SYSTEM_BUS));
 
     if (device_controller_.IsLiveSourceServiceConfigured()) {
-        /* If livesource service is already running, get sources list */
-        if (IsLiveSourceServiceRunning()) {
-            UpdateSupportedSources();
-        }
-
         /* Register for interface added indication */
         int r = sd_bus_add_match(dbus_conn_, NULL, LIVESOURCE_INTERFACE_ADDED_MATCH,
                         IOEventsHandler::livesource_interface_added_cb, this);
