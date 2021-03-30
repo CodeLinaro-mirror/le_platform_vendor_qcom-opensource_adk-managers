@@ -11,6 +11,7 @@ option(WITH_LED_MANAGER "Enable building the led manager" ON)
 option(WITH_BUTTON_MANAGER "Enable building the button manager" ON)
 option(WITH_SYSTEM_MANAGER "Enable building the system manager" ON)
 option(WITH_RULES_MANAGER  "Enable building the rules manager" ON)
+option(WITH_RCUHUB "Enable building the rcu-hub" ON)
 option(WITH_EXAMPLES  "Enable examples" ON)
 
 set(GTEST_DIR "" CACHE PATH "Path to googletest source directory (containing GTest/GMock)")
@@ -93,6 +94,10 @@ endif()
 
 if(WITH_CONNECTIVITY_MANAGER)
   add_subdirectory(connectivity-manager)
+endif()
+
+if(WITH_RCUHUB)
+  add_subdirectory(rcu-hub)
 endif()
 
 if(WITH_EXAMPLES)
