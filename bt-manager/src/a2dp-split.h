@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -34,15 +34,15 @@
  *  DESCRIPTION
  *    description
  ***************************************************************/
-#ifndef AUDIOMANAGER_SRC_A2DP_SPLIT_H_
-#define AUDIOMANAGER_SRC_A2DP_SPLIT_H_
+#ifndef BTMANAGER_SRC_A2DP_SPLIT_H_
+#define BTMANAGER_SRC_A2DP_SPLIT_H_
 
 #include <systemdq/sd-bus.h>
 #include <mutex>
 #include <utility>
 
 #include "adk/log.h"
-#include "audio-manager.h"
+#include "device-bluetooth-handler.h"
 #include "ia2dpdata.h"
 
 enum A2dpCodec {
@@ -144,7 +144,7 @@ typedef struct {
 
 class A2dpSplit : public IA2dpData {
  public:
-    A2dpSplit(adk::audiomanager::IAudioManager &audio_manager, std::pair<sd_bus *, std::mutex *> sys_bus);
+    A2dpSplit(adk::btmanager::BluetoothHandler &bt_handler, std::pair<sd_bus *, std::mutex *> sys_bus);
     ~A2dpSplit();
     virtual void HandlePowerOn();
     virtual void HandlePowerOff();
@@ -165,7 +165,7 @@ class A2dpSplit : public IA2dpData {
 
     bool sd_async_;
     int aptx_haven_licence_ = -1;
-    adk::audiomanager::IAudioManager &audio_manager_;
+    adk::btmanager::BluetoothHandler &bt_handler_;
 
     void RegisterEndpoint(A2dpCodec codec, A2dpType type);
     void UnregisterEndpoint(A2dpCodec codec, A2dpType type);
@@ -213,4 +213,4 @@ class A2dpSplit : public IA2dpData {
         sd_bus_error *ret_error);
 };
 
-#endif /* AUDIOMANAGER_SRC_A2DP_SPLIT_H_ */
+#endif /* BTMANAGER_SRC_A2DP_SPLIT_H_ */

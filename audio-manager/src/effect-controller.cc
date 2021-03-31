@@ -356,6 +356,15 @@ void EffectsController::InitSupportedEffects() {
         LoadFromDB(melod_info.db_key.c_str(), status);
         supported_effects_.emplace(kMeloDUuid, std::make_tuple(melod_info, status));
     }
+    {
+        audiosphere_ = std::make_shared<AudioSphere>(this);
+        audiosphere_->Init();
+
+        bool status = false;
+        EffectInfo asphere_info = {"AudioSphere", kAsEnabled, nullptr};
+        LoadFromDB(asphere_info.db_key.c_str(), status);
+        supported_effects_.emplace(kAudioSphereUuid, std::make_tuple(asphere_info, status));
+    }
 }
 
 bool EffectsController::PAInit() {

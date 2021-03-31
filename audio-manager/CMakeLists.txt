@@ -63,6 +63,7 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
     src/effect-controller-meloD-voiceplus.cc
     src/effect-controller-meloD-bassplus.cc
     src/effect-controller-dtsx-imax.cc
+    src/effect-controller-audiosphere.cc
   )
   SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl -lcutils")
 
@@ -79,12 +80,6 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
       src/pa-sink-graph.cc
       src/device-arm-loopback.cc
       src/device-dsp-loopback.cc
-      src/a2dp-nonsplit.cc
-      src/a2dp-split.cc
-      src/hfp-hf.cc
-      src/bt-audio.cc
-      src/bt-control.cc
-      src/device-bluetooth-handler.cc
       src/pp-config.cc
     )
   endif()

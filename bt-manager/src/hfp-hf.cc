@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -29,7 +29,6 @@
 
 #include "hfp-hf.h"
 #include "adk/log.h"
-#include "device-bluetooth-handler.h"
 
 
 #define LOGTAG "HFP_HF "
@@ -37,9 +36,9 @@
 static constexpr const char kUuidHfpHf[] = "0000111e-0000-1000-8000-00805f9b34fb";
 static constexpr const char kHfpHfProfilePath[] = "/Profiles/HFP/HF";
 
-HfpHf::HfpHf(adk::audiomanager::IAudioManager &audio_manager,
+HfpHf::HfpHf(adk::btmanager::BluetoothHandler &bt_handler,
     std::pair<sd_bus *, std::mutex *> sys_bus)
-    : audio_manager_(audio_manager),
+    : bt_handler_(bt_handler),
       sys_bus_(sys_bus.first),
       sys_bus_mtx_(sys_bus.second),
       sdbusSlot_(nullptr) {
@@ -140,12 +139,12 @@ void HfpHf::RegisterProfile() {
     } else {
         auto mic_mute_event_handler = std::bind(
             std::mem_fn(&HfpHf::HandleCallVolumeMicMuteEvent), this, std::placeholders::_1);
-        mic_mute_event_key_ = audio_manager_.RegisterEvent(
-            adk::audiomanager::IAudioManager::Event::UpdateHfpMicMutedStatus, mic_mute_event_handler);
+        mic_mute_event_key_ = bt_handler_.RegisterEvent(
+            adk::btmanager::BluetoothHandler::Event::UpdateHfpMicMutedStatus, mic_mute_event_handler);
         auto speaker_volume_event_handler = std::bind(
             std::mem_fn(&HfpHf::HandleCallVolumeSpeakerVolumeEvent), this, std::placeholders::_1);
-        speaker_vol_event_key_ = audio_manager_.RegisterEvent(
-            adk::audiomanager::IAudioManager::Event::UpdateHfpSpeakerVolume, speaker_volume_event_handler);
+        speaker_vol_event_key_ = bt_handler_.RegisterEvent(
+            adk::btmanager::BluetoothHandler::Event::UpdateHfpSpeakerVolume, speaker_volume_event_handler);
     }
 
     if (NULL != msg)
@@ -154,7 +153,7 @@ void HfpHf::RegisterProfile() {
 }
 
 
-void HfpHf::HandleCallVolumeMicMuteEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+void HfpHf::HandleCallVolumeMicMuteEvent(std::shared_ptr<adk::btmanager::EventMsg> msg) {
     bool muted = msg->data.update_bt_hfp_mic_muted_status.muted;
     ADK_LOG_DEBUG(LOGTAG "%s, muted: %d", __func__, muted ? 1:0);
     // Commented out for now as Volume changes in btsco_out seem to affect speaker volume rather than Mic
@@ -162,7 +161,7 @@ void HfpHf::HandleCallVolumeMicMuteEvent(std::shared_ptr<adk::audiomanager::Even
     // SetParamPABtHfpDevice(command.c_str(), "/org/pulseaudio/ext/qahw/port/btsco_out");
 }
 
-void HfpHf::HandleCallVolumeSpeakerVolumeEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg){
+void HfpHf::HandleCallVolumeSpeakerVolumeEvent(std::shared_ptr<adk::btmanager::EventMsg> msg){
     uint8_t vol = msg->data.update_bt_hfp_speaker_volume.volume;
     ADK_LOG_DEBUG(LOGTAG "%s, volume: %d", __func__, vol);
     std::string command = "hfp_volume=" + std::to_string(vol);
@@ -171,14 +170,14 @@ void HfpHf::HandleCallVolumeSpeakerVolumeEvent(std::shared_ptr<adk::audiomanager
     AdkMessage send_message;
     auto volume_change_message = send_message.mutable_audio_volume_updated();
     volume_change_message->set_volume(vol);
-    audio_manager_.SendMessageSignal(send_message);
+    bt_handler_.SendMessageSignal(send_message);
 }
 
 void HfpHf::UnregisterProfile() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    audio_manager_.UnRegisterEvent(mic_mute_event_key_);
-    audio_manager_.UnRegisterEvent(speaker_vol_event_key_);
+    bt_handler_.UnRegisterEvent(mic_mute_event_key_);
+    bt_handler_.UnRegisterEvent(speaker_vol_event_key_);
 
     sd_bus_message *msg = NULL;
     sd_bus_error error = SD_BUS_ERROR_NULL;
@@ -232,12 +231,12 @@ int HfpHf::CreatePABtHfpDevice(const char *encoding, uint32_t rate,
     sd_bus_message *m = NULL;
     sd_bus *pa_add_bus;
 
-    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    pa_add_bus =  static_cast<sd_bus *>(bt_handler_.GetDBusConnection(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     if (!pa_add_bus) {
          ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
          return -1;
     }
-    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(bt_handler_.GetDBusProcessThreadMutex(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
@@ -282,12 +281,12 @@ int HfpHf::SetParamPABtHfpDevice(const char *param, const char *path)
     sd_bus_message *m = NULL;
     sd_bus *pa_add_bus;
 
-    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    pa_add_bus =  static_cast<sd_bus *>(bt_handler_.GetDBusConnection(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     if (!pa_add_bus) {
          ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
          return -1;
     }
-    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(bt_handler_.GetDBusProcessThreadMutex(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
         r = sd_bus_message_new_method_call(pa_add_bus, &m,
             "org.pulseaudio.Server",
@@ -331,13 +330,13 @@ int HfpHf::RemovePABtHfpDevice(const char *path) {
     sd_bus_message *m = NULL;
     sd_bus *pa_add_bus;
 
-    pa_add_bus =  static_cast<sd_bus *>(audio_manager_.GetDBusConnection(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    pa_add_bus =  static_cast<sd_bus *>(bt_handler_.GetDBusConnection(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     if (!pa_add_bus) {
          ADK_LOG_ERROR(LOGTAG " PA Address Bus connection is not available\n");
          return -1;
     }
 
-    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(audio_manager_.GetDBusProcessThreadMutex(adk::audiomanager::DBusConnectionType::PA_ADDRESS_BUS));
+    std::mutex* pa_addr_mutex = static_cast<std::mutex*>(bt_handler_.GetDBusProcessThreadMutex(adk::btmanager::DBusConnectionType::PA_ADDRESS_BUS));
     do {
         std::lock_guard<std::mutex> bus_lock(*pa_addr_mutex);
         r = sd_bus_call_method(pa_add_bus, NULL,

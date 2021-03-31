@@ -157,7 +157,15 @@ typedef struct PASourceDeviceInfo_ {
     uint8_t channels_;
     std::vector<std::string> channel_map_;
     uint64_t buffer_size_ = UINT64_MAX;
+    pa_source_state_t state_;
+    uint32_t card_;
+    uint32_t owner_module_;
 } PASourceDeviceInfo;
+
+typedef struct PASinkDeviceInfo_ {
+    //Currenly using only sink device name. we can add some more in future if needed.
+    std::string name_;
+} PASinkDeviceInfo;
 
 class IOEventsHandler {
  public:
@@ -187,6 +195,7 @@ class IOEventsHandler {
     void PASourceDeviceAdded(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceUpdated(std::shared_ptr<PASourceDeviceInfo> pa_si);
     void PASourceDeviceRemoved(uint32_t id);
+    void PASinkDeviceAdded(std::shared_ptr<PASinkDeviceInfo> pa_sink);
     void SetSourceEvent(std::string source_event);
 
     void PADelayUpdated();
@@ -197,6 +206,7 @@ class IOEventsHandler {
 
     void PASourceChannelStatusUpdate(const char *src_name, const uint8_t *value_array,
         size_t array_size);
+    void PauseBTSource();
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -228,6 +238,8 @@ class IOEventsHandler {
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
     static int property_get_active_clock(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int method_set_bt_src_sink_input_mute(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
     static int method_pa_src_list(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     static int method_pa_src_device_info(sd_bus_message *m, void *userdata,
@@ -249,6 +261,11 @@ class IOEventsHandler {
     void UpdateSupportedSources();
     void SupportedSourcesUpdated();
     void UpdateSupportedSourcesInfo(sd_bus_message *msg);
+    static int method_update_split_mode(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int method_set_card_profile_by_index(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
+    static int method_update_bt_switch(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 
     void HandleSourceSet(const AdkMessage &command);
     void HandleSourceNext(const AdkMessage &command);
@@ -261,6 +278,8 @@ class IOEventsHandler {
 
     static int GetSinkInfo(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
+    static int SetSinkVolume(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+    static int SetSinkInputMute(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int SetSinkMute(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
     static int SetSinkPort(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 };

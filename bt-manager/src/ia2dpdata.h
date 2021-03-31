@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -27,44 +27,29 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <pulse/pulseaudio.h>
+/*************************************************************
+ *  @file    ia2dpdata.h
+ *  @brief   brief description
+ *
+ *  DESCRIPTION
+ *    description
+ ***************************************************************/
 
-#include "a2dp-nonsplit.h"
-#include "audio-manager.h"
+#ifndef BTMANAGER_SRC_IA2DPDATA_H_
+#define BTMANAGER_SRC_IA2DPDATA_H_
 
-#include "adk/log.h"
-#include "device-bluetooth-handler.h"
+#include <systemdq/sd-bus.h>
 
-#define LOGTAG "A2DP_NONSPLIT "
+class IA2dpData {
+ public:
+    virtual ~IA2dpData() = default;
 
-A2dpNonsplit::A2dpNonsplit(adk::audiomanager::IAudioManager &audio_manager,
-    std::pair<sd_bus *, std::mutex *> sys_bus)
-    : audio_manager_(audio_manager), sys_bus_(sys_bus.first), sys_bus_mtx_(sys_bus.second) {
-    ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-}
+    virtual void HandlePowerOn() = 0;
+    virtual void HandlePowerOff() = 0;
+    virtual void SetAsyncSystemd(bool status) = 0;
 
-A2dpNonsplit::~A2dpNonsplit() {
-    ADK_LOG_DEBUG("%s", __func__);
-    if (sys_bus_mtx_)
-        sys_bus_mtx_ = NULL;
-}
+    virtual int OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) = 0;
+    virtual int OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) = 0;
+};
 
-void A2dpNonsplit::HandlePowerOn() {
-    ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-}
-
-void A2dpNonsplit::HandlePowerOff() {
-    ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
-}
-
-void A2dpNonsplit::SetAsyncSystemd(bool status) {
-    ADK_LOG_DEBUG(LOGTAG "%s %d", __func__, status);
-}
-
-int A2dpNonsplit::OnBluezTransportPropChange(sd_bus_message *m, sd_bus_error *ret_error) {
-    return 0;
-}
-
-int A2dpNonsplit::OnBluezInterfaceRemoved(sd_bus_message *m, sd_bus_error *ret_error) {
-    return 0;
-}
+#endif  // BTMANAGER_SRC_IA2DPDATA_H_
