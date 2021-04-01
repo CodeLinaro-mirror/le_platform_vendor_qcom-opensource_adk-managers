@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -67,9 +67,9 @@ static int append_pp_element_info(PPElement info, sd_bus_message *m) {
     }
 
     if (info.type == ProcessorType::DSP) {
-        r = append_property<const char *>(m, kPPElementInfoModuleId.c_str(), "s", info.module_id.c_str());
+        r = append_property<const char *>(m, kPPElementInfoTopologyId.c_str(), "s", info.topology_id.c_str());
         if (r < 0) {
-            ADK_LOG_ERROR(LOGTAG "%s Failed to append module id to msg: %s", __func__, strerror(-r));
+            ADK_LOG_ERROR(LOGTAG "%s Failed to append topology id to msg: %s", __func__, strerror(-r));
             return r;
         }
     }
@@ -389,8 +389,8 @@ bool PPConfig::IsPPElementValid(PPElement info) {
         ret = false;
     }
 
-    /* If element type is DSP, then module id is a must */
-    if ((info.type == ProcessorType::DSP) && (info.module_id.empty())) {
+    /* If element type is DSP, then topology id is a must */
+    if ((info.type == ProcessorType::DSP) && (info.topology_id.empty())) {
         ret = false;
     }
     return ret;
@@ -427,7 +427,7 @@ bool PPConfig::IsPPTopologyValid(PPTopology info) {
     bool ret = true;
 
     /* codec is a must */
-    if (info.codec.empty()) {
+    if (info.codec.empty() || info.codec == "invalid") {
         ret = false;
     }
 
@@ -448,7 +448,7 @@ void PPConfig::SetPropertiesFromDB() {
         PPElement info;
         info.name = {};
         info.type = ProcessorType::ARM;
-        info.module_id = {};
+        info.topology_id = {};
         /* Read name */
         std::string db_str = kPPElementInfoPrefix + std::to_string(i) + "." + kPPElementInfoName;
         if (!audio_manager_.Load(db_str.c_str(), &(info.name))) {
@@ -457,19 +457,23 @@ void PPConfig::SetPropertiesFromDB() {
 
         /* Read type */
         db_str = kPPElementInfoPrefix + std::to_string(i) + "." + kPPElementInfoType;
-        int temp = 0;
-        int ret = audio_manager_.Load(db_str.c_str(), &temp);
+        std::string type_str;
+        int ret = audio_manager_.Load(db_str.c_str(), &type_str);
         if (ret < 0) {
             ADK_LOG_ERROR(LOGTAG "For index %d, failed to load element type from db", i);
         } else {
-            info.type = (temp == 1)? ProcessorType::DSP : ProcessorType::ARM;
+            if (type_str == "DSP") {
+                info.type = ProcessorType::DSP;
+            } else if (type_str == "ARM") {
+                info.type = ProcessorType::ARM;
+            }
         }
 
-        /* If required, read module id */
+        /* If required, read topology id */
         if (info.type == ProcessorType::DSP) {
-            db_str = kPPElementInfoPrefix + std::to_string(i) + "." + kPPElementInfoModuleId;
-            if (!audio_manager_.Load(db_str.c_str(), &(info.module_id))) {
-                ADK_LOG_ERROR(LOGTAG "For index %d, failed to load element module id from db", i);
+            db_str = kPPElementInfoPrefix + std::to_string(i) + "." + kPPElementInfoTopologyId;
+            if (!audio_manager_.Load(db_str.c_str(), &(info.topology_id))) {
+                ADK_LOG_ERROR(LOGTAG "For index %d, failed to load element topology id from db", i);
             }
         }
 
