@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -55,14 +55,14 @@
 #define DBUS_PROP_GET_PP_TOPOLOGY "PPTopology"
 
 /* PP Element information keys in database */
-const std::string kPPElementListCount = "audio.manager.pp.elem_count";
+const std::string kPPElementListCount = "audio.manager.pp.elem_list.count";
 const std::string kPPElementInfoPrefix = "audio.manager.pp.elem_list.";
 const std::string kPPElementInfoName = "name";
 const std::string kPPElementInfoType = "type";
-const std::string kPPElementInfoModuleId = "module_id";
+const std::string kPPElementInfoTopologyId = "topology_id";
 
 /* PP Topology information keys in database */
-const std::string kPPTopologyListCount = "audio.manager.pp.tp_count";
+const std::string kPPTopologyListCount = "audio.manager.pp.tp_list.count";
 const std::string kPPTopologyInfoPrefix = "audio.manager.pp.tp_list.";
 const std::string kPPTopologyInfoCodec = "codec";
 const std::string kPPTopologyInfoElementList = "elem_list";
@@ -80,7 +80,7 @@ typedef struct PPElement_ {
     /** Processor */
     ProcessorType type;
     /** module id */
-    std::string module_id;
+    std::string topology_id;
 } PPElement;
 
 /** Topology representing PP elements with its codec type */
