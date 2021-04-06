@@ -85,7 +85,7 @@ void EffectsController::AddListeners() {
     if (presetreverb_)
         presetreverb_->AddListeners();
     else {
-        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
+        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized", __func__);
     }
     return;
 }
