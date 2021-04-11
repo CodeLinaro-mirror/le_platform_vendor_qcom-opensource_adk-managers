@@ -533,6 +533,7 @@ bool adk::QCMAPControl::setWebserverWWANAccess(bool enable) {
 }
 
 bool adk::QCMAPControl::getWLANRadioPref(uint8 &current_radio) {
+#ifdef DUAL_RADIO_SUPPORT
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
   ADK_LOG_DEBUG("QCMAPControl::GetWLANRadioPref()");
@@ -542,9 +543,13 @@ bool adk::QCMAPControl::getWLANRadioPref(uint8 &current_radio) {
     ADK_LOG_ERROR("QCMAPControl::Failed to getWLANRadioPref : %x", qmiErrNum);
   }
   return result;
+#else
+  return true;
+#endif
 }
 
 bool adk::QCMAPControl::setWLANRadioPref(const uint8 set_radio) {
+#ifdef DUAL_RADIO_SUPPORT
   qmi_error_type_v01 qmiErrNum = QMI_ERR_NONE_V01;
 
   ADK_LOG_DEBUG("QCMAPControl::SetWLANRadioPref(%d)", set_radio);
@@ -554,10 +559,13 @@ bool adk::QCMAPControl::setWLANRadioPref(const uint8 set_radio) {
     ADK_LOG_ERROR("QCMAPControl::Failed to getWLANRadioPref : %x", qmiErrNum);
   }
   return result;
+#else
+  return true;
+#endif
 }
 
 bool adk::QCMAPControl::getRadioCount(int &radio_count) {
-
+#ifdef DUAL_RADIO_SUPPORT
   ADK_LOG_DEBUG("QCMAPControl::getRadioCount()");
 
   qmi_error_type_v01 qmi_err_num = QMI_ERR_NONE_V01;
@@ -583,6 +591,9 @@ bool adk::QCMAPControl::getRadioCount(int &radio_count) {
   radio_count = radio_list.wlan_radio_list_len;
 
   return true;
+#else
+  return true;
+#endif
 }
 
 bool adk::QCMAPControl::setAlwaysOnWLAN(bool always_on) {

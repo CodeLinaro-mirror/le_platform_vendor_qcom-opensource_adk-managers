@@ -305,11 +305,14 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
 
   // Update dual radio enabled status
   int radio_count;
+#ifdef DUAL_RADIO_SUPPORT
   if (!data_->qcmap_control_->getRadioCount(radio_count)) {
     ADK_LOG_ERROR("Wi-Fi-Control::** QCMAP radio count failed -- EXITING");
     return false;
   }
-
+#else
+  radio_count = 1;
+#endif
   // Dual radio enabled if there are more than two radios in the platform
   data_->dual_radio_enabled_ = (radio_count >= kWlanRadio2);
 
@@ -377,12 +380,18 @@ bool WiFiControl::Init(const std::shared_ptr<adk::connectivity::nsm::NetworkStat
       }
     }
 
+#ifdef DUAL_RADIO_SUPPORT
     // Now configure always ON for the radio 1
     if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
       ADK_LOG_ERROR("Wi-Fi-Control::setWLANRadioPref on radio 1 failed");
     } else if (!data_->qcmap_control_->setAlwaysOnWLAN(true)) {
       ADK_LOG_ERROR("Wi-Fi-Control::setAlwaysOnWLAN on radio 1 failed");
     }
+#else
+    if (!data_->qcmap_control_->setAlwaysOnWLAN(true)) {
+      ADK_LOG_ERROR("Wi-Fi-Control::setAlwaysOnWLAN on radio 1 failed");
+    }
+#endif
   }
 
   // Wait for few seconds to check if Ethernet cable is plugged-in or not
@@ -904,11 +913,13 @@ void WiFiControl::Scan() {
   std::vector<ScanInfo> in_scan_list;
 
   // Wi-Fi scan is over radio 1
+#ifdef DUAL_RADIO_SUPPORT
   if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed", kWlanRadio1);
     data_->SendScanResults(false, in_scan_list);
     return;
   }
+#endif
 
   //  Perform Wi-Fi scan
   if (!performWiFiScan(scan_interface, &in_scan_list)) {
@@ -1606,11 +1617,14 @@ void WiFiControl::CompleteOnboarding() {
     //  Set only STA mode (for home-AP connection) in QCMAP WLAN Config to avoid
     //  AP mode getting enabled again (accidentally) when some other state transitions happen before a reboot
 
+#ifdef DUAL_RADIO_SUPPORT
     // First set the WLAN radio preference - home-STA is always over radio 1
     if (!data_->qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
       ADK_LOG_ERROR("Wi-Fi-Control::CompleteOnboarding() QCMAP set WLAN radio preference: %d failed", kWlanRadio1);
       return;
     }
+#endif
+
     if (data_->qcmap_control_->setWlanModeSta()) {
       ADK_LOG_DEBUG("Wi-Fi-Control::CompleteOnboarding():Set STA mode successful");
     } else {
@@ -1752,11 +1766,12 @@ bool WiFiControl::Private::PerformDisable(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed", wlan_radio);
     return false;
   }
-
+#endif
   //  Reset NSM timers
   ResetControlTimer();
 
@@ -1786,11 +1801,13 @@ bool WiFiControl::Private::PerformOnboarding(const WlanRadio wlan_radio, bool en
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   // Onboarding is done over wlan radio 1
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during onboarding", wlan_radio);
     return false;
   }
+#endif
 
   if (enable_wps) {
     // WPS is enabled during onboarding of unconfigured-surrounds
@@ -1942,10 +1959,12 @@ bool WiFiControl::Private::PerformSetHomeStaMlanApMode(const WlanRadio wlan_radi
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(kWlanRadio1)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during STA+MLAN AP mode", kWlanRadio1);
     return false;
   }
+#endif
 
   //  Reset NSM timers
   ResetControlTimer();
@@ -2047,10 +2066,12 @@ bool WiFiControl::Private::PerformSetMlanApMode(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during MLAN AP", wlan_radio);
     return false;
   }
+#endif
 
   // Set the wlan interface to be used
   if (wlan_radio == kWlanRadio2) {
@@ -2148,10 +2169,12 @@ bool WiFiControl::Private::PerformSetHomeStaMode(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during HomeSta mode", wlan_radio);
     return false;
   }
+#endif
 
   if (!GetOnboardState(&onboarded)) {
     ADK_LOG_ERROR("Wi-Fi-Control::Get onboarded config failed");
@@ -2197,10 +2220,12 @@ bool WiFiControl::Private::PerformEnableStaMode(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during HomeSta mode", wlan_radio);
     return false;
   }
+#endif
 
   //  Set STA mode
   if (qcmap_control_->setWlanModeSta()) {
@@ -2231,10 +2256,12 @@ bool WiFiControl::Private::PerformSetMlanSlaveMode(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during MLAN STA mode", wlan_radio);
     return false;
   }
+#endif
 
   // Restore the MLAN WPA supplicant conf file
   if (!RestoreMlanWPASupplicantConf(wlan_radio)) {
@@ -2276,10 +2303,12 @@ bool WiFiControl::Private::PerformDisableAP(const WlanRadio wlan_radio) {
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during Disable AP mode", wlan_radio);
     return false;
   }
+#endif
 
   // Invoke QCMAP API to disable AP mode (hostapd)
   if (!qcmap_control_->activateHostapdConfig(false)) {
@@ -4128,11 +4157,13 @@ bool WiFiControl::Private::StaConnect(const std::string &ssid,
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   // Set the wlan radio in WLAN radio preference
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control::StaConnect():QCMAP set WLAN radio preference: %d failed during STA connect", wlan_radio);
     return false;
   }
+#endif
 
   if (password.empty()) {
     if (mutable_key_mgmt.empty()) {
@@ -4271,10 +4302,12 @@ bool WiFiControl::Private::StartStaReconnectToHomeAP(const WlanRadio wlan_radio)
     return false;
   }
 
+#ifdef DUAL_RADIO_SUPPORT
   if (!qcmap_control_->setWLANRadioPref(wlan_radio)) {
     ADK_LOG_ERROR("Wi-Fi-Control:: QCMAP set WLAN radio preference: %d failed during HomeSta mode", wlan_radio);
     return false;
   }
+#endif
 
   // Try re-connecting with home-AP only if it was onboarded before.
   GetOnboardState(&onboarded);
