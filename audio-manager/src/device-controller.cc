@@ -1721,7 +1721,7 @@ void DeviceController::pa_src_new_cb(pa_context *c, const pa_source_info *si,
         dc->live_src_.emplace(si->name, src_info);
         if (PA_SOURCE_RUNNING == si->state &&
             (dc->IsLiveSourceServiceConfigured() == false )) {
-            std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
+            std::thread up_th(&DeviceController::UpdateTTPOffset, dc, src_name);
             up_th.detach();
         }
     }
@@ -1766,7 +1766,7 @@ void DeviceController::pa_src_change_cb(pa_context *c, const pa_source_info *si,
 
         if (PA_SOURCE_RUNNING == si->state &&
             (dc->IsLiveSourceServiceConfigured() == false )) {
-            std::thread up_th(&DeviceController::UpdateTTPOffset, dc, si->name);
+            std::thread up_th(&DeviceController::UpdateTTPOffset, dc, src_name);
             up_th.detach();
         }
     }
