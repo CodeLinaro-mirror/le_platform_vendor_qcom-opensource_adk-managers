@@ -67,8 +67,18 @@ const char kMdBassManagementSpkSurrHeightLeft[] =
     "audio.manager.md_bassmanagementspksurrheightleft";
 const char kMdBassManagementSpkSurrHeightRight[] =
     "audio.manager.md_bassmanagementspksurrheightright";
-const char kMdBassManagementCornerFreqBass[] =
-    "audio.manager.md_bassmanagementcornerfreqbass";
+const char kMdBassManagementCornerFreqBassStage1RangeMin[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage1range_min";
+const char kMdBassManagementCornerFreqBassStage1RangeMax[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage1range_max";
+const char kMdBassManagementCornerFreqBassStage1[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage1";
+const char kMdBassManagementCornerFreqBassStage2RangeMin[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage2range_min";
+const char kMdBassManagementCornerFreqBassStage2RangeMax[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage2range_max";
+const char kMdBassManagementCornerFreqBassStage2[] =
+    "audio.manager.md_bassmanagementcornerfreqbassstage2";
 const char kMdDRCEnable[] =
     "audio.manager.md_drcenable";
 const char kMdDRCMode[] =
@@ -174,8 +184,10 @@ class MeloD {
     std::string bass_management_surround_speaker_right_;
     uint32_t bass_management_spk_surr_height_left_;
     uint32_t bass_management_spk_surr_height_right_;
-    int16_t bass_management_corner_freq_bass_;
-    range_int16 bass_management_corner_freq_bass_range_;
+    int16_t bass_management_corner_freq_bass_stage1_;
+    range_int16 bass_management_corner_freq_bass_stage1_range_;
+    int16_t bass_management_corner_freq_bass_stage2_;
+    range_int16 bass_management_corner_freq_bass_stage2_range_;
     uint32_t drcenable_;
     std::string drcmode_;
     int16_t drcref_level_;
@@ -339,21 +351,42 @@ class MeloD {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertyGetBassManagementCornerFreqBass(sd_bus *bus,
+    static int PropertyGetBassManagementCornerFreqBassStage1(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertySetBassManagementCornerFreqBass(sd_bus *bus,
+    static int PropertySetBassManagementCornerFreqBassStage1(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertyGetBassManagementCornerFreqBassRange(sd_bus *bus,
+    static int PropertyGetBassManagementCornerFreqBassStage1Range(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementCornerFreqBassStage2(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassManagementCornerFreqBassStage2(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementCornerFreqBassStage2Range(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
