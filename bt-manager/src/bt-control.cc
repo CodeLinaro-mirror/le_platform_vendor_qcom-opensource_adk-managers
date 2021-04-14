@@ -2970,8 +2970,10 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                             if (itr->second.abs_volume_support) {
                                 itr->second.transport_volume = volume;
 
-                                // TODO:Update the BT Volume for the sink device
+                                //Update the BT Volume for the sink device
                                 remote_bt_snk_volume = round((double)itr->second.transport_volume / 1.27) / 100;
+                                UpdateBtPulseSinkVolume(remote_bt_snk_volume);
+
                                 UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
 
                             } else {
@@ -2986,8 +2988,9 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
         case A2dpTypes::SOURCE: {
             if ((it->second.abs_volume_support) && (it->second.transport_volume != volume)) {
                 it->second.transport_volume = volume;
-                // TODO:Update the BT Volume for the sink device
+                //Update the BT Volume for the sink device
                 remote_bt_snk_volume = round((double)(it->second.transport_volume) / 1.27) / 100;
+                UpdateBtPulseSinkVolume(remote_bt_snk_volume);
 
                 if (!is_speaker_as_sink) {
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
