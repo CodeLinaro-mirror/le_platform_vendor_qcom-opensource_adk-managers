@@ -2666,6 +2666,36 @@ bool DeviceController::SetUserLatency(uint64_t user_latency) {
     return snk_graph_.SetUserLatency(user_latency);
 }
 
+bool DeviceController::SetRoleParticipation(const std::string &role, bool participate) {
+    return snk_graph_.SetRoleParticipation(role, participate);
+}
+
+void DeviceController::RoleParticipationUpdated() {
+    io_event_handler_.EmitSinksRoleMapping();
+}
+
+bool DeviceController::GetRoleParticipation(const std::string &role) {
+    return snk_graph_.GetRoleParticipation(role);
+}
+
+std::list<std::string> DeviceController::GetRoles() {
+    return snk_graph_.GetRoles();
+}
+std::set<std::string> DeviceController::GetRoleSinks(const std::string &role) {
+    return snk_graph_.GetRoleSinks(role);
+}
+
+bool DeviceController::SetNetworkLatency(const std::string &sink_name, uint64_t latency) {
+    return snk_graph_.SetNetworkLatency(sink_name, latency);
+}
+
+bool DeviceController::GetNetworkLatency(const std::string &sink_name, uint64_t* latency) {
+    return snk_graph_.GetNetworkLatency(sink_name, latency);
+}
+
+uint64_t DeviceController::GetRoleMinLatency(const std::string &role_name) {
+    return snk_graph_.GetRoleMinimumLatency(role_name);
+}
 void DeviceController::SinkGraphDelayUpdate(uint64_t delay) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     ADK_LOG_DEBUG(LOGTAG "%s old delay:%" PRIu64 " new delay:%" PRIu64, __func__, snk_graph_delay_, delay);
@@ -2786,6 +2816,10 @@ uint64_t DeviceController::GetSinkGraphDelay() {
 
 uint64_t DeviceController::GetUserLatency() {
     return snk_graph_.GetUserLatency();
+}
+
+uint64_t DeviceController::GetCurrentE2ELatency() {
+    return snk_graph_.GetTTPOffset();
 }
 
 std::string DeviceController::GetQahwSourceName(std::string src_name) {

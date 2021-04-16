@@ -233,7 +233,6 @@ class DeviceController : public adk::audiomanager::IController {
     void SinkGraphDelayUpdate(uint64_t delay);
     void UserLatencyUpdate(uint64_t latency);
     void UpdateSinkDelay(std::string snk_name, uint64_t delay);
-    uint64_t ComputeTTPOffset(uint64_t pipeline_delay);
     void UpdateTTPOffsetToLiveSources();
     void UpdateTTPOffset(std::string pa_src_name);
     uint64_t GetSinkGraphDelay();
@@ -279,7 +278,15 @@ class DeviceController : public adk::audiomanager::IController {
     void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
     void OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     bool SetUserLatency(uint64_t user_latency);
-
+    uint64_t GetCurrentE2ELatency();
+    bool SetRoleParticipation(const std::string &role, bool flag);
+    bool GetRoleParticipation(const std::string &role);
+    bool SetNetworkLatency(const std::string &sink_name, uint64_t latency);
+    bool GetNetworkLatency(const std::string &sink_name, uint64_t* latency);
+    uint64_t GetRoleMinLatency(const std::string &role_name);
+    std::set<std::string> GetRoleSinks(const std::string &role);
+    std::list<std::string> GetRoles();
+    void RoleParticipationUpdated();
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
