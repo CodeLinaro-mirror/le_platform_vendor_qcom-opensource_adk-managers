@@ -43,6 +43,9 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
   message("-- Building for BASEMACHINE = QCS40x(ViperTooth)")
   pkg_check_modules(SYSTEMD libsystemdq)
 
+option(WITH_CONTROLLER_MELOD_EFFECTS "compile effects controller for meloD and virtualX effects" ON)
+if(WITH_CONTROLLER_MELOD_EFFECTS)
+  add_definitions(-DCONTROLLER_MELOD_EFFECTS)
   set(COMMON_SOURCES
     src/main.cc
     src/audio-manager.cc
@@ -65,6 +68,21 @@ if("${BASEMACHINE}" MATCHES "qcs40x")
     src/effect-controller-dtsx-imax.cc
     src/effect-controller-audiosphere.cc
   )
+else()
+  set(COMMON_SOURCES
+    src/main.cc
+    src/audio-manager.cc
+    src/audio-manager-sdbus.cc
+    src/global-controller.cc
+    src/global-controller-sdbus.cc
+    src/effect-controller.cc
+    src/effect-controller-bassboost.cc
+    src/effect-controller-equalizer.cc
+    src/effect-controller-presetreverb.cc
+    src/effect-controller-trumpet.cc
+    src/effect-controller-audiosphere.cc
+  )
+endif()
   SET (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ldl -lcutils")
 
   if(SYSTEMD_FOUND)
