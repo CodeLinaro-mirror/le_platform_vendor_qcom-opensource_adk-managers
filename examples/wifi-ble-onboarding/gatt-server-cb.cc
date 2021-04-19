@@ -76,8 +76,8 @@ void GattServerCb::onCharacteristicReadRequest(string deviceAddress, int request
     value_string << std::hex << "0x" <<std::setfill('0')<<std::setw(2)<< static_cast<int>(value[i]) << " ";
   }
   ADK_LOG_DEBUG(LOGTAG"%s Characteristic UUID: %s  value = %s", __FUNCTION__, char_uuid.ToString().c_str(), value_string.str().c_str());
-
-  bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value+offset);
+  size_t len = strlen((char*)(value+offset));
+  bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value+offset, len);
   if(status) {
     ADK_LOG_DEBUG(LOGTAG" ==> Response sent ");
   }
@@ -92,6 +92,7 @@ void GattServerCb::onCharacteristicWriteRequest(string deviceAddress,
                                                 uint8_t* value, int length) {
   ADK_LOG_DEBUG(LOGTAG "%s requestId %d value = %s responseNeeded = %d preparedWrite = %d",
                         __FUNCTION__, requestId, value, responseNeeded?1:0, preparedWrite?1:0);
+  size_t len = strlen((char *)value);
   if (characteristic == bleServer_->scan_request_characteristic_)
   {
     // Only one expected value: "Start", anything else is ignored!
@@ -104,7 +105,7 @@ void GattServerCb::onCharacteristicWriteRequest(string deviceAddress,
       characteristic->setValue("Start?");
     }
     if (responseNeeded) {
-      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value);
+      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value, len);
     }
     if((characteristic->getProperties() & GattCharacteristic::PROPERTY_NOTIFY) != 0) {
       bleServer_->gattServer_.notifyCharacteristicChanged(deviceAddress, *characteristic, false);
@@ -125,7 +126,7 @@ void GattServerCb::onCharacteristicWriteRequest(string deviceAddress,
       WifiConnectRequest((char *)value);
     }
     if (responseNeeded) {
-      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value);
+      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value, len);
     }
   }
 }
@@ -139,7 +140,9 @@ void GattServerCb::onExecuteWrite(string deviceAddress, int requestId, bool exec
     // if the last prepared write gatt write request was for the connect request
     // Characterestic then start the wifi connect.
     if (executeWriteCharacteristic_ == bleServer_->connect_request_characteristic_) {
-      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, 0, mValue);
+      bleServer_->gattServer_.sendResponse(
+          deviceAddress, requestId, GATT_SUCCESS, 0, mValue,
+          receivedConnectionParams_.length() + 1);
       bleServer_->connect_request_characteristic_->setValue(mValue, receivedConnectionParams_.length() + 1);
 
       if((executeWriteCharacteristic_->getProperties() & GattCharacteristic::PROPERTY_NOTIFY) != 0) {
@@ -150,7 +153,9 @@ void GattServerCb::onExecuteWrite(string deviceAddress, int requestId, bool exec
     }
     else {
       // Send the error response for unsupported long write requests
-      bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_INVALID_ATTRIBUTE_LENGTH, 0, mValue);
+      bleServer_->gattServer_.sendResponse(
+          deviceAddress, requestId, GATT_INVALID_ATTRIBUTE_LENGTH, 0, mValue,
+          receivedConnectionParams_.length() + 1);
     }
     // mValue is copied into memory so we can delete it.
     delete[] mValue;
@@ -188,8 +193,8 @@ void GattServerCb::onDescriptorReadRequest(string deviceAddress,
   }
   ADK_LOG_DEBUG(LOGTAG"%s Descriptor UUID: %s value = %s", __FUNCTION__, desc_uuid.ToString().c_str(),
                                                             value_string.str().c_str());
-
-  bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value+offset);
+  size_t len = strlen((char *)(value+offset));
+  bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value+offset, len);
   if(status) {
     ADK_LOG_DEBUG(LOGTAG" ==> Response sent ");
   }
@@ -234,7 +239,8 @@ void GattServerCb::onDescriptorWriteRequest(string deviceAddress,
   }
 
   if (responseNeeded) {
-    bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value);
+    size_t len = strlen((char *)value);
+    bool status = bleServer_->gattServer_.sendResponse(deviceAddress, requestId, GATT_SUCCESS, offset, value, len);
     if (status) {
       ADK_LOG_DEBUG(LOGTAG"%s response sent ", __FUNCTION__);
     }
