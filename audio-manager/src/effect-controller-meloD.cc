@@ -1295,8 +1295,6 @@ int MeloD::PropertyGetXOverFilterEnable(
     if (!(md->meloD_xover_)) {
         ADK_LOG_ERROR("meloD xover support is not available\n");
         md->xover_filter_enable_ = false;
-    } else {
-        md->xover_filter_enable_ = md->meloD_xover_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->xover_filter_enable_);
 }
@@ -1343,8 +1341,6 @@ int MeloD::PropertyGetMultiBandLimiterEnable(
     if (!(md->meloD_multibandlimiter_)) {
         ADK_LOG_ERROR("meloD MultiBandLimiter support is not available\n");
         md->multi_band_limiter_enable_ = false;
-    } else {
-        md->multi_band_limiter_enable_ = md->meloD_multibandlimiter_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->multi_band_limiter_enable_);
 }
@@ -1391,8 +1387,6 @@ int MeloD::PropertyGetVoicePlusEnable(
     if (!(md->meloD_voiceplus_)) {
         ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
         md->voice_plus_enable_ = false;
-    } else {
-        md->voice_plus_enable_ = md->meloD_voiceplus_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->voice_plus_enable_);
 }
@@ -1440,8 +1434,6 @@ int MeloD::PropertyGetVoicePlusEffectStrength(
     if (!(md->meloD_voiceplus_)) {
         ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
         md->voice_plus_effect_strength_ = 0;
-    } else {
-        md->voice_plus_effect_strength_ = md->meloD_voiceplus_->GetEffectStrength();
     }
     return sd_bus_message_append(reply, "q", md->voice_plus_effect_strength_);
 }
@@ -1540,8 +1532,6 @@ int MeloD::PropertyGetBassPlusEnable(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_enable_ = false;
-    } else {
-        md->bass_plus_enable_ = md->meloD_bassplus_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->bass_plus_enable_);
 }
@@ -1589,8 +1579,6 @@ int MeloD::PropertyGetBassPlusBassContent(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_bass_content_ = 0;
-    } else {
-        md->bass_plus_bass_content_ = md->meloD_bassplus_->GetBassContent();
     }
     return sd_bus_message_append(reply, "q", md->bass_plus_bass_content_);
 }
@@ -1658,8 +1646,6 @@ int MeloD::PropertyGetBassPlusHarmonicsContent(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_harmonics_content_ = 0;
-    } else {
-        md->bass_plus_harmonics_content_ = md->meloD_bassplus_->GetHarmonicContent();
     }
     return sd_bus_message_append(reply, "q", md->bass_plus_harmonics_content_);
 }
