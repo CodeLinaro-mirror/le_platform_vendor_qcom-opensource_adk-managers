@@ -224,7 +224,7 @@ int meloDvoiceplus::SetEnable(bool enable) {
     enable_params.enable = (enable) ? 1 : 0;
     if (enable_params.enable == enable_params_.enable) {
         ADK_LOG_ERROR("%s trying to set same setting %d\n", __func__, enable);
-        return -1;
+        return 0;
     }
     return SetEnableParams(enable_params);
 }
@@ -249,7 +249,7 @@ int meloDvoiceplus::SetEffectStrength(uint16_t effectStrength) {
 
     if (effectStrength == setup_params_.effectStrength) {
         ADK_LOG_ERROR("%s trying to set same setting %d\n", __func__, setup_params_.effectStrength);
-        return -1;
+        return 0;
     }
 
     audproc_voiceplus_setup_param_t setup_params = setup_params_;
