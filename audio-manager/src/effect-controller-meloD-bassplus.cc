@@ -236,7 +236,7 @@ int meloDbassplus::SetEnable(bool enable) {
     enable_params.enable = (enable) ? 1 : 0;
     if (enable_params.enable == enable_params_.enable) {
         ADK_LOG_ERROR("%s trying to set same setting %d\n", __func__, enable);
-        return -1;
+        return 0;
     }
     return SetEnableParams(enable_params);
 }
@@ -260,7 +260,7 @@ int meloDbassplus::SetBassContent(uint16_t bass_content) {
 
     if (bass_content == setup_params_.bass_content) {
         ADK_LOG_ERROR("%s trying to set same setting %d\n", __func__, setup_params_.bass_content);
-        return -1;
+        return 0;
     }
 
     audproc_bassplus_setup_param_t setup_params = setup_params_;
@@ -294,7 +294,7 @@ int meloDbassplus::SetHarmonicContent(uint16_t harmonic_content) {
 
     if (harmonic_content == setup_params_.harmonic_content) {
         ADK_LOG_ERROR("%s trying to set same setting %d\n", __func__, setup_params_.harmonic_content);
-        return -1;
+        return 0;
     }
 
     audproc_bassplus_setup_param_t setup_params = setup_params_;

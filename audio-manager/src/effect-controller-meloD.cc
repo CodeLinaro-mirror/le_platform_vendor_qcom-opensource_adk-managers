@@ -257,7 +257,7 @@ MeloD::MeloD(EffectsController *effect_controller)
     voice_plus_enable_ = false;
     voice_plus_effect_strength_ = 48;
     voice_plus_effect_strength_range_.min = 0;
-    voice_plus_effect_strength_range_.max = 96;
+    voice_plus_effect_strength_range_.max = 48;
     voice_plus_effect_ = "";
     bass_plus_enable_ = false;
     bass_plus_bass_content_ = 0;
@@ -470,7 +470,7 @@ void MeloD::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kMdVoicePlusEffectStrength, value_int)) {
         if (effect_controller_->InRange(voice_plus_effect_strength_range_,
                 static_cast<uint16_t>(value_int)) == 0) {
-            voice_plus_effect_strength_ = static_cast<int16_t>(value_int);
+            voice_plus_effect_strength_ = static_cast<uint16_t>(value_int);
         }
     }
 
