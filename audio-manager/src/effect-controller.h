@@ -49,17 +49,27 @@
 #include "adk/log.h"
 #include "audio-manager.h"
 #include "effect-controller-bassboost.h"
+#ifdef CONTROLLER_MELOD_EFFECTS
 #include "effect-controller-dap.h"
 #include "effect-controller-dtsx-imax.h"
-#include "effect-controller-equalizer.h"
 #include "effect-controller-meloD.h"
-#include "effect-controller-presetreverb.h"
-#include "effect-controller-trumpet.h"
 #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-virtualx-soundx.h"
+#endif  // CONTROLLER_MELOD_EFFECTS
+#include "effect-controller-equalizer.h"
+#include "effect-controller-presetreverb.h"
+#include "effect-controller-trumpet.h"
+#include "effect-controller-audiosphere.h"
 
 #define CONTEXT "EffectsController"
 #include <systemdq/sd-bus.h>
+
+//Declaring UNUSED for warning free compilation for unused variables in callbacks
+#ifdef __GNUC__
+#define UNUSED(x) UNUSED_##x __attribute__((__unused__))
+#else
+#define UNUSED(x) UNUSED_##x
+#endif
 
 #define TRUE 1
 
@@ -69,14 +79,17 @@ const char kEffectsDbusIface[] = "com.qualcomm.qti.adk.audiomanager.effects";
 
 // Effects Enable keys
 const char kBbEnabled[] = "audio.manager.bb_enabled";
+#ifdef CONTROLLER_MELOD_EFFECTS
 const char kDpEnabled[] = "audio.manager.dp_enabled";
 const char kDiEnabled[] = "audio.manager.di_enabled";
-const char kEqEnabled[] = "audio.manager.eq_enabled";
 const char kMdEnabled[] = "audio.manager.md_enabled";
-const char kTpEnabled[] = "audio.manager.tp_enabled";
-const char kPrEnabled[] = "audio.manager.pr_enabled";
 const char kVmEnabled[] = "audio.manager.vm_enabled";
 const char kVsEnabled[] = "audio.manager.vs_enabled";
+#endif //CONTROLLER_MELOD_EFFECTS
+const char kEqEnabled[] = "audio.manager.eq_enabled";
+const char kTpEnabled[] = "audio.manager.tp_enabled";
+const char kPrEnabled[] = "audio.manager.pr_enabled";
+const char kAsEnabled[] = "audio.manager.as_enabled"; /* Audio Sphere */
 
 class EffectsController : public adk::audiomanager::IController {
  private:
@@ -102,11 +115,14 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<Trumpet> trumpet_;
     std::shared_ptr<Equalizer> equalizer_;
     std::shared_ptr<PresetReverb> presetreverb_;
+#ifdef CONTROLLER_MELOD_EFFECTS
     std::shared_ptr<Dap> dap_;
     std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
     std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
+#endif
+    std::shared_ptr<AudioSphere> audiosphere_;
 
     struct range_double {
         double min;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -45,8 +45,8 @@ const char *const BT_INTF_REM_MATCH =
     "type='signal',sender='org.bluez',path='/',"
     "interface='org.freedesktop.DBus.ObjectManager',member='InterfacesRemoved'";
 
-BtAudio::BtAudio(adk::audiomanager::IAudioManager &audio_manager)
-    : audio_manager_(audio_manager) {
+BtAudio::BtAudio(adk::btmanager::BluetoothHandler &bt_handler)
+    : bt_handler_(bt_handler) {
 }
 
 void BtAudio::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
@@ -68,7 +68,7 @@ void BtAudio::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
             strerror(-r));
     }
 
-    hfphf_ = new HfpHf(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
+    hfphf_ = new HfpHf(bt_handler_, std::make_pair(sys_bus_, sys_bus_mtx_));
 
     InitSplitMode(true);
 }
@@ -84,7 +84,6 @@ void BtAudio::Deinit() {
     if (sys_bus_mtx_)
         sys_bus_mtx_ = NULL;
 }
-
 void BtAudio::InitSplitMode(bool startup) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
@@ -152,7 +151,6 @@ void BtAudio::HandlePowerOn() {
         a2dp_data_->HandlePowerOn();
     hfphf_->RegisterProfile();
 }
-
 void BtAudio::HandlePowerOff() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     if (a2dp_data_)
@@ -167,14 +165,11 @@ void BtAudio::OnSplitModeUpdate(int mode) {
         a2dp_data_ = NULL;
     }
 
-    std::shared_ptr<adk::audiomanager::EventMsg> msg(new adk::audiomanager::EventMsg());
-    msg->data.split_mode = mode;
-    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::SplitModeStatus, msg);
-
+    bt_handler_.UpdateSplitMode(mode);
     if (mode) {
-        a2dp_data_ = new A2dpSplit(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
+        a2dp_data_ = new A2dpSplit(bt_handler_, std::make_pair(sys_bus_, sys_bus_mtx_));
     } else {
-        a2dp_data_ = new A2dpNonsplit(audio_manager_, std::make_pair(sys_bus_, sys_bus_mtx_));
+        a2dp_data_ = new A2dpNonsplit(bt_handler_, std::make_pair(sys_bus_, sys_bus_mtx_));
     }
 
     a2dp_data_->SetAsyncSystemd(sd_async_);

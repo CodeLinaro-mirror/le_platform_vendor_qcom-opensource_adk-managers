@@ -85,7 +85,7 @@ void EffectsController::AddListeners() {
     if (presetreverb_)
         presetreverb_->AddListeners();
     else {
-        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
+        ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized", __func__);
     }
     return;
 }
@@ -311,6 +311,7 @@ void EffectsController::InitSupportedEffects() {
             pr_info.update_effect_status(status);
         }*/
     }
+#ifdef CONTROLLER_MELOD_EFFECTS
     {
         dap_ = std::make_shared<Dap>(this);
         dap_->Init();
@@ -355,6 +356,16 @@ void EffectsController::InitSupportedEffects() {
         EffectInfo melod_info = {"MeloD", kMdEnabled, nullptr};
         LoadFromDB(melod_info.db_key.c_str(), status);
         supported_effects_.emplace(kMeloDUuid, std::make_tuple(melod_info, status));
+    }
+#endif
+    {
+        audiosphere_ = std::make_shared<AudioSphere>(this);
+        audiosphere_->Init();
+
+        bool status = false;
+        EffectInfo asphere_info = {"AudioSphere", kAsEnabled, nullptr};
+        LoadFromDB(asphere_info.db_key.c_str(), status);
+        supported_effects_.emplace(kAudioSphereUuid, std::make_tuple(asphere_info, status));
     }
 }
 
@@ -464,9 +475,11 @@ void EffectsController::Deinit() {
     } else {
         ADK_LOG_ERROR("EffectsController::%s, preset reverb is not initialized");
     }
+#ifdef CONTROLLER_MELOD_EFFECTS
     if (meloD_) {
         meloD_->Deinit();
     }
+#endif
     pa_qti_effect_deinit();
     PAQuit();
 

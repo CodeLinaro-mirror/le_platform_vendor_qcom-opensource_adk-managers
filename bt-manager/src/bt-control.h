@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -35,8 +35,8 @@
  *    description
  ***************************************************************/
 
-#ifndef AUDIOMANAGER_SRC_BT_CONTROL_H_
-#define AUDIOMANAGER_SRC_BT_CONTROL_H_
+#ifndef BTMANAGER_SRC_BT_CONTROL_H_
+#define BTMANAGER_SRC_BT_CONTROL_H_
 
 #include <systemdq/sd-bus.h>
 
@@ -53,8 +53,8 @@
 #include <utility>
 
 #include "adk/log.h"
+#include "device-bluetooth-handler.h"
 #include "adk/mediaplayer.h"
-#include "audio-manager.h"
 
 enum class A2dpTypes {
     SOURCE,
@@ -106,7 +106,7 @@ typedef struct a2dp_transport_info_t {
 
 class BtControl {
  public:
-    BtControl(adk::audiomanager::IAudioManager &audio_manager);
+    BtControl(adk::btmanager::BluetoothHandler &bt_handler);
     ~BtControl() {
         ADK_LOG_DEBUG("%s", __func__);
     }
@@ -116,6 +116,21 @@ class BtControl {
     void HandlePowerOn();
     void HandlePowerOff();
     void SetAsyncSystemd(bool status);
+    void UpdateActivePlayerEvent(std::string unique_name);
+    void OnDelayUpdate(uint16_t delay);
+    void UpdateBtSinkInputMuteStatus(bool status);
+    void HandleBtSourceMuteEvent();
+    void initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType,
+                              adk::btmanager::TrackedSourceType type,
+                              std::string name);
+    bool SetSource(setup_info_t dev_info_);
+    void DeviceRemoved();
+    bool IsPlayerAvailable();
+    void PlayerReset();
+    void OnTTPUpdate(uint64_t snk_graph_delay);
+    void UpdatePASinkVolume();
+    int get_selected_sinks(sd_bus_message *m, void *userdata,
+        sd_bus_error *ret_error);
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -128,10 +143,6 @@ class BtControl {
     void InitBluezIntfChangeHandlers();
     void BluezInterfaceUpdated();
     void BluezPlayerStatusUpdated(const char *status);
-    void UpdateActivePlayerEvent(
-        std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void HandleBtSourceMuteEvent(
-        std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void PlaybackRequestHandler(adk::MediaPlayer::State);
     void OnNext();
     void OnPrevious();
@@ -143,9 +154,12 @@ class BtControl {
     void OnHfpMicMuteStatusChange(const char *path, bool status);
     void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
 
+    //callbacks for music player instance.
+    void onPlay();
+    void onPause();
+    void onStop();
+
     //void PrintTransportDetails();
-    void OnSinkListUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void OnDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
 
     template <typename T>
     void UpdateBtTransport(const char *obj_path, const char *property, const char *type, const T &value);
@@ -272,7 +286,10 @@ class BtControl {
         sd_bus_error *ret_error);
 
     std::unique_ptr<adk::MediaPlayer> player_;
-    adk::audiomanager::IAudioManager &audio_manager_;
+    adk::btmanager::BluetoothHandler &bt_handler_;
+
+    bool is_player_controlonly_;
+    bool is_unmute_requested_;
     sd_bus *sdbus_ = NULL, *sys_bus_ = NULL;
     std::mutex *session_bus_mtx_ = NULL, *sys_bus_mtx_ = NULL;
     bool sd_async_;
@@ -296,16 +313,11 @@ class BtControl {
 
     //MPRIS properties
     std::string active_mpris_player_;  //unique name
-    int player_changed_event_key;
-    int bt_src_muted_event_key;
-    int bt_src_suspended_event_key;
 
     std::string track_id_;
     std::map<std::string, a2dp_transport_info> transports;
     double remote_bt_snk_volume;
     bool is_speaker_as_sink = true;
-    int sink_list_updated_event_key;
-    int delay_update_event_key;
 };
 
-#endif /* AUDIOMANAGER_SRC_BT_CONTROL_H_ */
+#endif /* BTMANAGER_SRC_BT_CONTROL_H_ */

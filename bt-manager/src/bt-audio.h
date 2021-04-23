@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019, 2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -35,21 +35,21 @@
  *    description
  ***************************************************************/
 
-#ifndef AUDIOMANAGER_SRC_BT_AUDIO_H_
-#define AUDIOMANAGER_SRC_BT_AUDIO_H_
+#ifndef BTMANAGER_SRC_BT_AUDIO_H_
+#define BTMANAGER_SRC_BT_AUDIO_H_
 
 #include <systemdq/sd-bus.h>
 #include <mutex>
 #include <utility>
 
 #include "adk/log.h"
-#include "audio-manager.h"
+#include "device-bluetooth-handler.h"
 #include "ia2dpdata.h"
 #include "hfp-hf.h"
 
 class BtAudio {
  public:
-    BtAudio(adk::audiomanager::IAudioManager &audio_manager);
+    BtAudio(adk::btmanager::BluetoothHandler &bt_handler);
     ~BtAudio() {
         ADK_LOG_DEBUG("%s", __func__);
     }
@@ -61,11 +61,11 @@ class BtAudio {
     void SetAsyncSystemd(bool status);
 
  private:
-    IA2dpData *a2dp_data_;
+    IA2dpData *a2dp_data_ = NULL;
     HfpHf *hfphf_;
     sd_bus *sys_bus_;
     std::mutex *sys_bus_mtx_ = NULL;
-    adk::audiomanager::IAudioManager &audio_manager_;
+    adk::btmanager::BluetoothHandler &bt_handler_;
     bool sd_async_;
 
     void OnSplitModeUpdate(int mode);
@@ -77,4 +77,4 @@ class BtAudio {
         sd_bus_error *ret_error);
 };
 
-#endif /* AUDIOMANAGER_SRC_BT_AUDIO_H_ */
+#endif /* BTMANAGER_SRC_BT_AUDIO_H_ */

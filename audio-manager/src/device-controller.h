@@ -59,6 +59,7 @@
 #define DEFAULT_HDMI_ARC_IEC_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SPDIF_IEC_PIPELINE_DELAY_IN_MS 40
 #define DEFAULT_SINK_GRAPH_DELAY_IN_MS 20
+
 #define DBUS_PROP_CLOCK "Clock"
 
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
@@ -71,7 +72,6 @@ static constexpr const char kSinkList[] = "audio.manager.sinks_list";
 static constexpr const char kSinkName[] = "sink_name";
 static constexpr const char kSinkValue[] = "sink_value";
 static constexpr const char kSelectedSinksCount[] = "audio.manager.selected_sinks.count";
-static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kIsDtsDolby[] = "audio.manager.dolby_dts";
 static constexpr const char kBtProxySinkName[] = "bt_proxy";
 static constexpr const char kHdmiTxProxySinkName[] = "hdmi_proxy";
@@ -202,18 +202,19 @@ class DeviceController : public adk::audiomanager::IController {
     std::list<std::string> &GetSupportedSinks();
     std::string GetSelectedSource();
     std::list<std::string> &GetSelectedSinks();
-    std::string GetBluetoothSourceDevice();
     void SetPropertiesFromDB();
     bool IsSourceAlreadySet(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
     bool IsClockSwitchRequired(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0);
     void UpdateSource(std::string src_name, std::string clock_type = kClockInternal, uint64_t clock_frequency = 0, bool src_from_mcu = false);
     void UpdateLoopbackMode();
     void UpdateSourceOnPlayerChangedEvt(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void HandleBtSourcePlayResumedEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void HandleSplitModeStatusEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void HandleBtOutputControlEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void SetBtSinkVolume(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void SetBtSinkMuteStatus(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleBtSourcePlayResumedEvent();
+    void HandleSplitModeStatusEvent(int32_t split_mode);
+    void HandleBtOutputControlEvent(bool bt_snk_audio_disabled);
+    void SetBtSinkVolume(double volume);
+    void SetBtSinkMuteStatus(bool mute);
+    void SetCardProfileByIndex(uint32_t card, const char *profile);
+    void SetAutoBtSwitch(bool auto_bt_switch);
     void SetHDMISinkPort(bool enabled);
     void UpdateQahwConfiguration();
     void UpdateHWChannelConfig(ChannelConfigInfo *config, uint16_t zone_id);
@@ -228,12 +229,10 @@ class DeviceController : public adk::audiomanager::IController {
     std::unique_ptr<adk::MediaPlayer> AcquirePlayer(std::string src_name);
     void ReleasePlayer(std::unique_ptr<adk::MediaPlayer> player);
     void OnPAConnection();
-    void OnBTSinkDelayUdpate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void OnGSTPipelineDelayUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     void SinkGraphDelayUpdate(uint64_t delay);
     void UserLatencyUpdate(uint64_t latency);
     void UpdateSinkDelay(std::string snk_name, uint64_t delay);
-    uint64_t ComputeTTPOffset(uint64_t pipeline_delay);
     void UpdateTTPOffsetToLiveSources();
     void UpdateTTPOffset(std::string pa_src_name);
     uint64_t GetSinkGraphDelay();
@@ -279,7 +278,15 @@ class DeviceController : public adk::audiomanager::IController {
     void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
     void OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     bool SetUserLatency(uint64_t user_latency);
-
+    uint64_t GetCurrentE2ELatency();
+    bool SetRoleParticipation(const std::string &role, bool flag);
+    bool GetRoleParticipation(const std::string &role);
+    bool SetNetworkLatency(const std::string &sink_name, uint64_t latency);
+    bool GetNetworkLatency(const std::string &sink_name, uint64_t* latency);
+    uint64_t GetRoleMinLatency(const std::string &role_name);
+    std::set<std::string> GetRoleSinks(const std::string &role);
+    std::list<std::string> GetRoles();
+    void RoleParticipationUpdated();
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;
@@ -334,20 +341,16 @@ class DeviceController : public adk::audiomanager::IController {
     std::string bt_src_name_;
     uint32_t bt_src_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_card_id_ = PA_INVALID_INDEX;
-    uint32_t bt_src_module_id_ = PA_INVALID_INDEX;
+    uint32_t default_sink_id_ = PA_INVALID_INDEX;
     uint32_t bt_src_sink_input_id_ = PA_INVALID_INDEX;
+    std::string default_sink_name_ = " ";
     int bt_src_sink_input_muted = 0;
     int player_changed_event_key;
-    int bt_src_unmuted_event_key;
-    int split_mode_event_key;
-    int update_bt_sink_volume_event_key;
-    int update_bt_sink_mute_status_event_key;
-    int bt_sink_delay_update_event_key;
     int gst_delay_update_event_key;
-    int bt_output_control_event_key;
     int ttp_offset_update_event_key;
     double bt_snk_volume;
     bool bt_snk_audio_disabled = false;
+    bool bt_src_snk_input_unmute_requested = false;
 
     //Static Configurations
     BtMode bt_mode_;

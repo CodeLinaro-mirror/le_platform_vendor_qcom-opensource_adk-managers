@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+﻿/*
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -43,12 +43,11 @@
 
 #include <systemdq/sd-bus.h>
 #include <mutex>
-
-#include "audio-manager.h"
+#include "device-bluetooth-handler.h"
 
 class HfpHf {
   public:
-    HfpHf(adk::audiomanager::IAudioManager &audio_manager, std::pair<sd_bus *, std::mutex *> sys_bus);
+    HfpHf(adk::btmanager::BluetoothHandler &bt_handler, std::pair<sd_bus *, std::mutex *> sys_bus);
     ~HfpHf();
 
     void RegisterProfile();
@@ -65,8 +64,8 @@ class HfpHf {
                               const char *path);
     int RemovePABtHfpDevice(const char *path);
 
-    void HandleCallVolumeMicMuteEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
-    void HandleCallVolumeSpeakerVolumeEvent(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void HandleCallVolumeMicMuteEvent(std::shared_ptr<adk::btmanager::EventMsg> msg);
+    void HandleCallVolumeSpeakerVolumeEvent(std::shared_ptr<adk::btmanager::EventMsg> msg);
 
     static int sd_release(sd_bus_message *m,
                           void *userdata,
@@ -86,7 +85,7 @@ class HfpHf {
     sd_bus_slot *sdbusSlot_;
     bool sd_async_;
 
-    adk::audiomanager::IAudioManager &audio_manager_;
+    adk::btmanager::BluetoothHandler &bt_handler_;
     const char* device_path_;
 
     int mic_mute_event_key_;
