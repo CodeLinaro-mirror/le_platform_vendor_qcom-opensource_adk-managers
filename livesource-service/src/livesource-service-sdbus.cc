@@ -668,6 +668,7 @@ std::map<std::string, uint32_t> LiveSourceServiceDBus::GetCurrentDevicesList() {
         sd_bus_message_exit_container(msg);  // exit dict entry
     }
     sd_bus_message_exit_container(msg);  // exit array container
+    sd_bus_message_unref(msg);
 
     ADK_LOG_DEBUG("Exit %s", __func__);
     return devices_list;
@@ -692,6 +693,7 @@ PASourceDeviceInfo_t LiveSourceServiceDBus::GetCurrentDeviceInfo(std::string dev
     } else {
         pa_si = ProcessSourceDeviceInfo(m);
     }
+    sd_bus_message_unref(m);
 
     *error = r;
     return pa_si;
