@@ -310,6 +310,7 @@ class BtControl {
     std::map<adk::MediaPlayer::Tag, std::string> track_metadata_;
     MprisProxyProperties btProxyPlayerProps;
     std::mutex mpris_prop_mtx;
+    std::string bluez_player_status_;
 
     //MPRIS properties
     std::string active_mpris_player_;  //unique name

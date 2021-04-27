@@ -266,7 +266,6 @@ class IOEventsHandler {
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,
         sd_bus_error *err);
     bool IsLiveSourceServiceRunning();
-    void UpdateSupportedSources();
     void SupportedSourcesUpdated();
     void UpdateSupportedSourcesInfo(sd_bus_message *msg);
     static int method_update_split_mode(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);

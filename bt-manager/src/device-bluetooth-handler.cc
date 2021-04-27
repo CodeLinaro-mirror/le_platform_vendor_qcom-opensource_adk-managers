@@ -649,6 +649,8 @@ void BluetoothHandler::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
 }
 
 void BluetoothHandler::InitDeviceInfo() {
+  priv_->config_selected_source_ =
+      priv_->bh_dbus_ctx_.GetCurrentSource(DBusConnectionType::SESSION_BUS);
   // Fill-in device information , if available, for every input type
   std::map<std::string, uint32_t> devices_list =
       priv_->bh_dbus_ctx_.GetCurrentDevicesList(
@@ -782,7 +784,7 @@ int BluetoothHandler::Start() {
   } else {
     ADK_LOG_ERROR("Unable to load list of sources from DB\n");
     priv_->config_sources_.push_back("none");
-    priv_->config_sources_.push_back("bluetooth");
+    priv_->config_sources_.push_back(kSrcBluetooth);
 
     priv_->config_selected_source_ = "none";
   }
@@ -845,6 +847,14 @@ int BluetoothHandler::Start() {
   //update Auto Bt switch value to Audio manager
   priv_->bh_dbus_ctx_.UpdateAutoBtSwitchToAudioManager(DBusConnectionType::SESSION_BUS);
   return 0;
+}
+
+void BluetoothHandler::UpdateSourceMuteAndCardProfile(uint32_t card,
+                                                      std::string profile,
+                                                      DBusConnectionType type) {
+  // Send pause request to BT source and card profile to off.
+  HandleBtSourceMuteEvent();
+  priv_->bh_dbus_ctx_.SetCardProfileByIndex(card, profile, type);
 }
 
 void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
@@ -910,14 +920,6 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
   // source_info->second.active_dev_info_ = pa_si;
   source_info->second.dev_info_.device_info = pa_si;
 
-  /* Handle mediaplayer control */
-  if (!source_info->second.is_player_running_) {
-    ADK_LOG_DEBUG("Updated %s device info, but no player running for %s type\n",
-                  pa_si.name_.c_str(), source_info->second.name_.c_str());
-    priv_->m_mutex_src_info_.unlock();
-    return;
-  }
-
   if (source_info->second.dev_info_.device_info.state_ == PA_SOURCE_DEVICE_RUNNING)
   {
     //Whenever we added device for first time, getting PASourceDeviceAdded and PASourceDeviceUpdated
@@ -934,11 +936,18 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
   // check if the state of bt source is suspend
   if ((source_info->second.dev_info_.device_info.state_ == PA_SOURCE_DEVICE_SUSPNDED)
        && (priv_->is_pa_source_running_)) {
-    HandleBtSourceMuteEvent();
-    priv_->bh_dbus_ctx_.SetCardProfileByIndex(
+    UpdateSourceMuteAndCardProfile(
         source_info->second.dev_info_.device_info.card_, "off",
         DBusConnectionType::SESSION_BUS);
     priv_->is_pa_source_running_ = false;
+  }
+
+  /* Handle mediaplayer control */
+  if (!source_info->second.is_player_running_) {
+    ADK_LOG_DEBUG("Updated %s device info, but no player running for %s type\n",
+                  pa_si.name_.c_str(), source_info->second.name_.c_str());
+    priv_->m_mutex_src_info_.unlock();
+    return;
   }
 
   source_info->second.is_player_running_ =
@@ -955,6 +964,28 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
   return;
 }
 
+void BluetoothHandler::RemoveDeviceOnMPLRequest()
+{
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+   priv_->m_mutex_src_info_.lock();
+  auto iter = priv_->source_info_.find(TrackedSourceType::BLUETOOTH);
+  if (iter == priv_->source_info_.end()) {
+    ADK_LOG_ERROR("%s source type not found \n", __func__);
+    priv_->m_mutex_src_info_.unlock();
+    return;
+  }
+
+  // Remove device
+  if (iter->second.is_player_running_) {
+    priv_->bt_control_.DeviceRemoved();
+    iter->second.is_player_running_ = false;
+    ADK_LOG_DEBUG("%s Stopped media player instance for %s type\n",
+                  __func__, iter->second.name_.c_str());
+  }
+
+  priv_->m_mutex_src_info_.unlock();
+
+}
 void BluetoothHandler::RemoveDeviceInfo(uint32_t device_id) {
   /* check if update for given id is really required */
   auto iter = priv_->active_device_ids_.find(device_id);

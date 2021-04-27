@@ -151,6 +151,7 @@ static const std::string kMute1 = "Mute";
 static const std::string kHdmiIn = "hdmi-in";
 static const std::string kSpdifIn = "spdif-in";
 static const std::string kLineIn = "linein";
+static const std::string kSrcBluetooth = "bluetooth";
 
 enum class BtMode {
     UNKNOWN,
@@ -287,6 +288,7 @@ class DeviceController : public adk::audiomanager::IController {
     std::set<std::string> GetRoleSinks(const std::string &role);
     std::list<std::string> GetRoles();
     void RoleParticipationUpdated();
+
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     IOEventsHandler io_event_handler_;

@@ -561,7 +561,7 @@ void BtControl::UpdateActivePlayerEvent(std::string unique_name) {
 
 void BtControl::HandleBtSourceMuteEvent() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    if (adk::MediaPlayer::State::Playing == player_->GetState()) {
+    if (bluez_player_status_ == "playing") {
         PlaybackRequestHandler(adk::MediaPlayer::State::Paused);
     } else {
         ADK_LOG_DEBUG(LOGTAG "Bluez player already in Paused state");
@@ -1044,6 +1044,8 @@ void BtControl::BluezInterfaceUpdated() {
 
 void BtControl::BluezPlayerStatusUpdated(const char *status) {
     ADK_LOG_DEBUG(LOGTAG "%s %s", __func__, status);
+    bluez_player_status_ = (std::string)status;
+
     if (is_player_controlonly_ == true)
     {
         adk::MediaPlayer::Result result = adk::MediaPlayer::Result::Success;
@@ -1114,6 +1116,7 @@ void BtControl::onStop()
 {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     PlaybackRequestHandler(adk::MediaPlayer::State::Stopped);
+    bt_handler_.RemoveDeviceOnMPLRequest();
 }
 
 void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {

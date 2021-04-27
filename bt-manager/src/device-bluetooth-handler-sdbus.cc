@@ -416,6 +416,35 @@ PASourceDeviceInfo_t processSourceDeviceInfo(sd_bus_message *msg) {
   return pa_si;
 }
 
+std::string BluetoothHandlerDBus::GetCurrentSource(DBusConnectionType type) {
+  ADK_LOG_DEBUG("Entry %s", __func__);
+  sd_bus_message *reply = NULL;
+  std::string CurrentSource = "none";
+
+  int r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
+                              kDeviceControllerObjectPath,
+                              kDeviceControllerInterface, "CurrentSource", NULL,
+                              &reply, "s");
+  if (r < 0) {
+    ADK_LOG_ERROR("GetCurrentSource failed : %d - %s\n", -r, strerror(-r));
+  }
+
+  const char *contents = NULL;
+  r = sd_bus_message_read_basic(reply, 's', &contents);
+  if (r == 0 || r < 0) {
+    ADK_LOG_ERROR("%s Failed to read sd bus message\n", __func__);
+  }
+
+  if (r > 0) {
+    CurrentSource = (std::string)contents;
+  }
+  else {
+    ADK_LOG_ERROR("%s Failed to get currentsource from Audio manager\n", __func__);
+  }
+
+  return CurrentSource;
+}
+
 std::map<std::string, uint32_t> BluetoothHandlerDBus::GetCurrentDevicesList(
     DBusConnectionType type) {
   ADK_LOG_DEBUG("Enter %s", __func__);
@@ -547,7 +576,6 @@ int BluetoothHandlerDBus::method_handler_btswitch_cb(sd_bus_message *m, void *us
      const sd_bus_error *e;
    ADK_LOG_DEBUG("%s ENTRY", __func__);
    BluetoothHandlerDBus *bhbus = static_cast<BluetoothHandlerDBus *>(userdata);
-   uint64_t snk_graph_delay = 0;
      e = sd_bus_message_get_error(m);
      if (e) {
          ADK_LOG_ERROR("method failed %d : %s\n", sd_bus_error_get_errno(e), e->message);

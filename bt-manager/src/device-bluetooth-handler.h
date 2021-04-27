@@ -87,6 +87,8 @@ static constexpr const char kSelectedSource[] = "audio.manager.selected_source";
 static constexpr const char kAutoBtSwitch[] = "audio.manager.auto_bt_switch";
 static constexpr const char kLoopbackMode[] = "audio.manager.loopback_mode";
 
+static const std::string kSrcBluetooth = "bluetooth";
+
 using adk::msg::AdkMessage;
 namespace adk {
 namespace btmanager {
@@ -162,6 +164,7 @@ class BluetoothHandlerDBus {
         void GetPADelayfromAM(DBusConnectionType type);
         void UpdateAutoBtSwitchToAudioManager(DBusConnectionType type);
         void SetBTSrcSinkInputMute();
+        std::string GetCurrentSource(DBusConnectionType type);
         static int method_pause_bt_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
         std::shared_ptr<Private> priv_;
@@ -273,6 +276,7 @@ class BluetoothHandler {
 
     void UpdateDelayToRemoteSource(uint16_t delay);
     void HandleBtSourceMuteEvent();
+    void RemoveDeviceOnMPLRequest();
 
 #ifdef UNIT_TESTS
     BtControl *GetBtControlObject() {
@@ -293,6 +297,8 @@ class BluetoothHandler {
     void AdapterPowerStateChanged(int newState);
     void InitAdapterState();
     void BtDaemonAppeared();
+    void UpdateSourceMuteAndCardProfile(uint32_t card, std::string profile,
+                                        DBusConnectionType type);
 
     // DBus Async callback handlers
     static int adapter_get_power_cb(sd_bus_message *m, void *userdata,
