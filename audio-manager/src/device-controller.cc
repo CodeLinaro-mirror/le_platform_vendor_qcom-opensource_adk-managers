@@ -278,30 +278,24 @@ void DeviceController::SetPropertiesFromDB() {
     std::string source_name, sink_name, selected_sink_name;
 
     /// Get the Supported Sources from the DB as per OEM configuration
+    int tmp;
+    if (audio_manager_.Load(kSourceListCount, &tmp)) {
+      sources_cnt_ = tmp;
+      ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
 
-    if (isLiveSourceService_) {
-        ADK_LOG_INFO("initialize sources list as empty\n");
-        sources_cnt_ = 0;
-        sources_.clear();
+      for (int i = 0; i < sources_cnt_; i++) {
+        audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
+        sources_.push_back(source_name);
+      }
     } else {
-        int tmp;
-        if (audio_manager_.Load(kSourceListCount, &tmp)) {
-            sources_cnt_ = tmp;
-            ADK_LOG_INFO(LOGTAG "Number of sources in list: %d\n", sources_cnt_);
-
-            for (int i = 0; i < sources_cnt_; i++) {
-                audio_manager_.Load(kSourceList, i, kSourceName, &source_name);
-                sources_.push_back(source_name);
-            }
-        } else {
-            ADK_LOG_INFO(LOGTAG "Unable to load Number of sources in list from database\n");
-            sources_cnt_ = 5;
-            sources_.push_back("none");
-            sources_.push_back("hdmi-in");
-            sources_.push_back("spdif-in");
-            sources_.push_back("linein");
-            sources_.push_back("bluetooth");
-        }
+      ADK_LOG_INFO(LOGTAG
+                   "Unable to load Number of sources in list from database\n");
+      sources_cnt_ = 5;
+      sources_.push_back("none");
+      sources_.push_back(kHdmiIn);
+      sources_.push_back(kSpdifIn);
+      sources_.push_back(kLineIn);
+      sources_.push_back(kSrcBluetooth);
     }
 
     // Check whether source csi update is required or not
@@ -939,8 +933,14 @@ void DeviceController::UpdateSource(std::string src_name, std::string clock_type
         ADK_LOG_INFO(LOGTAG "Trying to set same source\n");
         return;
     }
-    //Predict the Mode for current Sink configuration + selected source
-    if ((LoopbackMode::ARM == PredictForSource(src_name)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
+    //predict the mode for bluetooth by considering only source.
+    //For other sources, Predict the Mode by considering current Sink configuration + selected source
+    if (src_name == "bluetooth")
+    {
+        if (LoopbackMode::ARM == PredictForSource(src_name)) {
+            mode = LoopbackMode::ARM;
+        }
+    } else if ((LoopbackMode::ARM == PredictForSource(src_name)) || (LoopbackMode::ARM == PredictForSinks(selected_sinks_))) {
         mode = LoopbackMode::ARM;
     }
 
@@ -1251,19 +1251,7 @@ void DeviceController::BluetoothSourceDeviceAdded(std::string bt_src_name,
     // create a loopback for the Added Device
     LoopbackMode predict_mode = PredictForSource("bluetooth");
     if ((selected_source_ == "bluetooth" || is_auto_switch_)) {
-        if (predict_mode == LoopbackMode::ARM) {
-            if (active_mode_ == LoopbackMode::DSP) {
-                dsp_loopback_.TeardownLoopback();
-            }
-            arm_loopback_.TeardownLoopback();
-            active_mode_ = predict_mode;
-            selected_source_ = "bluetooth";
-            if (is_ext_mclock_available_ && (active_clock_type_.compare(kClockExternal) == 0)) {
-                UpdateClockParams(kClockInternal, 0);
-            } else {
-                io_event_handler_.SourceUpdated();
-            }
-        } else {
+        if (predict_mode == LoopbackMode::DSP) {
             if (active_mode_ == LoopbackMode::ARM) {
                 arm_loopback_.TeardownLoopback();
             }
