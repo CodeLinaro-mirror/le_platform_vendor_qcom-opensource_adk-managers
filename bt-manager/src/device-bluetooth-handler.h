@@ -165,7 +165,6 @@ class BluetoothHandlerDBus {
         PASourceDeviceInfo_t GetCurrentDeviceInfo(std::string device_name, DBusConnectionType type, int *error);
         void UpdateTTPoffsetToPA(DBusConnectionType type, uint32_t src_id, uint64_t TTPOffset);
         void UpdateTTPoffsetToQAHW(DBusConnectionType type, uint32_t src_id, uint64_t TTPOffset);
-        void GetPADelayfromAM(DBusConnectionType type);
         void UpdateAutoBtSwitchToAudioManager(DBusConnectionType type);
         void SetBTSrcSinkInputMute();
         std::string GetCurrentSource(DBusConnectionType type);
@@ -186,8 +185,6 @@ class BluetoothHandlerDBus {
                                                 sd_bus_message *reply,
                                                 void *userdata,
                                                 sd_bus_error *error);
-        static int method_handler_padelay_cb(sd_bus_message *m, void *userdata,
-                                             sd_bus_error *ret_error);
         static int method_handler_btswitch_cb(sd_bus_message *m, void *userdata,
                                               sd_bus_error *ret_error);
 };
@@ -273,9 +270,8 @@ class BluetoothHandler {
     void UpdatebluetoothPlayer();
     TrackedSourceType conv_source_type_string_to_enum(std::string source_type);
     void UpdateInitialSinkVolume();
-    bool CheckSourceStatus(std::string source_name, uint32_t &src_id);
-    void UpdateTTPoffset(uint32_t src_id, uint64_t TTPOffset);
-    void SetTTP(uint64_t value);
+    void CalFinalOffsetAndUpdate(PASourceDeviceInfo_t dev_info);
+    void CheckSrcStatusAndUpdateTTP();
     int parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error);
     void PlayResumeEvent();
 
@@ -285,7 +281,7 @@ class BluetoothHandler {
 
     void UpdateDelayToRemoteSource(uint16_t delay);
     void HandleBtSourceMuteEvent();
-    void RemoveDeviceOnMPLRequest();
+    void RemoveDeviceOnSrcSwitch();
 
     uint64_t GetPADelayfromAM();
     std::string GetCurrentSource();
@@ -313,6 +309,8 @@ class BluetoothHandler {
     void BtDaemonAppeared();
     void UpdateSourceMuteAndCardProfile(uint32_t card, std::string profile,
                                         DBusConnectionType type);
+    void GetSourceInfo(std::string source_name, PASourceDeviceInfo_t &dev_info);
+    void UpdateTTPoffset(PASourceDeviceInfo_t device_info, uint64_t TTPOffset);
 
     // DBus Async callback handlers
     static int adapter_get_power_cb(sd_bus_message *m, void *userdata,

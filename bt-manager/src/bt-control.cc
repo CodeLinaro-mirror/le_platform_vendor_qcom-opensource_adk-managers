@@ -53,7 +53,7 @@
 #define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
-#define DEFAULT_PIPELINE_DELAY_IN_MICRO (200 * 1000)
+#define DEFAULT_TTPOFFSET  (20 * 1000) //20 milli sec in micro.
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -427,17 +427,10 @@ bool BtControl::IsPlayerAvailable()
     }
 }
 
-bool BtControl::IsPlayerRunning() {
-  if ((adk::MediaPlayer::State::Playing != player_->GetState()) ||
-      (bluez_player_status_ != "playing")) {
-    return false;
-  }
-
-  return true;
-}
-
 void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, adk::btmanager::TrackedSourceType type, std::string name) {
     bool is_player_required = false;
+    local_ttpoffset = DEFAULT_TTPOFFSET;
+
     switch(type) {
         case adk::btmanager::TrackedSourceType::BLUETOOTH:
             is_player_required = true;
@@ -491,8 +484,8 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
                        std::bind(std::mem_fn(&BtControl::onPause), this));
                 player_->SetStopCb(
                        std::bind(std::mem_fn(&BtControl::onStop), this));
-               // player_->SetOnPipelineDelayChangeCb(
-                 //      std::bind(std::mem_fn(&BtControl::OnTTPUpdate), this, std::placeholders::_1));
+                player_->SetOnPlaybackLatencyChangeCb(
+                       std::bind(std::mem_fn(&BtControl::OnTTPOffsetUpdate), this, std::placeholders::_1));
             }
 
             player_->SetNextCb(std::bind(std::mem_fn(&BtControl::OnNext), this));
@@ -1091,21 +1084,15 @@ void BtControl::BluezPlayerStatusUpdated(const char *status) {
 
 }
 
-void BtControl::OnTTPUpdate(uint64_t snk_graph_delay)
+void BtControl::OnTTPOffsetUpdate(uint64_t ttpoffset)
 {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    uint32_t src_id = 0;
+    ADK_LOG_DEBUG(LOGTAG "%s: TTPoffset received: %"PRIu64, __func__, ttpoffset);
+    //update local offset value with the latest value.
+    local_ttpoffset = ttpoffset;
 
-    uint16_t  src_state = bt_handler_.CheckSourceStatus("bluetooth", src_id);
-    if (src_state == 0) {
-
-      //Calculate TTPoffset
-      uint64_t TTPOffset = DEFAULT_PIPELINE_DELAY_IN_MICRO + snk_graph_delay;
-
-      ADK_LOG_DEBUG(LOGTAG "%s src_index: %d TTPoffset: %d", __func__, src_id, TTPOffset);
-      //Update TTP offset.
-        bt_handler_.UpdateTTPoffset(src_id, TTPOffset);
-    }
+    //Check PA device status is in running state or not.
+    //then update TTPOffset to PA/QAHW.
+    bt_handler_.CheckSrcStatusAndUpdateTTP();
 }
 
 void BtControl::onPlay()
@@ -1124,7 +1111,7 @@ void BtControl::onStop()
 {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     PlaybackRequestHandler(adk::MediaPlayer::State::Stopped);
-    bt_handler_.RemoveDeviceOnMPLRequest();
+    bt_handler_.RemoveDeviceOnSrcSwitch();
 }
 
 void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {

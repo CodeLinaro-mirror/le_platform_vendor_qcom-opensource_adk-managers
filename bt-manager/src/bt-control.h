@@ -126,13 +126,15 @@ class BtControl {
     bool SetSource(setup_info_t dev_info_);
     void DeviceRemoved();
     bool IsPlayerAvailable();
-    bool IsPlayerRunning();
     void PlayerReset();
-    void OnTTPUpdate(uint64_t snk_graph_delay);
+    void OnTTPOffsetUpdate(uint64_t ttpoffset);
     void UpdatePASinkVolume();
     int get_selected_sinks(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
     void PropagateRemoteBtSinkDelay(uint16_t delay);
+
+    //variable to save TTPoffset.
+    uint64_t local_ttpoffset;
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
