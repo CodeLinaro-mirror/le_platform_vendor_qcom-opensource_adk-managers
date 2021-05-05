@@ -34,6 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <map>
 #include <memory>
 #include <string>
+#include <algorithm>
 #ifdef HAVE_UEVENT_BUTTONS
 #include <vector>
 #endif
@@ -189,9 +190,13 @@ void ButtonConfig::LoadConfigFrom(const std::string& database_file) {
 }
 
 bool ButtonConfig::MapContains(const KeyCombo& key_combo) const {
-  if (self_->logical_button_map_.count(key_combo) > 0) {
-    auto button_id = self_->logical_button_map_.at(key_combo);
-    return (self_->ipc_button_names_.count(button_id));
+  // check if input key_combo is subset of any configured key combo
+  for (auto it:self_->logical_button_map_) {
+    if (it.first.size() >= key_combo.size()) {
+      if (std::includes(it.first.begin(),it.first.end(),key_combo.begin(),key_combo.end())){
+        return true;
+      }
+    }
   }
   return false;
 }
