@@ -974,10 +974,14 @@ void ButtonManager::Private::HandleKeyRelease(
     auto press_duration = release_time - press_time;
     auto button_event = button_config_.GetButtonEvent(press_duration);
     auto button_name = button_config_.GetButtonName(keys_pressed_);
-    ADK_LOG_DEBUG("Button name: %s, press duration: %lld ms",
-                  button_name.c_str(), press_duration.count());
-    // Send event out on ADK IPC bus
-    SendButtonPressedEvent(button_event, button_name);
+    if(!button_name.empty()) {
+      ADK_LOG_DEBUG("Button name: %s, press duration: %lld ms",
+                    button_name.c_str(), press_duration.count());
+      // Send event out on ADK IPC bus
+      SendButtonPressedEvent(button_event, button_name);
+    } else {
+      ADK_LOG_DEBUG("final key combo is not valid");
+    }
 
     // Don't process any more keys until all are released
     processing_keys_ = false;
