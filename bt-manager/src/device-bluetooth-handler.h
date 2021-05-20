@@ -170,6 +170,7 @@ class BluetoothHandlerDBus {
         void UpdateAutoBtSwitchToAudioManager(DBusConnectionType type);
         void SetBTSrcSinkInputMute();
         std::string GetCurrentSource(DBusConnectionType type);
+        uint64_t GetPADelayfromAMSync();
         static int method_pause_bt_source(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
         std::shared_ptr<Private> priv_;

@@ -44,16 +44,11 @@
 #include "adk/message-service/adk-message-service.h"
 #include "bt-audio.h"
 #include "bt-control.h"
+#include "a2dp-split.h"
 
 #define LOGTAG "DEVICE_BLUETOOTHHANDLER "
 #define PA_SOURCE_DEVICE_RUNNING  0
 #define PA_SOURCE_DEVICE_SUSPNDED 2
-
-const char kAMServiceName[] = "com.qualcomm.qti.adk.audiomanager";
-const char kDeviceControllerObjectPath[] =
-    "/com/qualcomm/qti/adk/audiomanager/device_controller";
-const char kDeviceControllerInterface[] =
-    "com.qualcomm.qti.adk.audiomanager.device_controller";
 
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
     "type='signal',sender='org.bluez',"
@@ -73,16 +68,6 @@ using adk::msg::AdkMessageService;
 
 namespace adk {
 namespace btmanager {
-
-enum A2dpCodec {
-    SBC,
-    MP3,
-    AAC,
-    APTX_AD,
-    APTX,
-    APTX_HD,
-    CODEC_COUNT
-};
 
 struct BluetoothHandler::Private {
   explicit Private(adk::btmanager::BluetoothHandler &impl)
@@ -885,6 +870,8 @@ void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
     return;
   }
 
+  UpdateRemoteBtAptxADMode(source_name);
+
   // Check if new source type is a proper one
   bool is_selected_source_valid = false;
   for (auto it = priv_->config_sources_.begin();
@@ -927,8 +914,6 @@ void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
 
 void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
   priv_->m_mutex_src_info_.lock();
-
-  UpdateRemoteBtAptxADMode(pa_si.name_);
 
   /* check if update for given id is really required */
   auto iter = priv_->active_device_ids_.find(pa_si.id_);
@@ -1061,70 +1046,14 @@ void BluetoothHandler::PropagateRemoteBtSinkDelay(uint16_t delay) {
 
 uint64_t BluetoothHandler::GetPADelayfromAM() {
   ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-  sd_bus_message *msg = NULL;
-  sd_bus_error error = SD_BUS_ERROR_NULL;
-  int r = 0;
-  sd_bus *bus =
-      static_cast<sd_bus *>(GetDBusConnection(DBusConnectionType::SYSTEM_BUS));
-  uint64_t snk_graph_delay = 0;
-  {
-  std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
-      GetDBusProcessThreadMutex(DBusConnectionType::SYSTEM_BUS))));
-  r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
-                             "org.freedesktop.DBus.Properties", "Get", &error,
-                             &msg, "ss", kDeviceControllerInterface, "PADelay");
-  }
-  if (r < 0) {
-    ADK_LOG_ERROR(LOGTAG "Failed to issue Get PADelay sync call:%s\n",
-                  error.message);
-    return 0;
-  }
-
-  r = sd_bus_message_enter_container(msg, 'v', "t");
-  if (r < 0) {
-    ADK_LOG_ERROR(LOGTAG "read failed  %d and %s\n", r, strerror(-r));
-    sd_bus_message_exit_container(msg);
-    return 0;
-  }
-
-  r = sd_bus_message_read_basic(msg, 't', &snk_graph_delay);
-  if (r < 0) {
-    ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n", strerror(-r));
-    return 0;
-  }
-  r = sd_bus_message_exit_container(msg);
-
+  uint64_t snk_graph_delay = priv_->bh_dbus_ctx_.GetPADelayfromAMSync();
   ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
   return snk_graph_delay;
 }
 
 std::string BluetoothHandler::GetCurrentSource() {
   ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-  sd_bus_message *m = NULL;
-  int r = 0;
-  sd_bus *bus =
-      static_cast<sd_bus *>(GetDBusConnection(DBusConnectionType::SYSTEM_BUS));
-  sd_bus_error error = SD_BUS_ERROR_NULL;
-  {
-    std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
-            GetDBusProcessThreadMutex(DBusConnectionType::SYSTEM_BUS))));
-    r = sd_bus_get_property(bus, AUDIOMANAGER_SERVICE_NAME,
-                            AUDIOMANAGER_DEVICE_CONTROLLER_OBJECT_PATH,
-                            AUDIOMANAGER_DEVICE_CONTROLLER_INTERFACE,
-                            "CurrentSource", &error, &m, "s");
-  }
-  if (r < 0) {
-    ADK_LOG_ERROR(LOGTAG "%s failed : %d - %s\n", __func__, -r, strerror(-r));
-    if (error.message)
-      ADK_LOG_ERROR(LOGTAG "error.message = %s", error.message);
-  }
-  char *current_source;
-  r = sd_bus_message_read(m, "s", &current_source);
-  if (r < 0) {
-    ADK_LOG_ERROR(LOGTAG "%s failed : %d - %s\n", __func__, -r, strerror(-r));
-  }
-  sd_bus_error_free(&error);
-  return std::string(current_source);
+  return priv_->bh_dbus_ctx_.GetCurrentSource(DBusConnectionType::SESSION_BUS);
 }
 
 void BluetoothHandler::UpdateRemoteBtLatencyRangeMS(uint32_t sink_delay_ms) {

@@ -765,6 +765,45 @@ int BluetoothHandlerDBus::method_handler_padelay_cb(sd_bus_message *m, void *use
   return 1;
 }
 
+uint64_t BluetoothHandlerDBus::GetPADelayfromAMSync() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  sd_bus_message *msg = NULL;
+  sd_bus_error error = SD_BUS_ERROR_NULL;
+  int r = 0;
+  sd_bus *bus =
+      priv_->bus_[DBusConnectionType::SESSION_BUS].connection_;
+  uint64_t snk_graph_delay = 0;
+  {
+  std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
+      GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS))));
+  r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
+                             "org.freedesktop.DBus.Properties", "Get", &error,
+                             &msg, "ss", kDeviceControllerInterface, "PADelay");
+  }
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to issue Get PADelay sync call:%s\n",
+                  error.message);
+    return 0;
+  }
+
+  r = sd_bus_message_enter_container(msg, 'v', "t");
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "read failed  %d and %s\n", r, strerror(-r));
+    sd_bus_message_exit_container(msg);
+    return 0;
+  }
+
+  r = sd_bus_message_read_basic(msg, 't', &snk_graph_delay);
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n", strerror(-r));
+    return 0;
+  }
+  r = sd_bus_message_exit_container(msg);
+
+  ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
+  return snk_graph_delay;
+}
+
 void BluetoothHandlerDBus::GetPADelayfromAM(DBusConnectionType type) {
   ADK_LOG_DEBUG("%s", __func__);
   sd_bus_message *msg = NULL;

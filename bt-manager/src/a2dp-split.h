@@ -220,7 +220,6 @@ class A2dpSplit : public IA2dpData {
     // check aptx  Haven licence
     int check_haven_license();
 
-    void EmitAptxADSignals(A2dpType profile);
     void UpdateAptxAdModeFromCurrentSource();
     void UpdateAptxAdLatencyRangeFromDelayFramwork();
 

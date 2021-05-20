@@ -36,6 +36,7 @@
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "bt-control.h"
+#include "a2dp-split.h"
 
 #define LOGTAG "BT_CONTROL "
 #define ACCEPTABLE_DIFFERENCE 1
@@ -53,16 +54,6 @@
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
 #define DEFAULT_PIPELINE_DELAY_IN_MICRO (200 * 1000)
-
-enum A2dpCodec {
-    SBC,
-    MP3,
-    AAC,
-    APTX_AD,
-    APTX,
-    APTX_HD,
-    CODEC_COUNT
-};
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -835,7 +826,7 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         auto it = btctrl->transports.find(path);
                         if (it != btctrl->transports.end()) {
                             it->second.delay = delay;
-                            if (A2dpTypes::SOURCE == it->second.profile) {
+                            if ((A2dpTypes::SOURCE == it->second.profile) && (btctrl->bt_handler_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)){
                                 btctrl->PropagateRemoteBtSinkDelay(it->second.delay);
                             }
                         }

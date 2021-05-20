@@ -549,8 +549,8 @@ A2dpCodec A2dpSplit::GetCurrentA2dpSourceCodec() {
       return itr->second.codec_id;
     }
   }
-  // default codec
-  return A2dpCodec::SBC;
+  // when no codec connected return CODEC_COUNT
+  return A2dpCodec::CODEC_COUNT;
 }
 
 A2dpCodec A2dpSplit::GetCurrentA2dpSinkCodec() {
@@ -562,8 +562,8 @@ A2dpCodec A2dpSplit::GetCurrentA2dpSinkCodec() {
       return itr->second.codec_id;
     }
   }
-  // default codec
-  return A2dpCodec::SBC;
+  // when no codec connected return CODEC_COUNT
+  return A2dpCodec::CODEC_COUNT;
 }
 
 static int parse_set_configuration(sd_bus_message *m, a2dp_transport_t *transport) {
@@ -960,9 +960,9 @@ int A2dpSplit::set_latency_range(sd_bus *bus, const char *path,
       max_ms = hq_max * 10;
     // pass latency to delay framework
     ADK_LOG_DEBUG(LOGTAG "%s, delay : %d 1/10ms", __func__, max_ms);
-    if(a2dp_split->GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD){
-      a2dp_split->bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
-    }
+    // not checking current connected codec because set_latency_range is
+    // called just before set_configuration (before a2dp-split knows about the connection)
+    a2dp_split->bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
   } else {
     char *str1;
     uint32_t ttp_offset = 0;
@@ -1003,15 +1003,19 @@ int A2dpSplit::get_aptx_ad_mode(sd_bus *bus, const char *path,
 }
 
 void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
-  ADK_LOG_DEBUG(LOGTAG "%s with mode %d", __func__, mode);
-  mode_a2dp_src_ = (AptxADMode)mode;
-  if (GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD) {
+    ADK_LOG_DEBUG(LOGTAG "%s with mode %d", __func__, mode);
+    mode_a2dp_src_ = (AptxADMode)mode;
+
     uint16_t max_ms;
     if (mode_a2dp_src_ == AptxADMode::Low_Latency)
-      max_ms = latency_range_btd_.ll.max * 10;
+        max_ms = latency_range_btd_.ll.max * 10;
     else
-      max_ms = latency_range_btd_.hq.max * 10;
-    bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+        max_ms = latency_range_btd_.hq.max * 10;
+    // Update Sink Delay in Audio Manager only if aptx-ad connected
+    if (GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD) {
+        bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+    }
+    // Always keep btdaemon/btstack updated
     int r = sd_bus_emit_properties_changed(sys_bus_,
                                     A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
                                     BLUEZ_MEDIAENDPOINT1_INTF, "AptxADMode",
@@ -1020,8 +1024,8 @@ void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
         ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal \"AptxADMode\" error %s\n",
                     __func__, strerror(-r));
     }
-  }
-  return;
+
+    return;
 }
 
 int A2dpSplit::set_aptx_ad_mode(sd_bus *bus, const char *path,
@@ -1625,31 +1629,6 @@ void A2dpSplit::UnregisterEndpoint(A2dpCodec codec, A2dpType type) {
     sd_bus_error_free(&error);
 }
 
-void A2dpSplit::EmitAptxADSignals(A2dpType profile) {
-  if (profile == A2dpType::SINK) {
-    int r = sd_bus_emit_properties_changed(
-        sys_bus_, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK],
-        BLUEZ_MEDIAENDPOINT1_INTF,
-        "LatencyRange", NULL);
-    if (r < 0) {
-        ADK_LOG_DEBUG(LOGTAG
-                    "%s Failed to emit signal \"LatencyRange\" errror %s\n",
-                    __func__, strerror(-r));
-    }
-  } else {
-    int r = sd_bus_emit_properties_changed(
-        sys_bus_, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
-        BLUEZ_MEDIAENDPOINT1_INTF,
-        "AptxADMode", NULL);
-    if (r < 0) {
-        ADK_LOG_DEBUG(LOGTAG
-                    "%s Failed to emit signal \"AptxADMode\" errror %s\n",
-                    __func__, strerror(-r));
-    }
-  }
-  return;
-}
-
 int A2dpSplit::set_configuration(sd_bus_message *m,
                                                      void *userdata,
                                                      sd_bus_error *ret_error) {
@@ -1681,7 +1660,6 @@ int A2dpSplit::set_configuration(sd_bus_message *m,
             case A2dpCodec::APTX_AD:
                 accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
                 transport.sampling_rate = aptx_ad_get_rate(transport.config.aptx_ad.samp_freq);
-                a2dp_split->EmitAptxADSignals(transport.profile);
                 break;
             case A2dpCodec::APTX_HD:
                 accept_config = a2dp_split->check_aptx_hd_configuration(&transport.config.aptx_hd);
