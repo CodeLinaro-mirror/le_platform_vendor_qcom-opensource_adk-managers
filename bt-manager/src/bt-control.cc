@@ -436,6 +436,15 @@ bool BtControl::IsPlayerAvailable()
     }
 }
 
+bool BtControl::IsPlayerRunning() {
+  if ((adk::MediaPlayer::State::Playing != player_->GetState()) ||
+      (bluez_player_status_ != "playing")) {
+    return false;
+  }
+
+  return true;
+}
+
 void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, adk::btmanager::TrackedSourceType type, std::string name) {
     bool is_player_required = false;
     switch(type) {
