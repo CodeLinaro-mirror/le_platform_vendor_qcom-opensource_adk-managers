@@ -59,14 +59,19 @@ class BtAudio {
     void HandlePowerOff();
     void InitSplitMode(bool);
     void SetAsyncSystemd(bool status);
+    void onAptxAdModeUpdate(uint8_t mode_am);
+    void onAptxAdRangeUpdate(uint32_t ttp_offset);
+    int getSplitA2dpSinkCodec();
 
- private:
+ private :
     IA2dpData *a2dp_data_ = NULL;
     HfpHf *hfphf_;
     sd_bus *sys_bus_;
     std::mutex *sys_bus_mtx_ = NULL;
     adk::btmanager::BluetoothHandler &bt_handler_;
     bool sd_async_;
+    // 0-non-split, 1-split
+    int bt_mode_;
 
     void OnSplitModeUpdate(int mode);
     static int bluez_transport_properties_changed_cb(sd_bus_message *m,

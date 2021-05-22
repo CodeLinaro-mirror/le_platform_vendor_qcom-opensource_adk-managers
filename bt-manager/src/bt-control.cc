@@ -54,6 +54,15 @@
 
 #define DEFAULT_PIPELINE_DELAY_IN_MICRO (200 * 1000)
 
+enum A2dpCodec {
+    SBC,
+    MP3,
+    AAC,
+    APTX_AD,
+    APTX,
+    APTX_HD,
+    CODEC_COUNT
+};
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -461,7 +470,6 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
             ADK_LOG_ERROR("Mediaplayer creation failed for %s\n", name.c_str());
         } else {
             ADK_LOG_DEBUG("Mediaplayer creation success for %s\n", name.c_str());
-
 
             adk::MediaPlayer::Result result = player_->Stop();
             if (adk::MediaPlayer::Result::Failure == result) {
@@ -3017,8 +3025,11 @@ void BtControl::OnDelayUpdate(uint16_t delay) {
     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
         if (itr->second.profile == A2dpTypes::SINK) {
             itr->second.delay = delay * 10;
-            if (itr->second.state == TransportState::ACTIVE) {
-                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", itr->second.delay);
+            // codec != 3, is codec != APTX_AD
+            // for APTX_AD, LatencyRange will be used instead of Delay
+            if ((itr->second.state == TransportState::ACTIVE) && (bt_handler_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)) {
+              UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q",
+                                          itr->second.delay);
             }
         }
     }

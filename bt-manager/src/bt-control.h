@@ -131,6 +131,7 @@ class BtControl {
     void UpdatePASinkVolume();
     int get_selected_sinks(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+    void PropagateRemoteBtSinkDelay(uint16_t delay);
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -166,7 +167,6 @@ class BtControl {
 
     void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
     void UpdateBtSinkMuteStatus(bool status);
-    void PropagateRemoteBtSinkDelay(uint16_t delay);
     void GetSelectedSinks();
     void SendCodecInfoOfTransport(std::string path);
 

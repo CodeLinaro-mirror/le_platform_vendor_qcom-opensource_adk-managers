@@ -49,6 +49,12 @@
 #define PA_SOURCE_DEVICE_RUNNING  0
 #define PA_SOURCE_DEVICE_SUSPNDED 2
 
+const char kAMServiceName[] = "com.qualcomm.qti.adk.audiomanager";
+const char kDeviceControllerObjectPath[] =
+    "/com/qualcomm/qti/adk/audiomanager/device_controller";
+const char kDeviceControllerInterface[] =
+    "com.qualcomm.qti.adk.audiomanager.device_controller";
+
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
     "type='signal',sender='org.bluez',"
     "interface='org.freedesktop.DBus.Properties',"
@@ -67,6 +73,16 @@ using adk::msg::AdkMessageService;
 
 namespace adk {
 namespace btmanager {
+
+enum A2dpCodec {
+    SBC,
+    MP3,
+    AAC,
+    APTX_AD,
+    APTX,
+    APTX_HD,
+    CODEC_COUNT
+};
 
 struct BluetoothHandler::Private {
   explicit Private(adk::btmanager::BluetoothHandler &impl)
@@ -531,7 +547,10 @@ void BluetoothHandler::UpdateTTPoffset(uint32_t src_id, uint64_t TTPOffset)
   ADK_LOG_DEBUG("%s ENTRY:", __func__);
   if (priv_->bt_mode_ == BtMode::SPLIT)
   {
-    priv_->bh_dbus_ctx_.UpdateTTPoffsetToQAHW(DBusConnectionType::PA_ADDRESS_BUS, src_id, TTPOffset);
+    // Dont UpdateTTPoffsetToQAHW when codec is aptx-ad
+    // In case of aptx-ad remote src will add ttp-offset to timestamps
+    if (priv_->bt_audio_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)
+      priv_->bh_dbus_ctx_.UpdateTTPoffsetToQAHW(DBusConnectionType::PA_ADDRESS_BUS, src_id, TTPOffset);
   }
   else if(priv_->bt_mode_ == BtMode::NON_SPLIT)
   {
@@ -543,6 +562,8 @@ void BluetoothHandler::SetTTP(uint64_t value)
 {
    ADK_LOG_DEBUG(LOGTAG "ENTRY %s", __func__);
    priv_->bt_control_.OnTTPUpdate(value);
+   // converting value to milliseconds before passing
+   UpdateRemoteBtLatencyRangeMS(value/1000);
 }
 
 int BluetoothHandler::parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error)
@@ -905,8 +926,11 @@ void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
 }
 
 void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
-  /* check if update for given id is really required */
   priv_->m_mutex_src_info_.lock();
+
+  UpdateRemoteBtAptxADMode(pa_si.name_);
+
+  /* check if update for given id is really required */
   auto iter = priv_->active_device_ids_.find(pa_si.id_);
   if (iter == priv_->active_device_ids_.end()) {
     priv_->m_mutex_src_info_.unlock();
@@ -1031,6 +1055,97 @@ void BluetoothHandler::ResetDeviceInfo() {
   return;
 }
 
+void BluetoothHandler::PropagateRemoteBtSinkDelay(uint16_t delay) {
+  priv_->bt_control_.PropagateRemoteBtSinkDelay(delay);
+}
+
+uint64_t BluetoothHandler::GetPADelayfromAM() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  sd_bus_message *msg = NULL;
+  sd_bus_error error = SD_BUS_ERROR_NULL;
+  int r = 0;
+  sd_bus *bus =
+      static_cast<sd_bus *>(GetDBusConnection(DBusConnectionType::SYSTEM_BUS));
+  uint64_t snk_graph_delay = 0;
+  {
+  std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
+      GetDBusProcessThreadMutex(DBusConnectionType::SYSTEM_BUS))));
+  r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
+                             "org.freedesktop.DBus.Properties", "Get", &error,
+                             &msg, "ss", kDeviceControllerInterface, "PADelay");
+  }
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to issue Get PADelay sync call:%s\n",
+                  error.message);
+    return 0;
+  }
+
+  r = sd_bus_message_enter_container(msg, 'v', "t");
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "read failed  %d and %s\n", r, strerror(-r));
+    sd_bus_message_exit_container(msg);
+    return 0;
+  }
+
+  r = sd_bus_message_read_basic(msg, 't', &snk_graph_delay);
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n", strerror(-r));
+    return 0;
+  }
+  r = sd_bus_message_exit_container(msg);
+
+  ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
+  return snk_graph_delay;
+}
+
+std::string BluetoothHandler::GetCurrentSource() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  sd_bus_message *m = NULL;
+  int r = 0;
+  sd_bus *bus =
+      static_cast<sd_bus *>(GetDBusConnection(DBusConnectionType::SYSTEM_BUS));
+  sd_bus_error error = SD_BUS_ERROR_NULL;
+  {
+    std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
+            GetDBusProcessThreadMutex(DBusConnectionType::SYSTEM_BUS))));
+    r = sd_bus_get_property(bus, AUDIOMANAGER_SERVICE_NAME,
+                            AUDIOMANAGER_DEVICE_CONTROLLER_OBJECT_PATH,
+                            AUDIOMANAGER_DEVICE_CONTROLLER_INTERFACE,
+                            "CurrentSource", &error, &m, "s");
+  }
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "%s failed : %d - %s\n", __func__, -r, strerror(-r));
+    if (error.message)
+      ADK_LOG_ERROR(LOGTAG "error.message = %s", error.message);
+  }
+  char *current_source;
+  r = sd_bus_message_read(m, "s", &current_source);
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "%s failed : %d - %s\n", __func__, -r, strerror(-r));
+  }
+  sd_bus_error_free(&error);
+  return std::string(current_source);
+}
+
+void BluetoothHandler::UpdateRemoteBtLatencyRangeMS(uint32_t sink_delay_ms) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  ADK_LOG_INFO(LOGTAG "LatencyRange Update is %d : ", sink_delay_ms);
+  priv_->bt_audio_.onAptxAdRangeUpdate(sink_delay_ms);
+  return;
+}
+
+// mode { High_Quality = 0,  Low_Latency = 1, }
+void BluetoothHandler::UpdateRemoteBtAptxADMode(std::string source_name) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  uint8_t mode = AptxADMode::High_Quality;
+  if (source_name == "hdmi-in")
+    mode = AptxADMode::Low_Latency;
+  ADK_LOG_INFO(LOGTAG "AptxADMode Update for source %s is %d", source_name.c_str(),
+               mode);
+  priv_->bt_audio_.onAptxAdModeUpdate(mode);
+  return;
+}
+
 void BluetoothHandler::Stop() { Deinit(); }
 
 void *BluetoothHandler::GetDBusConnection(DBusConnectionType type) {
@@ -1129,6 +1244,10 @@ bool BluetoothHandler::SendMessageSignal(const AdkMessage &payload) {
   ADK_LOG_DEBUG("BluetoothHandler send AdkMessageSignal with arguments %s",
                 payload.DebugString().c_str());
   return priv_->message_service_.Send(payload);
+}
+
+int BluetoothHandler::getSplitA2dpSinkCodec() {
+  return priv_->bt_audio_.getSplitA2dpSinkCodec();
 }
 }  // namespace btmanager
 }  // namespace adk

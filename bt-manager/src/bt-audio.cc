@@ -164,7 +164,7 @@ void BtAudio::OnSplitModeUpdate(int mode) {
         delete a2dp_data_;
         a2dp_data_ = NULL;
     }
-
+    bt_mode_ = mode;
     bt_handler_.UpdateSplitMode(mode);
     if (mode) {
         a2dp_data_ = new A2dpSplit(bt_handler_, std::make_pair(sys_bus_, sys_bus_mtx_));
@@ -173,6 +173,40 @@ void BtAudio::OnSplitModeUpdate(int mode) {
     }
 
     a2dp_data_->SetAsyncSystemd(sd_async_);
+}
+
+void BtAudio::onAptxAdModeUpdate(uint8_t mode_am) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (bt_mode_) {
+        A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(a2dp_data_);
+        if(a2dp_split)
+            a2dp_split->update_aptx_ad_mode_a2dp_src(mode_am);
+    }
+    return;
+}
+
+void BtAudio::onAptxAdRangeUpdate(uint32_t ttp_offset) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (bt_mode_) {
+        A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(a2dp_data_);
+        if(a2dp_split)
+            a2dp_split->update_latency_range_a2dp_sink(ttp_offset);
+    }
+    return;
+}
+
+int BtAudio::getSplitA2dpSinkCodec() {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (bt_mode_) {
+        A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(a2dp_data_);
+        if(a2dp_split) {
+            int codec = static_cast<int>(a2dp_split->GetCurrentA2dpSinkCodec());
+            ADK_LOG_DEBUG(LOGTAG "codec %d", codec);
+            return codec;
+        }
+    }
+    // default codec 0 (SBC)
+    return 0;
 }
 
 int BtAudio::bluez_transport_properties_changed_cb(sd_bus_message *m,
