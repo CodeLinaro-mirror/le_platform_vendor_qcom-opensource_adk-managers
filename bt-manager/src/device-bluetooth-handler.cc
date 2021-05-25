@@ -921,6 +921,15 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
     priv_->m_mutex_src_info_.unlock();
     return;
   }
+
+  //This is to avoid invalid events due to inappropriate sequence of
+  //PASourceDeviceAdded and PASourceDeviceUpdated signals from AM.
+  if ((priv_->bt_control_.IsPlayerRunning() == true) &&
+      (pa_si.state_ != PA_SOURCE_DEVICE_RUNNING)) {
+    priv_->m_mutex_src_info_.unlock();
+    return;
+  }
+
   ADK_LOG_DEBUG("Update device indication %s with ID %d\n", pa_si.name_.c_str(),
                 pa_si.id_);
 

@@ -126,6 +126,7 @@ class BtControl {
     bool SetSource(setup_info_t dev_info_);
     void DeviceRemoved();
     bool IsPlayerAvailable();
+    bool IsPlayerRunning();
     void PlayerReset();
     void OnTTPUpdate(uint64_t snk_graph_delay);
     void UpdatePASinkVolume();
