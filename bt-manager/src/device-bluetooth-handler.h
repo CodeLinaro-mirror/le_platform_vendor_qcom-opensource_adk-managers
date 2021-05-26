@@ -77,7 +77,6 @@ const char *const AUDIOMANAGER_DEVICE_CONTROLLER_INTERFACE =
 #define BTMANAGER_PROP_GET_CURRENT_SOURCE "GetCurrentSource"
 #define BTMANAGER_METHOD_PAUSE_BT_SOURCE "PauseBTSource"
 
-static constexpr const char kIsBtManager[] = "audio.manager.btmanager";
 static constexpr const char kSourceListCount[] = "audio.manager.sources_list.count";
 static constexpr const char kSourceList[] = "audio.manager.sources_list";
 static constexpr const char kSourceName[] = "source_name";

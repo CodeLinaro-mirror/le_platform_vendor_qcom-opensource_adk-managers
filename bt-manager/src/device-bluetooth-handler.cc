@@ -77,7 +77,6 @@ struct BluetoothHandler::Private {
         bh_dbus_ctx_(&impl) {}
 
   // Static Configurations
-  bool is_enabled_;
   BtMode bt_mode_;
   bool is_auto_switch_;
   LoopbackMode loopback_mode_;
@@ -742,21 +741,6 @@ int BluetoothHandler::Start() {
   priv_->config_ = adk::config::Config::Create(CONFIG_FILENAME);
   if (priv_->config_ == nullptr) {
     ADK_LOG_ERROR("Unable to load DB file %s\n", CONFIG_FILENAME);
-  } else {
-    // Get if bt manager is enabled or disabled
-    if (priv_->config_->Read(&(priv_->is_enabled_), kIsBtManager)) {
-      ADK_LOG_INFO("Bt Manager is %s in DB\n",
-                   (priv_->is_enabled_) ? "enabled" : "disabled");
-    } else {
-      priv_->is_enabled_ = false;
-      ADK_LOG_ERROR("Failed to load service enable / disable info from DB\n");
-    }
-  }
-
-  /* Check if btmanager is enabled or disabled */
-  if (!priv_->is_enabled_) {
-    ADK_LOG_ERROR("bt manager is explicitly disabled\n");
-    return 1;
   }
 
   // Get loopback mode from DB and updtae player type.
