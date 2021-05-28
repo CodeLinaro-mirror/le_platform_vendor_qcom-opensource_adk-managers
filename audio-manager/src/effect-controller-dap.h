@@ -67,8 +67,8 @@ const char kDpRearHeightSpeakerAngle[] =
     "audio.manager.dp_rearheightspeakerangle";
 const char kDpHeightFilterEn[] =
     "audio.manager.dp_heightfilteren";
-const char kDpVlampEn[] =
-    "audio.manager.dp_vlampen";
+const char kDpVolLevelerEnable[] =
+    "audio.manager.dp_vollevelerenable";
 const char kDpUpmixEnable[] =
     "audio.manager.dp_upmixenable";
 const char kDpVmcal[] =
@@ -101,8 +101,8 @@ const char kDpCenterSpread[] =
     "audio.manager.dp_centerspread";
 const char kDpDialogEnhancerEnable[] =
     "audio.manager.dp_dialogenhancerenable";
-const char kDpVolLevelerEnable[] =
-    "audio.manager.dp_vollevelerenable";
+const char kDpMiVolLevelerEnable[] =
+    "audio.manager.dp_mivollevelerenable";
 const char kDpIntEqEnable[] =
     "audio.manager.dp_inteqenable";
 const char kDpSurroundCompressorEnable[] =
@@ -141,6 +141,12 @@ const char kDpRegulatorRelaxationAmount[] =
     "audio.manager.dp_regulatorrelaxationamount";
 const char kDpRegulatorTimbrePreservation[] =
     "audio.manager.dp_regulatortimbrepreservation";
+const char kDpVlampEn[] =
+    "audio.manager.dp_vlampen";
+const char kDpEndpointName[] =
+    "audio.manager.dp_endpointname";
+const char kDpMediaIntelligenceEnable[] =
+    "audio.manager.dp_mediaintelligenceenable";
 
 class EffectsController;
 
@@ -184,7 +190,7 @@ class Dap {
     uint8_t rear_height_speaker_angle_;
     range_uint8 rear_height_speaker_angle_range_;
     uint32_t height_filter_en_;
-    uint32_t vlamp_en_;
+    uint32_t vol_leveler_enable_;
     uint32_t upmix_enable_;
     double vmcal_;
     range_double vmcal_range_;
@@ -210,7 +216,7 @@ class Dap {
     range_uint8 surround_boost_range_;
     uint32_t center_spread_;
     uint32_t dialog_enhancer_enable_;
-    uint32_t vol_leveler_enable_;
+    uint32_t mi_vol_leveler_enable_;
     uint32_t int_eq_enable_;
     uint32_t surround_compressor_enable_;
     uint32_t volume_modeler_enable_;
@@ -242,6 +248,9 @@ class Dap {
     range_uint8 regulator_relaxation_amount_range_;
     uint8_t regulator_timbre_preservation_;
     range_uint8 regulator_timbre_preservation_range_;
+    uint32_t vlamp_en_;
+    std::string endpoint_name_;
+    uint32_t media_intelligence_enable_;
 
  public:
     explicit Dap(EffectsController *effect_controller);
@@ -433,14 +442,14 @@ class Dap {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertyGetVlampEn(sd_bus *bus,
+    static int PropertyGetVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertySetVlampEn(sd_bus *bus,
+    static int PropertySetVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
@@ -734,14 +743,14 @@ class Dap {
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertyGetVolLevelerEnable(sd_bus *bus,
+    static int PropertyGetMiVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
         sd_bus_message *reply,
         void *userdata,
         sd_bus_error *error);
-    static int PropertySetVolLevelerEnable(sd_bus *bus,
+    static int PropertySetMiVolLevelerEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
@@ -1092,6 +1101,48 @@ class Dap {
         void *userdata,
         sd_bus_error *error);
     static int PropertyGetRegulatorTimbrePreservationRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetVlampEn(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetVlampEn(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetEndpointName(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetEndpointName(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetMediaIntelligenceEnable(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetMediaIntelligenceEnable(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
