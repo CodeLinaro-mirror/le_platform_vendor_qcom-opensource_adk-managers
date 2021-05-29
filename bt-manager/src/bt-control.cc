@@ -456,7 +456,7 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
         adk::MediaPlayer::Flags PlayerFlag =
             static_cast<adk::MediaPlayer::Flags>(
                 adk::MediaPlayer::Flags::EnableLiveSource |
-                adk::MediaPlayer::Flags::DisableDolbyPostProcessing);
+                adk::MediaPlayer::Flags::DisableDecoder);
         if (PlayerType == adk::MediaPlayer::StreamType::ControlOnly)
         {
             is_player_controlonly_ = true;
