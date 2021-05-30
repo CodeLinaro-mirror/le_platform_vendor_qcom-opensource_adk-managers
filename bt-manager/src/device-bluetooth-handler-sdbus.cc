@@ -422,11 +422,16 @@ std::string BluetoothHandlerDBus::GetCurrentSource(DBusConnectionType type) {
   ADK_LOG_DEBUG("Entry %s", __func__);
   sd_bus_message *reply = NULL;
   std::string CurrentSource = "none";
-
-  int r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
-                              kDeviceControllerObjectPath,
-                              kDeviceControllerInterface, "CurrentSource", NULL,
-                              &reply, "s");
+  int r = 0;
+  {
+    std::mutex *am_bus_mutex =
+          static_cast<std::mutex *>(GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS));
+    std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
+    r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
+                                kDeviceControllerObjectPath,
+                                kDeviceControllerInterface, "CurrentSource", NULL,
+                                &reply, "s");
+  }
   if (r < 0) {
     ADK_LOG_ERROR("GetCurrentSource failed : %d - %s\n", -r, strerror(-r));
   }
@@ -456,10 +461,16 @@ std::map<std::string, uint32_t> BluetoothHandlerDBus::GetCurrentDevicesList(
 
   /* read current sources list */
   sd_bus_message *msg = NULL;
-  int r = sd_bus_call_method(priv_->bus_[type].connection_, kAMServiceName,
-                             kDeviceControllerObjectPath,
-                             kDeviceControllerInterface, "GetPASourcesList",
-                             NULL, &msg, NULL);
+  int r = 0;
+  {
+    std::mutex *am_bus_mutex =
+            static_cast<std::mutex *>(GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS));
+      std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
+    r = sd_bus_call_method(priv_->bus_[type].connection_, kAMServiceName,
+                              kDeviceControllerObjectPath,
+                              kDeviceControllerInterface, "GetPASourcesList",
+                              NULL, &msg, NULL);
+  }
   if (r < 0) {
     ADK_LOG_ERROR("GetPASourcesList failed : %d - %s\n", -r, strerror(-r));
     return devices_list;
@@ -515,10 +526,16 @@ PASourceDeviceInfo_t BluetoothHandlerDBus::GetCurrentDeviceInfo(
 
   /* read current sources list */
   sd_bus_message *m = NULL;
-  int r = sd_bus_call_method(
-      priv_->bus_[type].connection_, kAMServiceName,
-      kDeviceControllerObjectPath, kDeviceControllerInterface,
-      "GetPASourceDeviceInfo", NULL, &m, "s", device_name.c_str());
+  int r = 0;
+  {
+    std::mutex *am_bus_mutex =
+            static_cast<std::mutex *>(GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS));
+      std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
+    r = sd_bus_call_method(
+        priv_->bus_[type].connection_, kAMServiceName,
+        kDeviceControllerObjectPath, kDeviceControllerInterface,
+        "GetPASourceDeviceInfo", NULL, &m, "s", device_name.c_str());
+  }
   if (r < 0) {
     ADK_LOG_ERROR("GetPASourceDeviceInfo failed : %d - %s\n", -r, strerror(-r));
   } else {
@@ -565,6 +582,9 @@ void BluetoothHandlerDBus::SetCardProfileByIndex(uint32_t card,
                                                  std::string profile,
                                                  DBusConnectionType type) {
   sd_bus_message *m = NULL;
+  std::mutex *am_bus_mutex =
+        static_cast<std::mutex *>(GetDBusProcessThreadMutex(type));
+  std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
   int r = sd_bus_call_method(
       priv_->bus_[type].connection_, kAMServiceName,
       kDeviceControllerObjectPath, kDeviceControllerInterface,
@@ -607,6 +627,9 @@ void BluetoothHandlerDBus::UpdateSplitModeToAudioManager(
   //        use conversion from enum to int if we have more than two modes.
   int32_t split_mode =
       (priv_->bt_handler_->GetSplitMode() == BtMode::SPLIT) ? 1 : 0;
+  std::mutex *am_bus_mutex =
+        static_cast<std::mutex *>(GetDBusProcessThreadMutex(type));
+  std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
   int r = sd_bus_call_method(priv_->bus_[type].connection_, kAMServiceName,
                              kDeviceControllerObjectPath,
                              kDeviceControllerInterface, "UpdateSplitMode",
@@ -743,11 +766,12 @@ uint64_t BluetoothHandlerDBus::GetPADelayfromAMSync() {
       priv_->bus_[DBusConnectionType::SESSION_BUS].connection_;
   uint64_t snk_graph_delay = 0;
   {
-  std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
-      GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS))));
-  r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
-                             "org.freedesktop.DBus.Properties", "Get", &error,
-                             &msg, "ss", kDeviceControllerInterface, "PADelay");
+    std::mutex *am_bus_mutex =
+          static_cast<std::mutex *>(GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS));
+    std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
+    r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
+                              "org.freedesktop.DBus.Properties", "Get", &error,
+                              &msg, "ss", kDeviceControllerInterface, "PADelay");
   }
   if (r < 0) {
     ADK_LOG_ERROR(LOGTAG "Failed to issue Get PADelay sync call:%s\n",
