@@ -2707,11 +2707,7 @@ void DeviceController::UserLatencyUpdate(uint64_t user_latency) {
 
 void DeviceController::UpdateSinkDelay(std::string snk_name, uint64_t delay) {
     ADK_LOG_INFO(LOGTAG "%s", __func__);
-    if (snk_name == kBluetooth) {
-        snk_graph_.UpdateSinkNodeDelay(bt_snk_name_, delay);
-    } else {
-        snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
-    }
+    snk_graph_.UpdateSinkNodeDelay(snk_name, delay);
 }
 
 

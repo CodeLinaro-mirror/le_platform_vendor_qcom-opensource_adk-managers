@@ -209,6 +209,20 @@ int BtAudio::getSplitA2dpSinkCodec() {
     return 0;
 }
 
+int BtAudio::getSplitA2dpSourceCodec() {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    if (bt_mode_) {
+        A2dpSplit *a2dp_split = static_cast<A2dpSplit *>(a2dp_data_);
+        if(a2dp_split) {
+            int codec = static_cast<int>(a2dp_split->GetCurrentA2dpSourceCodec());
+            ADK_LOG_DEBUG(LOGTAG "codec %d", codec);
+            return codec;
+        }
+    }
+    // default codec 0 (SBC)
+    return 0;
+}
+
 int BtAudio::bluez_transport_properties_changed_cb(sd_bus_message *m,
     void *userdata, sd_bus_error *err) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);

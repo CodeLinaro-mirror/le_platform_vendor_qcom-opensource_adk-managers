@@ -62,6 +62,7 @@ class BtAudio {
     void onAptxAdModeUpdate(uint8_t mode_am);
     void onAptxAdRangeUpdate(uint32_t ttp_offset);
     int getSplitA2dpSinkCodec();
+    int getSplitA2dpSourceCodec();
 
  private :
     IA2dpData *a2dp_data_ = NULL;

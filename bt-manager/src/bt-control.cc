@@ -828,7 +828,7 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         auto it = btctrl->transports.find(path);
                         if (it != btctrl->transports.end()) {
                             it->second.delay = delay;
-                            if ((A2dpTypes::SOURCE == it->second.profile) && (btctrl->bt_handler_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)){
+                            if ((A2dpTypes::SOURCE == it->second.profile) && (btctrl->bt_handler_.getSplitA2dpSourceCodec() != A2dpCodec::APTX_AD)){
                                 btctrl->PropagateRemoteBtSinkDelay(it->second.delay);
                             }
                         }
@@ -3363,6 +3363,12 @@ void BtControl::PropagateRemoteBtSinkDelay(uint16_t delay) {
     int r = 0;
     uint64_t delay_ms = (delay * 100); // To convert delay from 1/10 millisecond to microsecond scale.
 
+    std::string sink_name;
+    if(bt_handler_.GetSplitMode() == adk::btmanager::BtMode::SPLIT)
+        sink_name = "offload-bta2dp";
+    else
+        sink_name = "bluez_sink";
+
     if (sdbus_) {
         r = sd_bus_call_method_async(sdbus_,
             NULL,
@@ -3372,7 +3378,7 @@ void BtControl::PropagateRemoteBtSinkDelay(uint16_t delay) {
             "SetSinkDelay",
             method_handler_cb,
             NULL,
-            "sut", "bluetooth", 0, delay_ms);
+            "sut", sink_name.c_str(), 0, delay_ms);
             //Note : as sink id of bluetooth is not known here and,
             //also currently in audio-manager handling of SetSinkDelay method,
             //sink id is not being used during handling, hence sending sink id as '0' in above call
