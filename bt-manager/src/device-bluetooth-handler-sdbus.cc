@@ -44,6 +44,8 @@
 #include "adk/log.h"
 #include "sd-bus-utility.h"
 
+#define LOGTAG "DEVICE_BLUETOOTH_HANDLER_SDBUS "
+
 const char kAMServiceName[] = "com.qualcomm.qti.adk.audiomanager";
 const char kDeviceControllerObjectPath[] =
     "/com/qualcomm/qti/adk/audiomanager/device_controller";
@@ -416,6 +418,35 @@ PASourceDeviceInfo_t processSourceDeviceInfo(sd_bus_message *msg) {
   return pa_si;
 }
 
+std::string BluetoothHandlerDBus::GetCurrentSource(DBusConnectionType type) {
+  ADK_LOG_DEBUG("Entry %s", __func__);
+  sd_bus_message *reply = NULL;
+  std::string CurrentSource = "none";
+
+  int r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
+                              kDeviceControllerObjectPath,
+                              kDeviceControllerInterface, "CurrentSource", NULL,
+                              &reply, "s");
+  if (r < 0) {
+    ADK_LOG_ERROR("GetCurrentSource failed : %d - %s\n", -r, strerror(-r));
+  }
+
+  const char *contents = NULL;
+  r = sd_bus_message_read_basic(reply, 's', &contents);
+  if (r == 0 || r < 0) {
+    ADK_LOG_ERROR("%s Failed to read sd bus message\n", __func__);
+  }
+
+  if (r > 0) {
+    CurrentSource = (std::string)contents;
+  }
+  else {
+    ADK_LOG_ERROR("%s Failed to get currentsource from Audio manager\n", __func__);
+  }
+
+  return CurrentSource;
+}
+
 std::map<std::string, uint32_t> BluetoothHandlerDBus::GetCurrentDevicesList(
     DBusConnectionType type) {
   ADK_LOG_DEBUG("Enter %s", __func__);
@@ -547,7 +578,6 @@ int BluetoothHandlerDBus::method_handler_btswitch_cb(sd_bus_message *m, void *us
      const sd_bus_error *e;
    ADK_LOG_DEBUG("%s ENTRY", __func__);
    BluetoothHandlerDBus *bhbus = static_cast<BluetoothHandlerDBus *>(userdata);
-   uint64_t snk_graph_delay = 0;
      e = sd_bus_message_get_error(m);
      if (e) {
          ADK_LOG_ERROR("method failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
@@ -704,50 +734,43 @@ int BluetoothHandlerDBus::method_pause_bt_source(sd_bus_message *msg, void *user
     return 1;
 }
 
-int BluetoothHandlerDBus::method_handler_padelay_cb(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
-     const sd_bus_error *e;
-   ADK_LOG_DEBUG("%s", __func__);
-   BluetoothHandlerDBus *bhbus = static_cast<BluetoothHandlerDBus *>(userdata);
-   uint64_t snk_graph_delay = 0;
-     e = sd_bus_message_get_error(m);
-     if (e) {
-         ADK_LOG_ERROR("method failed %d : %s\n", sd_bus_error_get_errno(e), e->message);
-         return 0;
-     }
-
-  int r = sd_bus_message_enter_container(m, 'v', "t");
-  if (r < 0) {
-
-    ADK_LOG_DEBUG("read failed  %d and %s\n", r, strerror(-r));
-    sd_bus_message_exit_container(m);
-    return 0;
-  }
-
-  r = sd_bus_message_read_basic(m, 't', &snk_graph_delay);
-  if (r < 0) {
-    ADK_LOG_ERROR("Failed to parse response message:%s\n", strerror(-r));
-    return 0;
-  }
-  r = sd_bus_message_exit_container(m);
-
-  ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
-  bhbus->priv_->bt_handler_->SetTTP(snk_graph_delay);
-  return 1;
-}
-
-void BluetoothHandlerDBus::GetPADelayfromAM(DBusConnectionType type) {
-  ADK_LOG_DEBUG("%s", __func__);
+uint64_t BluetoothHandlerDBus::GetPADelayfromAMSync() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
   sd_bus_message *msg = NULL;
   sd_bus_error error = SD_BUS_ERROR_NULL;
-
-  int r = sd_bus_call_method_async(priv_->bus_[type].connection_, NULL, kAMServiceName, kDeviceControllerObjectPath, "org.freedesktop.DBus.Properties",
-             "Get", method_handler_padelay_cb, this, "ss", kDeviceControllerInterface, "PADelay");
-
-  if (r < 0) {
-    ADK_LOG_ERROR("Failed to issue Get PADelay async call:%s\n",
-                  error.message);
-    return;
+  int r = 0;
+  sd_bus *bus =
+      priv_->bus_[DBusConnectionType::SESSION_BUS].connection_;
+  uint64_t snk_graph_delay = 0;
+  {
+  std::lock_guard<std::mutex> sys_bus_lock(*(static_cast<std::mutex *>(
+      GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS))));
+  r = sd_bus_call_method(bus, kAMServiceName, kDeviceControllerObjectPath,
+                             "org.freedesktop.DBus.Properties", "Get", &error,
+                             &msg, "ss", kDeviceControllerInterface, "PADelay");
   }
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to issue Get PADelay sync call:%s\n",
+                  error.message);
+    return 0;
+  }
+
+  r = sd_bus_message_enter_container(msg, 'v', "t");
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "read failed  %d and %s\n", r, strerror(-r));
+    sd_bus_message_exit_container(msg);
+    return 0;
+  }
+
+  r = sd_bus_message_read_basic(msg, 't', &snk_graph_delay);
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to parse response message:%s\n", strerror(-r));
+    return 0;
+  }
+  r = sd_bus_message_exit_container(msg);
+
+  ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
+  return snk_graph_delay;
 }
 
 void BluetoothHandlerDBus::UpdateTTPoffsetToPA(DBusConnectionType type,
@@ -912,6 +935,7 @@ static int device_controller_properties_changed_cb(sd_bus_message *msg,
             } else {
               bhbus->priv_->bt_handler_->SetCurrentSourceType("none");
             }
+            bhbus->priv_->bt_handler_->UpdateRemoteBtAptxADMode(contents);
 
             r = sd_bus_message_exit_container(msg);
           }
@@ -925,20 +949,7 @@ static int device_controller_properties_changed_cb(sd_bus_message *msg,
               break;
             }
           }
-          else if(strcmp(contents, "PADelay") == 0)
-          {
-            uint64_t value;
-            r = sd_bus_message_enter_container(msg, 'v', "t");
-            if (r < 0) {
-              ADK_LOG_DEBUG("read failed  %d and %s\n", r, strerror(-r));
-              sd_bus_message_exit_container(msg);
-              break;
-            }
-            r = sd_bus_message_read_basic(msg, 't', &value);
-            bhbus->priv_->bt_handler_->SetTTP(value);
 
-            sd_bus_message_exit_container(msg);
-          }
           /// Skip Processing of the rest of the containers data of variant type
           r = sd_bus_message_skip(msg, "v");
         }

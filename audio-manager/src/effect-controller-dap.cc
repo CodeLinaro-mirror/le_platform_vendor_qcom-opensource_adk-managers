@@ -105,9 +105,9 @@ const sd_bus_vtable Dap::dap_dbus_vtable_[] = {
         Dap::PropertyGetHeightFilterEn,
         Dap::PropertySetHeightFilterEn, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("VlampEn", "b",
-        Dap::PropertyGetVlampEn,
-        Dap::PropertySetVlampEn, 0,
+    SD_BUS_WRITABLE_PROPERTY("VolLevelerEnable", "b",
+        Dap::PropertyGetVolLevelerEnable,
+        Dap::PropertySetVolLevelerEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("UpmixEnable", "b",
         Dap::PropertyGetUpmixEnable,
@@ -200,9 +200,9 @@ const sd_bus_vtable Dap::dap_dbus_vtable_[] = {
         Dap::PropertyGetDialogEnhancerEnable,
         Dap::PropertySetDialogEnhancerEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("VolLevelerEnable", "b",
-        Dap::PropertyGetVolLevelerEnable,
-        Dap::PropertySetVolLevelerEnable, 0,
+    SD_BUS_WRITABLE_PROPERTY("MiVolLevelerEnable", "b",
+        Dap::PropertyGetMiVolLevelerEnable,
+        Dap::PropertySetMiVolLevelerEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("IntEqEnable", "b",
         Dap::PropertyGetIntEqEnable,
@@ -316,6 +316,18 @@ const sd_bus_vtable Dap::dap_dbus_vtable_[] = {
     SD_BUS_PROPERTY("RegulatorTimbrePreservationRange", "a{sv}",
         Dap::PropertyGetRegulatorTimbrePreservationRange, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("VlampEn", "b",
+        Dap::PropertyGetVlampEn,
+        Dap::PropertySetVlampEn, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("EndpointName", "s",
+        Dap::PropertyGetEndpointName,
+        Dap::PropertySetEndpointName, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("MediaIntelligenceEnable", "b",
+        Dap::PropertyGetMediaIntelligenceEnable,
+        Dap::PropertySetMediaIntelligenceEnable, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 Dap::Dap(EffectsController *effect_controller)
@@ -328,7 +340,7 @@ Dap::Dap(EffectsController *effect_controller)
     mode_range_.max = 11;
     speaker_presence_mask_ = 1039;
     speaker_presence_mask_range_.min = 1;
-    speaker_presence_mask_range_.max = 524287;
+    speaker_presence_mask_range_.max = 524304;
     virtualization_mode_ = 1;
     virtualization_mode_range_.min = 0;
     virtualization_mode_range_.max = 2;
@@ -348,11 +360,11 @@ Dap::Dap(EffectsController *effect_controller)
     rear_height_speaker_angle_range_.min = 0;
     rear_height_speaker_angle_range_.max = 30;
     height_filter_en_ = 1;
-    vlamp_en_ = 0;
+    vol_leveler_enable_ = 0;
     upmix_enable_ = 1;
     vmcal_ = 0;
-    vmcal_range_.min = -20.00;
-    vmcal_range_.max = 0.00;
+    vmcal_range_.min = -320.00;
+    vmcal_range_.max = 320.00;
     xml_file_ = "";
     intelligent_eq_enable_ = 0;
     intelligent_eq_number_ = 10;
@@ -380,20 +392,20 @@ Dap::Dap(EffectsController *effect_controller)
     dialogue_enhancer_ducking_range_.max = 255;
     surround_boost_ = 0;
     surround_boost_range_.min = 0;
-    surround_boost_range_.max = 255;
+    surround_boost_range_.max = 96;
     center_spread_ = 0;
     dialog_enhancer_enable_ = 0;
-    vol_leveler_enable_ = 0;
+    mi_vol_leveler_enable_ = 0;
     int_eq_enable_ = 0;
     surround_compressor_enable_ = 1;
     volume_modeler_enable_ = 0;
     volume_max_boost_ = 0;
-    volume_max_boost_range_.min = -2147483648;
-    volume_max_boost_range_.max = 2147483647;
+    volume_max_boost_range_.min = 0;
+    volume_max_boost_range_.max = 192;
     bass_extraction_enable_ = 1;
     bass_lfe_gain_ = 0;
-    bass_lfe_gain_range_.min = -2147483648;
-    bass_lfe_gain_range_.max = 2147483647;
+    bass_lfe_gain_range_.min = -36;
+    bass_lfe_gain_range_.max = 0;
     bass_cutoff_freq_ = 200;
     bass_cutoff_freq_range_.min = 0;
     bass_cutoff_freq_range_.max = 500;
@@ -408,17 +420,17 @@ Dap::Dap(EffectsController *effect_controller)
     bass_enhancement_width_range_.min = -2147483648;
     bass_enhancement_width_range_.max = 2147483647;
     pre_gain_ = 0;
-    pre_gain_range_.min = -2147483648;
-    pre_gain_range_.max = 2147483647;
+    pre_gain_range_.min = -2080;
+    pre_gain_range_.max = 480;
     post_gain_ = 0;
-    post_gain_range_.min = -2147483648;
-    post_gain_range_.max = 2147483647;
+    post_gain_range_.min = -2080;
+    post_gain_range_.max = 480;
     system_gain_ = 0;
-    system_gain_range_.min = -2147483648;
-    system_gain_range_.max = 2147483647;
+    system_gain_range_.min = -2080;
+    system_gain_range_.max = 480;
     calibration_boost_ = 0;
     calibration_boost_range_.min = 0;
-    calibration_boost_range_.max = 255;
+    calibration_boost_range_.max = 192;
     audio_regulator_enable_ = 0;
     regulator_speaker_distortion_enable_ = 0;
     regulator_relaxation_amount_ = 96;
@@ -427,6 +439,9 @@ Dap::Dap(EffectsController *effect_controller)
     regulator_timbre_preservation_ = 16;
     regulator_timbre_preservation_range_.min = 0;
     regulator_timbre_preservation_range_.max = 255;
+    vlamp_en_ = 0;
+    endpoint_name_ = "";
+    media_intelligence_enable_ = 0;
 }
 
 void Dap::EmitChange(const char property_name[], int &r) {
@@ -519,8 +534,8 @@ void Dap::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kDpHeightFilterEn, value_bool)) {
         height_filter_en_ = static_cast<uint32_t>(value_bool);
     }
-    if (effect_controller_->LoadFromDB(kDpVlampEn, value_bool)) {
-        vlamp_en_ = static_cast<uint32_t>(value_bool);
+    if (effect_controller_->LoadFromDB(kDpVolLevelerEnable, value_bool)) {
+        vol_leveler_enable_ = static_cast<uint32_t>(value_bool);
     }
     if (effect_controller_->LoadFromDB(kDpUpmixEnable, value_bool)) {
         upmix_enable_ = static_cast<uint32_t>(value_bool);
@@ -588,8 +603,8 @@ void Dap::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kDpDialogEnhancerEnable, value_bool)) {
         dialog_enhancer_enable_ = static_cast<uint32_t>(value_bool);
     }
-    if (effect_controller_->LoadFromDB(kDpVolLevelerEnable, value_bool)) {
-        vol_leveler_enable_ = static_cast<uint32_t>(value_bool);
+    if (effect_controller_->LoadFromDB(kDpMiVolLevelerEnable, value_bool)) {
+        mi_vol_leveler_enable_ = static_cast<uint32_t>(value_bool);
     }
     if (effect_controller_->LoadFromDB(kDpIntEqEnable, value_bool)) {
         int_eq_enable_ = static_cast<uint32_t>(value_bool);
@@ -671,6 +686,15 @@ void Dap::InitPropertiesFromDB() {
         if (effect_controller_->InRange(regulator_timbre_preservation_range_, value_int) == 0) {
             regulator_timbre_preservation_ = static_cast<uint8_t>(value_int);
         }
+    }
+    if (effect_controller_->LoadFromDB(kDpVlampEn, value_bool)) {
+        vlamp_en_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kDpEndpointName, value_str)) {
+        endpoint_name_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kDpMediaIntelligenceEnable, value_bool)) {
+        media_intelligence_enable_ = static_cast<uint32_t>(value_bool);
     }
 }
 
@@ -1064,7 +1088,7 @@ int Dap::PropertySetHeightFilterEn(
     dp->EmitChange("HeightFilterEn", r);
     return r;
 }
-int Dap::PropertyGetVlampEn(
+int Dap::PropertyGetVolLevelerEnable(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -1072,10 +1096,10 @@ int Dap::PropertyGetVlampEn(
     ADK_LOG_DEBUG("Dap::%s\n", __func__);
     Dap *dp = static_cast<Dap *>(userdata);
 
-    return sd_bus_message_append(reply, "b", dp->vlamp_en_);
+    return sd_bus_message_append(reply, "b", dp->vol_leveler_enable_);
 }
 
-int Dap::PropertySetVlampEn(
+int Dap::PropertySetVolLevelerEnable(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -1083,15 +1107,15 @@ int Dap::PropertySetVlampEn(
     ADK_LOG_DEBUG("Dap::%s\n", __func__);
     Dap *dp = static_cast<Dap *>(userdata);
 
-    uint32_t vlamp_en;
+    uint32_t vol_leveler_enable;
     int r = 0;
-    r = sd_bus_message_read(reply, "b", &vlamp_en);
+    r = sd_bus_message_read(reply, "b", &vol_leveler_enable);
     if (r < 0) {
         return r;
     }
-    dp->effect_controller_->SaveToDB(kDpVlampEn, static_cast<bool>(vlamp_en));
-    dp->vlamp_en_ = vlamp_en;
-    dp->EmitChange("VlampEn", r);
+    dp->effect_controller_->SaveToDB(kDpVolLevelerEnable, static_cast<bool>(vol_leveler_enable));
+    dp->vol_leveler_enable_ = vol_leveler_enable;
+    dp->EmitChange("VolLevelerEnable", r);
     return r;
 }
 int Dap::PropertyGetUpmixEnable(
@@ -1709,7 +1733,7 @@ int Dap::PropertySetDialogEnhancerEnable(
     dp->EmitChange("DialogEnhancerEnable", r);
     return r;
 }
-int Dap::PropertyGetVolLevelerEnable(
+int Dap::PropertyGetMiVolLevelerEnable(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -1717,10 +1741,10 @@ int Dap::PropertyGetVolLevelerEnable(
     ADK_LOG_DEBUG("Dap::%s\n", __func__);
     Dap *dp = static_cast<Dap *>(userdata);
 
-    return sd_bus_message_append(reply, "b", dp->vol_leveler_enable_);
+    return sd_bus_message_append(reply, "b", dp->mi_vol_leveler_enable_);
 }
 
-int Dap::PropertySetVolLevelerEnable(
+int Dap::PropertySetMiVolLevelerEnable(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -1728,15 +1752,15 @@ int Dap::PropertySetVolLevelerEnable(
     ADK_LOG_DEBUG("Dap::%s\n", __func__);
     Dap *dp = static_cast<Dap *>(userdata);
 
-    uint32_t vol_leveler_enable;
+    uint32_t mi_vol_leveler_enable;
     int r = 0;
-    r = sd_bus_message_read(reply, "b", &vol_leveler_enable);
+    r = sd_bus_message_read(reply, "b", &mi_vol_leveler_enable);
     if (r < 0) {
         return r;
     }
-    dp->effect_controller_->SaveToDB(kDpVolLevelerEnable, static_cast<bool>(vol_leveler_enable));
-    dp->vol_leveler_enable_ = vol_leveler_enable;
-    dp->EmitChange("VolLevelerEnable", r);
+    dp->effect_controller_->SaveToDB(kDpMiVolLevelerEnable, static_cast<bool>(mi_vol_leveler_enable));
+    dp->mi_vol_leveler_enable_ = mi_vol_leveler_enable;
+    dp->EmitChange("MiVolLevelerEnable", r);
     return r;
 }
 int Dap::PropertyGetIntEqEnable(
@@ -2489,3 +2513,95 @@ int Dap::PropertyGetRegulatorTimbrePreservationRange(
         "Max", "y", dp->regulator_timbre_preservation_range_.max);
 }
 
+int Dap::PropertyGetVlampEn(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "b", dp->vlamp_en_);
+}
+
+int Dap::PropertySetVlampEn(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint32_t vlamp_en;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &vlamp_en);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpVlampEn, static_cast<bool>(vlamp_en));
+    dp->vlamp_en_ = vlamp_en;
+    dp->EmitChange("VlampEn", r);
+    return r;
+}
+
+int Dap::PropertyGetEndpointName(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "s", dp->endpoint_name_.c_str());
+}
+
+int Dap::PropertySetEndpointName(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    char *endpoint_name;
+    int r = 0;
+    r = sd_bus_message_read(reply, "s", &endpoint_name);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpEndpointName, static_cast<std::string>(endpoint_name));
+    dp->endpoint_name_ = static_cast<std::string>(endpoint_name);
+    dp->EmitChange("EndpointName", r);
+    return r;
+}
+
+int Dap::PropertyGetMediaIntelligenceEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "b", dp->media_intelligence_enable_);
+}
+
+int Dap::PropertySetMediaIntelligenceEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint32_t media_intelligence_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &media_intelligence_enable);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpMediaIntelligenceEnable, static_cast<bool>(media_intelligence_enable));
+    dp->media_intelligence_enable_ = media_intelligence_enable;
+    dp->EmitChange("MediaIntelligenceEnable", r);
+    return r;
+}

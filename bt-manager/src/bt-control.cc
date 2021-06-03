@@ -36,6 +36,7 @@
 #include "adk/log.h"
 #include "adk/mediaplayer.h"
 #include "bt-control.h"
+#include "a2dp-split.h"
 
 #define LOGTAG "BT_CONTROL "
 #define ACCEPTABLE_DIFFERENCE 1
@@ -52,8 +53,7 @@
 #define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
-#define DEFAULT_PIPELINE_DELAY_IN_MICRO (200 * 1000)
-
+#define DEFAULT_TTPOFFSET  (20 * 1000) //20 milli sec in micro.
 
 const char *const BLUEZ_MEDIAPLAYER1_INTF = "org.bluez.MediaPlayer1";
 const char *const BLUEZ_MEDIACONTROL1_INTF = "org.bluez.MediaControl1";
@@ -429,6 +429,8 @@ bool BtControl::IsPlayerAvailable()
 
 void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, adk::btmanager::TrackedSourceType type, std::string name) {
     bool is_player_required = false;
+    local_ttpoffset = DEFAULT_TTPOFFSET;
+
     switch(type) {
         case adk::btmanager::TrackedSourceType::BLUETOOTH:
             is_player_required = true;
@@ -447,7 +449,7 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
         adk::MediaPlayer::Flags PlayerFlag =
             static_cast<adk::MediaPlayer::Flags>(
                 adk::MediaPlayer::Flags::EnableLiveSource |
-                adk::MediaPlayer::Flags::DisableDolbyPostProcessing);
+                adk::MediaPlayer::Flags::DisableDecoder);
         if (PlayerType == adk::MediaPlayer::StreamType::ControlOnly)
         {
             is_player_controlonly_ = true;
@@ -461,7 +463,6 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
             ADK_LOG_ERROR("Mediaplayer creation failed for %s\n", name.c_str());
         } else {
             ADK_LOG_DEBUG("Mediaplayer creation success for %s\n", name.c_str());
-
 
             adk::MediaPlayer::Result result = player_->Stop();
             if (adk::MediaPlayer::Result::Failure == result) {
@@ -483,8 +484,8 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
                        std::bind(std::mem_fn(&BtControl::onPause), this));
                 player_->SetStopCb(
                        std::bind(std::mem_fn(&BtControl::onStop), this));
-               // player_->SetOnPipelineDelayChangeCb(
-                 //      std::bind(std::mem_fn(&BtControl::OnTTPUpdate), this, std::placeholders::_1));
+                player_->SetOnPlaybackLatencyChangeCb(
+                       std::bind(std::mem_fn(&BtControl::OnTTPOffsetUpdate), this, std::placeholders::_1));
             }
 
             player_->SetNextCb(std::bind(std::mem_fn(&BtControl::OnNext), this));
@@ -561,7 +562,7 @@ void BtControl::UpdateActivePlayerEvent(std::string unique_name) {
 
 void BtControl::HandleBtSourceMuteEvent() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    if (adk::MediaPlayer::State::Playing == player_->GetState()) {
+    if (bluez_player_status_ == "playing") {
         PlaybackRequestHandler(adk::MediaPlayer::State::Paused);
     } else {
         ADK_LOG_DEBUG(LOGTAG "Bluez player already in Paused state");
@@ -827,7 +828,7 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         auto it = btctrl->transports.find(path);
                         if (it != btctrl->transports.end()) {
                             it->second.delay = delay;
-                            if (A2dpTypes::SOURCE == it->second.profile) {
+                            if ((A2dpTypes::SOURCE == it->second.profile) && (btctrl->bt_handler_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)){
                                 btctrl->PropagateRemoteBtSinkDelay(it->second.delay);
                             }
                         }
@@ -1044,6 +1045,8 @@ void BtControl::BluezInterfaceUpdated() {
 
 void BtControl::BluezPlayerStatusUpdated(const char *status) {
     ADK_LOG_DEBUG(LOGTAG "%s %s", __func__, status);
+    bluez_player_status_ = (std::string)status;
+
     if (is_player_controlonly_ == true)
     {
         adk::MediaPlayer::Result result = adk::MediaPlayer::Result::Success;
@@ -1081,21 +1084,15 @@ void BtControl::BluezPlayerStatusUpdated(const char *status) {
 
 }
 
-void BtControl::OnTTPUpdate(uint64_t snk_graph_delay)
+void BtControl::OnTTPOffsetUpdate(uint64_t ttpoffset)
 {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-    uint32_t src_id = 0;
+    ADK_LOG_DEBUG(LOGTAG "%s: TTPoffset received: %"PRIu64, __func__, ttpoffset);
+    //update local offset value with the latest value.
+    local_ttpoffset = ttpoffset;
 
-    uint16_t  src_state = bt_handler_.CheckSourceStatus("bluetooth", src_id);
-    if (src_state == 0) {
-
-      //Calculate TTPoffset
-      uint64_t TTPOffset = DEFAULT_PIPELINE_DELAY_IN_MICRO + snk_graph_delay;
-
-      ADK_LOG_DEBUG(LOGTAG "%s src_index: %d TTPoffset: %d", __func__, src_id, TTPOffset);
-      //Update TTP offset.
-        bt_handler_.UpdateTTPoffset(src_id, TTPOffset);
-    }
+    //Check PA device status is in running state or not.
+    //then update TTPOffset to PA/QAHW.
+    bt_handler_.CheckSrcStatusAndUpdateTTP();
 }
 
 void BtControl::onPlay()
@@ -1114,6 +1111,7 @@ void BtControl::onStop()
 {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     PlaybackRequestHandler(adk::MediaPlayer::State::Stopped);
+    bt_handler_.RemoveDeviceOnSrcSwitch();
 }
 
 void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {
@@ -2970,8 +2968,10 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                             if (itr->second.abs_volume_support) {
                                 itr->second.transport_volume = volume;
 
-                                // TODO:Update the BT Volume for the sink device
+                                //Update the BT Volume for the sink device
                                 remote_bt_snk_volume = round((double)itr->second.transport_volume / 1.27) / 100;
+                                UpdateBtPulseSinkVolume(remote_bt_snk_volume);
+
                                 UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
 
                             } else {
@@ -2986,8 +2986,9 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
         case A2dpTypes::SOURCE: {
             if ((it->second.abs_volume_support) && (it->second.transport_volume != volume)) {
                 it->second.transport_volume = volume;
-                // TODO:Update the BT Volume for the sink device
+                //Update the BT Volume for the sink device
                 remote_bt_snk_volume = round((double)(it->second.transport_volume) / 1.27) / 100;
+                UpdateBtPulseSinkVolume(remote_bt_snk_volume);
 
                 if (!is_speaker_as_sink) {
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
@@ -3011,8 +3012,11 @@ void BtControl::OnDelayUpdate(uint16_t delay) {
     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
         if (itr->second.profile == A2dpTypes::SINK) {
             itr->second.delay = delay * 10;
-            if (itr->second.state == TransportState::ACTIVE) {
-                UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q", itr->second.delay);
+            // codec != 3, is codec != APTX_AD
+            // for APTX_AD, LatencyRange will be used instead of Delay
+            if ((itr->second.state == TransportState::ACTIVE) && (bt_handler_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)) {
+              UpdateBtTransport<uint16_t>(itr->first.c_str(), "Delay", "q",
+                                          itr->second.delay);
             }
         }
     }

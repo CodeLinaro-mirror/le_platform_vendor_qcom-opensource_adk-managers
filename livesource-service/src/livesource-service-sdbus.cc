@@ -668,6 +668,7 @@ std::map<std::string, uint32_t> LiveSourceServiceDBus::GetCurrentDevicesList() {
         sd_bus_message_exit_container(msg);  // exit dict entry
     }
     sd_bus_message_exit_container(msg);  // exit array container
+    sd_bus_message_unref(msg);
 
     ADK_LOG_DEBUG("Exit %s", __func__);
     return devices_list;
@@ -692,6 +693,7 @@ PASourceDeviceInfo_t LiveSourceServiceDBus::GetCurrentDeviceInfo(std::string dev
     } else {
         pa_si = ProcessSourceDeviceInfo(m);
     }
+    sd_bus_message_unref(m);
 
     *error = r;
     return pa_si;
@@ -840,6 +842,7 @@ void LiveSourceServiceDBus::InitDecPropMatchTables() {
         {"DetectedFormat", "DetectedFormat"},
         {"SamplingRate", "SamplingRate"},
         {"ChConfig", "ChConfig"},
+        {"DolbyGraph", "DolbyGraph"},
         {"DsdType", "DsdType"},
         {"DualMonoChannelMode", "DualMonoChannelMode"},
         {"PcmSamplingRate", "PcmSamplingRate"},
@@ -2056,10 +2059,10 @@ const sd_bus_vtable LiveSourceServiceDBus::dtsx_dbus_vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_PROPERTY("ExtensionMask", "i",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
-    SD_BUS_PROPERTY("ProgChMask", "i",
-        LiveSourceServiceDBus::decoder_get_property, 0, 0),
-    SD_BUS_PROPERTY("SampleRate", "i",
-        LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_PROPERTY("ProgChMask", "u",
+        LiveSourceServiceDBus::decoder_get_ui_property, 0, 0),
+    SD_BUS_PROPERTY("SampleRate", "u",
+        LiveSourceServiceDBus::decoder_get_ui_property, 0, 0),
     SD_BUS_PROPERTY("StreamType", "i",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
     SD_BUS_PROPERTY("DialogueControlAvailability", "i",
@@ -2286,6 +2289,10 @@ const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("UnknownPCMSampleCount", "u",
         nullptr,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("DolbyGraph", "i",
+        LiveSourceServiceDBus::decoder_get_property,
         LiveSourceServiceDBus::decoder_set_property, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_METHOD("DecRestart", "s", nullptr,

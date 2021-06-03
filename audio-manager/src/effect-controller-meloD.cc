@@ -67,12 +67,19 @@ const sd_bus_vtable MeloD::melod_dbus_vtable_[] = {
         MeloD::PropertyGetBassManagementSpkSurrHeightRight,
         MeloD::PropertySetBassManagementSpkSurrHeightRight, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_WRITABLE_PROPERTY("BassManagementCornerFreqBass", "n",
-        MeloD::PropertyGetBassManagementCornerFreqBass,
-        MeloD::PropertySetBassManagementCornerFreqBass, 0,
+    SD_BUS_WRITABLE_PROPERTY("BassManagementCornerFreqBassStage1", "n",
+        MeloD::PropertyGetBassManagementCornerFreqBassStage1,
+        MeloD::PropertySetBassManagementCornerFreqBassStage1, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("BassManagementCornerFreqBassRange", "a{sv}",
-        MeloD::PropertyGetBassManagementCornerFreqBassRange, 0,
+    SD_BUS_PROPERTY("BassManagementCornerFreqBassStage1Range", "a{sv}",
+        MeloD::PropertyGetBassManagementCornerFreqBassStage1Range, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassManagementCornerFreqBassStage2", "n",
+        MeloD::PropertyGetBassManagementCornerFreqBassStage2,
+        MeloD::PropertySetBassManagementCornerFreqBassStage2, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassManagementCornerFreqBassStage2Range", "a{sv}",
+        MeloD::PropertyGetBassManagementCornerFreqBassStage2Range, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("DRCEnable", "b",
         MeloD::PropertyGetDRCEnable,
@@ -226,9 +233,12 @@ MeloD::MeloD(EffectsController *effect_controller)
     bass_management_surround_speaker_right_ = "";
     bass_management_spk_surr_height_left_ = 0;
     bass_management_spk_surr_height_right_ = 0;
-    bass_management_corner_freq_bass_ = 100;
-    bass_management_corner_freq_bass_range_.min = 5;
-    bass_management_corner_freq_bass_range_.max = 200;
+    bass_management_corner_freq_bass_stage1_ = 100;
+    bass_management_corner_freq_bass_stage1_range_.min = 50;
+    bass_management_corner_freq_bass_stage1_range_.max = 300;
+    bass_management_corner_freq_bass_stage2_ = 250;
+    bass_management_corner_freq_bass_stage2_range_.min = 100;
+    bass_management_corner_freq_bass_stage2_range_.max = 500;
     drcenable_ = 1;
     drcmode_ = "";
     drcref_level_ = -18;
@@ -257,7 +267,7 @@ MeloD::MeloD(EffectsController *effect_controller)
     voice_plus_enable_ = false;
     voice_plus_effect_strength_ = 48;
     voice_plus_effect_strength_range_.min = 0;
-    voice_plus_effect_strength_range_.max = 96;
+    voice_plus_effect_strength_range_.max = 48;
     voice_plus_effect_ = "";
     bass_plus_enable_ = false;
     bass_plus_bass_content_ = 0;
@@ -387,9 +397,26 @@ void MeloD::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kMdBassManagementSpkSurrHeightRight, value_bool)) {
         bass_management_spk_surr_height_right_ = static_cast<uint32_t>(value_bool);
     }
-    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBass, value_int)) {
-        if (effect_controller_->InRange(bass_management_corner_freq_bass_range_, value_int) == 0) {
-            bass_management_corner_freq_bass_ = static_cast<int16_t>(value_int);
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage1RangeMin, value_int)) {
+        bass_management_corner_freq_bass_stage1_range_.min = static_cast<int16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage1RangeMax, value_int)) {
+        bass_management_corner_freq_bass_stage1_range_.max = static_cast<int16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage1, value_int)) {
+        if (effect_controller_->InRange(bass_management_corner_freq_bass_stage1_range_, value_int) == 0) {
+            bass_management_corner_freq_bass_stage1_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage2RangeMin, value_int)) {
+        bass_management_corner_freq_bass_stage2_range_.min = static_cast<int16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage2RangeMax, value_int)) {
+        bass_management_corner_freq_bass_stage2_range_.max = static_cast<int16_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage2, value_int)) {
+        if (effect_controller_->InRange(bass_management_corner_freq_bass_stage2_range_, value_int) == 0) {
+            bass_management_corner_freq_bass_stage2_ = static_cast<int16_t>(value_int);
         }
     }
     if (effect_controller_->LoadFromDB(kMdDRCEnable, value_bool)) {
@@ -470,7 +497,7 @@ void MeloD::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kMdVoicePlusEffectStrength, value_int)) {
         if (effect_controller_->InRange(voice_plus_effect_strength_range_,
                 static_cast<uint16_t>(value_int)) == 0) {
-            voice_plus_effect_strength_ = static_cast<int16_t>(value_int);
+            voice_plus_effect_strength_ = static_cast<uint16_t>(value_int);
         }
     }
 
@@ -793,7 +820,7 @@ int MeloD::PropertySetBassManagementSpkSurrHeightRight(
     return r;
 }
 
-int MeloD::PropertyGetBassManagementCornerFreqBass(
+int MeloD::PropertyGetBassManagementCornerFreqBassStage1(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -801,10 +828,10 @@ int MeloD::PropertyGetBassManagementCornerFreqBass(
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
 
-    return sd_bus_message_append(reply, "n", md->bass_management_corner_freq_bass_);
+    return sd_bus_message_append(reply, "n", md->bass_management_corner_freq_bass_stage1_);
 }
 
-int MeloD::PropertySetBassManagementCornerFreqBass(
+int MeloD::PropertySetBassManagementCornerFreqBassStage1(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -812,22 +839,22 @@ int MeloD::PropertySetBassManagementCornerFreqBass(
     ADK_LOG_DEBUG("MeloD::%s\n", __func__);
     MeloD *md = static_cast<MeloD *>(userdata);
 
-    int16_t bass_management_corner_freq_bass;
+    int16_t bass_management_corner_freq_bass_stage1;
     int r;
-    r = sd_bus_message_read(reply, "n", &bass_management_corner_freq_bass);
+    r = sd_bus_message_read(reply, "n", &bass_management_corner_freq_bass_stage1);
     if (r < 0) {
         return r;
     }
-    if (md->effect_controller_->InRange(md->bass_management_corner_freq_bass_range_, bass_management_corner_freq_bass) == 0) {
-        md->effect_controller_->SaveToDB(kMdBassManagementCornerFreqBass,
-            static_cast<int>(bass_management_corner_freq_bass));
-        md->bass_management_corner_freq_bass_ = bass_management_corner_freq_bass;
-        md->EmitChange("BassManagementCornerFreqBass", r);
+    if (md->effect_controller_->InRange(md->bass_management_corner_freq_bass_stage1_range_, bass_management_corner_freq_bass_stage1) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassManagementCornerFreqBassStage1,
+            static_cast<int>(bass_management_corner_freq_bass_stage1));
+        md->bass_management_corner_freq_bass_stage1_ = bass_management_corner_freq_bass_stage1;
+        md->EmitChange("BassManagementCornerFreqBassStage1", r);
     }
     return r;
 }
 
-int MeloD::PropertyGetBassManagementCornerFreqBassRange(
+int MeloD::PropertyGetBassManagementCornerFreqBassStage1Range(
     sd_bus *UNUSED(bus), const char *UNUSED(path),
     const char *UNUSED(interface), const char *UNUSED(property),
     sd_bus_message *reply, void *userdata,
@@ -836,8 +863,55 @@ int MeloD::PropertyGetBassManagementCornerFreqBassRange(
     MeloD *md = static_cast<MeloD *>(userdata);
 
     return sd_bus_message_append(reply, "a{sv}", 2,
-        "Min", "n", md->bass_management_corner_freq_bass_range_.min,
-        "Max", "n", md->bass_management_corner_freq_bass_range_.max);
+        "Min", "n", md->bass_management_corner_freq_bass_stage1_range_.min,
+        "Max", "n", md->bass_management_corner_freq_bass_stage1_range_.max);
+}
+
+int MeloD::PropertyGetBassManagementCornerFreqBassStage2(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "n", md->bass_management_corner_freq_bass_stage2_);
+}
+
+int MeloD::PropertySetBassManagementCornerFreqBassStage2(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int16_t bass_management_corner_freq_bass_stage2;
+    int r;
+    r = sd_bus_message_read(reply, "n", &bass_management_corner_freq_bass_stage2);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_management_corner_freq_bass_stage2_range_, bass_management_corner_freq_bass_stage2) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassManagementCornerFreqBassStage2,
+            static_cast<int>(bass_management_corner_freq_bass_stage2));
+        md->bass_management_corner_freq_bass_stage2_ = bass_management_corner_freq_bass_stage2;
+        md->EmitChange("BassManagementCornerFreqBassStage2", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementCornerFreqBassStage2Range(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "n", md->bass_management_corner_freq_bass_stage2_range_.min,
+        "Max", "n", md->bass_management_corner_freq_bass_stage2_range_.max);
 }
 
 int MeloD::PropertyGetDRCEnable(
@@ -1295,8 +1369,6 @@ int MeloD::PropertyGetXOverFilterEnable(
     if (!(md->meloD_xover_)) {
         ADK_LOG_ERROR("meloD xover support is not available\n");
         md->xover_filter_enable_ = false;
-    } else {
-        md->xover_filter_enable_ = md->meloD_xover_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->xover_filter_enable_);
 }
@@ -1343,8 +1415,6 @@ int MeloD::PropertyGetMultiBandLimiterEnable(
     if (!(md->meloD_multibandlimiter_)) {
         ADK_LOG_ERROR("meloD MultiBandLimiter support is not available\n");
         md->multi_band_limiter_enable_ = false;
-    } else {
-        md->multi_band_limiter_enable_ = md->meloD_multibandlimiter_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->multi_band_limiter_enable_);
 }
@@ -1391,8 +1461,6 @@ int MeloD::PropertyGetVoicePlusEnable(
     if (!(md->meloD_voiceplus_)) {
         ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
         md->voice_plus_enable_ = false;
-    } else {
-        md->voice_plus_enable_ = md->meloD_voiceplus_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->voice_plus_enable_);
 }
@@ -1440,8 +1508,6 @@ int MeloD::PropertyGetVoicePlusEffectStrength(
     if (!(md->meloD_voiceplus_)) {
         ADK_LOG_ERROR("meloD VoicePlus support is not available\n");
         md->voice_plus_effect_strength_ = 0;
-    } else {
-        md->voice_plus_effect_strength_ = md->meloD_voiceplus_->GetEffectStrength();
     }
     return sd_bus_message_append(reply, "q", md->voice_plus_effect_strength_);
 }
@@ -1540,8 +1606,6 @@ int MeloD::PropertyGetBassPlusEnable(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_enable_ = false;
-    } else {
-        md->bass_plus_enable_ = md->meloD_bassplus_->GetEnable();
     }
     return sd_bus_message_append(reply, "b", md->bass_plus_enable_);
 }
@@ -1589,8 +1653,6 @@ int MeloD::PropertyGetBassPlusBassContent(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_bass_content_ = 0;
-    } else {
-        md->bass_plus_bass_content_ = md->meloD_bassplus_->GetBassContent();
     }
     return sd_bus_message_append(reply, "q", md->bass_plus_bass_content_);
 }
@@ -1658,8 +1720,6 @@ int MeloD::PropertyGetBassPlusHarmonicsContent(
     if (!(md->meloD_bassplus_)) {
         ADK_LOG_ERROR("meloD BassPlus support is not available\n");
         md->bass_plus_harmonics_content_ = 0;
-    } else {
-        md->bass_plus_harmonics_content_ = md->meloD_bassplus_->GetHarmonicContent();
     }
     return sd_bus_message_append(reply, "q", md->bass_plus_harmonics_content_);
 }

@@ -173,13 +173,14 @@ void SinkGraph::LoadDBSettings() {
     if (audio_manager_.Load(kRoleCount, &tmp)) {
         role_count_ = tmp;
         ADK_LOG_INFO(LOGTAG "Number of roles : %d\n", role_count_);
-
+        bool participation = false;
         for (int i = 0; i < role_count_; i++) {
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleName, &role_name);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleSinkList, &role_sinks);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleFlag, &role_flag);
             RoleInfo role_info;
             role_info.participating_ = role_flag;
+            participation |= role_flag;
             role_info.db_index_ = i;
             std::string sink_name;
             std::istringstream sink_list(role_sinks);
@@ -189,6 +190,10 @@ void SinkGraph::LoadDBSettings() {
             role_nodes_[role_name] = role_info;
             ADK_LOG_INFO(LOGTAG "Role Info : %s %s %d\n", role_name.c_str(), role_sinks.c_str(), role_flag);
         }
+        if (!participation) {
+            ADK_LOG_ERROR(LOGTAG "No role is participating");
+        }
+        assert(participation);
     }
 
     std::string network_sink_name;
