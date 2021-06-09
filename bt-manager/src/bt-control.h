@@ -127,10 +127,14 @@ class BtControl {
     void DeviceRemoved();
     bool IsPlayerAvailable();
     void PlayerReset();
-    void OnTTPUpdate(uint64_t snk_graph_delay);
+    void OnTTPOffsetUpdate(uint64_t ttpoffset);
     void UpdatePASinkVolume();
     int get_selected_sinks(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+    void PropagateRemoteBtSinkDelay(uint16_t delay);
+
+    //variable to save TTPoffset.
+    uint64_t local_ttpoffset;
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -166,7 +170,6 @@ class BtControl {
 
     void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
     void UpdateBtSinkMuteStatus(bool status);
-    void PropagateRemoteBtSinkDelay(uint16_t delay);
     void GetSelectedSinks();
     void SendCodecInfoOfTransport(std::string path);
 
