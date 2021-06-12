@@ -738,7 +738,7 @@ static int sink_device_added_cb(sd_bus_message *msg, void *userdata,
   }
 
   std::string sink = (std::string)sink_name;
-  ADK_LOG_DEBUG("sink_name: %s \n", sink);
+  ADK_LOG_DEBUG("sink_name: %s \n", sink.c_str());
   if ((sink.find("bluez_sink") != std::string::npos) || (sink.find("offload-bta2dp") != std::string::npos)) {
     ADK_LOG_DEBUG("BT sink device added \n");
     bhbus->priv_->bt_handler_->UpdateInitialSinkVolume();

@@ -684,7 +684,7 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
                         } else {
                             btctrl->mc1_paths_.erase(path);
                         }
-                        btctrl->BluezInterfaceUpdated();
+                        btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                     }
                 } else if (0 == strcmp(interface, BLUEZ_DEVICE1_INTF)) {
                     if (name.compare("Connected") == 0) {
@@ -705,21 +705,17 @@ int BtControl::bluez_properties_changed_cb(sd_bus_message *m, void *userdata,
 
                         if (0 != connected) {
                             ADK_LOG_INFO(LOGTAG
-                                "New connected device path : %s, previously "
-                                "connected device path: %s",
-                                path,
-                                btctrl->connected_device_path_.c_str());
-                            btctrl->connected_device_path_ = path;
-                            btctrl->BluezInterfaceUpdated();
+                                "New connected device path : %s",path);
+                            btctrl->connected_device_paths_.insert(path);
+                            btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                         } else {
-                            if (btctrl->connected_device_path_.compare(path)
-                                == 0) {
+                            if (btctrl->IsDeviceAlreadyConnected(path) == true) {
                                 ADK_LOG_INFO(LOGTAG
                                     "Disconnected device "
                                     "path: %s",
                                     path);
-                                btctrl->connected_device_path_ = "";
-                                btctrl->BluezInterfaceUpdated();
+                                btctrl->connected_device_paths_.erase(path);
+                                btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                             }
                         }
                     }
@@ -986,20 +982,36 @@ void BtControl::InitBluezIntfChangeHandlers() {
         sd_bus_message_unref(reply);
 }
 
-void BtControl::BluezInterfaceUpdated() {
-    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+bool BtControl::IsDeviceAlreadyConnected(std::string path) {
+    auto it = connected_device_paths_.find(path);
+    if (it != connected_device_paths_.end())
+    {
+        return true;
+    }
 
-    if (!connected_device_path_.empty()) {
-        std::string path = mp1_paths_[connected_device_path_];
+    return false;
+}
+
+void BtControl::BluezInterfaceUpdated(std::string dev_path) {
+    ADK_LOG_DEBUG(LOGTAG "%s, %s", __func__, dev_path.c_str());
+
+    if (IsDeviceAlreadyConnected(dev_path) == true) {
+        //checking for Mediaplayer1 path for given dev_path.
+        std::string path = "";
+        auto it = mp1_paths_.find(dev_path);
+        if (it != mp1_paths_.end()) {
+           path = it->second;
+        }
+
         if (path.compare("") != 0) {
             player_prop_mtx_.lock();
-            if (mp1_intf_available_ && (bluez_player_obj_path_.compare(path) == 0)) {
+            if (bluez_player_obj_path_.compare(path) == 0) {
                 /* Since we still have MediaPlayer1 interface available with same path,
                  * we don't bother about MediaControl1 interface update */
                 player_prop_mtx_.unlock();
                 return;
             }
-            mp1_intf_available_ = true;
+
             bluez_player_obj_path_ = path;
             bluez_player_intf_ = BLUEZ_MEDIAPLAYER1_INTF;
             player_prop_mtx_.unlock();
@@ -1014,10 +1026,9 @@ void BtControl::BluezInterfaceUpdated() {
                     "Failed to post Properties.GetAll on MediaPlayer1 interface");
             }
         } else {
-            auto it = mc1_paths_.find(connected_device_path_);
+            auto it = mc1_paths_.find(dev_path);
             if (it != mc1_paths_.end()) {
                 player_prop_mtx_.lock();
-                mc1_intf_available_ = true;
                 bluez_player_obj_path_ = *it;
                 bluez_player_intf_ = BLUEZ_MEDIACONTROL1_INTF;
                 player_prop_mtx_.unlock();
@@ -1029,15 +1040,21 @@ void BtControl::BluezInterfaceUpdated() {
             }
         }
     } else {
-        player_prop_mtx_.lock();
-        mp1_intf_available_ = false;
-        mc1_intf_available_ = false;
-        bluez_player_obj_path_ = "";
-        bluez_player_intf_ = "";
-        player_prop_mtx_.unlock();
+        //when the connected device removed.
+        //For remote sink device, mp1 and mc1 paths not available.
+        //these are only for remote source devicce. So bluez_player_obj_path_ and bluez_player_intf_
+        //are clearing only when remote source device is disconnected.
+        auto itr = mp1_paths_.find(dev_path);
+        auto it = mc1_paths_.find(dev_path);
+        if ((it != mc1_paths_.end()) || (itr != mp1_paths_.end())) {
+            player_prop_mtx_.lock();
+            bluez_player_obj_path_ = "";
+            bluez_player_intf_ = "";
+            player_prop_mtx_.unlock();
 
-        std::map<adk::MediaPlayer::Tag, std::string> metadata;
-        player_->SetMetadata(metadata);
+            std::map<adk::MediaPlayer::Tag, std::string> metadata;
+            player_->SetMetadata(metadata);
+        }
     }
     ADK_LOG_DEBUG(LOGTAG "Available path: %s intf: %s",
         bluez_player_obj_path_.c_str(), bluez_player_intf_.c_str());
@@ -1118,7 +1135,7 @@ void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
     player_prop_mtx_.lock();
-    if (mp1_intf_available_ || mc1_intf_available_) {
+    if ((bluez_player_obj_path_.compare("") != 0) && (bluez_player_intf_.compare("") != 0)) {
         switch (state) {
             case adk::MediaPlayer::State::Playing: {
                 int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
@@ -1171,7 +1188,7 @@ void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {
 void BtControl::OnNext() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     player_prop_mtx_.lock();
-    if (mp1_intf_available_ || mc1_intf_available_) {
+    if ((bluez_player_obj_path_.compare("") != 0) && (bluez_player_intf_.compare("") != 0)) {
         int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
             bluez_player_obj_path_.c_str(), bluez_player_intf_.c_str(), "Next",
             method_handler_cb, NULL, NULL);
@@ -1188,7 +1205,7 @@ void BtControl::OnNext() {
 void BtControl::OnPrevious() {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     player_prop_mtx_.lock();
-    if (mp1_intf_available_ || mc1_intf_available_) {
+    if ((bluez_player_obj_path_.compare("") != 0) && (bluez_player_intf_.compare("") != 0)) {
         int r = sd_bus_call_method_async(sys_bus_, NULL, BLUEZ_SERVICE,
             bluez_player_obj_path_.c_str(), bluez_player_intf_.c_str(),
             "Previous", method_handler_cb, NULL, NULL);
@@ -1690,7 +1707,7 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                     }
 
                     btctrl->mp1_paths_[device_path] = path;
-                    btctrl->BluezInterfaceUpdated();
+                    btctrl->BluezInterfaceUpdated(static_cast<std::string>(device_path));
 
                     ADK_LOG_INFO(LOGTAG "DevicePath : %s PlayerPath: %s",
                         device_path, path);
@@ -1706,7 +1723,7 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                         ADK_LOG_INFO(LOGTAG "org.bluez.MediaControl1 connected");
 
                         btctrl->mc1_paths_.insert(path);
-                        btctrl->BluezInterfaceUpdated();
+                        btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                     } else {
                         ADK_LOG_INFO(LOGTAG "org.bluez.MediaControl1 not connected");
                     }
@@ -1725,17 +1742,16 @@ int BtControl::on_bluez_interface_added(sd_bus_message *m, void *userdata,
                     if (connected != 0) {
                         ADK_LOG_INFO(LOGTAG "org.bluez.Device1 connected");
                         ADK_LOG_INFO(LOGTAG
-                            "New connected device path : %s, existing path: %s",
-                            path, btctrl->connected_device_path_.c_str());
-                        btctrl->connected_device_path_ = path;
-                        btctrl->BluezInterfaceUpdated();
+                            "Connected device path : %s", path);
+                        btctrl->connected_device_paths_.insert(path);
+                        btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                     } else {
                         ADK_LOG_INFO(LOGTAG "org.bluez.Device1 not connected");
-                        if (btctrl->connected_device_path_.compare(path) == 0) {
+                        if (btctrl->IsDeviceAlreadyConnected(path) == true) {
                             ADK_LOG_INFO(LOGTAG
                                 "org.bluez.Device1 connected device disconnected");
-                            btctrl->connected_device_path_ = "";
-                            btctrl->BluezInterfaceUpdated();
+                            btctrl->connected_device_paths_.erase(path);
+                            btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                         }
                     }
                 } else {
@@ -1935,20 +1951,28 @@ int BtControl::on_bluez_interface_removed(sd_bus_message *m, void *userdata,
             } else if (strcmp(iface, BLUEZ_MEDIAPLAYER1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaPlayer1 %s removed", path);
                 if (btctrl->player_) {
+                    std::string dev_path;
+                    //find the device path for the mediaplayer interface.
+                    for (auto& it : btctrl->mp1_paths_) {
+                      if (it.second == path) {
+                        dev_path = it.first;
+                        break;
+                      }
+                    }
+
                     btctrl->mp1_paths_.erase(path);
-                    btctrl->BluezInterfaceUpdated();
+                    btctrl->BluezInterfaceUpdated(static_cast<std::string>(dev_path));
                 }
             } else if (strcmp(iface, BLUEZ_MEDIACONTROL1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaControl1 %s removed", path);
-
                 btctrl->mc1_paths_.erase(path);
-                btctrl->BluezInterfaceUpdated();
+                btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
             } else if (strcmp(iface, BLUEZ_DEVICE1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.Device1 %s removed", path);
 
-                if (btctrl->connected_device_path_.compare(path) == 0) {
-                    btctrl->connected_device_path_ = "";
-                    btctrl->BluezInterfaceUpdated();
+                if (btctrl->IsDeviceAlreadyConnected(path) == true) {
+                    btctrl->connected_device_paths_.erase(path);
+                    btctrl->BluezInterfaceUpdated(static_cast<std::string>(path));
                 }
             } else if (strcmp(iface, BLUEZ_MEDIATRANSPORT1_INTF) == 0) {
                 ADK_LOG_INFO(LOGTAG "org.bluez.MediaTransport1 %s removed", path);
