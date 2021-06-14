@@ -145,7 +145,7 @@ class BtControl {
  private:
     //AVRCP Controller operations
     void InitBluezIntfChangeHandlers();
-    void BluezInterfaceUpdated();
+    void BluezInterfaceUpdated(std::string dev_path);
     void BluezPlayerStatusUpdated(const char *status);
     void PlaybackRequestHandler(adk::MediaPlayer::State);
     void OnNext();
@@ -157,6 +157,7 @@ class BtControl {
     void OnTransportMuteStatusChange(const char *path, bool status);
     void OnHfpMicMuteStatusChange(const char *path, bool status);
     void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
+    bool IsDeviceAlreadyConnected(std::string path);
 
     //callbacks for music player instance.
     void onPlay();
@@ -300,11 +301,10 @@ class BtControl {
     sd_bus_slot *mpris_slot_ = NULL, *mpris_player_slot_ = NULL;
 
     bool adapter1_state_;
-    std::string connected_device_path_;
+    //This is to save all connected remote source and sink devices device paths.
+    std::set<std::string> connected_device_paths_;
 
     //bluez player interface properties
-    bool mp1_intf_available_;
-    bool mc1_intf_available_;
     std::string bluez_player_obj_path_;
     std::string bluez_player_intf_;
     std::mutex player_prop_mtx_;

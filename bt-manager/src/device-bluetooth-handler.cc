@@ -1171,5 +1171,9 @@ bool BluetoothHandler::SendMessageSignal(const AdkMessage &payload) {
 int BluetoothHandler::getSplitA2dpSinkCodec() {
   return priv_->bt_audio_.getSplitA2dpSinkCodec();
 }
+
+int BluetoothHandler::getSplitA2dpSourceCodec() {
+  return priv_->bt_audio_.getSplitA2dpSourceCodec();
+}
 }  // namespace btmanager
 }  // namespace adk
