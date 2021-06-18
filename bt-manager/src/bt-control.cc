@@ -2971,14 +2971,15 @@ void BtControl::OnSystemVolumeUpdated(double volume) {
                 if (is_speaker_as_sink) {
                     if ((it->second.abs_volume_support) && (abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE)) {
                         it->second.transport_volume = tvolume;
-
                         UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
                     }
                 }
             } break;
             case A2dpTypes::SOURCE: {
-                if (!it->second.abs_volume_support) {
-                    UpdateBtPulseSinkVolume(volume);
+                UpdateBtPulseSinkVolume(volume);
+                if(it->second.abs_volume_support && abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE) {
+                    it->second.transport_volume = tvolume;
+                    UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
                 }
             } break;
         }
@@ -3007,10 +3008,9 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                 if (is_speaker_as_sink) {
                     double svolume = round((double)it->second.transport_volume / 1.27) / 100;
                     player_->SetVolume(svolume);
-                } else {
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
                         if (itr->second.profile == A2dpTypes::SOURCE) {
-                            if (itr->second.abs_volume_support) {
+                            if (itr->second.abs_volume_support && itr->second.transport_volume != volume) {
                                 itr->second.transport_volume = volume;
 
                                 //Update the BT Volume for the sink device
@@ -3038,9 +3038,8 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                 if (!is_speaker_as_sink) {
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
                         if (itr->second.profile == A2dpTypes::SINK) {
-                            if (itr->second.abs_volume_support) {
+                            if (itr->second.abs_volume_support && itr->second.transport_volume != volume) {
                                 itr->second.transport_volume = volume;
-
                                 UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
                             }
                         }
