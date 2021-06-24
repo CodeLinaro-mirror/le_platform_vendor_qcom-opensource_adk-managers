@@ -55,6 +55,7 @@
 #include "effect-controller-meloD.h"
 #include "effect-controller-virtualx-mcdynamics.h"
 #include "effect-controller-virtualx-soundx.h"
+#include "effect-controller-neuralx.h"
 #endif  // CONTROLLER_MELOD_EFFECTS
 #include "effect-controller-equalizer.h"
 #include "effect-controller-presetreverb.h"
@@ -85,6 +86,7 @@ const char kDiEnabled[] = "audio.manager.di_enabled";
 const char kMdEnabled[] = "audio.manager.md_enabled";
 const char kVmEnabled[] = "audio.manager.vm_enabled";
 const char kVsEnabled[] = "audio.manager.vs_enabled";
+const char kNxEnabled[] = "audio.manager.nx_enabled";
 #endif //CONTROLLER_MELOD_EFFECTS
 const char kEqEnabled[] = "audio.manager.eq_enabled";
 const char kTpEnabled[] = "audio.manager.tp_enabled";
@@ -119,6 +121,7 @@ class EffectsController : public adk::audiomanager::IController {
     std::shared_ptr<Dap> dap_;
     std::shared_ptr<VirtualXSoundX> virtualx_soundx_;
     std::shared_ptr<VirtualXMCDynamics> virtualx_mcdynamics_;
+    std::shared_ptr<NeuralX> neuralx_;
     std::shared_ptr<MeloD> meloD_;
     std::shared_ptr<DtsXimax> dtsximax_;
 #endif
