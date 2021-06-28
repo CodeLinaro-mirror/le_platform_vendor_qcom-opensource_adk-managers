@@ -163,6 +163,7 @@ class BtControl {
     void onPlay();
     void onPause();
     void onStop();
+    void onPlayPauseToggle();
 
     //void PrintTransportDetails();
 

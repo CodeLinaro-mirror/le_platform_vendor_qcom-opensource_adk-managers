@@ -491,6 +491,8 @@ void BtControl::initializeSourceInfo(adk::MediaPlayer::StreamType PlayerType, ad
                        std::bind(std::mem_fn(&BtControl::onPause), this));
                 player_->SetStopCb(
                        std::bind(std::mem_fn(&BtControl::onStop), this));
+                player_->SetPlayPauseCb(
+                       std::bind(std::mem_fn(&BtControl::onPlayPauseToggle), this));
                 player_->SetOnPlaybackLatencyChangeCb(
                        std::bind(std::mem_fn(&BtControl::OnTTPOffsetUpdate), this, std::placeholders::_1));
             }
@@ -1136,6 +1138,18 @@ void BtControl::onStop()
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
     PlaybackRequestHandler(adk::MediaPlayer::State::Stopped);
     bt_handler_.RemoveDeviceOnSrcSwitch();
+}
+
+void BtControl::onPlayPauseToggle()
+{
+    if (bluez_player_status_ == "playing") {
+        ADK_LOG_DEBUG(LOGTAG "%s device in playing state, sending pause \n", __func__);
+        PlaybackRequestHandler(adk::MediaPlayer::State::Paused);
+    }
+    else {
+        ADK_LOG_DEBUG(LOGTAG "%s device in paused/stopped state, sending play \n", __func__);
+        PlaybackRequestHandler(adk::MediaPlayer::State::Playing);
+    }
 }
 
 void BtControl::PlaybackRequestHandler(adk::MediaPlayer::State state) {
