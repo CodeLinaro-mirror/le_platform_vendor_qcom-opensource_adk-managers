@@ -401,6 +401,13 @@ void BtControl::Init(std::pair<sd_bus *, std::mutex *> sys_bus) {
 
 bool BtControl::SetSource(setup_info_t dev_info_)
 {
+    // Disable ttp offset computation in MPL for aptx-ad codec
+    if (bt_handler_.getSplitA2dpSinkCodec() == A2dpCodec::APTX_AD) {
+        player_->EnableTTPOffsetComputation(false);
+    } else {
+        player_->EnableTTPOffsetComputation(true);
+    }
+
     return (player_->SetSource(dev_info_));
 }
 
