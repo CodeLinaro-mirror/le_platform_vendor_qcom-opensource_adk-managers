@@ -3016,6 +3016,24 @@ int DeviceController::on_minimum_latency_update_cb(sd_bus_message *m, void *user
     return r;
 }
 
+int DeviceController::start_listen_pa_signal_cb(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if(sd_bus_error_is_set(err)) {
+        ADK_LOG_INFO(LOGTAG "%s erro code %d %s", __func__, sd_bus_error_get_errno(err), err->name);
+        return -1;
+    }
+    return 1;
+}
+
+int DeviceController::stop_listen_pa_signal_cb(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if(sd_bus_error_is_set(err)) {
+        ADK_LOG_INFO(LOGTAG "%s erro code %d %s", __func__, sd_bus_error_get_errno(err), err->name);
+        return -1;
+    }
+    return 1;
+}
+
 int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_path,
     const char *sig_name) {
     ADK_LOG_INFO(LOGTAG "%s :: Enter", __func__);
@@ -3055,7 +3073,8 @@ int DeviceController::StartListenForPASignal(sd_bus *dbus_conn, const char *obj_
             break;
         }
 
-        r = sd_bus_call(dbus_conn, msg, 0, &error, nullptr);
+        r = sd_bus_call_async(dbus_conn, NULL, msg, start_listen_pa_signal_cb, this, 0);
+
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for ListenForSignal failed %d - %s",
                     __func__, r, strerror(-r));
@@ -3103,7 +3122,8 @@ int DeviceController::StopListenForPASignal(sd_bus *dbus_conn, const char *sig_n
             break;
         }
 
-        r = sd_bus_call(dbus_conn, msg, 0, &error, nullptr);
+        r = sd_bus_call_async(dbus_conn, NULL, msg, stop_listen_pa_signal_cb, this, 0);
+
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "%s :: sd_bus_call_method for StopListeningForSignal failed "
                      "%d - %s", __func__, r, strerror(-r));
