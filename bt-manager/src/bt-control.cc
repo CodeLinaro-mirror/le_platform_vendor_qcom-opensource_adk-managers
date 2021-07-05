@@ -3307,11 +3307,9 @@ void BtControl::OnSystemMuteStatusUpdated(bool status) {
 
             } break;
             case A2dpTypes::SOURCE: {
-                if (!it->second.abs_volume_support) {
-                    if (it->second.mute != status) {
-                        it->second.mute = status;
-                        UpdateBtSinkMuteStatus(it->second.mute);
-                    }
+                if (it->second.mute != status) {
+                    it->second.mute = status;
+                    UpdateBtSinkMuteStatus(it->second.mute);
                 }
             } break;
         }
