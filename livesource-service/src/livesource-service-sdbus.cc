@@ -850,7 +850,8 @@ void LiveSourceServiceDBus::InitDecPropMatchTables() {
         {"EnforcePCM", "EnforcePCM"},
         {"UnknownPCMSampleCount", "UnknownPCMSampleCount"},
         {"DecRestart", "DecRestart"},
-        {"DSDPath", "DSDPath"}
+        {"DSDPath", "DSDPath"},
+        {"MatTuningMode", "MatTuningMode"}
     };
 
     dec_prop_match[decoder_t::DDP] = ddp_prop_match;
@@ -2274,6 +2275,10 @@ const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
     SD_BUS_PROPERTY("OutputSamplingFrequency", "u",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
     SD_BUS_WRITABLE_PROPERTY("DecChConfig", "i",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("MatTuningMode", "i",
         LiveSourceServiceDBus::decoder_get_property,
         LiveSourceServiceDBus::decoder_set_property, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
