@@ -2334,8 +2334,10 @@ void DeviceController::SetBtSinkVolume(double volume) {
         while (o && pa_operation_get_state(o) != PA_OPERATION_DONE)
             pa_threaded_mainloop_wait(mainloop_);
         pa_operation_unref(o);
-
-        pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
+        if(bt_snk_name_.find("bluez_sink") != std::string::npos)
+            pa_cvolume_set(&cv, sink_info.channels_, (volume * 3) * (double)PA_VOLUME_NORM);
+        else
+            pa_cvolume_set(&cv, sink_info.channels_, volume * (double)PA_VOLUME_NORM);
         pa_operation_unref(pa_context_set_sink_volume_by_name(context_, bt_snk_name_.c_str(), &cv, NULL, NULL));
 
         pa_threaded_mainloop_unlock(mainloop_);
