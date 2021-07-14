@@ -44,10 +44,13 @@
 #include "adk/message-service/adk-message-service.h"
 #include "bt-audio.h"
 #include "bt-control.h"
+#include "a2dp-split.h"
 
 #define LOGTAG "DEVICE_BLUETOOTHHANDLER "
 #define PA_SOURCE_DEVICE_RUNNING  0
 #define PA_SOURCE_DEVICE_SUSPNDED 2
+
+#define MAX_BUFFER_LATENCY  (200 * 1000) //200 milli sec in micro.
 
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
     "type='signal',sender='org.bluez',"
@@ -76,7 +79,6 @@ struct BluetoothHandler::Private {
         bh_dbus_ctx_(&impl) {}
 
   // Static Configurations
-  bool is_enabled_;
   BtMode bt_mode_;
   bool is_auto_switch_;
   LoopbackMode loopback_mode_;
@@ -139,6 +141,9 @@ void BluetoothHandler::AddListeners() {
   BluetoothHandler::AddMessageListener(
       AdkMessage::kAudioPlayerUpdated,
       std::bind(&BluetoothHandler::HandleAudioPlayerUpdated, this, _1));
+  BluetoothHandler::AddMessageListener(
+      AdkMessage::kAudioTrackPlay,
+      std::bind(&BluetoothHandler::HandleAudioTrackPlay, this, _1));
 }
 
 void BluetoothHandler::AddSender() {}
@@ -209,6 +214,11 @@ void BluetoothHandler::HandleAudioPlayerUpdated(const AdkMessage &command) {
   } else {
     ADK_LOG_DEBUG(LOGTAG "%s, player name is not present", __func__);
   }
+}
+
+void BluetoothHandler::HandleAudioTrackPlay(const AdkMessage &command) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  priv_->bt_control_.AudioTrackPlay();
 }
 
 void BluetoothHandler::SetupMatchHandlers() {
@@ -502,47 +512,65 @@ void BluetoothHandler::PlayResumeEvent()
   unmute_th.detach();
 }
 
-bool BluetoothHandler::CheckSourceStatus(std::string source_name, uint32_t &src_id)
+void BluetoothHandler::CheckSrcStatusAndUpdateTTP()
 {
-  priv_->m_mutex_src_info_.lock();
+  PASourceDeviceInfo_t dev_info;
+  GetSourceInfo("bluetooth", dev_info);
+
+  if(dev_info.state_ == PA_SOURCE_DEVICE_RUNNING)
+  {
+    //calculate final TTPoffset and send to PulseAudio.
+    CalFinalOffsetAndUpdate(dev_info);
+  }
+  else {
+    ADK_LOG_ERROR(LOGTAG "%s, device is not in running state \n", __func__);
+  }
+}
+
+void BluetoothHandler::CalFinalOffsetAndUpdate(PASourceDeviceInfo_t dev_info)
+{
+  ADK_LOG_DEBUG(LOGTAG "%s, offset: %"PRIu64, __func__, priv_->bt_control_.local_ttpoffset);
+
+  //Calculate TTPoffset
+  uint64_t final_ttpOffset = MAX_BUFFER_LATENCY + priv_->bt_control_.local_ttpoffset;
+
+  ADK_LOG_DEBUG(LOGTAG "%s update TTPoffset: %"PRIu64, __func__, final_ttpOffset);
+  //Update TTP offset.
+  UpdateTTPoffset(dev_info, final_ttpOffset);
+
+  // converting value to milliseconds before passing
+   UpdateRemoteBtLatencyRangeMS(priv_->bt_control_.local_ttpoffset/1000);
+}
+
+void BluetoothHandler::GetSourceInfo(std::string source_name, PASourceDeviceInfo_t &dev_info) {
+  ADK_LOG_DEBUG("%s ENTRY:", __func__);
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
+
   TrackedSourceType type = conv_source_type_string_to_enum(source_name);
   auto iter = priv_->source_info_.find(type);
   if (iter == priv_->source_info_.end()) {
-    priv_->m_mutex_src_info_.unlock();
-    return 0;
+    return;
   }
 
-  if(priv_->bt_mode_ == BtMode::SPLIT)
-  {
-    src_id = iter->second.dev_info_.device_info.id_;
-  }
-  else if(priv_->bt_mode_ == BtMode::NON_SPLIT)
-  {
-    src_id = iter->second.dev_info_.device_info.owner_module_;
-    ADK_LOG_DEBUG(LOGTAG "owner module: %d, src_id: %d", iter->second.dev_info_.device_info.owner_module_, src_id);
-  }
+  dev_info = iter->second.dev_info_.device_info;
 
-  priv_->m_mutex_src_info_.unlock();
-  return iter->second.dev_info_.device_info.state_;
+  return;
 }
 
-void BluetoothHandler::UpdateTTPoffset(uint32_t src_id, uint64_t TTPOffset)
+void BluetoothHandler::UpdateTTPoffset(PASourceDeviceInfo_t device_info, uint64_t TTPOffset)
 {
   ADK_LOG_DEBUG("%s ENTRY:", __func__);
   if (priv_->bt_mode_ == BtMode::SPLIT)
   {
-    priv_->bh_dbus_ctx_.UpdateTTPoffsetToQAHW(DBusConnectionType::PA_ADDRESS_BUS, src_id, TTPOffset);
+    // Dont UpdateTTPoffsetToQAHW when codec is aptx-ad
+    // In case of aptx-ad remote src will add ttp-offset to timestamps
+    if (priv_->bt_audio_.getSplitA2dpSinkCodec() != A2dpCodec::APTX_AD)
+      priv_->bh_dbus_ctx_.UpdateTTPoffsetToQAHW(DBusConnectionType::PA_ADDRESS_BUS, device_info.id_, TTPOffset);
   }
   else if(priv_->bt_mode_ == BtMode::NON_SPLIT)
   {
-    priv_->bh_dbus_ctx_.UpdateTTPoffsetToPA(DBusConnectionType::PA_ADDRESS_BUS, src_id, TTPOffset);
+    priv_->bh_dbus_ctx_.UpdateTTPoffsetToPA(DBusConnectionType::PA_ADDRESS_BUS, device_info.owner_module_, TTPOffset);
   }
-}
-
-void BluetoothHandler::SetTTP(uint64_t value)
-{
-   ADK_LOG_DEBUG(LOGTAG "ENTRY %s", __func__);
-   priv_->bt_control_.OnTTPUpdate(value);
 }
 
 int BluetoothHandler::parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error)
@@ -551,27 +579,29 @@ int BluetoothHandler::parse_selected_sinks(sd_bus_message *m, void *userdata, sd
 }
 
 void BluetoothHandler::UpdatebluetoothPlayer() {
-  priv_->m_mutex_src_info_.lock();
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
+
+  //Reset flag when new BT device added or
+  //current source changed to BT from other source.
+  priv_->is_pa_source_running_ = false;
+
   std::string source_name = "bluetooth";
   TrackedSourceType type = conv_source_type_string_to_enum(source_name);
   auto iter = priv_->source_info_.find(type);
   if (iter == priv_->source_info_.end()) {
     ADK_LOG_ERROR("No source info for %s source type\n", source_name.c_str());
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
   if (!iter->second.is_dev_available_) {
     ADK_LOG_ERROR("No device available for %s source type\n",
                   source_name.c_str());
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
   if (false == priv_->bt_control_.IsPlayerAvailable()) {
     ADK_LOG_ERROR("No player available for %s source type\n",
                   source_name.c_str());
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
@@ -589,7 +619,6 @@ void BluetoothHandler::UpdatebluetoothPlayer() {
     ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
   }
 
-  priv_->m_mutex_src_info_.unlock();
 }
 
 void BluetoothHandler::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
@@ -601,12 +630,11 @@ void BluetoothHandler::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
     return;
   }
 
-  priv_->m_mutex_src_info_.lock();
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
   auto iter = priv_->source_info_.find(type);
   if (iter == priv_->source_info_.end()) {
     ADK_LOG_ERROR("%s source type not found for %s - %d\n", __func__,
                   pa_si.name_.c_str(), pa_si.id_);
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
@@ -627,7 +655,7 @@ void BluetoothHandler::AddSourceDevice(PASourceDeviceInfo_t pa_si) {
   ADK_LOG_DEBUG("%s successfully added new device %s - %d to %s type\n",
                 __func__, pa_si.name_.c_str(), pa_si.id_,
                 iter->second.name_.c_str());
-  priv_->m_mutex_src_info_.unlock();
+  lock.unlock();  //release lock.
 
   if (type == TrackedSourceType::BLUETOOTH) {
     /* if current source is not bluetooth, but auto switch is enabled */
@@ -736,21 +764,6 @@ int BluetoothHandler::Start() {
   priv_->config_ = adk::config::Config::Create(CONFIG_FILENAME);
   if (priv_->config_ == nullptr) {
     ADK_LOG_ERROR("Unable to load DB file %s\n", CONFIG_FILENAME);
-  } else {
-    // Get if bt manager is enabled or disabled
-    if (priv_->config_->Read(&(priv_->is_enabled_), kIsBtManager)) {
-      ADK_LOG_INFO("Bt Manager is %s in DB\n",
-                   (priv_->is_enabled_) ? "enabled" : "disabled");
-    } else {
-      priv_->is_enabled_ = false;
-      ADK_LOG_ERROR("Failed to load service enable / disable info from DB\n");
-    }
-  }
-
-  /* Check if btmanager is enabled or disabled */
-  if (!priv_->is_enabled_) {
-    ADK_LOG_ERROR("bt manager is explicitly disabled\n");
-    return 1;
   }
 
   // Get loopback mode from DB and updtae player type.
@@ -864,6 +877,8 @@ void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
     return;
   }
 
+  UpdateRemoteBtAptxADMode(source_name);
+
   // Check if new source type is a proper one
   bool is_selected_source_valid = false;
   for (auto it = priv_->config_sources_.begin();
@@ -905,13 +920,14 @@ void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
 }
 
 void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
+
   /* check if update for given id is really required */
-  priv_->m_mutex_src_info_.lock();
   auto iter = priv_->active_device_ids_.find(pa_si.id_);
   if (iter == priv_->active_device_ids_.end()) {
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
+
   ADK_LOG_DEBUG("Update device indication %s with ID %d\n", pa_si.name_.c_str(),
                 pa_si.id_);
 
@@ -925,12 +941,12 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
     //Whenever we added device for first time, getting PASourceDeviceAdded and PASourceDeviceUpdated
     //at a time with source suspended state. For PASourceDeviceAdded, creating pipeline and
     //for PASourceDeviceUpdated, sending pause to BT daemon and card profile index to "off".
-    //So that added device getting removed immediately. To avoid this and to make sure
+    //So that added device, getting removed immediately. To avoid this and to make sure
     //to send "off" to card profile and pause only after device coming out from running state to suspend.
     priv_->is_pa_source_running_ = true;
 
-    //Get snk_grph_delay from Audio manager, calculate TTPoffset and send to PulseAudio.
-      priv_->bh_dbus_ctx_.GetPADelayfromAM(DBusConnectionType::SESSION_BUS);
+    //calculate final TTPoffset and send to PulseAudio.
+    CalFinalOffsetAndUpdate(pa_si);
   }
 
   // check if the state of bt source is suspend
@@ -946,7 +962,6 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
   if (!source_info->second.is_player_running_) {
     ADK_LOG_DEBUG("Updated %s device info, but no player running for %s type\n",
                   pa_si.name_.c_str(), source_info->second.name_.c_str());
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
@@ -960,18 +975,16 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
                   pa_si.id_);
   }
 
-  priv_->m_mutex_src_info_.unlock();
   return;
 }
 
-void BluetoothHandler::RemoveDeviceOnMPLRequest()
+void BluetoothHandler::RemoveDeviceOnSrcSwitch()
 {
   ADK_LOG_DEBUG(LOGTAG "%s", __func__);
-   priv_->m_mutex_src_info_.lock();
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
   auto iter = priv_->source_info_.find(TrackedSourceType::BLUETOOTH);
   if (iter == priv_->source_info_.end()) {
     ADK_LOG_ERROR("%s source type not found \n", __func__);
-    priv_->m_mutex_src_info_.unlock();
     return;
   }
 
@@ -982,10 +995,8 @@ void BluetoothHandler::RemoveDeviceOnMPLRequest()
     ADK_LOG_DEBUG("%s Stopped media player instance for %s type\n",
                   __func__, iter->second.name_.c_str());
   }
-
-  priv_->m_mutex_src_info_.unlock();
-
 }
+
 void BluetoothHandler::RemoveDeviceInfo(uint32_t device_id) {
   /* check if update for given id is really required */
   auto iter = priv_->active_device_ids_.find(device_id);
@@ -1015,9 +1026,8 @@ void BluetoothHandler::RemoveDeviceInfo(uint32_t device_id) {
 }
 
 void BluetoothHandler::RemoveSourceDevice(uint32_t device_id) {
-  priv_->m_mutex_src_info_.lock();
+  std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
   RemoveDeviceInfo(device_id);
-  priv_->m_mutex_src_info_.unlock();
 
   return;
 }
@@ -1028,6 +1038,41 @@ void BluetoothHandler::ResetDeviceInfo() {
   for (auto iter = temp.begin(); iter != temp.end(); iter++) {
     RemoveSourceDevice(iter->first);
   }
+  return;
+}
+
+void BluetoothHandler::PropagateRemoteBtSinkDelay(uint16_t delay) {
+  priv_->bt_control_.PropagateRemoteBtSinkDelay(delay);
+}
+
+uint64_t BluetoothHandler::GetPADelayfromAM() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  uint64_t snk_graph_delay = priv_->bh_dbus_ctx_.GetPADelayfromAMSync();
+  ADK_LOG_INFO("snk_graph_delay %d\n", snk_graph_delay);
+  return snk_graph_delay;
+}
+
+std::string BluetoothHandler::GetCurrentSource() {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  return priv_->bh_dbus_ctx_.GetCurrentSource(DBusConnectionType::SESSION_BUS);
+}
+
+void BluetoothHandler::UpdateRemoteBtLatencyRangeMS(uint32_t sink_delay_ms) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  ADK_LOG_INFO(LOGTAG "LatencyRange Update is %d : ", sink_delay_ms);
+  priv_->bt_audio_.onAptxAdRangeUpdate(sink_delay_ms);
+  return;
+}
+
+// mode { High_Quality = 0,  Low_Latency = 1, }
+void BluetoothHandler::UpdateRemoteBtAptxADMode(std::string source_name) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  uint8_t mode = AptxADMode::High_Quality;
+  if (source_name == "hdmi-in")
+    mode = AptxADMode::Low_Latency;
+  ADK_LOG_INFO(LOGTAG "AptxADMode Update for source %s is %d", source_name.c_str(),
+               mode);
+  priv_->bt_audio_.onAptxAdModeUpdate(mode);
   return;
 }
 
@@ -1129,6 +1174,14 @@ bool BluetoothHandler::SendMessageSignal(const AdkMessage &payload) {
   ADK_LOG_DEBUG("BluetoothHandler send AdkMessageSignal with arguments %s",
                 payload.DebugString().c_str());
   return priv_->message_service_.Send(payload);
+}
+
+int BluetoothHandler::getSplitA2dpSinkCodec() {
+  return priv_->bt_audio_.getSplitA2dpSinkCodec();
+}
+
+int BluetoothHandler::getSplitA2dpSourceCodec() {
+  return priv_->bt_audio_.getSplitA2dpSourceCodec();
 }
 }  // namespace btmanager
 }  // namespace adk

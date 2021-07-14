@@ -38,6 +38,7 @@
 #define BTMANAGER_SRC_A2DP_SPLIT_H_
 
 #include <systemdq/sd-bus.h>
+
 #include <mutex>
 #include <utility>
 
@@ -60,6 +61,22 @@ enum A2dpType {
     SINK,
     TYPE_COUNT
 };
+
+enum AptxADMode {
+    High_Quality = 0,
+    Low_Latency = 1,
+    MODE_COUNT
+};
+
+typedef struct {
+    uint32_t min;
+    uint32_t max;
+} latency_range_t;
+
+typedef struct {
+    latency_range_t ll;
+    latency_range_t hq;
+} aptx_ad_latency_range_t;
 
 typedef struct {
     uint8_t ch_mode : 4;
@@ -156,6 +173,19 @@ class A2dpSplit : public IA2dpData {
         const char *map);  //0/1, pcm, 44100 or 48000, s16le, "front-left,front-right"
     int RemovePABtSplitDevice(bool isSource);
 
+    // latency_range_btd_ is latency range reported by BT-Daemon
+    // used for a2dp_src usecase
+    aptx_ad_latency_range_t latency_range_btd_ = {{0, 0}, {0, 0}};
+    // latency_range_a2dp_sink_ is latency range reported by Audio Manager
+    // used for a2dp_sink usecase
+    latency_range_t latency_range_a2dp_sink_ = {0, 0};
+    // mode_btd_ is aptx ad mode reported by BT-Daemon
+    // used for a2dp_sink usecase
+    AptxADMode mode_btd_ = AptxADMode::High_Quality;
+    // mode_a2dp_src_ is aptx ad mode reported by Audio Manager
+    // used for a2dp_src usecase
+    AptxADMode mode_a2dp_src_ = AptxADMode::High_Quality;
+
  private:
     sd_bus *sys_bus_, *pa_add_bus_;
     std::mutex *sys_bus_mtx_ = NULL;
@@ -180,6 +210,7 @@ class A2dpSplit : public IA2dpData {
         sd_bus_error *ret_error);
 
     bool check_sbc_configuration(a2dp_sbc_t *config);
+
     bool check_mp3_configuration(a2dp_mp3_t *config);
     bool check_aac_configuration(a2dp_aac_t *config);
     bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
@@ -189,8 +220,15 @@ class A2dpSplit : public IA2dpData {
     // check aptx  Haven licence
     int check_haven_license();
 
+    void UpdateAptxAdModeFromCurrentSource();
+    void UpdateAptxAdLatencyRangeFromDelayFramwork();
 
  public:
+    A2dpCodec GetCurrentA2dpSourceCodec();
+    A2dpCodec GetCurrentA2dpSinkCodec();
+    void update_aptx_ad_mode_a2dp_src(uint8_t mode);
+    void update_latency_range_a2dp_sink(uint32_t max_latency);
+
     // Static members for enpoint vtable
     static int set_configuration(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
@@ -211,6 +249,20 @@ class A2dpSplit : public IA2dpData {
         sd_bus_error *ret_error);
     static int aptx_hd_release(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+
+    static int get_latency_range(sd_bus *bus, const char *path,
+        const char *interface, const char *property, sd_bus_message *reply,
+        void *userdata, sd_bus_error *ret_error);
+    static int set_latency_range(sd_bus *bus, const char *path,
+        const char *interface, const char *property, sd_bus_message *reply,
+        void *userdata, sd_bus_error *ret_error);
+
+    static int get_aptx_ad_mode(sd_bus *bus, const char *path,
+        const char *interface, const char *property, sd_bus_message *reply,
+        void *userdata, sd_bus_error *ret_error);
+    static int set_aptx_ad_mode(sd_bus *bus, const char *path,
+        const char *interface, const char *property, sd_bus_message *reply,
+        void *userdata, sd_bus_error *ret_error);
 };
 
 #endif /* BTMANAGER_SRC_A2DP_SPLIT_H_ */

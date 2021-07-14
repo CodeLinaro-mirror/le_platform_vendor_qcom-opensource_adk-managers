@@ -71,6 +71,9 @@ static constexpr char kNetworkSinkPrefix[] = "audio.manager.ttp.delayfwk.network
 static constexpr char kNetworkSinkName[] = "name";
 static constexpr char kNetworkSinkLatency[] = "latency";
 
+const std::string kOffloadBta2dpSink = "offload-bta2dp";
+const std::string kBluezSink = "bluez_sink";
+
 static constexpr auto kPABuffering = std::chrono::milliseconds{100};
 
 static const uint64_t pa_sink_module_delay[PASinkModule::MOD_COUNT] = {
@@ -173,13 +176,14 @@ void SinkGraph::LoadDBSettings() {
     if (audio_manager_.Load(kRoleCount, &tmp)) {
         role_count_ = tmp;
         ADK_LOG_INFO(LOGTAG "Number of roles : %d\n", role_count_);
-
+        bool participation = false;
         for (int i = 0; i < role_count_; i++) {
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleName, &role_name);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleSinkList, &role_sinks);
             audio_manager_.Load(kRoleMappingPrefix, i, kRoleFlag, &role_flag);
             RoleInfo role_info;
             role_info.participating_ = role_flag;
+            participation |= role_flag;
             role_info.db_index_ = i;
             std::string sink_name;
             std::istringstream sink_list(role_sinks);
@@ -189,6 +193,10 @@ void SinkGraph::LoadDBSettings() {
             role_nodes_[role_name] = role_info;
             ADK_LOG_INFO(LOGTAG "Role Info : %s %s %d\n", role_name.c_str(), role_sinks.c_str(), role_flag);
         }
+        if (!participation) {
+            ADK_LOG_ERROR(LOGTAG "No role is participating");
+        }
+        assert(participation);
     }
 
     std::string network_sink_name;
@@ -284,6 +292,12 @@ std::shared_ptr<SinkNode> SinkGraph::GetSinkNodeBySinkInputIndex(uint32_t si_ind
 }*/
 
 bool SinkGraph::IsSinkInAnyRole(std::string sink_name) {
+    // bluez_sink is a dynamic sink with sink name dependent on bd address of device
+    // sink name format is bluez_sink.<bd address>.a2dp_sink
+    // we will use "bluez_sink" to refer these dynamic sinks
+    if(sink_name.find(kBluezSink) != std::string::npos) {
+        sink_name = kBluezSink;
+    }
     for(const auto& r:role_nodes_) {
         auto it = r.second.sinks_.find(sink_name);
         if(it != r.second.sinks_.end()) {
@@ -298,6 +312,12 @@ bool SinkGraph::IsNetworkSink(std::string sink_name) {
 }
 
 bool SinkGraph::IsSinkParticipating(std::string sink_name) {
+    // bluez_sink is a dynamic sink with sink name dependent on bd address of device
+    // sink name format is bluez_sink.<bd address>.a2dp_sink
+    // we will use "bluez_sink" to refer these dynamic sinks
+    if(sink_name.find(kBluezSink) != std::string::npos) {
+        sink_name = kBluezSink;
+    }
     for(const auto& r:role_nodes_) {
         auto it = r.second.sinks_.find(sink_name);
         if(it != r.second.sinks_.end()) {
@@ -340,7 +360,15 @@ void SinkGraph::CreateSinkNode(std::string name, uint32_t index, std::string m_n
         if(IsSinkInAnyRole(name)) {
             root_nodes_.push_back(pa_snode);
             device_controller_->StartListenforMinimumLatenyUpdateSignal(index);
-            auto min_delay = DBusGetMinimumLatency(name, index);
+            uint64_t min_delay;
+            // bluez_sink and offload-bta2dp sinks are not supported by DBusGetMinimumLatency().
+            // bt_sink_delay_ is update when UpdateSinkDelay receives delay value for bt before
+            // CreateSinkNode is triggered for dynamic sinks offload-bta2dp/bluez_sink.
+            if (name.compare(kOffloadBta2dpSink) == 0 || name.find(kBluezSink) != std::string::npos) {
+                min_delay = bt_sink_delay_;
+            } else {
+                min_delay = DBusGetMinimumLatency(name, index);
+            }
             if (min_delay != (uint64_t)-1) {
                 pa_snode->delay_ = min_delay;
             }
@@ -397,6 +425,12 @@ void SinkGraph::RemoveSinkNode(uint32_t id) {
             ),root_nodes_.end());
     }
     sink_nodes_.erase(snk_name);
+
+    // bt_sink_delay_ need to be reset to 0 so that we dont use old delay value to sink which doesn't
+    // report delay value.
+    if (snk_name.compare(kOffloadBta2dpSink) == 0 || snk_name.find(kBluezSink) != std::string::npos) {
+        bt_sink_delay_ = 0;
+    }
     if(IsSinkInAnyRole(snk_name)) {
         device_controller_->StopListenforMinimumLatenyUpdateSignal(id);
     }
@@ -414,6 +448,12 @@ void SinkGraph::UpdateSinkNodeDelay(std::string snk_name, uint64_t delay) {
         //p->Ddelay_ = delay;
         if ((!p->parent_.empty()) || (!p->slaves_.empty())) {
             RecomputeDelays();
+        }
+    } else {
+        // UpdateSinkNodeDelay for sink offload-bta2dp/bluez_sink is called before a SinkNode
+        // is Created for these sinks. bt_sink_delay_ is used during CreateSinkNode to initialize delay
+        if(snk_name.compare(kOffloadBta2dpSink) == 0 || snk_name.find(kBluezSink) != std::string::npos) {
+            bt_sink_delay_ = delay;
         }
     }
 }

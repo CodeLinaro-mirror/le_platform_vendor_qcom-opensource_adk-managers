@@ -60,6 +60,7 @@ if(WITH_CONTROLLER_MELOD_EFFECTS)
     src/effect-controller-trumpet.cc
     src/effect-controller-virtualx-soundx.cc
     src/effect-controller-virtualx-mcdynamics.cc
+    src/effect-controller-neuralx.cc
     src/effect-controller-meloD.cc
     src/effect-controller-meloD-xover.cc
     src/effect-controller-meloD-multibandlimiter.cc

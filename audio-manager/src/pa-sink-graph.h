@@ -191,6 +191,9 @@ class SinkGraph {
     /** Network sink and its property mapping*/
     std::map<std::string, NetworkSinkInfo> nw_sink_nodes_;
 
+    /** Prevent loss of bt delay value when UpdateSinkDelay called
+     *  before sink node creation is complete*/
+    uint64_t bt_sink_delay_ = 0;
 
     /** loads delay framework settings from DB */
     void LoadDBSettings();

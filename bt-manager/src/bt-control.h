@@ -127,10 +127,20 @@ class BtControl {
     void DeviceRemoved();
     bool IsPlayerAvailable();
     void PlayerReset();
-    void OnTTPUpdate(uint64_t snk_graph_delay);
+    void OnTTPOffsetUpdate(uint64_t ttpoffset);
     void UpdatePASinkVolume();
     int get_selected_sinks(sd_bus_message *m, void *userdata,
         sd_bus_error *ret_error);
+    void PropagateRemoteBtSinkDelay(uint16_t delay);
+
+    /**
+     * In Case we recieve audio_track_play event when no active_mpris_player available to player-controller
+     * Pass Play request to Bluez Interface
+     */
+    void AudioTrackPlay();
+
+    //variable to save TTPoffset.
+    uint64_t local_ttpoffset;
 
 #ifdef UNIT_TESTS
     void *GetPlayerObject() {
@@ -141,7 +151,7 @@ class BtControl {
  private:
     //AVRCP Controller operations
     void InitBluezIntfChangeHandlers();
-    void BluezInterfaceUpdated();
+    void BluezInterfaceUpdated(std::string dev_path);
     void BluezPlayerStatusUpdated(const char *status);
     void PlaybackRequestHandler(adk::MediaPlayer::State);
     void OnNext();
@@ -153,11 +163,13 @@ class BtControl {
     void OnTransportMuteStatusChange(const char *path, bool status);
     void OnHfpMicMuteStatusChange(const char *path, bool status);
     void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
+    bool IsDeviceAlreadyConnected(std::string path);
 
     //callbacks for music player instance.
     void onPlay();
     void onPause();
     void onStop();
+    void onPlayPauseToggle();
 
     //void PrintTransportDetails();
 
@@ -166,7 +178,6 @@ class BtControl {
 
     void UpdateBtPulseSinkVolume(double bt_pa_snk_volume);
     void UpdateBtSinkMuteStatus(bool status);
-    void PropagateRemoteBtSinkDelay(uint16_t delay);
     void GetSelectedSinks();
     void SendCodecInfoOfTransport(std::string path);
 
@@ -297,11 +308,10 @@ class BtControl {
     sd_bus_slot *mpris_slot_ = NULL, *mpris_player_slot_ = NULL;
 
     bool adapter1_state_;
-    std::string connected_device_path_;
+    //This is to save all connected remote source and sink devices device paths.
+    std::set<std::string> connected_device_paths_;
 
     //bluez player interface properties
-    bool mp1_intf_available_;
-    bool mc1_intf_available_;
     std::string bluez_player_obj_path_;
     std::string bluez_player_intf_;
     std::mutex player_prop_mtx_;

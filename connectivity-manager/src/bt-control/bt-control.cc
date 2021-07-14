@@ -439,6 +439,19 @@ bool BTControl::Init() {
     }
   }
 
+  // Set A2DP split-mode from DB
+  bool split_mode = false;
+
+  if (data_->bt_config_->Read(&split_mode, adk::Connectivity::keys::bt::kBTA2DPSplitMode)) {
+    ADK_LOG_DEBUG("BTControl::Set A2DP splitmode: %d", split_mode);
+
+    if (!data_->adapter_interface_->SetSplitMode(split_mode)) {
+      ADK_LOG_ERROR("BTControl::SetSplitMode call failed");
+      data_->SendBTErrorResponse(data_->bt_error_messasge_.kErrorBtBluezSetSplitModeCallFailed, "");
+    }
+  } else {
+    ADK_LOG_ERROR("BTControl::split mode configuration read failed");
+  }
 
   // Read in the last connected device keys here
   data_->BTReadLastConnectedPeerDeviceAndUUID(&data_->last_connected_device_);
@@ -2832,19 +2845,6 @@ void BTControl::Private::EnableBT() {
 
   ADK_LOG_DEBUG("BTControl::enabling BT");
 
-  // Set A2DP split-mode before enabling BT
-  bool split_mode = false;
-
-  if (bt_config_->Read(&split_mode, adk::Connectivity::keys::bt::kBTA2DPSplitMode)) {
-    ADK_LOG_DEBUG("BTControl::Set A2DP splitmode: %d", split_mode);
-
-    if (!adapter_interface_->SetSplitMode(split_mode)) {
-      ADK_LOG_ERROR("BTControl::SetSplitMode call failed");
-      SendBTErrorResponse(bt_error_messasge_.kErrorBtBluezSetSplitModeCallFailed, "");
-    }
-  } else {
-    ADK_LOG_ERROR("BTControl::split mode configuration read failed");
-  }
 
   //  Power-ON BT
   if (!adapter_interface_->SetPowered(true, &err)) {
