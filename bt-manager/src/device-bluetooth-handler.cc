@@ -141,6 +141,9 @@ void BluetoothHandler::AddListeners() {
   BluetoothHandler::AddMessageListener(
       AdkMessage::kAudioPlayerUpdated,
       std::bind(&BluetoothHandler::HandleAudioPlayerUpdated, this, _1));
+  BluetoothHandler::AddMessageListener(
+      AdkMessage::kAudioTrackPlay,
+      std::bind(&BluetoothHandler::HandleAudioTrackPlay, this, _1));
 }
 
 void BluetoothHandler::AddSender() {}
@@ -211,6 +214,11 @@ void BluetoothHandler::HandleAudioPlayerUpdated(const AdkMessage &command) {
   } else {
     ADK_LOG_DEBUG(LOGTAG "%s, player name is not present", __func__);
   }
+}
+
+void BluetoothHandler::HandleAudioTrackPlay(const AdkMessage &command) {
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+  priv_->bt_control_.AudioTrackPlay();
 }
 
 void BluetoothHandler::SetupMatchHandlers() {
@@ -1170,6 +1178,10 @@ bool BluetoothHandler::SendMessageSignal(const AdkMessage &payload) {
 
 int BluetoothHandler::getSplitA2dpSinkCodec() {
   return priv_->bt_audio_.getSplitA2dpSinkCodec();
+}
+
+int BluetoothHandler::getSplitA2dpSourceCodec() {
+  return priv_->bt_audio_.getSplitA2dpSourceCodec();
 }
 }  // namespace btmanager
 }  // namespace adk

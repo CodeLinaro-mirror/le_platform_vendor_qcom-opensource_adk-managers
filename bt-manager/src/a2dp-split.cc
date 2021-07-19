@@ -153,8 +153,8 @@ const uint8_t a2dp_codec_id[A2dpCodec::CODEC_COUNT] = {
 
 #define APTX_HD_CHANNELS_STEREO (1 << 1)
 
-#define DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS 250
-#define MAX_E2E_DELAY_IN_MS DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS + 300
+#define DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS 200
+#define MAX_E2E_DELAY_IN_MS 300
 
 const char *const A2DP_ENDPOINTS_PATH[A2dpCodec::CODEC_COUNT][2] = {
     {"/MediaEndpoint/A2DPSource/SBC", "/MediaEndpoint/A2DPSink/SBC"},
@@ -889,14 +889,14 @@ void A2dpSplit::UpdateAptxAdModeFromCurrentSource() {
   return;
 }
 
-void A2dpSplit::update_latency_range_a2dp_sink(uint32_t sink_delay_ms) {
+void A2dpSplit::update_latency_range_a2dp_sink(uint32_t offset_ms) {
   ADK_LOG_DEBUG(LOGTAG "%s called", __func__);
   latency_range_t value;
-  uint32_t current_latency_ms = DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS + sink_delay_ms;
-
+  uint32_t current_latency_ms = DEFAULT_SRC_TRANSMISSION_DELAY_IN_MS + offset_ms;
+  uint32_t max_latency_ms = current_latency_ms + MAX_E2E_DELAY_IN_MS;
   ADK_LOG_DEBUG(LOGTAG "A2dp_Sink Latency Range Min %dms Max %dms", current_latency_ms,
-                MAX_E2E_DELAY_IN_MS);
-  latency_range_a2dp_sink_ = {current_latency_ms, MAX_E2E_DELAY_IN_MS};
+                max_latency_ms);
+  latency_range_a2dp_sink_ = {current_latency_ms, max_latency_ms};
   return;
 }
 
@@ -951,28 +951,27 @@ int A2dpSplit::set_latency_range(sd_bus *bus, const char *path,
 
     a2dp_split->latency_range_btd_ = {{ll_min, ll_max}, {hq_min, hq_max}};
 
-    // max bt sink latency in micro second to update in delay framework
+    // min bt sink latency in micro second to update in delay framework
     // in case of Aptx
-    uint16_t max_ms;
+    uint16_t min_ms;
     if (a2dp_split->mode_a2dp_src_ == AptxADMode::Low_Latency)
-      max_ms = ll_max * 10;
+      min_ms = ll_min * 10;
     else
-      max_ms = hq_max * 10;
+      min_ms = hq_min * 10;
     // pass latency to delay framework
-    ADK_LOG_DEBUG(LOGTAG "%s, delay : %d 1/10ms", __func__, max_ms);
+    ADK_LOG_DEBUG(LOGTAG "%s, delay : %d 1/10ms", __func__, min_ms);
     // not checking current connected codec because set_latency_range is
     // called just before set_configuration (before a2dp-split knows about the connection)
-    a2dp_split->bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+    a2dp_split->bt_handler_.PropagateRemoteBtSinkDelay(min_ms);
   } else {
     char *str1;
     uint32_t ttp_offset = 0;
-    r = sd_bus_message_read(reply, "a{sv}", 1, &str1, "u", &ttp_offset);
+    r = sd_bus_message_read(reply, "a{sv}", 2, &str1, "u", &ttp_offset);
     if (r < 0) {
       ADK_LOG_ERROR(LOGTAG "%s SD_BUS message reading failed\n", __func__);
       sd_bus_error_set(ret_error, SD_BUS_ERROR_FAILED, "message read failed");
       return r;
     }
-
     a2dp_split->update_latency_range_a2dp_sink(ttp_offset);
   }
 
@@ -1006,14 +1005,14 @@ void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
     ADK_LOG_DEBUG(LOGTAG "%s with mode %d", __func__, mode);
     mode_a2dp_src_ = (AptxADMode)mode;
 
-    uint16_t max_ms;
+    uint16_t min_ms;
     if (mode_a2dp_src_ == AptxADMode::Low_Latency)
-        max_ms = latency_range_btd_.ll.max * 10;
+        min_ms = latency_range_btd_.ll.min * 10;
     else
-        max_ms = latency_range_btd_.hq.max * 10;
+        min_ms = latency_range_btd_.hq.min * 10;
     // Update Sink Delay in Audio Manager only if aptx-ad connected
     if (GetCurrentA2dpSourceCodec() == A2dpCodec::APTX_AD) {
-        bt_handler_.PropagateRemoteBtSinkDelay(max_ms);
+        bt_handler_.PropagateRemoteBtSinkDelay(min_ms);
     }
     // Always keep btdaemon/btstack updated
     int r = sd_bus_emit_properties_changed(sys_bus_,

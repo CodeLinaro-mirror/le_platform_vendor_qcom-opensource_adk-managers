@@ -497,6 +497,9 @@ class DeviceController : public adk::audiomanager::IController {
     static void speaker_sink_port_speaker_cb(pa_context *c, int success, void *userdata);
     static void speaker_sink_port_lineout_cb(pa_context *c, int success, void *userdata);
     static int on_minimum_latency_update_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
+
+    static int start_listen_pa_signal_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
+    static int stop_listen_pa_signal_cb(sd_bus_message *m, void *userdata, sd_bus_error *err);
 };
 
 #endif  // AUDIOMANAGER_SRC_DEVICE_CONTROLLER_H_

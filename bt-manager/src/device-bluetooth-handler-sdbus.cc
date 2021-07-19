@@ -422,11 +422,16 @@ std::string BluetoothHandlerDBus::GetCurrentSource(DBusConnectionType type) {
   ADK_LOG_DEBUG("Entry %s", __func__);
   sd_bus_message *reply = NULL;
   std::string CurrentSource = "none";
-
-  int r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
-                              kDeviceControllerObjectPath,
-                              kDeviceControllerInterface, "CurrentSource", NULL,
-                              &reply, "s");
+  int r = 0;
+  {
+    std::mutex *am_bus_mutex =
+          static_cast<std::mutex *>(GetDBusProcessThreadMutex(type));
+    std::lock_guard<std::mutex> bus_lock(*am_bus_mutex);
+    r = sd_bus_get_property(priv_->bus_[type].connection_, kAMServiceName,
+                                kDeviceControllerObjectPath,
+                                kDeviceControllerInterface, "CurrentSource", NULL,
+                                &reply, "s");
+  }
   if (r < 0) {
     ADK_LOG_ERROR("GetCurrentSource failed : %d - %s\n", -r, strerror(-r));
   }
@@ -715,7 +720,7 @@ static int sink_device_added_cb(sd_bus_message *msg, void *userdata,
   }
 
   std::string sink = (std::string)sink_name;
-  ADK_LOG_DEBUG("sink_name: %s \n", sink);
+  ADK_LOG_DEBUG("sink_name: %s \n", sink.c_str());
   if ((sink.find("bluez_sink") != std::string::npos) || (sink.find("offload-bta2dp") != std::string::npos)) {
     ADK_LOG_DEBUG("BT sink device added \n");
     bhbus->priv_->bt_handler_->UpdateInitialSinkVolume();

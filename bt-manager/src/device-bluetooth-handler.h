@@ -287,6 +287,7 @@ class BluetoothHandler {
     std::string GetCurrentSource();
     void PropagateRemoteBtSinkDelay(uint16_t delay);
     int getSplitA2dpSinkCodec();
+    int getSplitA2dpSourceCodec();
 
 #ifdef UNIT_TESTS
     BtControl *GetBtControlObject() {
@@ -302,6 +303,7 @@ class BluetoothHandler {
 
     void HandleAudioBtControl(const AdkMessage &command);
     void HandleAudioPlayerUpdated(const AdkMessage &command);
+    void HandleAudioTrackPlay(const AdkMessage &command);
 
     void SetupMatchHandlers();
     void AdapterPowerStateChanged(int newState);
