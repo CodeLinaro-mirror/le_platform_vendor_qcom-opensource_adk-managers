@@ -1068,14 +1068,6 @@ int A2dpSplit::set_aptx_ad_mode(sd_bus *bus, const char *path,
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
-    // TODO: Currently MP3 source Endpoint registration fails
-    /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-
     int tries = 0;
 
     while ((aptx_haven_licence_ != 0) && (aptx_haven_licence_ != 1) && (tries < kMaxLicenseRetry)) {
@@ -1104,6 +1096,14 @@ void A2dpSplit::HandlePowerOn() {
     else {
         ADK_LOG_DEBUG(LOGTAG "%s HAVEN licence Failed Registering Aptx codec ", __func__);
     }
+
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
+    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
+    // TODO: Currently MP3 source Endpoint registration fails
+    /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
 }
 
 void A2dpSplit::HandlePowerOff() {
