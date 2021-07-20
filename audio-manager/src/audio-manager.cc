@@ -146,9 +146,9 @@ void AudioManager::Start() {
 
 #ifdef BASEMACHINE_qcs40x
     priv_->device_controller_.Init();
+    priv_->pp_config_.Init();
     priv_->effect_controller_.Init();
     priv_->ringtone_controller_.Init();
-    priv_->pp_config_.Init();
 #endif
 
     priv_->am_dbus_ctx_.ProcessDBusRequest();
