@@ -1121,6 +1121,14 @@ void BtControl::OnTTPOffsetUpdate(uint64_t ttpoffset)
     bt_handler_.CheckSrcStatusAndUpdateTTP();
 }
 
+void BtControl::AudioTrackPlay()
+{
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    // in case active_mpris_player exist , onPlay will be called from MPL
+    if(active_mpris_player_.empty())
+        onPlay();
+}
+
 void BtControl::onPlay()
 {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
@@ -3299,11 +3307,9 @@ void BtControl::OnSystemMuteStatusUpdated(bool status) {
 
             } break;
             case A2dpTypes::SOURCE: {
-                if (!it->second.abs_volume_support) {
-                    if (it->second.mute != status) {
-                        it->second.mute = status;
-                        UpdateBtSinkMuteStatus(it->second.mute);
-                    }
+                if (it->second.mute != status) {
+                    it->second.mute = status;
+                    UpdateBtSinkMuteStatus(it->second.mute);
                 }
             } break;
         }

@@ -340,6 +340,15 @@ void EffectsController::InitSupportedEffects() {
         supported_effects_.emplace(kVirtualXMCDynamicsUuid, std::make_tuple(mcdyn_info, status));
     }
     {
+        neuralx_ = std::make_shared<NeuralX>(this);
+        neuralx_->Init();
+
+        bool status = false;
+        EffectInfo neuralx_info = {"NeuralX", kNxEnabled, nullptr};
+        LoadFromDB(neuralx_info.db_key.c_str(), status);
+        supported_effects_.emplace(kNeuralXUuid, std::make_tuple(neuralx_info, status));
+    }
+    {
         dtsximax_ = std::make_shared<DtsXimax>(this);
         dtsximax_->Init();
 

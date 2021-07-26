@@ -133,6 +133,12 @@ class BtControl {
         sd_bus_error *ret_error);
     void PropagateRemoteBtSinkDelay(uint16_t delay);
 
+    /**
+     * In Case we recieve audio_track_play event when no active_mpris_player available to player-controller
+     * Pass Play request to Bluez Interface
+     */
+    void AudioTrackPlay();
+
     //variable to save TTPoffset.
     uint64_t local_ttpoffset;
 

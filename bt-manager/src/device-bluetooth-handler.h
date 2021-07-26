@@ -303,6 +303,7 @@ class BluetoothHandler {
 
     void HandleAudioBtControl(const AdkMessage &command);
     void HandleAudioPlayerUpdated(const AdkMessage &command);
+    void HandleAudioTrackPlay(const AdkMessage &command);
 
     void SetupMatchHandlers();
     void AdapterPowerStateChanged(int newState);
