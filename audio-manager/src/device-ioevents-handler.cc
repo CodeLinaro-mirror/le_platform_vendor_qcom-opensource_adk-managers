@@ -77,6 +77,7 @@ using namespace std::placeholders;
 #define DBUS_METHOD_GET_SINK_NETWORK_LATENCY "GetSinkNetworkLatency"
 #define DBUS_METHOD_GET_ROLE_MIN_LATENCY "GetRoleMinimumLatency"
 #define DBUS_PROP_SINKS_ROLE_MAPPING "SinksRoleMapping"
+#define DBUS_PROP_DRIFT_VALUE "CurrentDriftValue"
 
 #define LIVESOURCE_SERVICE_DBUS_SERVICE_NAME "com.qualcomm.qti.adk.livesourceservice"
 #define LIVESOURCE_SERVICE_DBUS_OBJ_PATH "/com/qualcomm/qti/adk/livesourceservice"
@@ -1131,6 +1132,47 @@ int IOEventsHandler::property_get_sinks_role_mapping(
     return r;
 }
 
+int IOEventsHandler::property_get_current_drift_value(
+    sd_bus *bus, const char *path, const char *interface, const char *property,
+    sd_bus_message *msg, void *userdata, sd_bus_error *error) {
+    IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
+    int ret;
+    double drift_value;
+    sd_bus_message *m = NULL;
+    std::string unique_name = io_evt->device_controller_.GetCurrentActivePlayerUniqueName();
+    ADK_LOG_INFO("GetDriftProperty\n");
+    if (io_evt->dbus_conn_) {
+        ret = sd_bus_call_method(
+                io_evt->dbus_conn_, unique_name.c_str(), "/org/mpris/MediaPlayer2",
+                "org.freedesktop.DBus.Properties", "Get", error, &m, "ss",
+                "org.mpris.MediaPlayer2.Player", "drift");
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to issue method call \n");
+            return -1;
+        }
+
+        // Parse the response message to get the status
+        ret = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT , "d");
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to enter container call \n");
+            return -1;
+        }
+        ret = sd_bus_message_read(m, "d", &drift_value);
+        if (ret < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to parse response message %s\n", strerror(-ret));
+            return -1;
+        }
+        ret = sd_bus_message_exit_container(m);
+    } else {
+        ADK_LOG_ERROR("dbus connection is not available");
+        ret = sd_bus_message_append(msg, "d", -1.0);
+        return ret;
+    }
+    ADK_LOG_INFO("drift value = %lf\n",drift_value);
+    ret = sd_bus_message_append(msg, "d", drift_value);
+    return ret;
+}
+
 int IOEventsHandler::method_get_participation_flag(
     sd_bus_message *msg, void *userdata, sd_bus_error *ret_error) {
     IOEventsHandler *io_evt = static_cast<IOEventsHandler *>(userdata);
@@ -1166,6 +1208,17 @@ void IOEventsHandler::EmitSinksRoleMapping() {
         r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_SINKS_ROLE_MAPPING, NULL);
         if (r < 0)
             ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for SinkRoleMapping on session bus: %s", strerror(-r));
+    }
+}
+
+void IOEventsHandler::EmitDriftValue() {
+    ADK_LOG_INFO(LOGTAG "%s", __func__);
+    if (dbus_conn_) {
+        int r;
+        r = sd_bus_emit_properties_changed(dbus_conn_, DBUS_OBJ_PATH, DBUS_IF_NAME, DBUS_PROP_DRIFT_VALUE, NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "Failed to emit Property Changed signal for drift value on session bus: %s", strerror(-r));
+        }
     }
 }
 
@@ -1660,6 +1713,7 @@ void IOEventsHandler::Init() {
         SD_BUS_METHOD(DBUS_METHOD_SET_SINK_NETWORK_LATENCY, "st", "s", IOEventsHandler::method_set_network_latency, 0),
         SD_BUS_METHOD(DBUS_METHOD_GET_SINK_NETWORK_LATENCY, "s", "t", IOEventsHandler::method_get_network_latency, 0),
         SD_BUS_PROPERTY(DBUS_PROP_SINKS_ROLE_MAPPING, "a{s(bas)}", IOEventsHandler::property_get_sinks_role_mapping, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+        SD_BUS_PROPERTY(DBUS_PROP_DRIFT_VALUE, "d", IOEventsHandler::property_get_current_drift_value, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
         SD_BUS_VTABLE_END};
 
     if (dbus_conn_) {

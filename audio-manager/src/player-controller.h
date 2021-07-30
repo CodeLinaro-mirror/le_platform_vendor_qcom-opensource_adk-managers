@@ -77,6 +77,7 @@ class PlayerControllerDBus {
     void SetPlaybackRate(double rate);
     void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
     void SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay);
+    void SetDriftValue(std::string unique_name, double drift_value);
 
     std::shared_ptr<Private> priv_;
 };
@@ -124,6 +125,7 @@ class PlayerController : public adk::audiomanager::IController {
     void UpdateTrackMetadataChange();
     void UpdateGSTPipelineDelay(std::string unique_name, uint64_t delay);
     void SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay);
+    void SetDriftValue(std::string unique_name, double drift_value);
 
     int AddPlayerToList(std::string player_name, bool async);
     int RemovePlayerFromList(std::string unique_name);
