@@ -228,6 +228,9 @@ void DeviceController::Init() {
     auto ttp_offset_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnTTPOffsetUpdate), this, std::placeholders::_1);
     ttp_offset_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::TTPOffsetUpdate, ttp_offset_update_event_handler);
 
+    auto drift_value_update_event_handler = std::bind(std::mem_fn(&DeviceController::OnDriftValueUpdate), this, std::placeholders::_1);
+    drift_value_update_event_key = audio_manager_.RegisterEvent(adk::audiomanager::IAudioManager::Event::DriftValueUpdate, drift_value_update_event_handler);
+
     //Start listening for PA signals
     InitListeningForPASignals();
 
@@ -2647,6 +2650,22 @@ void DeviceController::OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::Even
         snk_graph_.SetTTPOffset(msg->data.ttp_offset_data.ttp_offset);
         ADK_LOG_DEBUG(LOGTAG "%s TTPOffset and pipelinedelay set ",__func__);
     }
+}
+
+void DeviceController::OnDriftValueUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg) {
+    ADK_LOG_DEBUG(LOGTAG "%s received drift value %lf from %s ", __func__,
+        msg->data.drift_value_data.drift_value, msg->data.drift_value_data.player_unique_name);
+    if (0 == strcmp(player_info_.unique_name, msg->data.drift_value_data.player_unique_name)) {
+        io_event_handler_.EmitDriftValue();
+    }
+    else {
+        ADK_LOG_DEBUG(LOGTAG "%s current active player is %s but received drift from %s",
+            __func__, player_info_.unique_name, msg->data.drift_value_data.player_unique_name);
+    }
+}
+
+std::string DeviceController::GetCurrentActivePlayerUniqueName() {
+    return player_info_.unique_name;
 }
 
 bool DeviceController::SetUserLatency(uint64_t user_latency) {
