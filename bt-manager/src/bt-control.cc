@@ -1120,6 +1120,9 @@ void BtControl::BluezPlayerStatusUpdated(const char *status) {
         is_unmute_requested_ = true;
         //Send BT src sink input unmute request if it is in mute state
         bt_handler_.PlayResumeEvent();
+        //set source to BT in case if playback started from mobile within 5sec
+        //after src switched from BT to any other source.
+        bt_handler_.SetSourceToBTBasedOnPADevStatus();
     } else if (0 == strcmp(status, "paused")) {
         is_unmute_requested_ = false;
     }
