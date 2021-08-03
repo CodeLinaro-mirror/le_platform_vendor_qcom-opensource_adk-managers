@@ -157,6 +157,7 @@ typedef struct {
 
     // Special config params that is of interest, just to speed up things!
     uint32_t sampling_rate;
+    std::string sample_format;
 } a2dp_transport_t;
 
 class A2dpSplit : public IA2dpData {
