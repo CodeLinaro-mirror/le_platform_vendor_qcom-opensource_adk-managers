@@ -3015,10 +3015,23 @@ void BtControl::OnSystemVolumeUpdated(double volume) {
                 }
             } break;
             case A2dpTypes::SOURCE: {
-                UpdateBtPulseSinkVolume(volume);
-                if(it->second.abs_volume_support && abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE) {
-                    it->second.transport_volume = tvolume;
-                    UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
+                double volume_modified = volume;
+                uint16_t tvolume_modified = tvolume;
+                if(volume > 0.01 && volume < .5 && it->second.abs_volume_support) {
+                    // In case of bluetooth absolute volume supported, we are keeping System Volume and Sink volume
+                    // in sync. In this case when decreasing volume it is inaudible after certain threshold because
+                    // both bluez_sink/offload-bta2dp volume and remote speaker/headset volume is very low.
+                    // Following logic maps (.01-.50) range to (.30-.50) which make sure volume doesn't go down 30 and
+                    // volume increment and decrement are always propotional.
+                    volume_modified = (.3 + volume*(.4));
+                    tvolume_modified = (uint16_t)round((round(volume_modified * 100) * 1.27));
+                    ADK_LOG_DEBUG(LOGTAG "Modified SysVolume for bt: %lf TVolume: %" PRIu16, volume_modified, tvolume_modified);
+                }
+
+                UpdateBtPulseSinkVolume(volume_modified);
+                if(it->second.abs_volume_support && abs(it->second.transport_volume - tvolume_modified) > ACCEPTABLE_DIFFERENCE) {
+                   it->second.transport_volume = tvolume_modified;
+                   UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
                 }
             } break;
         }
@@ -3049,13 +3062,23 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                     player_->SetVolume(svolume);
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
                         if (itr->second.profile == A2dpTypes::SOURCE) {
+
                             if (itr->second.abs_volume_support && itr->second.transport_volume != volume) {
-                                itr->second.transport_volume = volume;
+                                double volume_modified = svolume;
+                                uint16_t tvolume_modified = volume;
+                                if(svolume > 0.01 && svolume < .5 ) {
+                                    // In this case when decreasing volume it is inaudible after certain threshold because
+                                    // both bluez_sink/offload-bta2dp volume and remote speaker/headset volume is very low.
+                                    // Following logic maps (.01-.50) range to (.30-.50) which make sure volume doesn't go down .30 and
+                                    // volume increment and decrement are always propotional.
+                                    volume_modified = (.3 + svolume*(.4));
+                                    tvolume_modified = (uint16_t)round((round(volume_modified * 100) * 1.27));
+                                    ADK_LOG_DEBUG(LOGTAG "Modified SysVolume for bt: %lf TVolume: %" PRIu16, volume_modified, tvolume_modified);
+                                }
+                                itr->second.transport_volume = tvolume_modified;
 
                                 //Update the BT Volume for the sink device
-                                remote_bt_snk_volume = round((double)itr->second.transport_volume / 1.27) / 100;
-                                UpdateBtPulseSinkVolume(remote_bt_snk_volume);
-
+                                UpdateBtPulseSinkVolume(volume_modified);
                                 UpdateBtTransport<uint16_t>(itr->first.c_str(), "Volume", "q", itr->second.transport_volume);
 
                             } else {
