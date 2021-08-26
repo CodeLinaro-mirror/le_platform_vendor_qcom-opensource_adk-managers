@@ -58,7 +58,8 @@
 
 enum class A2dpTypes {
     SOURCE,
-    SINK
+    SINK,
+    INVALID
 };
 
 enum class TransportState {
@@ -164,6 +165,8 @@ class BtControl {
     void OnHfpMicMuteStatusChange(const char *path, bool status);
     void OnHfpSpeakerVolumeChange(const char *path, uint8_t volume);
     bool IsDeviceAlreadyConnected(std::string path);
+    A2dpTypes GetDeviceProfile(std::string dev_path);
+    std::string GetDevPathFromTransportPath(std::string path);
 
     //callbacks for music player instance.
     void onPlay();
@@ -327,6 +330,12 @@ class BtControl {
 
     std::string track_id_;
     std::map<std::string, a2dp_transport_info> transports;
+    //This is to maintain profile type of dev path till the connected device
+    //completly disconnected. "transports" consists of MediaTransport path
+    //and corresponding profile but it will be erased immediately when MediaTransport
+    //removed before device completly disconnected. This "dev_path_profiles_" will be updated when
+    //MediaTransport1 added and erased when device disconnected completely.
+    std::map<std::string, A2dpTypes> dev_path_profiles_;  //objpath:profile
     double remote_bt_snk_volume;
     bool is_speaker_as_sink = true;
 };

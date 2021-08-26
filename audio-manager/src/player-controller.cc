@@ -206,6 +206,15 @@ void PlayerController::SetTTPOffset(std::string unique_name, uint64_t ttp_offset
     audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::TTPOffsetUpdate, msg);
 }
 
+void PlayerController::SetDriftValue(std::string unique_name, double drift_value) {
+    ADK_LOG_DEBUG(LOGTAG "%s", __func__);
+    auto msg = std::make_shared<adk::audiomanager::EventMsg>();
+    size_t max_len = sizeof(msg->data.drift_value_data.player_unique_name);
+    strlcpy(msg->data.drift_value_data.player_unique_name, unique_name.c_str(), max_len);
+    msg->data.drift_value_data.drift_value = drift_value;
+    audio_manager_.PostEvent(adk::audiomanager::IAudioManager::Event::DriftValueUpdate, msg);
+}
+
 int PlayerController::AddPlayerToList(std::string player_name, bool async) {
     ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 

@@ -338,6 +338,22 @@ static int properties_changed_cb(sd_bus_message *m, void *userdata, sd_bus_error
                         r = sd_bus_message_exit_container(m);
 
                         pc_dbus->SetTTPOffset(unique_name, ttp_offset, pipeline_delay);
+                    } else if (name == "drift") {
+                        ADK_LOG_DEBUG(LOGTAG "Got %s Property change\n", name.c_str());
+                        double drift_value;
+                        r = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT , "d");
+                        if (r < 0) {
+                            break;
+                        }
+                        r = sd_bus_message_read(m, "d", &drift_value);
+                        if (r < 0) {
+                            break;
+                        }
+                        r = sd_bus_message_exit_container(m);
+
+                        ADK_LOG_DEBUG(LOGTAG "drift value = %lf", drift_value);
+
+                        pc_dbus->SetDriftValue(unique_name, drift_value);
                     }
                     // Skip Processing of the rest of the containers data of variant
                     // type
@@ -381,6 +397,10 @@ void PlayerControllerDBus::UpdateGSTPipelineDelay(std::string unique_name, uint6
 
 void PlayerControllerDBus::SetTTPOffset(std::string unique_name, uint64_t ttp_offset, uint64_t pipeline_delay) {
     priv_->player_controller_->SetTTPOffset(unique_name, ttp_offset, pipeline_delay);
+}
+
+void PlayerControllerDBus::SetDriftValue(std::string unique_name, double drift_value) {
+    priv_->player_controller_->SetDriftValue(unique_name, drift_value);
 }
 
 std::string PlayerControllerDBus::GetActivePlayer() {
