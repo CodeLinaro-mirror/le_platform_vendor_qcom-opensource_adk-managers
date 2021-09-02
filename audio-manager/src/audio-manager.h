@@ -118,6 +118,11 @@ struct TTPOffset {
     uint64_t pipeline_delay;
 };
 
+struct DriftValue {
+    char player_unique_name[256];
+    double drift_value;
+};
+
 class EventMsg {
  public:
     union EventMsgData {
@@ -125,6 +130,7 @@ class EventMsg {
         struct LatencyLevelInfo latency_level;
         struct SourceGstPipelineDelayInfo src_pipeline_delay_update;
         struct TTPOffset ttp_offset_data;
+        struct DriftValue drift_value_data;
 
         EventMsgData() {}
         ~EventMsgData() {}
@@ -144,7 +150,8 @@ class IAudioManager {
         PlayerChanged,
         LatencyLevelChanged,
         GSTPipelineDelayUpdate,
-        TTPOffsetUpdate
+        TTPOffsetUpdate,
+        DriftValueUpdate
     };
 
     virtual void AddMessageListener(adk::msg::AdkMessage::AdkMsgCase message_case,

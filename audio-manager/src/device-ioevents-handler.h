@@ -208,6 +208,7 @@ class IOEventsHandler {
         size_t array_size);
     void PauseBTSource();
     void EmitSinksRoleMapping();
+    void EmitDriftValue();
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
     DeviceController &device_controller_;
@@ -262,6 +263,9 @@ class IOEventsHandler {
     static int method_get_role_min_latency(sd_bus_message *msg, void *userdata, sd_bus_error *ret_error);
     static int property_get_sinks_role_mapping(sd_bus *bus, const char *path, const char *interface,
         const char *property, sd_bus_message *reply, void *userdata, sd_bus_error *error);
+    static int property_get_current_drift_value(sd_bus *bus, const char *path,
+        const char *interface, const char *property, sd_bus_message *reply,
+        void *userdata, sd_bus_error *error);
     /* live source service related */
     static int livesource_interface_added_cb(sd_bus_message *msg, void *userdata,
         sd_bus_error *err);

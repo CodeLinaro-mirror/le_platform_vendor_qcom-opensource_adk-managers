@@ -1068,14 +1068,6 @@ int A2dpSplit::set_aptx_ad_mode(sd_bus *bus, const char *path,
 void A2dpSplit::HandlePowerOn() {
     ADK_LOG_DEBUG(LOGTAG "%s ", __func__);
 
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
-    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
-    // TODO: Currently MP3 source Endpoint registration fails
-    /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
-    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
-
     int tries = 0;
 
     while ((aptx_haven_licence_ != 0) && (aptx_haven_licence_ != 1) && (tries < kMaxLicenseRetry)) {
@@ -1104,6 +1096,14 @@ void A2dpSplit::HandlePowerOn() {
     else {
         ADK_LOG_DEBUG(LOGTAG "%s HAVEN licence Failed Registering Aptx codec ", __func__);
     }
+
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::AAC, A2dpType::SINK);
+    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::SBC, A2dpType::SINK);
+    // TODO: Currently MP3 source Endpoint registration fails
+    /*RegisterEndpoint(A2dpCodec::MP3, A2dpType::SOURCE);
+    RegisterEndpoint(A2dpCodec::MP3, A2dpType::SINK);*/
 }
 
 void A2dpSplit::HandlePowerOff() {
@@ -1170,7 +1170,7 @@ void A2dpSplit::AcquireTransport(a2dp_transport_t *transport) {
     // Create the qahw device according to the profile
     if (transport->profile == A2dpType::SINK) {
         // Create a PA Source Device for Split Mode A2dp Sink connection
-        r = CreatePABtSplitDevice(true, "pcm", transport->sampling_rate, "s16le", "front-left,front-right");
+        r = CreatePABtSplitDevice(true, "pcm", transport->sampling_rate, transport->sample_format.c_str(), "front-left,front-right");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to create PA bt source device, message:%s\n", strerror(-r));
             return;
@@ -1647,26 +1647,32 @@ int A2dpSplit::set_configuration(sd_bus_message *m,
             case A2dpCodec::SBC:
                 accept_config = a2dp_split->check_sbc_configuration(&transport.config.sbc);
                 transport.sampling_rate = sbc_get_rate(transport.config.sbc.freq);
+                transport.sample_format = "s16le";
                 break;
             case A2dpCodec::MP3:
                 accept_config = a2dp_split->check_mp3_configuration(&transport.config.mp3);
                 transport.sampling_rate = mp3_get_rate(transport.config.mp3.freq);
+                transport.sample_format = "s16le";
                 break;
             case A2dpCodec::AAC:
                 accept_config = a2dp_split->check_aac_configuration(&transport.config.aac);
                 transport.sampling_rate = aac_get_rate(transport.config.aac.samp_freq1, transport.config.aac.samp_freq2);
+                transport.sample_format = "s16le";
                 break;
             case A2dpCodec::APTX_AD:
                 accept_config = a2dp_split->check_aptx_ad_configuration(&transport.config.aptx_ad);
                 transport.sampling_rate = aptx_ad_get_rate(transport.config.aptx_ad.samp_freq);
+                transport.sample_format = "s24le";
                 break;
             case A2dpCodec::APTX_HD:
                 accept_config = a2dp_split->check_aptx_hd_configuration(&transport.config.aptx_hd);
                 transport.sampling_rate = aptx_hd_get_rate(transport.config.aptx_hd.samp_freq);
+                transport.sample_format = "s24le";
                 break;
             case A2dpCodec::APTX:
                 accept_config = a2dp_split->check_aptx_configuration(&transport.config.aptx);
                 transport.sampling_rate = aptx_get_rate(transport.config.aptx.samp_freq);
+                transport.sample_format = "s16le";
                 break;
             default:
                 ADK_LOG_DEBUG(LOGTAG " Unsupported Codec Format");
@@ -1702,14 +1708,14 @@ int A2dpSplit::set_configuration(sd_bus_message *m,
     if ((transport.profile == A2dpType::SINK) && (transport.state == TRANSPORT_STATE_PENDING)) {
         a2dp_split->AcquireTransport(&transport);
     } else if ((transport.profile == A2dpType::SOURCE) && (transport.state == TRANSPORT_STATE_PENDING)) {
-        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, "s16le", "front-left,front-right");
+        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, transport.sample_format.c_str(), "front-left,front-right");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to create PA bt sink device, message:%s\n", strerror(-r));
             return sd_bus_reply_method_return(m, NULL);
         }
         a2dp_split->AcquireTransport(&transport);
     } else if (transport.profile == A2dpType::SOURCE) {
-        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, "s16le", "front-left,front-right");
+        r = a2dp_split->CreatePABtSplitDevice(false, "pcm", transport.sampling_rate, transport.sample_format.c_str(), "front-left,front-right");
         if (r < 0) {
             ADK_LOG_ERROR(LOGTAG "Failed to create PA bt sink device, message:%s\n", strerror(-r));
             return sd_bus_reply_method_return(m, NULL);

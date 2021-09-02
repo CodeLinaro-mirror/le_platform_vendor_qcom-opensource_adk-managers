@@ -1,0 +1,20 @@
+CMAKE_MINIMUM_REQUIRED ( VERSION 2.8 )
+PROJECT ( rcu-hub )
+
+FIND_PACKAGE (Threads)
+
+ADD_COMPILE_OPTIONS ( -g -Wall -std=c++17 )
+
+SET ( SRC_FILES
+    src/rcuhub_main.cpp
+    src/rcuhub_geni_fw_skeleton.cpp)
+
+ADD_EXECUTABLE ( ${PROJECT_NAME} ${SRC_FILES} )
+
+TARGET_LINK_LIBRARIES ( ${PROJECT_NAME} ${CMAKE_THREAD_LIBS_INIT})
+
+install(
+  TARGETS ${PROJECT_NAME} RUNTIME
+  DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+

@@ -278,6 +278,7 @@ class DeviceController : public adk::audiomanager::IController {
     void StartListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
     void StopListenforMinimumLatenyUpdateSignal(uint32_t sink_index);
     void OnTTPOffsetUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
+    void OnDriftValueUpdate(std::shared_ptr<adk::audiomanager::EventMsg> msg);
     bool SetUserLatency(uint64_t user_latency);
     uint64_t GetCurrentE2ELatency();
     bool SetRoleParticipation(const std::string &role, bool flag);
@@ -288,6 +289,7 @@ class DeviceController : public adk::audiomanager::IController {
     std::set<std::string> GetRoleSinks(const std::string &role);
     std::list<std::string> GetRoles();
     void RoleParticipationUpdated();
+    std::string GetCurrentActivePlayerUniqueName();
 
  private:
     adk::audiomanager::IAudioManager &audio_manager_;
@@ -350,6 +352,7 @@ class DeviceController : public adk::audiomanager::IController {
     int player_changed_event_key;
     int gst_delay_update_event_key;
     int ttp_offset_update_event_key;
+    int drift_value_update_event_key;
     double bt_snk_volume;
     bool bt_snk_audio_disabled = false;
     bool bt_src_snk_input_unmute_requested = false;
