@@ -79,6 +79,18 @@ const char kMdBassManagementCornerFreqBassStage2RangeMax[] =
     "audio.manager.md_bassmanagementcornerfreqbassstage2range_max";
 const char kMdBassManagementCornerFreqBassStage2[] =
     "audio.manager.md_bassmanagementcornerfreqbassstage2";
+const char kMdBassManagementLFEGainRangeMin[] =
+    "audio.manager.md_bassmanagementlfegainrange_min";
+const char kMdBassManagementLFEGainRangeMax[] =
+    "audio.manager.md_bassmanagementlfegainrange_max";
+const char kMdBassManagementLFEGain[] =
+    "audio.manager.md_bassmanagementlfegain";
+const char kMdBassManagementSUBGainRangeMin[] =
+    "audio.manager.md_bassmanagementsubgainrange_min";
+const char kMdBassManagementSUBGainRangeMax[] =
+    "audio.manager.md_bassmanagementsubgainrange_max";
+const char kMdBassManagementSUBGain[] =
+    "audio.manager.md_bassmanagementsubgain";
 const char kMdDRCEnable[] =
     "audio.manager.md_drcenable";
 const char kMdDRCMode[] =
@@ -177,6 +189,10 @@ class MeloD {
         uint16_t min;
         uint16_t max;
     };
+    struct range_int32 {
+        int32_t min;
+        int32_t max;
+    };
 
     uint32_t bass_management_enable_;
     uint32_t bass_management_sub_woofer_out_;
@@ -188,6 +204,10 @@ class MeloD {
     range_int16 bass_management_corner_freq_bass_stage1_range_;
     int16_t bass_management_corner_freq_bass_stage2_;
     range_int16 bass_management_corner_freq_bass_stage2_range_;
+    range_int32 bass_management_lfe_gain_range_;
+    int32_t bass_management_lfe_gain_;
+    range_int32 bass_management_sub_gain_range_;
+    int32_t bass_management_sub_gain_;
     uint32_t drcenable_;
     std::string drcmode_;
     int16_t drcref_level_;
@@ -387,6 +407,48 @@ class MeloD {
         void *userdata,
         sd_bus_error *error);
     static int PropertyGetBassManagementCornerFreqBassStage2Range(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementLFEGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassManagementLFEGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementLFEGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementSUBGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassManagementSUBGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementSUBGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
