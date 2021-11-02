@@ -274,6 +274,7 @@ class BluetoothHandler {
     void CheckSrcStatusAndUpdateTTP();
     int parse_selected_sinks(sd_bus_message *m, void *userdata, sd_bus_error *error);
     void PlayResumeEvent();
+    void SetSourceToBTBasedOnPADevStatus();
 
     // take input value in milliseconds
     void UpdateRemoteBtLatencyRangeMS(uint32_t sink_delay_ms);
@@ -300,6 +301,11 @@ class BluetoothHandler {
  private:
     struct Private;
     std::unique_ptr<Private> priv_;
+    //This flag will be used to switch back the source to BT if playback started
+    //from remote device before removing the previous PA BT src device after
+    //source swtiched from BT to any other source.
+    bool is_dev_removed_after_src_switch_= true;
+    time_t time_when_src_switched_;
 
     void HandleAudioBtControl(const AdkMessage &command);
     void HandleAudioPlayerUpdated(const AdkMessage &command);
@@ -311,7 +317,7 @@ class BluetoothHandler {
     void BtDaemonAppeared();
     void UpdateSourceMuteAndCardProfile(uint32_t card, std::string profile,
                                         DBusConnectionType type);
-    void GetSourceInfo(std::string source_name, PASourceDeviceInfo_t &dev_info);
+    void GetSourceInfo(std::string source_name, InputSourceInfo_ &src_info);
     void UpdateTTPoffset(PASourceDeviceInfo_t device_info, uint64_t TTPOffset);
 
     // DBus Async callback handlers

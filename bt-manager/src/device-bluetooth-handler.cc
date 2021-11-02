@@ -48,8 +48,10 @@
 
 #define LOGTAG "DEVICE_BLUETOOTHHANDLER "
 #define PA_SOURCE_DEVICE_RUNNING  0
+#define PA_SOURCE_DEVICE_IDLE     1
 #define PA_SOURCE_DEVICE_SUSPNDED 2
 
+#define MAX_DURATION_AFTER_SRC_SWITCH  4.0  //4 sec.
 #define MAX_BUFFER_LATENCY  (200 * 1000) //200 milli sec in micro.
 
 const char *const BT_ADAPTER_PROP_CHANGED_MATCH =
@@ -512,10 +514,43 @@ void BluetoothHandler::PlayResumeEvent()
   unmute_th.detach();
 }
 
+void BluetoothHandler::SetSourceToBTBasedOnPADevStatus()
+{
+  InputSourceInfo_ src_info;
+  GetSourceInfo("bluetooth", src_info);
+  PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
+
+  //Get current time and check the time elapse from the time when source switched.
+  float duration = difftime(time(NULL),time_when_src_switched_);
+
+  if((is_dev_removed_after_src_switch_ == false) &&
+     (duration <= MAX_DURATION_AFTER_SRC_SWITCH)) {
+    if (priv_->config_selected_source_ != "bluetooth" &&
+        priv_->is_auto_switch_) {
+      std::mutex *bus_mutex =
+        static_cast<std::mutex *>(GetDBusProcessThreadMutex(DBusConnectionType::SESSION_BUS));
+      std::lock_guard<std::mutex> bus_lock(*bus_mutex);
+      priv_->bh_dbus_ctx_.SetCurrentSourceToBt(DBusConnectionType::SESSION_BUS);
+    }
+
+    if ((priv_->config_selected_source_ == "bluetooth") && 
+        (!src_info.is_player_running_)) {
+        src_info.is_player_running_ =
+               priv_->bt_control_.SetSource(src_info.dev_info_);
+        if (src_info.is_player_running_) {
+          ADK_LOG_DEBUG("%s SetSource successful\n", __func__);
+       } else {
+          ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
+        }
+    }
+  }
+}
+
 void BluetoothHandler::CheckSrcStatusAndUpdateTTP()
 {
-  PASourceDeviceInfo_t dev_info;
-  GetSourceInfo("bluetooth", dev_info);
+  InputSourceInfo_ src_info;
+  GetSourceInfo("bluetooth", src_info);
+  PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
 
   if(dev_info.state_ == PA_SOURCE_DEVICE_RUNNING)
   {
@@ -542,7 +577,7 @@ void BluetoothHandler::CalFinalOffsetAndUpdate(PASourceDeviceInfo_t dev_info)
    UpdateRemoteBtLatencyRangeMS(priv_->bt_control_.local_ttpoffset/1000);
 }
 
-void BluetoothHandler::GetSourceInfo(std::string source_name, PASourceDeviceInfo_t &dev_info) {
+void BluetoothHandler::GetSourceInfo(std::string source_name, InputSourceInfo_ &src_info) {
   ADK_LOG_DEBUG("%s ENTRY:", __func__);
   std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
 
@@ -552,7 +587,7 @@ void BluetoothHandler::GetSourceInfo(std::string source_name, PASourceDeviceInfo
     return;
   }
 
-  dev_info = iter->second.dev_info_.device_info;
+  src_info = iter->second;
 
   return;
 }
@@ -871,6 +906,7 @@ void BluetoothHandler::UpdateSourceMuteAndCardProfile(uint32_t card,
 }
 
 void BluetoothHandler::SetCurrentSourceType(std::string source_name) {
+
   // Check if same name is set again
   if (priv_->config_selected_source_ == source_name) {
     ADK_LOG_ERROR("Trying to set same input name %s", source_name.c_str());
@@ -994,6 +1030,9 @@ void BluetoothHandler::RemoveDeviceOnSrcSwitch()
     iter->second.is_player_running_ = false;
     ADK_LOG_DEBUG("%s Stopped media player instance for %s type\n",
                   __func__, iter->second.name_.c_str());
+    //This flag will set to true after removing PA BT src device.
+    is_dev_removed_after_src_switch_ = false;
+    time(&time_when_src_switched_);
   }
 }
 
@@ -1009,6 +1048,8 @@ void BluetoothHandler::RemoveDeviceInfo(uint32_t device_id) {
   auto source_info = priv_->source_info_.find(iter->second);
   source_info->second.is_dev_available_ = false;
   priv_->active_device_ids_.erase(device_id);
+  //Removed PA BT src device. set flag to true.
+  is_dev_removed_after_src_switch_ = true;
 
   /* Handle mediaplayer control */
   if (!source_info->second.is_player_running_) {

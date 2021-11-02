@@ -81,6 +81,20 @@ const sd_bus_vtable MeloD::melod_dbus_vtable_[] = {
     SD_BUS_PROPERTY("BassManagementCornerFreqBassStage2Range", "a{sv}",
         MeloD::PropertyGetBassManagementCornerFreqBassStage2Range, 0,
         SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassManagementLFEGain", "i",
+        MeloD::PropertyGetBassManagementLFEGain,
+        MeloD::PropertySetBassManagementLFEGain, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassManagementLFEGainRange", "a{sv}",
+        MeloD::PropertyGetBassManagementLFEGainRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_WRITABLE_PROPERTY("BassManagementSUBGain", "i",
+        MeloD::PropertyGetBassManagementSUBGain,
+        MeloD::PropertySetBassManagementSUBGain, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("BassManagementSUBGainRange", "a{sv}",
+        MeloD::PropertyGetBassManagementSUBGainRange, 0,
+        SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_WRITABLE_PROPERTY("DRCEnable", "b",
         MeloD::PropertyGetDRCEnable,
         MeloD::PropertySetDRCEnable, 0,
@@ -239,6 +253,12 @@ MeloD::MeloD(EffectsController *effect_controller)
     bass_management_corner_freq_bass_stage2_ = 250;
     bass_management_corner_freq_bass_stage2_range_.min = 100;
     bass_management_corner_freq_bass_stage2_range_.max = 500;
+    bass_management_lfe_gain_ = 424433723; //0x194c583b
+    bass_management_lfe_gain_range_.min = 0; //0x0
+    bass_management_lfe_gain_range_.max = 2147483647; //0x7fffffff
+    bass_management_sub_gain_ = 134217728; //0x8000000
+    bass_management_sub_gain_range_.min = 0; //0x0
+    bass_management_sub_gain_range_.max = 2147483647; //0x7fffffff
     drcenable_ = 1;
     drcmode_ = "";
     drcref_level_ = -18;
@@ -417,6 +437,28 @@ void MeloD::InitPropertiesFromDB() {
     if (effect_controller_->LoadFromDB(kMdBassManagementCornerFreqBassStage2, value_int)) {
         if (effect_controller_->InRange(bass_management_corner_freq_bass_stage2_range_, value_int) == 0) {
             bass_management_corner_freq_bass_stage2_ = static_cast<int16_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementLFEGainRangeMin, value_int)) {
+        bass_management_lfe_gain_range_.min = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementLFEGainRangeMax, value_int)) {
+        bass_management_lfe_gain_range_.max = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementLFEGain, value_int)) {
+        if (effect_controller_->InRange(bass_management_lfe_gain_range_, value_int) == 0) {
+            bass_management_lfe_gain_ = static_cast<int32_t>(value_int);
+        }
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSUBGainRangeMin, value_int)) {
+        bass_management_sub_gain_range_.min = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSUBGainRangeMax, value_int)) {
+        bass_management_sub_gain_range_.max = static_cast<int32_t>(value_int);
+    }
+    if (effect_controller_->LoadFromDB(kMdBassManagementSUBGain, value_int)) {
+        if (effect_controller_->InRange(bass_management_sub_gain_range_, value_int) == 0) {
+            bass_management_sub_gain_ = static_cast<int32_t>(value_int);
         }
     }
     if (effect_controller_->LoadFromDB(kMdDRCEnable, value_bool)) {
@@ -912,6 +954,100 @@ int MeloD::PropertyGetBassManagementCornerFreqBassStage2Range(
     return sd_bus_message_append(reply, "a{sv}", 2,
         "Min", "n", md->bass_management_corner_freq_bass_stage2_range_.min,
         "Max", "n", md->bass_management_corner_freq_bass_stage2_range_.max);
+}
+
+int MeloD::PropertyGetBassManagementLFEGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "i", md->bass_management_lfe_gain_);
+}
+
+int MeloD::PropertySetBassManagementLFEGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int32_t bass_management_lfe_gain;
+    int r;
+    r = sd_bus_message_read(reply, "i", &bass_management_lfe_gain);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_management_lfe_gain_range_, bass_management_lfe_gain) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassManagementLFEGain,
+         static_cast<int32_t>(bass_management_lfe_gain));
+        md->bass_management_lfe_gain_ = bass_management_lfe_gain;
+        md->EmitChange("BassManagementLFEGain", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementLFEGainRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", md->bass_management_lfe_gain_range_.min,
+        "Max", "i", md->bass_management_lfe_gain_range_.max);
+}
+
+int MeloD::PropertyGetBassManagementSUBGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "i", md->bass_management_sub_gain_);
+}
+
+int MeloD::PropertySetBassManagementSUBGain(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    int32_t bass_management_sub_gain;
+    int r;
+    r = sd_bus_message_read(reply, "i", &bass_management_sub_gain);
+    if (r < 0) {
+        return r;
+    }
+    if (md->effect_controller_->InRange(md->bass_management_sub_gain_range_, bass_management_sub_gain) == 0) {
+        md->effect_controller_->SaveToDB(kMdBassManagementSUBGain,
+         static_cast<int32_t>(bass_management_sub_gain));
+        md->bass_management_sub_gain_ = bass_management_sub_gain;
+        md->EmitChange("BassManagementSUBGain", r);
+    }
+    return r;
+}
+
+int MeloD::PropertyGetBassManagementSUBGainRange(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("MeloD::%s\n", __func__);
+    MeloD *md = static_cast<MeloD *>(userdata);
+
+    return sd_bus_message_append(reply, "a{sv}", 2,
+        "Min", "i", md->bass_management_sub_gain_range_.min,
+        "Max", "i", md->bass_management_sub_gain_range_.max);
 }
 
 int MeloD::PropertyGetDRCEnable(
