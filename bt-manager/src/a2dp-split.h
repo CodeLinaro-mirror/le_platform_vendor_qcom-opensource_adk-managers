@@ -213,7 +213,7 @@ class A2dpSplit : public IA2dpData {
     bool check_sbc_configuration(a2dp_sbc_t *config);
 
     bool check_mp3_configuration(a2dp_mp3_t *config);
-    bool check_aac_configuration(a2dp_aac_t *config);
+    bool check_aac_configuration(a2dp_aac_t *config, A2dpType profile);
     bool check_aptx_ad_configuration(a2dp_aptx_ad_t *config);
     bool check_aptx_configuration(a2dp_aptx_t *config);
     bool check_aptx_hd_configuration(a2dp_aptx_hd_t *config);
