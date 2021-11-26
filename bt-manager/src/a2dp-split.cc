@@ -1655,7 +1655,7 @@ int A2dpSplit::set_configuration(sd_bus_message *m,
                 transport.sample_format = "s16le";
                 break;
             case A2dpCodec::AAC:
-                accept_config = a2dp_split->check_aac_configuration(&transport.config.aac);
+                accept_config = a2dp_split->check_aac_configuration(&transport.config.aac, transport.profile);
                 transport.sampling_rate = aac_get_rate(transport.config.aac.samp_freq1, transport.config.aac.samp_freq2);
                 transport.sample_format = "s16le";
                 break;
@@ -1877,13 +1877,17 @@ bool A2dpSplit::check_mp3_configuration(a2dp_mp3_t *c) {
     return true;
 }
 
-bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c) {
-    if (c->object_type != AAC_OBJ_TYPE_MPEG_2_AAC_LC
-        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LC
-        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LTP
-        && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_SCA) {
-        ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
-        return false;
+bool A2dpSplit::check_aac_configuration(a2dp_aac_t *c, A2dpType profile) {
+    //We are getting object type only for A2DP sink profile. It is not applicable for A2DP source.
+    //So skip this validation for A2DP source profile.
+    if(profile != A2dpType::SOURCE) {
+        if (c->object_type != AAC_OBJ_TYPE_MPEG_2_AAC_LC
+            && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LC
+            && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_LTP
+            && c->object_type != AAC_OBJ_TYPE_MPEG_4_AAC_SCA) {
+            ADK_LOG_ERROR(LOGTAG "Invalid allocation method in configuration");
+            return false;
+        }
     }
 
     if (c->samp_freq1 != AAC_SAMP_FREQ_8000
