@@ -91,6 +91,18 @@ const char kMdBassManagementSUBGainRangeMax[] =
     "audio.manager.md_bassmanagementsubgainrange_max";
 const char kMdBassManagementSUBGain[] =
     "audio.manager.md_bassmanagementsubgain";
+const char kMdBassManagementInputGainRangeMin[] =
+    "audio.manager.md_bassmanagementinputgainrange_min";
+const char kMdBassManagementInputGainRangeMax[] =
+    "audio.manager.md_bassmanagementinputgainrange_max";
+const char kMdBassManagementInputGain[] =
+    "audio.manager.md_bassmanagementinputgain";
+const char kMdBassManagementOutputGainRangeMin[] =
+    "audio.manager.md_bassmanagementoutputgainrange_min";
+const char kMdBassManagementOutputGainRangeMax[] =
+    "audio.manager.md_bassmanagementoutputgainrange_max";
+const char kMdBassManagementOutputGain[] =
+    "audio.manager.md_bassmanagementoutputgain";
 const char kMdDRCEnable[] =
     "audio.manager.md_drcenable";
 const char kMdDRCMode[] =
@@ -208,6 +220,10 @@ class MeloD {
     int32_t bass_management_lfe_gain_;
     range_int32 bass_management_sub_gain_range_;
     int32_t bass_management_sub_gain_;
+    range_int32 bass_management_input_gain_range_;
+    int32_t bass_management_input_gain_;
+    range_int32 bass_management_output_gain_range_;
+    int32_t bass_management_output_gain_;
     uint32_t drcenable_;
     std::string drcmode_;
     int16_t drcref_level_;
@@ -449,6 +465,48 @@ class MeloD {
         void *userdata,
         sd_bus_error *error);
     static int PropertyGetBassManagementSUBGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementInputGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassManagementInputGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementInputGainRange(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementOutputGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertySetBassManagementOutputGain(sd_bus *bus,
+        const char *path,
+        const char *interface,
+        const char *property,
+        sd_bus_message *reply,
+        void *userdata,
+        sd_bus_error *error);
+    static int PropertyGetBassManagementOutputGainRange(sd_bus *bus,
         const char *path,
         const char *interface,
         const char *property,
