@@ -25,6 +25,40 @@
  * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted (subject to the limitations in the
+ * disclaimer below) provided that the following conditions are met:
+ *
+ *  * Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ *  * Redistributions in binary form must reproduce the above
+ *    copyright notice, this list of conditions and the following
+ *    disclaimer in the documentation and/or other materials provided
+ *    with the distribution.
+ *
+ *  * Neither the name of Qualcomm Innovation Center, Inc. nor the names of its
+ *    contributors may be used to endorse or promote products derived
+ *    from this software without specific prior written permission.
+ *
+ * NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE
+ * GRANTED BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+ * HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+ * GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ * IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
  */
 /*************************************************************
  *  @file    effect-controller-dap.cc
@@ -328,6 +362,22 @@ const sd_bus_vtable Dap::dap_dbus_vtable_[] = {
         Dap::PropertyGetMediaIntelligenceEnable,
         Dap::PropertySetMediaIntelligenceEnable, 0,
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("VirtDedCenterEnable", "b",
+        Dap::PropertyGetVirtDedCenterEnable,
+        Dap::PropertySetVirtDedCenterEnable, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("ProcessChannelGains", "s",
+        Dap::PropertyGetProcessChannelGains,
+        Dap::PropertySetProcessChannelGains, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("ActiveMixEnable", "b",
+        Dap::PropertyGetActiveMixEnable,
+        Dap::PropertySetActiveMixEnable, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_WRITABLE_PROPERTY("DlbMusicAppEn", "b",
+        Dap::PropertyGetDlbMusicAppEn,
+        Dap::PropertySetDlbMusicAppEn, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 Dap::Dap(EffectsController *effect_controller)
@@ -442,6 +492,10 @@ Dap::Dap(EffectsController *effect_controller)
     vlamp_en_ = 0;
     endpoint_name_ = "";
     media_intelligence_enable_ = 0;
+    virt_dedicated_center_enable_ = 0;
+    process_channel_gains_ = "";
+    active_mix_enable_ = 0;
+    dlb_dap_music_profile_ = 0;
 }
 
 void Dap::EmitChange(const char property_name[], int &r) {
@@ -695,6 +749,18 @@ void Dap::InitPropertiesFromDB() {
     }
     if (effect_controller_->LoadFromDB(kDpMediaIntelligenceEnable, value_bool)) {
         media_intelligence_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kDpVirtDedCenterEnable, value_bool)) {
+        virt_dedicated_center_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kDpProcessChannelGains, value_str)) {
+        process_channel_gains_ = value_str;
+    }
+    if (effect_controller_->LoadFromDB(kDpActiveMixEnable, value_bool)) {
+        active_mix_enable_ = static_cast<uint32_t>(value_bool);
+    }
+    if (effect_controller_->LoadFromDB(kDpDlbMusicAppEn, value_bool)) {
+        dlb_dap_music_profile_ = static_cast<uint32_t>(value_bool);
     }
 }
 
@@ -2603,5 +2669,129 @@ int Dap::PropertySetMediaIntelligenceEnable(
     dp->effect_controller_->SaveToDB(kDpMediaIntelligenceEnable, static_cast<bool>(media_intelligence_enable));
     dp->media_intelligence_enable_ = media_intelligence_enable;
     dp->EmitChange("MediaIntelligenceEnable", r);
+    return r;
+}
+
+int Dap::PropertyGetVirtDedCenterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "b", dp->virt_dedicated_center_enable_);
+}
+
+int Dap::PropertySetVirtDedCenterEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint32_t virt_dedicated_center_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &virt_dedicated_center_enable);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpVirtDedCenterEnable, static_cast<bool>(virt_dedicated_center_enable));
+    dp->virt_dedicated_center_enable_ = virt_dedicated_center_enable;
+    dp->EmitChange("VirtDedCenterEnable", r);
+    return r;
+}
+
+int Dap::PropertyGetProcessChannelGains(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "s", dp->process_channel_gains_.c_str());
+}
+
+int Dap::PropertySetProcessChannelGains(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    char *process_channel_gains;
+    int r = 0;
+    r = sd_bus_message_read(reply, "s", &process_channel_gains);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpProcessChannelGains, static_cast<std::string>(process_channel_gains));
+    dp->process_channel_gains_ = static_cast<std::string>(process_channel_gains);
+    dp->EmitChange("ProcessChannelGains", r);
+    return r;
+}
+
+int Dap::PropertyGetActiveMixEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "b", dp->active_mix_enable_);
+}
+
+int Dap::PropertySetActiveMixEnable(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint32_t active_mix_enable;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &active_mix_enable);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpActiveMixEnable, static_cast<bool>(active_mix_enable));
+    dp->active_mix_enable_ = active_mix_enable;
+    dp->EmitChange("ActiveMixEnable", r);
+    return r;
+}
+
+int Dap::PropertyGetDlbMusicAppEn(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    return sd_bus_message_append(reply, "b", dp->dlb_dap_music_profile_);
+}
+
+int Dap::PropertySetDlbMusicAppEn(
+    sd_bus *UNUSED(bus), const char *UNUSED(path),
+    const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata,
+    sd_bus_error *error) {
+    ADK_LOG_DEBUG("Dap::%s\n", __func__);
+    Dap *dp = static_cast<Dap *>(userdata);
+
+    uint32_t dlb_dap_music_profile;
+    int r = 0;
+    r = sd_bus_message_read(reply, "b", &dlb_dap_music_profile);
+    if (r < 0) {
+        return r;
+    }
+    dp->effect_controller_->SaveToDB(kDpDlbMusicAppEn, static_cast<bool>(dlb_dap_music_profile));
+    dp->dlb_dap_music_profile_ = dlb_dap_music_profile;
+    dp->EmitChange("DlbMusicAppEn", r);
     return r;
 }
