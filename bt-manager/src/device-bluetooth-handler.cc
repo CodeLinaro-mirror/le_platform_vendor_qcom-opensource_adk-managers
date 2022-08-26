@@ -552,7 +552,7 @@ void BluetoothHandler::CheckSrcStatusAndUpdateTTP()
   GetSourceInfo("bluetooth", src_info);
   PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
 
-  if(dev_info.state_ == PA_SOURCE_DEVICE_RUNNING)
+  if((dev_info.state_ == PA_SOURCE_DEVICE_RUNNING) && (priv_->bt_mode_ == BtMode::SPLIT))
   {
     //calculate final TTPoffset and send to PulseAudio.
     CalFinalOffsetAndUpdate(dev_info);
@@ -570,6 +570,7 @@ void BluetoothHandler::CalFinalOffsetAndUpdate(PASourceDeviceInfo_t dev_info)
   uint64_t final_ttpOffset = MAX_BUFFER_LATENCY + priv_->bt_control_.local_ttpoffset;
 
   ADK_LOG_DEBUG(LOGTAG "%s update TTPoffset: %"PRIu64, __func__, final_ttpOffset);
+
   //Update TTP offset.
   UpdateTTPoffset(dev_info, final_ttpOffset);
 
@@ -650,6 +651,12 @@ void BluetoothHandler::UpdatebluetoothPlayer() {
       priv_->bt_control_.SetSource(iter->second.dev_info_);
   if (iter->second.is_player_running_) {
     ADK_LOG_DEBUG("%s SetSource successful\n", __func__);
+
+    if(priv_->bt_mode_ == BtMode::NON_SPLIT)
+    {
+        //update TTPoffset to pulse Audio for non-split mode.
+        CalFinalOffsetAndUpdate(iter->second.dev_info_.device_info);
+    }
   } else {
     ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
   }
@@ -981,8 +988,10 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
     //to send "off" to card profile and pause only after device coming out from running state to suspend.
     priv_->is_pa_source_running_ = true;
 
-    //calculate final TTPoffset and send to PulseAudio.
-    CalFinalOffsetAndUpdate(pa_si);
+    //calculate final TTPoffset and send to PulseAudio in split mode only.
+    if (priv_->bt_mode_ == BtMode::SPLIT){
+        CalFinalOffsetAndUpdate(pa_si);
+    }
   }
 
   // check if the state of bt source is suspend
