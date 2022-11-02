@@ -94,6 +94,8 @@ typedef struct a2dp_transport_info_t {
     A2dpTypes profile;
     uint16_t transport_volume;  //In 0-127 scale representation of BlueZ's transport volume
     bool abs_volume_support;
+    bool volume_update_in_que;
+    bool volume_update_in_progress;
     bool mute;
     TransportState state;
     uint16_t delay;
@@ -101,7 +103,7 @@ typedef struct a2dp_transport_info_t {
     const uint8_t *config;
     std::size_t config_size;
     a2dp_transport_info_t()
-        : transport_volume(0), abs_volume_support(false), mute(false), state(TransportState::IDLE), delay(0), codec(UINT8_MAX), config(NULL), config_size(0) {}
+        : transport_volume(0), abs_volume_support(false), volume_update_in_que(false), volume_update_in_progress(false), mute(false), state(TransportState::IDLE), delay(0), codec(UINT8_MAX), config(NULL), config_size(0) {}
     ~a2dp_transport_info_t() {}
 } a2dp_transport_info;
 
