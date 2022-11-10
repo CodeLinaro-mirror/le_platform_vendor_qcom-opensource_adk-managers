@@ -285,7 +285,21 @@ int LiveSourceService::Start() {
     // Check for source information from DB
     priv_->config = adk::config::Config::Create(CONFIG_FILENAME);
     if (priv_->config == nullptr) {
-        ADK_LOG_ERROR("Unable to load DB file %s", CONFIG_FILENAME);
+        ADK_LOG_ERROR("Unable to load DB file %s, retrying", CONFIG_FILENAME);
+
+        for (int i=0; i<10; i++) {
+            priv_->config = adk::config::Config::Create(CONFIG_FILENAME);
+            if (priv_->config == nullptr) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            } else {
+                ADK_LOG_INFO("able to load DB file %s", CONFIG_FILENAME);
+                break;
+            }
+        }
+    }
+
+    if (priv_->config == nullptr) {
+        ADK_LOG_ERROR("Unable to load DB file %s even after retrying\n", CONFIG_FILENAME);
         //In case, not able to load DB, to retain behaviour same as the case where
         // DB load is successul, setting the default values of the members holding the values
         // read from DB to the current default values in DB
@@ -299,6 +313,7 @@ int LiveSourceService::Start() {
                     (priv_->is_enabled)? "enabled" : "disabled");
         } else {
             ADK_LOG_ERROR("Failed to load service enable / disable info from DB");
+            priv_->is_enabled = true;
         }
 
         // Get supported sources from DB as per OEM configuration
@@ -317,6 +332,7 @@ int LiveSourceService::Start() {
             }
         } else {
             ADK_LOG_ERROR("Unable to load list of sources from DB");
+            priv_->config_sources = {"none", "hdmi-in", "spdif-in", "linein", "bluetooth"};
         }
 
         // Get if global player is required or not
