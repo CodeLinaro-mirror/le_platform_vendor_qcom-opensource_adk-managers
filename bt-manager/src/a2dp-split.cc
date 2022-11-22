@@ -1001,7 +1001,7 @@ int A2dpSplit::get_aptx_ad_mode(sd_bus *bus, const char *path,
   return sd_bus_message_append(reply, NULL);
 }
 
-void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
+void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode, bool system_bus_mutex_acquired) {
     ADK_LOG_DEBUG(LOGTAG "%s with mode %d", __func__, mode);
     mode_a2dp_src_ = (AptxADMode)mode;
 
@@ -1015,13 +1015,23 @@ void A2dpSplit::update_aptx_ad_mode_a2dp_src(uint8_t mode) {
         bt_handler_.PropagateRemoteBtSinkDelay(min_ms);
     }
     // Always keep btdaemon/btstack updated
-    int r = sd_bus_emit_properties_changed(sys_bus_,
-                                    A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
-                                    BLUEZ_MEDIAENDPOINT1_INTF, "AptxADMode",
-                                    NULL);
-    if (r < 0) {
-        ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal \"AptxADMode\" error %s\n",
-                    __func__, strerror(-r));
+    if(codec_slots[A2dpCodec::APTX_AD][A2dpType::SOURCE]) {
+        if(!system_bus_mutex_acquired) {
+            (*sys_bus_mtx_).lock();
+        }
+
+        int r = sd_bus_emit_properties_changed(sys_bus_,
+                                        A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE],
+                                        BLUEZ_MEDIAENDPOINT1_INTF, "AptxADMode",
+                                        NULL);
+        if (r < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to emit signal \"AptxADMode\" error %s\n",
+                        __func__, strerror(-r));
+        }
+
+        if (!system_bus_mutex_acquired) {
+            (*sys_bus_mtx_).unlock();
+        }
     }
 
     return;
@@ -1047,7 +1057,7 @@ int A2dpSplit::set_aptx_ad_mode(sd_bus *bus, const char *path,
   }
 
   if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SOURCE]) == 0) {
-    a2dp_split->update_aptx_ad_mode_a2dp_src(mode);
+    a2dp_split->update_aptx_ad_mode_a2dp_src(mode, true);
   } else if (strcmp(path, A2DP_ENDPOINTS_PATH[A2dpCodec::APTX_AD][A2dpType::SINK]) == 0) {
     a2dp_split->mode_btd_ = (AptxADMode)mode;
   }
