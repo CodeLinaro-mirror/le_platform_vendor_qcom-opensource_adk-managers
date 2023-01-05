@@ -36,7 +36,6 @@
  ***************************************************************/
 
 #include <poll.h>
-#include <thread>
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include "livesource-service.h"
