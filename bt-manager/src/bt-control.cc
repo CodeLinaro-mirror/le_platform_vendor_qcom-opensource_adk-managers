@@ -3011,9 +3011,21 @@ void BtControl::OnSystemVolumeUpdated(double volume) {
         switch (transport_type) {
             case A2dpTypes::SINK: {
                 if (is_speaker_as_sink) {
-                    if ((it->second.abs_volume_support) && (abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE)) {
-                        it->second.transport_volume = tvolume;
-                        UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
+                    if ((it->second.abs_volume_support)) {
+                        if(abs(it->second.transport_volume - tvolume) > ACCEPTABLE_DIFFERENCE) {
+                            if((!it->second.volume_update_in_progress)
+                                || (!it->second.volume_update_in_que)) {
+                                ADK_LOG_DEBUG(LOGTAG "%s volume update in progress : %d,"
+                                    "volume update in que : %d", __func__,
+                                    it->second.volume_update_in_progress,
+                                    it->second.volume_update_in_que);
+                                it->second.transport_volume = tvolume;
+                                UpdateBtTransport<uint16_t>(it->first.c_str(), "Volume", "q", it->second.transport_volume);
+                            }
+                        } else {
+                            ADK_LOG_DEBUG(LOGTAG "%s transport volume update in progress completed", __func__);
+                            it->second.volume_update_in_progress = false;
+                        }
                     }
                 }
             } break;
@@ -3058,9 +3070,29 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
     switch (transport_type) {
         case A2dpTypes::SINK: {
             if ((it->second.abs_volume_support) && (it->second.transport_volume != volume)) {
-                it->second.transport_volume = volume;
+
+                if (!is_speaker_as_sink) {
+                    it->second.transport_volume = volume;
+                }
 
                 if (is_speaker_as_sink) {
+
+                    if(it->second.volume_update_in_progress) {
+                        it->second.volume_update_in_que = true;
+                        ADK_LOG_DEBUG(LOGTAG "%s previous transport volume update is still in progress", __func__);
+                        for(int i=0; i<30; i++) {
+                            if(!it->second.volume_update_in_progress) {
+                                ADK_LOG_DEBUG(LOGTAG "%s looks like transport volume update in "
+                                    "progress was completed", __func__);
+                                break;
+                            }
+                            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                        }
+                    }
+                    ADK_LOG_DEBUG(LOGTAG "%s proceeding further with new transport volume update", __func__);
+                    it->second.volume_update_in_progress = true;
+                    it->second.transport_volume = volume;
+
                     double svolume = round((double)it->second.transport_volume / 1.27) / 100;
                     player_->SetVolume(svolume);
                     for (auto itr = transports.begin(); itr != transports.end(); itr++) {
@@ -3090,6 +3122,7 @@ void BtControl::OnTransportVolumeChange(const char *path, uint16_t volume) {
                             }
                         }
                     }
+                    it->second.volume_update_in_que = false;
                 }
             }
         } break;
