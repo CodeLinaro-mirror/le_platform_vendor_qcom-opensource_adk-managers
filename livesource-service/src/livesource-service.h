@@ -47,6 +47,7 @@
 #include <systemdq/sd-bus.h>
 #include <vector>
 #include <unordered_map>
+#include <thread>
 
 namespace adk {
 namespace livesourceservice {
