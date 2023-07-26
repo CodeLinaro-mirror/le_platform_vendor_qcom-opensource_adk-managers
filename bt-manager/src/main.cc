@@ -26,12 +26,18 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
 
 #include <unistd.h>
 #include <csignal>
 #include <iostream>
 #include <pthread.h>
-#include <systemdq/sd-daemon.h>
+#include <systemd/sd-daemon.h>
 #include "device-bluetooth-handler.h"
 
 #define LOGTAG "BTMAIN"

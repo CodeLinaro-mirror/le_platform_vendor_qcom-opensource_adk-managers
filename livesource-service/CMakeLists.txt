@@ -5,7 +5,7 @@ find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(ADK_CONFIG adk-config)
 pkg_check_modules(ADK_MEDIAPLAYER adk-mediaplayer)
-pkg_check_modules(SYSTEMD libsystemdq)
+pkg_check_modules(SYSTEMD libsystemd)
 
 set(COMMON_SOURCES
   src/main.cc

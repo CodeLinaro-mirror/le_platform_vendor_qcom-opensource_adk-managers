@@ -26,6 +26,12 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
 
 /*************************************************************
  *  @file    player-controller-sdbus.cc
@@ -35,7 +41,7 @@
  *    description
  ***************************************************************/
 
-#include <systemdq/sd-bus.h>
+#include <systemd/sd-bus.h>
 #include "adk/log.h"
 #include "player-controller.h"
 

@@ -41,7 +41,7 @@ endif()
 
 if("${BASEMACHINE}" MATCHES "qcs40x")
   message("-- Building for BASEMACHINE = QCS40x(ViperTooth)")
-  pkg_check_modules(SYSTEMD libsystemdq)
+  pkg_check_modules(SYSTEMD libsystemd)
 
 option(WITH_CONTROLLER_MELOD_EFFECTS "compile effects controller for meloD and virtualX effects" ON)
 if(WITH_CONTROLLER_MELOD_EFFECTS)

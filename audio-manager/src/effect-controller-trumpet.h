@@ -26,6 +26,12 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
 
 /*************************************************************
  *  @file    Effect-Controller-Trumpet.h
@@ -59,7 +65,7 @@ extern "C" {
 #endif
 
 #define CONTEXT "EffectsControllerTrumpet"
-#include <systemdq/sd-bus.h>
+#include <systemd/sd-bus.h>
 
 #define DAP_CPDP_PROCESS_5_1_2 (6)
 #define DAP_CPDP_PROCESS_5_1_2_SPEAKER (11)

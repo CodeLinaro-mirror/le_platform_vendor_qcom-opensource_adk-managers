@@ -27,7 +27,7 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
  * Changes from Qualcomm Innovation Center are provided under the following license:
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -74,7 +74,7 @@
 #ifndef AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DAP_H_
 #define AUDIO_MANAGER_SRC_EFFECT_CONTROLLER_DAP_H_
 
-#include <systemdq/sd-bus.h>
+#include <systemd/sd-bus.h>
 
 #include <cstdint>
 

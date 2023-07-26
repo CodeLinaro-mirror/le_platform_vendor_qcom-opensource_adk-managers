@@ -26,6 +26,12 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
 
 /*************************************************************
  *  @file    Effect-Controller-PresetReverb.h
@@ -55,7 +61,7 @@ extern "C" {
 #endif
 
 #define CONTEXT "EffectsControllerPresetReverb"
-#include <systemdq/sd-bus.h>
+#include <systemd/sd-bus.h>
 
 const char kPresetReverbUuid[] = "28550051741838317939398820216521319727";
 const char kPresetReverbDbusObjPath[] =

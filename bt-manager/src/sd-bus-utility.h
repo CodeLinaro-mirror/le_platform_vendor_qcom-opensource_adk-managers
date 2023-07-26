@@ -26,6 +26,12 @@
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
 
 /*************************************************************
  *  @file    sd-bus-utility.h
@@ -38,7 +44,7 @@
 #ifndef BT_MANAGER_SRC_SD_BUS_UTILITY_H_
 #define BT_MANAGER_SRC_SD_BUS_UTILITY_H_
 
-#include <systemdq/sd-bus.h>
+#include <systemd/sd-bus.h>
 
 #include <iostream>
 #include <vector>
