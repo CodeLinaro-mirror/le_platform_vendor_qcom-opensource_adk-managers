@@ -631,10 +631,15 @@ void SinkGraph::UpdateAllocatedLatency() {
     // own (it reads one because a root sink requested one), it doesn't need
     // any "buffering"
     auto d = GetSinkNodeByName(default_sink_);
-    uint64_t allocated_latency = ttp_offset_ - pipeline_latency_;
-    ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %" PRIu64 " (default)",
-        __func__, d->name_.c_str(), allocated_latency);
-    DBusSetAllocatedLatency(d->index_, ttp_offset_ - pipeline_latency_);
+    if (d) {
+        uint64_t allocated_latency = ttp_offset_ - pipeline_latency_;
+        ADK_LOG_INFO(LOGTAG "%s %s allocated latency is %" PRIu64 " (default)",
+            __func__, d->name_.c_str(), allocated_latency);
+        DBusSetAllocatedLatency(d->index_, ttp_offset_ - pipeline_latency_);
+    } else {
+        ADK_LOG_INFO(LOGTAG "%s No sink Node for default sink (%s)", __func__,
+            default_sink_.c_str());
+    }
 }
 
 uint64_t SinkGraph::GetSinkGraphDelay() {
