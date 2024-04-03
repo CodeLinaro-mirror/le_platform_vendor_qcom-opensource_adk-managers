@@ -317,6 +317,7 @@ class BluetoothHandler {
     void BtDaemonAppeared();
     void UpdateSourceMuteAndCardProfile(uint32_t card, std::string profile,
                                         DBusConnectionType type);
+    //Use the below API for getting the source info but not for setting.
     void GetSourceInfo(std::string source_name, InputSourceInfo_ &src_info);
     void UpdateTTPoffset(PASourceDeviceInfo_t device_info, uint64_t TTPOffset);
 

@@ -516,9 +516,7 @@ void BluetoothHandler::PlayResumeEvent()
 
 void BluetoothHandler::SetSourceToBTBasedOnPADevStatus()
 {
-  InputSourceInfo_ src_info;
-  GetSourceInfo("bluetooth", src_info);
-  PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
   //Get current time and check the time elapse from the time when source switched.
   float duration = difftime(time(NULL),time_when_src_switched_);
@@ -533,11 +531,20 @@ void BluetoothHandler::SetSourceToBTBasedOnPADevStatus()
       priv_->bh_dbus_ctx_.SetCurrentSourceToBt(DBusConnectionType::SESSION_BUS);
     }
 
+    std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
+    std::string source_name = "bluetooth";
+    TrackedSourceType type = conv_source_type_string_to_enum(source_name);
+    auto iter = priv_->source_info_.find(type);
+    if (iter == priv_->source_info_.end()) {
+      ADK_LOG_ERROR("No source info for %s source type\n", source_name.c_str());
+      return;
+    }
+
     if ((priv_->config_selected_source_ == "bluetooth") && 
-        (!src_info.is_player_running_)) {
-        src_info.is_player_running_ =
-               priv_->bt_control_.SetSource(src_info.dev_info_);
-        if (src_info.is_player_running_) {
+        (!iter->second.is_player_running_)) {
+        iter->second.is_player_running_ =
+               priv_->bt_control_.SetSource(iter->second.dev_info_);
+        if (iter->second.is_player_running_) {
           ADK_LOG_DEBUG("%s SetSource successful\n", __func__);
        } else {
           ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
