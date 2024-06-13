@@ -516,9 +516,7 @@ void BluetoothHandler::PlayResumeEvent()
 
 void BluetoothHandler::SetSourceToBTBasedOnPADevStatus()
 {
-  InputSourceInfo_ src_info;
-  GetSourceInfo("bluetooth", src_info);
-  PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
 
   //Get current time and check the time elapse from the time when source switched.
   float duration = difftime(time(NULL),time_when_src_switched_);
@@ -533,11 +531,20 @@ void BluetoothHandler::SetSourceToBTBasedOnPADevStatus()
       priv_->bh_dbus_ctx_.SetCurrentSourceToBt(DBusConnectionType::SESSION_BUS);
     }
 
+    std::unique_lock<std::mutex> lock(priv_->m_mutex_src_info_);
+    std::string source_name = "bluetooth";
+    TrackedSourceType type = conv_source_type_string_to_enum(source_name);
+    auto iter = priv_->source_info_.find(type);
+    if (iter == priv_->source_info_.end()) {
+      ADK_LOG_ERROR("No source info for %s source type\n", source_name.c_str());
+      return;
+    }
+
     if ((priv_->config_selected_source_ == "bluetooth") && 
-        (!src_info.is_player_running_)) {
-        src_info.is_player_running_ =
-               priv_->bt_control_.SetSource(src_info.dev_info_);
-        if (src_info.is_player_running_) {
+        (!iter->second.is_player_running_)) {
+        iter->second.is_player_running_ =
+               priv_->bt_control_.SetSource(iter->second.dev_info_);
+        if (iter->second.is_player_running_) {
           ADK_LOG_DEBUG("%s SetSource successful\n", __func__);
        } else {
           ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
@@ -552,7 +559,7 @@ void BluetoothHandler::CheckSrcStatusAndUpdateTTP()
   GetSourceInfo("bluetooth", src_info);
   PASourceDeviceInfo_t dev_info = src_info.dev_info_.device_info;
 
-  if(dev_info.state_ == PA_SOURCE_DEVICE_RUNNING)
+  if((dev_info.state_ == PA_SOURCE_DEVICE_RUNNING) && (priv_->bt_mode_ == BtMode::SPLIT))
   {
     //calculate final TTPoffset and send to PulseAudio.
     CalFinalOffsetAndUpdate(dev_info);
@@ -570,6 +577,7 @@ void BluetoothHandler::CalFinalOffsetAndUpdate(PASourceDeviceInfo_t dev_info)
   uint64_t final_ttpOffset = MAX_BUFFER_LATENCY + priv_->bt_control_.local_ttpoffset;
 
   ADK_LOG_DEBUG(LOGTAG "%s update TTPoffset: %"PRIu64, __func__, final_ttpOffset);
+
   //Update TTP offset.
   UpdateTTPoffset(dev_info, final_ttpOffset);
 
@@ -650,6 +658,12 @@ void BluetoothHandler::UpdatebluetoothPlayer() {
       priv_->bt_control_.SetSource(iter->second.dev_info_);
   if (iter->second.is_player_running_) {
     ADK_LOG_DEBUG("%s SetSource successful\n", __func__);
+
+    if(priv_->bt_mode_ == BtMode::NON_SPLIT)
+    {
+        //update TTPoffset to pulse Audio for non-split mode.
+        CalFinalOffsetAndUpdate(iter->second.dev_info_.device_info);
+    }
   } else {
     ADK_LOG_DEBUG("%s SetSource failed\n", __func__);
   }
@@ -797,44 +811,78 @@ void BluetoothHandler::DisplayInfo() {
 int BluetoothHandler::Start() {
   // Check for source information from DB
   priv_->config_ = adk::config::Config::Create(CONFIG_FILENAME);
-  if (priv_->config_ == nullptr) {
-    ADK_LOG_ERROR("Unable to load DB file %s\n", CONFIG_FILENAME);
-  }
-
-  // Get loopback mode from DB and updtae player type.
-  int mode;
   adk::MediaPlayer::StreamType PlayerType = adk::MediaPlayer::StreamType::Music;
-  if (priv_->config_->Read(&mode, kLoopbackMode)) {
-    priv_->loopback_mode_ = static_cast<LoopbackMode>(mode);
-    ADK_LOG_INFO("Loaded loopback mode from DB as %d\n", priv_->loopback_mode_);
-    if (priv_->loopback_mode_ == LoopbackMode::DSP) {
-      PlayerType = adk::MediaPlayer::StreamType::ControlOnly;
-    }
-  } else {
-    priv_->loopback_mode_ = LoopbackMode::ARM;
-    ADK_LOG_ERROR("Unable to read loopback mode from DB, default - %d\n",
-                  priv_->loopback_mode_);
+  if (priv_->config_ == nullptr) {
+      ADK_LOG_ERROR("Unable to load DB file %s, retrying\n", CONFIG_FILENAME);
+
+      for (int i=0; i<10; i++) {
+          priv_->config_ = adk::config::Config::Create(CONFIG_FILENAME);
+          if (priv_->config_ == nullptr) {
+              std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          } else {
+              ADK_LOG_INFO("able to load DB file %s\n", CONFIG_FILENAME);
+              break;
+          }
+      }
   }
 
-  // Get supported sources from DB as per OEM configuration
-  int tmp;
-  if (priv_->config_->Read(&tmp, kSourceListCount)) {
-    priv_->config_sources_.clear();
-    for (int i = 0; i < tmp; i++) {
-      std::string source_name;
-      bool is_enabled = false;
-      priv_->config_->Read(&source_name, i, kSourceList, kSourceName);
-      priv_->config_->Read(&is_enabled, i, kSourceList, kSourceValue);
-      ADK_LOG_INFO("Source type %s is %s in DB\n", source_name.c_str(),
-                   (is_enabled) ? "enabled" : "not enabled");
-      priv_->config_sources_.push_back(source_name);
-    }
-  } else {
-    ADK_LOG_ERROR("Unable to load list of sources from DB\n");
+  if (priv_->config_ == nullptr) {
+    ADK_LOG_ERROR("Unable to load DB file %s even after retrying\n", CONFIG_FILENAME);
+
+    priv_->loopback_mode_ = LoopbackMode::ARM;
+    ADK_LOG_INFO("default loopback mode - %d\n", priv_->loopback_mode_);
+
     priv_->config_sources_.push_back("none");
     priv_->config_sources_.push_back(kSrcBluetooth);
 
     priv_->config_selected_source_ = "none";
+
+    priv_->is_auto_switch_ = true;
+  } else {
+
+    // Get loopback mode from DB and updtae player type.
+    int mode;
+    if (priv_->config_->Read(&mode, kLoopbackMode)) {
+      priv_->loopback_mode_ = static_cast<LoopbackMode>(mode);
+      ADK_LOG_INFO("Loaded loopback mode from DB as %d\n", priv_->loopback_mode_);
+      if (priv_->loopback_mode_ == LoopbackMode::DSP) {
+        PlayerType = adk::MediaPlayer::StreamType::ControlOnly;
+      }
+    } else {
+      priv_->loopback_mode_ = LoopbackMode::ARM;
+      ADK_LOG_ERROR("Unable to read loopback mode from DB, default - %d\n",
+                    priv_->loopback_mode_);
+    }
+
+    // Get supported sources from DB as per OEM configuration
+    int tmp;
+    if (priv_->config_->Read(&tmp, kSourceListCount)) {
+      priv_->config_sources_.clear();
+      for (int i = 0; i < tmp; i++) {
+        std::string source_name;
+        bool is_enabled = false;
+        priv_->config_->Read(&source_name, i, kSourceList, kSourceName);
+        priv_->config_->Read(&is_enabled, i, kSourceList, kSourceValue);
+        ADK_LOG_INFO("Source type %s is %s in DB\n", source_name.c_str(),
+                     (is_enabled) ? "enabled" : "not enabled");
+        priv_->config_sources_.push_back(source_name);
+      }
+    } else {
+      ADK_LOG_ERROR("Unable to load list of sources from DB\n");
+      priv_->config_sources_.push_back("none");
+      priv_->config_sources_.push_back(kSrcBluetooth);
+
+      priv_->config_selected_source_ = "none";
+    }
+
+    // Bt auto switch is enabled or disabled.
+    if (priv_->config_->Read(&(priv_->is_auto_switch_), kAutoBtSwitch)) {
+      ADK_LOG_INFO("Auto Bt Switch is %s\n",
+                   (priv_->is_auto_switch_ ? "enabled" : "disabled"));
+    } else {
+      ADK_LOG_INFO("Unable to load auto switch value from database\n");
+      priv_->is_auto_switch_ = true;
+    }
   }
 
   /* filter which of configured sources are actually / currently supported */
@@ -856,15 +904,6 @@ int BluetoothHandler::Start() {
   // Check for valid source info.
   if (priv_->source_info_.size() == 0) {
     ADK_LOG_ERROR("BT source is not supported by this service\n");
-  }
-
-  // Bt auto switch is enabled or disabled.
-  if (priv_->config_->Read(&(priv_->is_auto_switch_), kAutoBtSwitch)) {
-    ADK_LOG_INFO("Auto Bt Switch is %s\n",
-                 (priv_->is_auto_switch_ ? "enabled" : "disabled"));
-  } else {
-    ADK_LOG_INFO("Unable to load auto switch value from database\n");
-    priv_->is_auto_switch_ = true;
   }
 
   // Bt split is not enabled
@@ -981,8 +1020,10 @@ void BluetoothHandler::UpdateSourceDevice(PASourceDeviceInfo_t pa_si) {
     //to send "off" to card profile and pause only after device coming out from running state to suspend.
     priv_->is_pa_source_running_ = true;
 
-    //calculate final TTPoffset and send to PulseAudio.
-    CalFinalOffsetAndUpdate(pa_si);
+    //calculate final TTPoffset and send to PulseAudio in split mode only.
+    if (priv_->bt_mode_ == BtMode::SPLIT){
+        CalFinalOffsetAndUpdate(pa_si);
+    }
   }
 
   // check if the state of bt source is suspend

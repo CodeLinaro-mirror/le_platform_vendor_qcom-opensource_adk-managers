@@ -36,7 +36,6 @@
  ***************************************************************/
 
 #include <poll.h>
-#include <thread>
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include "livesource-service.h"
@@ -840,6 +839,7 @@ void LiveSourceServiceDBus::InitDecPropMatchTables() {
         {"DecChConfig", "DecChConfig"},
         {"DolbyDirectDecodingEn", "DolbyDirectDecodingEn"},
         {"DetectedFormat", "DetectedFormat"},
+        {"PipelineGraphEnable", "PipelineGraphEnable"},
         {"SamplingRate", "SamplingRate"},
         {"ChConfig", "ChConfig"},
         {"DolbyGraph", "DolbyGraph"},
@@ -2288,6 +2288,10 @@ const sd_bus_vtable LiveSourceServiceDBus::stream_dbus_vtable[] = {
         SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("DetectedFormat", "s",
         LiveSourceServiceDBus::decoder_get_property, 0, 0),
+    SD_BUS_WRITABLE_PROPERTY("PipelineGraphEnable", "b",
+        LiveSourceServiceDBus::decoder_get_property,
+        LiveSourceServiceDBus::decoder_set_property, 0,
+        SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_WRITABLE_PROPERTY("EnforcePCM", "b",
         LiveSourceServiceDBus::decoder_get_property,
         LiveSourceServiceDBus::decoder_set_property, 0,

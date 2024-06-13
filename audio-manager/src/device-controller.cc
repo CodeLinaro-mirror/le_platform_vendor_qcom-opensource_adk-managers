@@ -1558,6 +1558,9 @@ void DeviceController::OnPAConnection() {
     io_event_handler_.LatencyLevelUpdated(GetLatencyLevel());
     // For Persistance, setting sinks to previously stored state
     InitializeSinks();
+    // To Update sink graph latency on the group_manager to timestamp non-timestamped streams
+    snk_graph_.SetPipelineDelay(0);
+    snk_graph_.SetTTPOffset(snk_graph_.GetSinkGraphDelay());
 }
 
 bool DeviceController::PAInit() {

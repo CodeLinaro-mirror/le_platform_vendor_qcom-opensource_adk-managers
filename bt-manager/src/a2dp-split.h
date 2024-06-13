@@ -227,7 +227,7 @@ class A2dpSplit : public IA2dpData {
  public:
     A2dpCodec GetCurrentA2dpSourceCodec();
     A2dpCodec GetCurrentA2dpSinkCodec();
-    void update_aptx_ad_mode_a2dp_src(uint8_t mode);
+    void update_aptx_ad_mode_a2dp_src(uint8_t mode, bool system_bus_mutex_acquired = false);
     void update_latency_range_a2dp_sink(uint32_t max_latency);
 
     // Static members for enpoint vtable
